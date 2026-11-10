@@ -275,3 +275,21 @@ A Template can list the Streams that every new object built from it starts with.
 - **A bad entry stops the template load, not a save.** `validateTemplates` sets each entry through its Template's schema on a scratch Stream (`invalidDefaultChildren`), and checks that the child's `containedBy` names the role it will sit beneath: `outbox` for an outbox, and the Template's own role for a Stream (`defaultChildrenRole`). A typo therefore publishes no Templates, and the ones already live keep serving. It also refuses `defaultChildren` on a Template that builds neither an outbox nor a Stream, where nothing would create them.
 
 What it does not cover. A User or Stream created before its Template listed children, or switched to that Template later, gets none. An account import adds the old server's Streams beside the new ones, so a profile moved from another qwertylicious server has two of each tab: `Stream.Import` saves every Stream as new, where `Folder.Import` merges a folder into the one with the same label.
+
+## A Relay's switch sends the Follow, and only the relay's answer may write its state directly
+
+`Relay.Save` compares `StateID` with `StateID.Original()`, so the switch must move through the schema's `isActive`, which calls `delta.String.Set`; assigning the field loses the change and sends nothing. Moving to `PENDING` mints a new `FollowActivityID` and queues a Follow of Public from `@application` to the relay's inbox, and moving to `OFF` queues an Undo that embeds the Follow and clears the ID. `Delete` switches off first, and refuses a relay from the catalog. Both are queued through `postcommit.Publish` as `Outbox:SendToSingleRecipient`, so nothing is sent for a save that rolls back. The design is RELAYS §1.1 in emissary-specs.
+
+A relay's Accept or Reject is written by `markAnswered` as one `$set` matched on `_id` and `followActivityId`, never through `Save`, so an answer to an earlier Follow matches nothing. Two guards matter. An empty Follow ID is refused, because it would match every relay that is switched off. And the answering actor must be on the inbox's own host. The mirror-image hazard is an owner saving a copy loaded before the answer arrived, which would write `PENDING` back over `ACCEPTED`; `keepStoredAnswer` copies the stored answer into any save whose switch did not move. The `$set` needs a real database, so `TestRelay_MarkAnswered_ReplicaSet` runs against the local replica set; the other Relay tests use a fake that stores BSON, because `data-mock` hands back the saved struct, and a `delta.String` learns its original value only from a decode.
+
+`UnsubscribeAll` is the one path that does not queue: the setup console calls it just before deleting a domain, after which no queued task could find the domain's key.
+
+## A relay is custom or from the catalog, and that is decided once
+
+`Relay.Save` sets `IsCustom` on a relay's first save, TRUE unless `RelayCatalog` lists its inbox, and nothing writes it again: the field has no schema setter, and later saves keep the stored value even after the catalog changes. A relay from the catalog is labelled by its host on every save, and `Delete` refuses one, so an owner can only switch it on and off; a custom relay can also be renamed and deleted. The Relays page shows each kind its own form, but these two rules are what hold. See RELAYS §1.1.
+
+## The relay catalog is one copy per process, and it only suggests
+
+`RelayCatalog` is built once in `server/factory_core.go` and reached through `ServerFactory.RelayCatalog()`, like the Carpool. It starts with `dataset.Relays()` and replaces that list only when a load of `RelayCatalogURL` succeeds: once in the background at startup, and again when an owner presses Reload. A failed load keeps the current copy and records a reason the page shows. Each load publishes a new `RelayCatalogSnapshot` through an atomic pointer, and every domain reads that snapshot, so nothing may change one after it is published. Reloads made at once share one download, but a reload reaches only the server that answered it.
+
+GitHub serves every raw file as `text/plain`, which `remote` will not decode into a struct, so `fetch` reads bytes and decodes them itself. `MaxResponseSize` is set because `remote`'s default is 1 GB. Nothing in the catalog subscribes a domain to anything; only an owner's switch does.

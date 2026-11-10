@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"net/http"
+	"sync"
 	"testing"
 
 	mongodb "github.com/benpate/data-mongo"
@@ -27,6 +28,9 @@ import (
 type lifecycleServerFactory struct {
 	database *mongo.Database
 	queue    *queue.Queue
+
+	relayCatalogOnce sync.Once
+	relayCatalog     *RelayCatalog
 }
 
 // ByHostname implements the ServerFactory interface. Unused by these tests.
@@ -52,6 +56,16 @@ func (factory *lifecycleServerFactory) DigitalDome() *dome.Dome {
 // Carpool implements the ServerFactory interface, returning a new, unshared Carpool
 func (factory *lifecycleServerFactory) Carpool() *clients.Carpool {
 	return clients.NewCarpool()
+}
+
+// RelayCatalog implements the ServerFactory interface, returning this stub's one catalog
+func (factory *lifecycleServerFactory) RelayCatalog() *RelayCatalog {
+
+	factory.relayCatalogOnce.Do(func() {
+		factory.relayCatalog = NewRelayCatalog("https://unused.example/relays.json", "", nil)
+	})
+
+	return factory.relayCatalog
 }
 
 // Queue implements the ServerFactory interface, returning this stub's queue
@@ -166,4 +180,16 @@ func TestFactory_Queue_ReadsThroughServerFactory(t *testing.T) {
 
 	require.Same(t, after, factory.Queue(),
 		"the domain factory must see the new queue immediately, without a Refresh")
+}
+
+// TestFactory_RelayCatalog_SharedByEveryDomain confirms that every domain on a server reads one relay
+// catalog, so one download serves them all
+func TestFactory_RelayCatalog_SharedByEveryDomain(t *testing.T) {
+
+	serverFactory := &lifecycleServerFactory{}
+	first := Factory{serverFactory: serverFactory}
+	second := Factory{serverFactory: serverFactory}
+
+	require.NotNil(t, first.RelayCatalog())
+	require.Same(t, first.RelayCatalog(), second.RelayCatalog())
 }

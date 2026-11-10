@@ -110,6 +110,7 @@ type Factory struct {
 	userConnectionService   UserConnection
 	userService             User
 	webhookService          Webhook
+	relayService            Relay
 
 	// real-time watchers
 	refreshContext   context.CancelFunc
@@ -202,6 +203,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.userConnectionService = NewUserConnection()
 	factory.userService = NewUser()
 	factory.webhookService = NewWebhook()
+	factory.relayService = NewRelay()
 
 	// Refresh the configuration with values that (may) change during the lifetime of the factory.
 	// A factory that fails here already runs a broker, and may hold a database client.  Errors
@@ -286,6 +288,7 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.userConnectionService.Refresh(factory)
 	factory.userService.Refresh(factory)
 	factory.webhookService.Refresh(factory)
+	factory.relayService.Refresh(factory)
 
 	// The client that a reconnect replaces, closed once the watchers using it have stopped
 	var previous mongodb.Server
@@ -749,6 +752,11 @@ func (factory *Factory) Webhook() *Webhook {
 	return &factory.webhookService
 }
 
+// Relay returns a fully populated Relay service
+func (factory *Factory) Relay() *Relay {
+	return &factory.relayService
+}
+
 /******************************************
  * Render Objects
  ******************************************/
@@ -837,6 +845,11 @@ func (factory *Factory) ClientIP(request *http.Request) string {
 // Carpool returns the server's process-wide Carpool, which merges concurrent ActivityStream Loads
 func (factory *Factory) Carpool() *clients.Carpool {
 	return factory.serverFactory.Carpool()
+}
+
+// RelayCatalog returns the server's process-wide relay catalog, which suggests relays to domain owners
+func (factory *Factory) RelayCatalog() *RelayCatalog {
+	return factory.serverFactory.RelayCatalog()
 }
 
 // DigitalDome returns the shared Digital Dome web-application firewall, which
@@ -1199,6 +1212,7 @@ func (factory *Factory) Collections() []string {
 		"Privilege",
 		"Product",
 		"PushSubscription",
+		"Relay",
 		"Response",
 		"Rule",
 		"SearchQuery",
