@@ -1,0 +1,877 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/postcommit"
+	"github.com/benpate/data"
+	"github.com/benpate/data/option"
+	"github.com/benpate/derp"
+	"github.com/benpate/exp"
+	"github.com/benpate/hannibal/sender"
+	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/turbine/queue"
+	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+)
+
+// These tests store each Relay as BSON and decode it on every read, because a delta.String
+// learns its original value only from a decode.  data-mock hands back copies of the saved
+// struct instead, which would carry the switch's last move into the next request.
+
+/******************************************
+ * In-Memory Fakes
+ ******************************************/
+
+// relayCollection is an in-memory data.Collection that stores model.Relay records as BSON
+type relayCollection struct {
+	records [][]byte
+}
+
+// Context implements the data.Collection interface, returning a background context
+func (c *relayCollection) Context() context.Context { return context.Background() }
+
+// decodeAll returns every stored Relay, decoded as a database would decode it
+func (c *relayCollection) decodeAll() []model.Relay {
+
+	result := make([]model.Relay, 0, len(c.records))
+
+	for _, record := range c.records {
+		relay := model.NewRelay()
+
+		if err := bson.Unmarshal(record, &relay); err != nil {
+			panic(err) // The fake only stores what it marshalled itself
+		}
+
+		result = append(result, relay)
+	}
+
+	return result
+}
+
+// matching returns every stored Relay that satisfies the criteria
+func (c *relayCollection) matching(criteria exp.Expression) []model.Relay {
+
+	result := make([]model.Relay, 0)
+
+	for _, relay := range c.decodeAll() {
+		if matchesRelay(criteria, relay) {
+			result = append(result, relay)
+		}
+	}
+
+	return result
+}
+
+// Count implements the data.Collection interface
+func (c *relayCollection) Count(criteria exp.Expression, _ ...option.Option) (int64, error) {
+	return int64(len(c.matching(criteria))), nil
+}
+
+// Query fills a *[]model.Relay with every matching Relay, sorted by label
+func (c *relayCollection) Query(target any, criteria exp.Expression, _ ...option.Option) error {
+
+	result, ok := target.(*[]model.Relay)
+
+	if !ok {
+		return derp.Internal("test", "unexpected target type")
+	}
+
+	*result = c.matching(criteria)
+
+	sort.SliceStable(*result, func(a int, b int) bool {
+		return (*result)[a].Label < (*result)[b].Label
+	})
+
+	return nil
+}
+
+// Iterator returns every matching Relay, in insertion order
+func (c *relayCollection) Iterator(criteria exp.Expression, _ ...option.Option) (data.Iterator, error) {
+	return &relayIterator{records: c.matching(criteria)}, nil
+}
+
+// Load decodes the first matching Relay into the target
+func (c *relayCollection) Load(criteria exp.Expression, target data.Object, _ ...option.Option) error {
+
+	matches := c.matching(criteria)
+
+	if len(matches) == 0 {
+		return derp.NotFound("test", "not found")
+	}
+
+	relay, ok := target.(*model.Relay)
+
+	if !ok {
+		return derp.Internal("test", "unexpected target type")
+	}
+
+	*relay = matches[0]
+	return nil
+}
+
+// Save stamps the journal the way data-mongo does, and stores the Relay as BSON
+func (c *relayCollection) Save(object data.Object, note string) error {
+
+	relay, ok := object.(*model.Relay)
+
+	if !ok {
+		return derp.Internal("test", "unexpected object type")
+	}
+
+	relay.SetUpdated(note)
+
+	if relay.IsNew() {
+		relay.SetCreated(note)
+	}
+
+	encoded, err := bson.Marshal(relay)
+
+	if err != nil {
+		return err
+	}
+
+	for index, stored := range c.decodeAll() {
+		if stored.RelayID == relay.RelayID {
+			c.records[index] = encoded
+			return nil
+		}
+	}
+
+	c.records = append(c.records, encoded)
+	return nil
+}
+
+// Delete marks the Relay deleted, the way data-mongo does
+func (c *relayCollection) Delete(object data.Object, note string) error {
+	object.SetDeleted(note)
+	return c.Save(object, note)
+}
+
+// HardDelete implements the data.Collection interface. Unused by these tests.
+func (c *relayCollection) HardDelete(exp.Expression) error {
+	return derp.Internal("test", "unused")
+}
+
+// relayIterator walks a fixed slice of Relays. Implements data.Iterator.
+type relayIterator struct {
+	records []model.Relay
+	index   int
+}
+
+// Next copies the next Relay into the target, returning FALSE when the list is exhausted
+func (i *relayIterator) Next(target any) bool {
+
+	if i.index >= len(i.records) {
+		return false
+	}
+
+	relay, ok := target.(*model.Relay)
+
+	if !ok {
+		return false
+	}
+
+	*relay = i.records[i.index]
+	i.index++
+
+	return true
+}
+
+// Count returns the number of records this iterator walks
+func (i *relayIterator) Count() int { return len(i.records) }
+
+// Close releases this iterator. It holds nothing.
+func (i *relayIterator) Close() error { return nil }
+
+// Error returns the error encountered while iterating, of which there are none
+func (i *relayIterator) Error() error { return nil }
+
+// matchesRelay reports whether a Relay satisfies a criteria built from Equal and NotEqual
+// predicates, which is every criteria the Relay service builds
+func matchesRelay(criteria exp.Expression, relay model.Relay) bool {
+
+	return criteria.Match(func(predicate exp.Predicate) bool {
+
+		equals, supported := relayFieldEquals(predicate, relay)
+
+		// RULE: An unsupported field or value type is never a match, whichever operator asked
+		if !supported {
+			return false
+		}
+
+		switch predicate.Operator {
+
+		case exp.OperatorEqual:
+			return equals
+
+		case exp.OperatorNotEqual:
+			return !equals
+
+		default:
+			return false
+		}
+	})
+}
+
+// relayFieldEquals compares a Relay against a single predicate, returning whether the values
+// are equal and whether the field and value type were understood at all
+func relayFieldEquals(predicate exp.Predicate, relay model.Relay) (bool, bool) {
+
+	switch predicate.Field {
+
+	case "_id":
+		value, ok := predicate.Value.(primitive.ObjectID)
+		return ok && relay.RelayID == value, ok
+
+	case "inboxUrl":
+		value, ok := predicate.Value.(string)
+		return ok && relay.InboxURL == value, ok
+
+	case "followActivityId":
+		value, ok := predicate.Value.(string)
+		return ok && relay.FollowActivityID == value, ok
+
+	case "stateId":
+		value, ok := predicate.Value.(string)
+		return ok && relay.StateID.Value() == value, ok
+
+	case "deleteDate":
+		value, ok := predicate.Value.(int)
+		return ok && relay.DeleteDate == int64(value), ok
+
+	default:
+		return false, false
+	}
+}
+
+// relaySession hands out a single shared relayCollection, inside a post-commit spool
+type relaySession struct {
+	collection *relayCollection
+	tasks      *postcommit.Tasks
+	ctx        context.Context
+}
+
+// Collection implements the data.Session interface, returning this stub's single collection
+func (s relaySession) Collection(string) data.Collection { return s.collection }
+
+// Context implements the data.Session interface, carrying the post-commit spool
+func (s relaySession) Context() context.Context { return s.ctx }
+
+// Close implements the data.Session interface. The stub holds no resources to release.
+func (s relaySession) Close() {}
+
+// newTestRelayService returns a Relay service for https://example.com whose catalog lists the provided
+// relays, and a session whose queued tasks the test can drain
+func newTestRelayService(catalog ...model.RelayCatalogEntry) (*Relay, relaySession) {
+
+	relayCatalog := NewRelayCatalog("https://unused.example/relays.json", "", catalog)
+
+	service := NewRelay()
+	service.domainService = &Domain{host: "https://example.com"}
+	service.catalog = func() *RelayCatalog { return relayCatalog }
+	service.queue = func() *queue.Queue { return nil }
+	service.allowPrivateIPs = func() bool { return false }
+
+	tasks := postcommit.NewTasks()
+
+	session := relaySession{
+		collection: &relayCollection{},
+		tasks:      tasks,
+		ctx:        postcommit.WithContext(context.Background(), tasks),
+	}
+
+	return &service, session
+}
+
+// drainRelayDeliveries returns the activity in every delivery the session queued, and requires
+// each one to be a signed single-recipient delivery to the inbox, from the Application actor
+func drainRelayDeliveries(t *testing.T, session relaySession, inboxURL string) []mapof.Any {
+
+	t.Helper()
+
+	result := make([]mapof.Any, 0)
+
+	for _, task := range session.tasks.Drain() {
+
+		require.Equal(t, sender.OutboxSendToSingleRecipient, task.Name)
+		require.Equal(t, "https://example.com/@application", task.Arguments.GetString("actor"))
+		require.Equal(t, inboxURL, task.Arguments.GetString("inbox"))
+
+		activity := mapof.Any{}
+		require.NoError(t, json.Unmarshal([]byte(task.Arguments.GetString("body")), &activity))
+		require.Equal(t, "https://example.com/@application", activity.GetString(vocab.PropertyActor))
+
+		result = append(result, activity)
+	}
+
+	return result
+}
+
+// loadRelay reloads a Relay the way the next request would see it
+func loadRelay(t *testing.T, service *Relay, session relaySession, relayID primitive.ObjectID) model.Relay {
+
+	t.Helper()
+
+	relay := model.NewRelay()
+	require.NoError(t, service.LoadByID(session, relayID, &relay))
+
+	return relay
+}
+
+// switchRelay moves the switch through the schema, as the Relays page does
+func switchRelay(t *testing.T, service *Relay, relay *model.Relay, isActive bool) {
+
+	t.Helper()
+
+	require.NoError(t, service.Schema().Set(relay, "isActive", isActive))
+}
+
+/******************************************
+ * Tests
+ ******************************************/
+
+// TestRelay_SwitchingOnSendsOneFollow confirms that a new relay switched on sends a Follow of Public
+func TestRelay_SwitchingOnSendsOneFollow(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+
+	require.NoError(t, service.Save(session, &relay, "added"))
+
+	deliveries := drainRelayDeliveries(t, session, "https://relay.example/inbox")
+	require.Len(t, deliveries, 1)
+
+	follow := deliveries[0]
+	require.Equal(t, vocab.ActivityTypeFollow, follow.GetString(vocab.PropertyType))
+	require.Equal(t, vocab.NamespacePublic, follow.GetString(vocab.PropertyObject))
+	require.Equal(t, vocab.ContextTypeActivityStreams, follow.GetString(vocab.AtContext))
+	require.NotContains(t, follow, vocab.PropertyTo, "Mastodon's relay Follow carries no `to`")
+	require.True(t, strings.HasPrefix(follow.GetString(vocab.PropertyID), "https://example.com/@application/follow/"))
+
+	// The stored record names the Follow it sent
+	stored := loadRelay(t, service, session, relay.RelayID)
+	require.Equal(t, model.RelayStatePending, stored.StateID.Value())
+	require.Equal(t, follow.GetString(vocab.PropertyID), stored.FollowActivityID)
+	require.NotZero(t, stored.StateDate)
+	require.Equal(t, "relay.example", stored.Label, "the label defaults to the inbox host")
+}
+
+// TestRelay_SwitchingOffUndoesTheFollow confirms that switching off sends one Undo of the same Follow
+func TestRelay_SwitchingOffUndoesTheFollow(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "added"))
+
+	followID := drainRelayDeliveries(t, session, relay.InboxURL)[0].GetString(vocab.PropertyID)
+
+	// The next request loads the record and switches it off
+	stored := loadRelay(t, service, session, relay.RelayID)
+	switchRelay(t, service, &stored, false)
+	require.NoError(t, service.Save(session, &stored, "switched off"))
+
+	deliveries := drainRelayDeliveries(t, session, relay.InboxURL)
+	require.Len(t, deliveries, 1)
+
+	undo := deliveries[0]
+	require.Equal(t, vocab.ActivityTypeUndo, undo.GetString(vocab.PropertyType))
+	require.True(t, strings.HasPrefix(undo.GetString(vocab.PropertyID), "https://example.com/@application/undo/"))
+
+	embedded := undo.GetMap(vocab.PropertyObject)
+	require.Equal(t, followID, embedded.GetString(vocab.PropertyID), "the Undo embeds the Follow it undoes")
+	require.Equal(t, vocab.ActivityTypeFollow, embedded.GetString(vocab.PropertyType))
+	require.Equal(t, vocab.NamespacePublic, embedded.GetString(vocab.PropertyObject))
+
+	// The record stays, switched off, with no Follow on record
+	stored = loadRelay(t, service, session, relay.RelayID)
+	require.Equal(t, model.RelayStateOff, stored.StateID.Value())
+	require.Empty(t, stored.FollowActivityID)
+}
+
+// TestRelay_SwitchingOnAgainMintsANewFollow confirms that an answer to an earlier Follow can never match a later one
+func TestRelay_SwitchingOnAgainMintsANewFollow(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
+	firstID := loadRelay(t, service, session, relay.RelayID).FollowActivityID
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	switchRelay(t, service, &stored, false)
+	require.NoError(t, service.Save(session, &stored, "off"))
+
+	stored = loadRelay(t, service, session, relay.RelayID)
+	switchRelay(t, service, &stored, true)
+	require.NoError(t, service.Save(session, &stored, "on again"))
+
+	secondID := loadRelay(t, service, session, relay.RelayID).FollowActivityID
+
+	require.NotEmpty(t, secondID)
+	require.NotEqual(t, firstID, secondID)
+	require.Len(t, drainRelayDeliveries(t, session, relay.InboxURL), 3, "Follow, Undo, Follow")
+}
+
+// TestRelay_SaveWithoutASwitchSendsNothing confirms that editing a label never resends anything
+func TestRelay_SaveWithoutASwitchSendsNothing(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	// A relay added switched off sends nothing
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	require.NoError(t, service.Save(session, &relay, "added"))
+	require.Empty(t, drainRelayDeliveries(t, session, relay.InboxURL))
+
+	// Switch it on, then rename it in a later request
+	stored := loadRelay(t, service, session, relay.RelayID)
+	switchRelay(t, service, &stored, true)
+	require.NoError(t, service.Save(session, &stored, "on"))
+	require.Len(t, drainRelayDeliveries(t, session, relay.InboxURL), 1)
+
+	stored = loadRelay(t, service, session, relay.RelayID)
+	followID := stored.FollowActivityID
+	stored.Label = "Renamed"
+	switchRelay(t, service, &stored, true)
+	require.NoError(t, service.Save(session, &stored, "renamed"))
+
+	require.Empty(t, drainRelayDeliveries(t, session, relay.InboxURL))
+	require.Equal(t, followID, loadRelay(t, service, session, relay.RelayID).FollowActivityID)
+}
+
+// TestRelay_SwitchingOffWithNoFollowSendsNothing confirms that a relay never sent a Follow is never sent an Undo
+func TestRelay_SwitchingOffWithNoFollowSendsNothing(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	// A record whose Follow ID is missing, as a hand-repaired row might be
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	require.NoError(t, service.Save(session, &relay, "added"))
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	stored.StateID.Set(model.RelayStateAccepted)
+	require.NoError(t, service.Save(session, &stored, "state written by hand"))
+	require.Empty(t, drainRelayDeliveries(t, session, relay.InboxURL))
+
+	stored = loadRelay(t, service, session, relay.RelayID)
+	switchRelay(t, service, &stored, false)
+	require.NoError(t, service.Save(session, &stored, "off"))
+
+	require.Empty(t, drainRelayDeliveries(t, session, relay.InboxURL))
+	require.Equal(t, model.RelayStateOff, loadRelay(t, service, session, relay.RelayID).StateID.Value())
+}
+
+// TestRelay_SaveRequiresAnHTTPSInbox confirms that nothing is stored or sent for an inbox that cannot take a signed Follow
+func TestRelay_SaveRequiresAnHTTPSInbox(t *testing.T) {
+
+	for _, inbox := range []string{"", "relay.example", "http://relay.example/inbox", "https://relay.example/inbox?token=1"} {
+
+		service, session := newTestRelayService()
+
+		relay := service.New()
+		relay.InboxURL = inbox
+		switchRelay(t, service, &relay, true)
+
+		err := service.Save(session, &relay, "added")
+
+		require.Error(t, err, "%q", inbox)
+		require.True(t, derp.IsValidationError(err), "%q", inbox)
+		require.Empty(t, session.collection.records)
+		require.Empty(t, session.tasks.Drain())
+	}
+}
+
+// TestRelay_SaveTrimsTheInbox confirms that pasted whitespace does not make a second copy of a relay
+func TestRelay_SaveTrimsTheInbox(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "  https://relay.example/inbox\n"
+	require.NoError(t, service.Save(session, &relay, "added"))
+
+	require.Equal(t, "https://relay.example/inbox", loadRelay(t, service, session, relay.RelayID).InboxURL)
+}
+
+// TestRelay_SaveRefusesADuplicateInbox confirms that a domain cannot add one relay twice
+func TestRelay_SaveRefusesADuplicateInbox(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	first := service.New()
+	first.InboxURL = "https://relay.example/inbox"
+	require.NoError(t, service.Save(session, &first, "added"))
+
+	second := service.New()
+	second.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &second, true)
+
+	err := service.Save(session, &second, "added again")
+	require.Error(t, err)
+	require.True(t, derp.IsValidationError(err), "a form must show this inline, got %v", err)
+	require.Equal(t, "This relay has already been added", derp.RootMessage(err))
+	require.Len(t, session.collection.records, 1)
+	require.Empty(t, session.tasks.Drain())
+
+	// The first can still be saved, because it does not conflict with itself
+	require.NoError(t, service.Save(session, &first, "renamed"))
+
+	// A deleted relay frees its inbox for a new record
+	require.NoError(t, service.Delete(session, &first, "removed"))
+	require.NoError(t, service.Save(session, &second, "added after the first was removed"))
+}
+
+// TestRelay_DeleteUndoesTheFollowFirst confirms that deleting a relay that is on unsubscribes from it
+func TestRelay_DeleteUndoesTheFollowFirst(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
+	followID := drainRelayDeliveries(t, session, relay.InboxURL)[0].GetString(vocab.PropertyID)
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	require.NoError(t, service.Delete(session, &stored, "removed"))
+
+	deliveries := drainRelayDeliveries(t, session, relay.InboxURL)
+	require.Len(t, deliveries, 1)
+	require.Equal(t, vocab.ActivityTypeUndo, deliveries[0].GetString(vocab.PropertyType))
+	require.Equal(t, followID, deliveries[0].GetMap(vocab.PropertyObject).GetString(vocab.PropertyID))
+
+	// The record is gone from every read
+	err := service.LoadByID(session, relay.RelayID, &stored)
+	require.True(t, derp.IsNotFound(err))
+
+	// Its stored copy is off, so the recycle bin holds no live subscription
+	deleted := session.collection.decodeAll()[0]
+	require.Equal(t, model.RelayStateOff, deleted.StateID.Value())
+	require.NotZero(t, deleted.DeleteDate)
+}
+
+// TestRelay_DeleteWhileOffSendsNothing confirms that a relay that was never on is deleted quietly
+func TestRelay_DeleteWhileOffSendsNothing(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	require.NoError(t, service.Save(session, &relay, "added"))
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	require.NoError(t, service.Delete(session, &stored, "removed"))
+
+	require.Empty(t, session.tasks.Drain())
+}
+
+// TestRelay_MarkAnsweredGuards pins the three answers that change nothing without reaching the database
+func TestRelay_MarkAnsweredGuards(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
+	stored := loadRelay(t, service, session, relay.RelayID)
+
+	// RULE: An empty ID would otherwise match every relay that is switched off
+	err := service.MarkAccepted(session, "", "https://relay.example/actor")
+	require.True(t, derp.IsBadRequest(err))
+
+	// An answer to a Follow this domain no longer has on record changes nothing
+	require.NoError(t, service.MarkAccepted(session, "https://example.com/@application/follow/old", "https://relay.example/actor"))
+	require.NoError(t, service.MarkRejected(session, "https://example.com/@application/follow/old", "https://relay.example/actor"))
+
+	// An answer signed by another host is refused
+	err = service.MarkAccepted(session, stored.FollowActivityID, "https://elsewhere.example/actor")
+	require.True(t, derp.IsForbidden(err))
+
+	err = service.MarkRejected(session, stored.FollowActivityID, "not a url")
+	require.True(t, derp.IsForbidden(err))
+
+	require.Equal(t, model.RelayStatePending, loadRelay(t, service, session, relay.RelayID).StateID.Value())
+}
+
+// TestRelay_QueriesByState confirms which relays each query returns
+func TestRelay_QueriesByState(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	save := func(label string, inbox string, state string) {
+		relay := service.New()
+		relay.Label = label
+		relay.InboxURL = inbox
+		require.NoError(t, service.Save(session, &relay, "added"))
+
+		// The answer is written by hand here; MarkAccepted needs a real database
+		stored := loadRelay(t, service, session, relay.RelayID)
+		stored.StateID.Set(state)
+		require.NoError(t, service.Save(session, &stored, "state"))
+	}
+
+	save("Charlie", "https://c.example/inbox", model.RelayStateAccepted)
+	save("Alpha", "https://a.example/inbox", model.RelayStateOff)
+	save("Bravo", "https://b.example/inbox", model.RelayStatePending)
+	save("Delta", "https://d.example/inbox", model.RelayStateAccepted)
+
+	all, err := service.QueryAll(session)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Alpha", "Bravo", "Charlie", "Delta"}, relayLabels(all))
+
+	accepted := make([]string, 0)
+	for relay := range service.RangeAccepted(session) {
+		accepted = append(accepted, relay.Label)
+	}
+	require.Equal(t, []string{"Charlie", "Delta"}, accepted)
+
+	active := make([]string, 0)
+	for relay := range service.RangeActive(session) {
+		active = append(active, relay.Label)
+	}
+	require.Equal(t, []string{"Charlie", "Bravo", "Delta"}, active)
+}
+
+// relayLabels returns the label of every Relay, in order
+func relayLabels(relays []model.Relay) []string {
+
+	result := make([]string, 0, len(relays))
+
+	for _, relay := range relays {
+		result = append(result, relay.Label)
+	}
+
+	return result
+}
+
+// TestRelay_UnsubscribeAll confirms that deleting a domain sends every live relay an Undo, and keeps going past failures
+func TestRelay_UnsubscribeAll(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	add := func(inbox string, isActive bool) model.Relay {
+		relay := service.New()
+		relay.InboxURL = inbox
+		switchRelay(t, service, &relay, isActive)
+		require.NoError(t, service.Save(session, &relay, "added"))
+		return loadRelay(t, service, session, relay.RelayID)
+	}
+
+	failing := add("https://failing.example/inbox", true)
+	working := add("https://working.example/inbox", true)
+	add("https://off.example/inbox", false)
+	_ = session.tasks.Drain() // The Follows are not what this test checks
+
+	delivered := make([]mapof.Any, 0)
+
+	service.unsubscribeAll(session, func(args mapof.Any) queue.Result {
+		delivered = append(delivered, args)
+
+		if args.GetString("inbox") == failing.InboxURL {
+			return queue.Error(errors.New("connection refused"))
+		}
+
+		return queue.Success()
+	})
+
+	// Both live relays were tried, and the one that is off was not
+	require.Len(t, delivered, 2)
+	require.Equal(t, failing.InboxURL, delivered[0].GetString("inbox"))
+	require.Equal(t, working.InboxURL, delivered[1].GetString("inbox"))
+
+	undo := mapof.Any{}
+	require.NoError(t, json.Unmarshal([]byte(delivered[1].GetString("body")), &undo))
+	require.Equal(t, vocab.ActivityTypeUndo, undo.GetString(vocab.PropertyType))
+	require.Equal(t, working.FollowActivityID, undo.GetMap(vocab.PropertyObject).GetString(vocab.PropertyID))
+	require.Equal(t, "https://example.com/@application", delivered[1].GetString("actor"))
+
+	// Nothing went through the queue, which will be gone with the domain
+	require.Empty(t, session.tasks.Drain())
+}
+
+// TestIsSameHostname pins which actor URLs may answer for a relay
+func TestIsSameHostname(t *testing.T) {
+
+	require.True(t, isSameHostname("https://relay.example/actor", "https://relay.example/inbox"))
+	require.True(t, isSameHostname("https://RELAY.example/actor", "https://relay.example:443/inbox"))
+	require.False(t, isSameHostname("https://other.example/actor", "https://relay.example/inbox"))
+	require.False(t, isSameHostname("https://sub.relay.example/actor", "https://relay.example/inbox"))
+	require.False(t, isSameHostname("", "https://relay.example/inbox"))
+	require.False(t, isSameHostname("/actor", ""))
+	require.False(t, isSameHostname("https://relay.example/actor", "://bad"))
+	require.False(t, isSameHostname("://bad", "https://relay.example/inbox"))
+}
+
+// TestRelay_ObjectMethods confirms the generic methods that builders reach the service through
+func TestRelay_ObjectMethods(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	object := service.ObjectNew()
+	relay, ok := object.(*model.Relay)
+	require.True(t, ok)
+	relay.InboxURL = "https://relay.example/inbox"
+
+	require.Equal(t, "Relay", service.ObjectType())
+	require.Equal(t, relay.RelayID, service.ObjectID(relay))
+	require.Equal(t, primitive.NilObjectID, service.ObjectID(&model.Webhook{}))
+
+	require.NoError(t, service.ObjectSave(session, relay, "added"))
+
+	loaded, err := service.ObjectLoad(session, exp.Equal("_id", relay.RelayID))
+	require.NoError(t, err)
+	require.Equal(t, relay.RelayID, service.ObjectID(loaded))
+
+	result := make([]model.Relay, 0)
+	require.NoError(t, service.ObjectQuery(session, &result, exp.All()))
+	require.Len(t, result, 1)
+
+	require.Error(t, service.ObjectSave(session, &model.Webhook{}, "wrong type"))
+	require.Error(t, service.ObjectDelete(session, &model.Webhook{}, "wrong type"))
+	require.True(t, derp.IsUnauthorized(service.ObjectUserCan(relay, model.NewAuthorization(), "view")))
+
+	require.NoError(t, service.ObjectDelete(session, loaded, "removed"))
+	_, err = service.ObjectLoad(session, exp.Equal("_id", relay.RelayID))
+	require.True(t, derp.IsNotFound(err))
+}
+
+// TestRelay_StaleCopyKeepsTheRelaysAnswer confirms that saving a copy loaded before the relay answered keeps the answer
+func TestRelay_StaleCopyKeepsTheRelaysAnswer(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
+
+	// The owner opens the edit form while the relay is still answering
+	stale := loadRelay(t, service, session, relay.RelayID)
+
+	// The relay accepts, written here by hand because MarkAccepted needs a real database
+	answered := loadRelay(t, service, session, relay.RelayID)
+	answered.StateID.Set(model.RelayStateAccepted)
+	answered.ActorURL = "https://relay.example/actor"
+	require.NoError(t, service.Save(session, &answered, "accepted"))
+	_ = session.tasks.Drain() // Only the save below is under test
+
+	// The owner saves a new label from the stale copy
+	stale.Label = "Renamed"
+	require.NoError(t, service.Save(session, &stale, "renamed"))
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	require.Equal(t, "Renamed", stored.Label)
+	require.Equal(t, model.RelayStateAccepted, stored.StateID.Value())
+	require.Equal(t, "https://relay.example/actor", stored.ActorURL)
+	require.Empty(t, session.tasks.Drain())
+
+	// Switching off from a stale copy still switches off
+	stale = loadRelay(t, service, session, relay.RelayID)
+	switchRelay(t, service, &stale, false)
+	require.NoError(t, service.Save(session, &stale, "off"))
+	require.Equal(t, model.RelayStateOff, loadRelay(t, service, session, relay.RelayID).StateID.Value())
+}
+
+// TestRelay_IsAModelService confirms that builders can reach the Relay service through the generic interface
+func TestRelay_IsAModelService(t *testing.T) {
+
+	service, session := newTestRelayService()
+	var modelService ModelService = service
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	require.NoError(t, service.Save(session, &relay, "added"))
+
+	count, err := modelService.Count(session, exp.All())
+	require.NoError(t, err)
+	require.Equal(t, int64(1), count)
+}
+
+// TestRelay_SaveFlagsCustomRelays marks a new relay custom unless the catalog lists it, and never changes the flag afterward
+func TestRelay_SaveFlagsCustomRelays(t *testing.T) {
+
+	service, session := newTestRelayService(model.RelayCatalogEntry{Inbox: "https://listed.example/inbox"})
+
+	listed := service.New()
+	listed.InboxURL = "https://listed.example/inbox"
+	require.NoError(t, service.Save(session, &listed, "added from the catalog"))
+	require.False(t, loadRelay(t, service, session, listed.RelayID).IsCustom)
+
+	custom := service.New()
+	custom.InboxURL = "https://custom.example/inbox"
+	custom.IsCustom = false // A new relay's flag is decided by the catalog, not by the caller
+	require.NoError(t, service.Save(session, &custom, "added by hand"))
+	require.True(t, loadRelay(t, service, session, custom.RelayID).IsCustom)
+
+	// A catalog that changes later does not move a saved relay from one kind to the other
+	emptyCatalog := NewRelayCatalog("https://unused.example/relays.json", "", nil)
+	service.catalog = func() *RelayCatalog { return emptyCatalog }
+
+	stored := loadRelay(t, service, session, listed.RelayID)
+	require.NoError(t, service.Save(session, &stored, "saved after the catalog dropped it"))
+	require.False(t, loadRelay(t, service, session, listed.RelayID).IsCustom)
+}
+
+// TestRelay_SaveKeepsCatalogRelaysLabelledByHost renames only custom relays
+func TestRelay_SaveKeepsCatalogRelaysLabelledByHost(t *testing.T) {
+
+	service, session := newTestRelayService(model.RelayCatalogEntry{Inbox: "https://listed.example/inbox"})
+
+	listed := service.New()
+	listed.InboxURL = "https://listed.example/inbox"
+	listed.Label = "Typed into the add form"
+	require.NoError(t, service.Save(session, &listed, "added"))
+	require.Equal(t, "listed.example", loadRelay(t, service, session, listed.RelayID).Label)
+
+	stored := loadRelay(t, service, session, listed.RelayID)
+	stored.Label = "Renamed"
+	require.NoError(t, service.Save(session, &stored, "renamed"))
+	require.Equal(t, "listed.example", loadRelay(t, service, session, listed.RelayID).Label)
+
+	custom := service.New()
+	custom.InboxURL = "https://custom.example/inbox"
+	custom.Label = "My Relay"
+	require.NoError(t, service.Save(session, &custom, "added"))
+	require.Equal(t, "My Relay", loadRelay(t, service, session, custom.RelayID).Label)
+}
+
+// TestRelay_DeleteRefusesCatalogRelays leaves a catalog relay saved, subscribed, and silent when asked to delete it
+func TestRelay_DeleteRefusesCatalogRelays(t *testing.T) {
+
+	service, session := newTestRelayService(model.RelayCatalogEntry{Inbox: "https://listed.example/inbox"})
+
+	relay := service.New()
+	relay.InboxURL = "https://listed.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
+	_ = session.tasks.Drain() // Only the delete below is under test
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	err := service.Delete(session, &stored, "removed")
+
+	require.True(t, derp.IsBadRequest(err), "a catalog relay must not be deleted, got %v", err)
+	require.Empty(t, session.tasks.Drain(), "a refused delete sends no Undo")
+
+	kept := loadRelay(t, service, session, relay.RelayID)
+	require.Equal(t, model.RelayStatePending, kept.StateID.Value())
+	require.Zero(t, kept.DeleteDate)
+}
