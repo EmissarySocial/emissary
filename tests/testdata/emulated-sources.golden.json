@@ -6,6 +6,8 @@
 	"../build/builder_admin_groups.go Group.schema (used by templateContexts, subContext, widgetContext)": "001928ab7c50173d",
 	"../build/builder_admin_navigation.go Navigation.object (used by templateContexts, subContext, widgetContext)": "4347e5d6b6279b79",
 	"../build/builder_admin_navigation.go Navigation.schema (used by templateContexts, subContext, widgetContext)": "9e2ba9518ce68a8a",
+	"../build/builder_admin_relays.go Relay.object (used by templateContexts, subContext, widgetContext)": "56701c3206fc2580",
+	"../build/builder_admin_relays.go Relay.schema (used by templateContexts, subContext, widgetContext)": "c18390637b0ae656",
 	"../build/builder_admin_rule.go Rule.object (used by templateContexts, subContext, widgetContext)": "4853f157d964ca9b",
 	"../build/builder_admin_rule.go Rule.schema (used by templateContexts, subContext, widgetContext)": "f50f7b8b28d422d9",
 	"../build/builder_admin_syndication.go Syndication.object (used by templateContexts, subContext, widgetContext)": "e2b12d4a538ad0ed",
@@ -130,12 +132,12 @@
 	"../build/step_WithUserConnection.go StepWithUserConnection.load (used by subContext)": "ac78298954e4e588",
 	"../build/utilities.go executeTemplate (used by renderLiteral)": "5f5d5ae105752a1e",
 	"../build/widget_save.go executeWidgetSaveSteps (used by widgetContext)": "939cee866f44dd89",
-	"../handler/admin.go buildAdmin_GetBuilder (used by templateContexts)": "4c68fd818d25a9b8",
+	"../handler/admin.go buildAdmin_GetBuilder (used by templateContexts)": "983a20f5c4050ab8",
 	"../model/step/step.go New (used by nestedSteps, newPostCase, unpinnedPostReaders)": "84624ae7245cc153",
 	"../model/template.go Template.BaseSchema (used by templateContexts, isStreamModel)": "66b5ee5e9a18d8f4",
 	"../model/template.go Template.NewObject (used by templateContexts, isStreamModel)": "a321cc325ebba897",
 	"../model/template.go templateModelForName (used by templateContexts, isStreamModel)": "65ce549ef158fd29",
-	"../model/template.go templateModelRegistry (used by templateContexts, isStreamModel)": "e8dcbeb1ba3f9f0a",
+	"../model/template.go templateModelRegistry (used by templateContexts, isStreamModel)": "fc460d29f0cdcf6a",
 	"../server/factory_core.go factoryCore.EditorJS (used by loadGroup, editorJS)": "ecfca2b1d5d6c3c7",
 	"module:github.com/benpate/rosetta/schema/schema_set.go Schema.SetURLValues (used by setURLValuesInOrder)": "4a50354d467bea66"
 }
