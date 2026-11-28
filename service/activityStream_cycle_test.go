@@ -394,6 +394,7 @@ type cycleServer struct {
 	server    *httptest.Server
 	mutex     sync.Mutex
 	documents map[string]map[string]any
+	redirects map[string]string
 	counts    map[string]int
 	chain     int
 	delay     time.Duration
@@ -406,6 +407,7 @@ func newCycleServer(t *testing.T) *cycleServer {
 
 	result := &cycleServer{
 		documents: make(map[string]map[string]any),
+		redirects: make(map[string]string),
 		counts:    make(map[string]int),
 	}
 
@@ -432,6 +434,14 @@ func (server *cycleServer) serve(path string, document map[string]any) {
 
 	document["@context"] = "https://www.w3.org/ns/activitystreams"
 	server.documents[path] = document
+}
+
+// serveRedirect registers a path that forwards to any URL, as an open redirect does
+func (server *cycleServer) serveRedirect(path string, target string) {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+
+	server.redirects[path] = target
 }
 
 // serveChain answers /chain/0 through /chain/{length-1} with Notes, each attributed to the next link
@@ -485,8 +495,15 @@ func (server *cycleServer) handle(w http.ResponseWriter, r *http.Request) {
 		document, found = server.chainLink(r.URL.Path)
 	}
 
+	target, isRedirect := server.redirects[r.URL.Path]
 	delay := server.delay
 	server.mutex.Unlock()
+
+	// An open redirect sends the client wherever it was registered to
+	if isRedirect {
+		http.Redirect(w, r, target, http.StatusFound)
+		return
+	}
 
 	// Stand in for Bridgy Fed, which answers every lookup the stack makes here
 	if r.URL.Path == webfingerPath {
