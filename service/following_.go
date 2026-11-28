@@ -157,16 +157,6 @@ func (service *Following) Save(session data.Session, following *model.Following,
 		following.Behavior = model.FollowingBehaviorPostsAndReplies
 	}
 
-	// RULE: Update Polling duration based on the transmission method
-	switch following.Method {
-
-	case model.FollowingMethodActivityPub:
-		following.PollDuration = 24 * 7 * 30 // retry ActivityPub connections every 30 days
-
-	default:
-		following.PollDuration = 24
-	}
-
 	// Validate the value before saving
 	if _, err := service.Schema().Validate(following); err != nil {
 		return derp.Wrap(err, location, "Validating Following record", following)
@@ -677,7 +667,7 @@ func (service *Following) SetStatusSuccess(session data.Session, following *mode
 	following.Status = model.FollowingStatusSuccess
 	following.StatusMessage = ""
 
-	following.NextPoll = following.LastPolled + int64(following.PollDuration*60*60)
+	following.NextPoll = nextPollDate(following, following.LastPolled)
 	following.ErrorCount = 0
 
 	// Save the Following to the database (no other busines rules)
@@ -690,10 +680,6 @@ func (service *Following) SetStatusSuccess(session data.Session, following *mode
 
 	return nil
 }
-
-// defaultPollDuration is the fallback polling interval, in hours, for a Following whose own
-// PollDuration is missing or non-positive
-const defaultPollDuration = 24
 
 // pausedRecheckSeconds is how long a PAUSED Following waits before being tried again: a very
 // long cadence, NOT a graveyard
@@ -734,22 +720,25 @@ func isUnresponsive(following *model.Following, now int64) bool {
 }
 
 // nextPollDate returns the Unix epoch seconds at which a Following should next be polled:
-// one PollDuration after the moment it was last tried, whatever that attempt's outcome was.
+// one poll interval after the moment it was last tried, whatever that attempt's outcome was.
 func nextPollDate(following *model.Following, lastPolled int64) int64 {
+	return lastPolled + (pollHours(following.Method) * 60 * 60)
+}
 
-	pollDuration := following.PollDuration
+// pollHours returns the number of hours between polls of a Following that uses the given method
+func pollHours(method string) int64 {
 
-	// A zero here would schedule NextPoll in the past and re-select the record on every sweep,
-	// which is the loop this whole path exists to prevent.  Save always writes a real value.
-	if pollDuration <= 0 {
-		pollDuration = defaultPollDuration
+	// RULE: The interval comes from the method alone, and is never stored on the record
+	if method == model.FollowingMethodActivityPub {
+		return model.FollowingPollHoursActivityPub
 	}
 
-	return lastPolled + (int64(pollDuration) * 60 * 60)
+	// Every other method, including one not chosen yet, must be polled to be read at all
+	return model.FollowingPollHoursPoll
 }
 
 // SetStatusPollSuccess records a poll that succeeded: it stamps the poll time, clears the
-// error count, and schedules the next poll one PollDuration from now.
+// error count, and schedules the next poll one poll interval from now.
 func (service *Following) SetStatusPollSuccess(session data.Session, following *model.Following) error {
 
 	// Update Following state

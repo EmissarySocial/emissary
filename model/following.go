@@ -29,7 +29,6 @@ type Following struct {
 	Status        string             `json:"status"        bson:"status"`        // Status of the last poll of Following (NEW, CONNECTING, POLLING, SUCCESS, FAILURE)
 	StatusMessage string             `json:"statusMessage" bson:"statusMessage"` // Optional message describing the status of the last poll
 	LastPolled    int64              `json:"lastPolled"    bson:"lastPolled"`    // Unix epoch SECONDS when this resource was last retrieved.
-	PollDuration  int                `json:"pollDuration"  bson:"pollDuration"`  // Time (in hours) to wait between polling this resource.
 	NextPoll      int64              `json:"nextPoll"      bson:"nextPoll"`      // Unix epoch SECONDS when this resource should next be polled (compared against time.Now().Unix()).
 	PurgeDuration int                `json:"purgeDuration" bson:"purgeDuration"` // Time (in days) to wait before purging old messages
 	ErrorCount    int                `json:"errorCount"    bson:"errorCount"`    // Number of times that this "following" has failed to load (for exponential backoff)
@@ -45,7 +44,6 @@ func NewFollowing() Following {
 		Method:        "",
 		Behavior:      FollowingBehaviorPostsAndReplies,
 		Links:         make(digit.LinkSet, 0),
-		PollDuration:  24, // default poll interval is 24 hours
 		PurgeDuration: 14, // default purge interval is 14 days
 	}
 }

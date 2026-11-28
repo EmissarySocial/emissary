@@ -12,6 +12,17 @@ const FollowingMethodActivityPub = "ACTIVITYPUB"
 const FollowingMethodPoll = "POLL"
 
 /******************************************
+ * Following Poll Intervals
+ ******************************************/
+
+// FollowingPollHoursActivityPub is the number of hours between polls of an ActivityPub
+// Following (30 days).  Its posts arrive through the inbox, so the poll is only a backstop.
+const FollowingPollHoursActivityPub = 24 * 30
+
+// FollowingPollHoursPoll is the number of hours between polls of a Following that must be polled
+const FollowingPollHoursPoll = 24
+
+/******************************************
  * Following Statuses
  ******************************************/
 

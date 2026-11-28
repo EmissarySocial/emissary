@@ -74,7 +74,7 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 	}
 
 	// Stamp the poll and schedule the next one.  Without this, NextPoll never moves and
-	// PollFollowing-Index re-selects the record on every sweep, whatever its PollDuration says.
+	// PollFollowing-Index re-selects the record on every sweep, whatever its poll interval is.
 	if err := factory.Following().SetStatusPollSuccess(session, following); err != nil {
 		return queue.Error(derp.Wrap(err, location, "Recording successful poll"))
 	}
