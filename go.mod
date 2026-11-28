@@ -15,7 +15,7 @@ require (
 	github.com/benpate/delta v0.4.0
 	github.com/benpate/derp v0.50.0
 	github.com/benpate/digit v0.17.0
-	github.com/benpate/digital-dome v0.10.0
+	github.com/benpate/digital-dome v0.11.0
 	github.com/benpate/exp v0.12.0
 	github.com/benpate/exp-builder v0.13.0
 	github.com/benpate/floodgate v0.1.0
