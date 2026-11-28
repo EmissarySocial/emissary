@@ -116,6 +116,11 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 256
 
 	// (512) System Tasks that should happen mostly on time
+	// Nothing serves a deleted Attachment's files, so removing them can wait.  The priority also
+	// keeps the task in the database, where a restart cannot lose it.
+	case service.TaskDeleteAttachmentFiles:
+		task.Priority = 512
+
 	case "DeleteStream":
 		task.Priority = 512
 

@@ -68,6 +68,10 @@ The task ([publishRealtimeMessage.go](publishRealtimeMessage.go)) delivers to `f
 
 A missing case in `PreProcessor` is silent: the name falls through, `Priority` keeps its `-1` sentinel, and `prepareTask` swaps in the queue default. So a test asking "is the priority low enough?" passes against `-1` and proves nothing. Assert the exact value.
 
+## `DeleteAttachmentFiles` removes files after the record's delete commits
+
+It is published by `Attachment.Delete`, so it exists only once the delete has committed (see [../service/AGENTS.md](../service/AGENTS.md)). It runs through `WithFactory` and a plain session, as `SyncStreamSourceAttachment` does: it writes no record, and a storage call can outlast MongoDB's 60-second transaction limit. A storage failure is `Error`, because the handler is safe to repeat. Its priority is 512, which also keeps it in the database, where a restart cannot lose it.
+
 ## New tasks need a case in `PreProcessor` too
 
 [preprocessor.go](preprocessor.go) assigns a priority only when `task.Priority == -1`. `Consumer.OnPublish` runs it on every task that enters the queue, which is the only thing that applies the table: from 2026-09-19 (`7faddd0cf`) until 2026-11-26 the hook returned nil, so every task ran at the queue's default of 16 and none waited in storage. `TestConsumer_PrioritiesReachTheQueue` publishes through a real queue to pin the wiring. Priorities ≤ 32 may run immediately when the queue is idle; anything at 64 or above is always written to storage first. A delivery-style task without a case here gets no tuned priority, and a task whose name is not in the [consumer.go](consumer.go) switch returns `queue.Ignored()` silently — renaming a task name (or its argument names) strands already-queued rows unless a fallback drains them, which is exactly why the `"host"` fallback exists.

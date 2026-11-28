@@ -46,6 +46,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "CrawlDownReplyTree":
 		return WithFactory(consumer.serverFactory, args, CrawlDownReplyTree)
 
+	case service.TaskDeleteAttachmentFiles:
+		return WithFactory(consumer.serverFactory, args, DeleteAttachmentFiles)
+
 	case "DeleteEmptySearchQuery":
 		return WithSession(consumer.serverFactory, args, DeleteEmptySearchQuery)
 

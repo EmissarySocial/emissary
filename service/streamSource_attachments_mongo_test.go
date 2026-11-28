@@ -129,7 +129,21 @@ func TestStreamSourceAttachments_EndToEnd(t *testing.T) {
 	require.Len(t, remaining, 1)
 	require.Equal(t, imported[0].AttachmentID, remaining[0].AttachmentID)
 
+	// The delete queued one task, for the video, and running it removes the file
+	removals := 0
+
+	for _, task := range tasks.Drain() {
+		if task.Name != TaskDeleteAttachmentFiles {
+			continue
+		}
+		require.Equal(t, imported[1].AttachmentID.Hex(), task.Arguments.GetString("attachmentId"))
+		require.NoError(t, attachmentService.DeleteFiles(session, imported[1].AttachmentID))
+		removals++
+	}
+
+	require.Equal(t, 1, removals)
+
 	exists, err := afero.Exists(originals, imported[1].AttachmentID.Hex())
 	require.NoError(t, err)
-	require.False(t, exists, "the video's file is removed with its attachment")
+	require.False(t, exists, "the video's file is removed after its attachment")
 }
