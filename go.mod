@@ -24,7 +24,7 @@ require (
 	github.com/benpate/hannibal v0.48.0
 	github.com/benpate/html v0.19.0
 	github.com/benpate/icon v0.6.0
-	github.com/benpate/mediaserver v0.21.0
+	github.com/benpate/mediaserver v0.22.0
 	github.com/benpate/oembed v0.5.0
 	github.com/benpate/re v0.7.0
 	github.com/benpate/remote v0.30.0
