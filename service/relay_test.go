@@ -787,7 +787,7 @@ func TestRelay_ObjectMethods(t *testing.T) {
 
 	require.Equal(t, "Relay", service.ObjectType())
 	require.Equal(t, relay.RelayID, service.ObjectID(relay))
-	require.Equal(t, primitive.NilObjectID, service.ObjectID(&model.Webhook{}))
+	require.Equal(t, primitive.NilObjectID, service.ObjectID(&model.Rule{}))
 
 	require.NoError(t, service.ObjectSave(session, relay, "added"))
 
@@ -799,8 +799,8 @@ func TestRelay_ObjectMethods(t *testing.T) {
 	require.NoError(t, service.ObjectQuery(session, &result, exp.All()))
 	require.Len(t, result, 1)
 
-	require.Error(t, service.ObjectSave(session, &model.Webhook{}, "wrong type"))
-	require.Error(t, service.ObjectDelete(session, &model.Webhook{}, "wrong type"))
+	require.Error(t, service.ObjectSave(session, &model.Rule{}, "wrong type"))
+	require.Error(t, service.ObjectDelete(session, &model.Rule{}, "wrong type"))
 	require.True(t, derp.IsUnauthorized(service.ObjectUserCan(relay, model.NewAuthorization(), "view")))
 
 	require.NoError(t, service.ObjectDelete(session, loaded, "removed"))

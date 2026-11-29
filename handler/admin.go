@@ -155,6 +155,6 @@ func buildAdmin_GetBuilder(ctx *steranko.Context, factory *service.Factory, sess
 		return build.NewUser(factory, session, ctx.Request(), ctx.Response(), template, &user, actionID)
 
 	default:
-		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Domain', 'Search', 'SSO', 'Followers', 'Following', 'Syndication', 'Group', 'Relay', 'Rule', 'Stream', 'Tag', 'User', or 'Webhook'", template.Model)
+		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Domain', 'Search', 'SSO', 'Followers', 'Following', 'Syndication', 'Group', 'Relay', 'Rule', 'Stream', 'Tag', or 'User'", template.Model)
 	}
 }
