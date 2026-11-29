@@ -16,7 +16,7 @@ func Relays() []model.Relay {
 	return slices.Clone(relays())
 }
 
-// relays builds the list once. Its source is the survey in RELAYS §1.3 in emissary-specs, taken on 2026-11-02.
+// relays builds the list once. Its source is the survey in RELAYS §1.3 in emissary-specs, taken on 2026-11-02 and revised on 2026-11-29.
 var relays = sync.OnceValue(func() []model.Relay {
 
 	result := []model.Relay{
@@ -41,6 +41,7 @@ var relays = sync.OnceValue(func() []model.Relay {
 		{InboxURL: "https://relay.fedibird.com/inbox", Software: "pub-relay", Sites: 249, Policy: model.RelayPolicyUnknown, Location: "", Focus: ""},
 		{InboxURL: "https://relay.misskey.gg/inbox", Software: "aoderelay", Sites: 248, Policy: model.RelayPolicyOpen, Location: "", Focus: ""},
 		{InboxURL: "https://relay.dico.gg/inbox", Software: "aoderelay", Sites: 247, Policy: model.RelayPolicyOpen, Location: "", Focus: ""},
+		{InboxURL: "https://relay.mastodon.nu/inbox", Software: "aoderelay", Sites: 201, Policy: model.RelayPolicyOpen, Location: "Scandinavia", Focus: ""},
 		{InboxURL: "https://relay.1d4.us/inbox", Software: "activityrelay", Sites: 164, Policy: model.RelayPolicyUnknown, Location: "", Focus: ""},
 		{InboxURL: "https://relay.publicsquare.global/inbox", Software: "aoderelay", Sites: 158, Policy: model.RelayPolicyOpen, Location: "", Focus: "English-primary servers"},
 		{InboxURL: "https://relay.fedi.agency/inbox", Software: "activityrelay", Sites: 119, Policy: model.RelayPolicyOpen, Location: "", Focus: "general"},
@@ -53,9 +54,13 @@ var relays = sync.OnceValue(func() []model.Relay {
 		{InboxURL: "https://relay.shc.kanagawa.jp/inbox", Software: "activityrelay", Sites: 79, Policy: model.RelayPolicyUnknown, Location: "Shonan, Japan", Focus: ""},
 		{InboxURL: "https://de.relay.pfalz.social/inbox", Software: "aoderelay", Sites: 57, Policy: model.RelayPolicyAllowlist, Location: "", Focus: "German"},
 		{InboxURL: "https://pub-relay.shc.kanagawa.jp/inbox", Software: "pub-relay", Sites: 50, Policy: model.RelayPolicyUnknown, Location: "", Focus: ""},
+		{InboxURL: "https://relay.synth.download/inbox", Software: "aoderelay", Sites: 49, Policy: model.RelayPolicyAllowlist, Location: "", Focus: "synths, furry, tech, LGBTQIA+"},
+		{InboxURL: "https://relay.mstdn.ro/inbox", Software: "aoderelay", Sites: 45, Policy: model.RelayPolicyOpen, Location: "", Focus: "Romanian"},
 		{InboxURL: "https://relay.wig.gl/inbox", Software: "activity-relay", Sites: 29, Policy: model.RelayPolicyUnknown, Location: "", Focus: ""},
 		{InboxURL: "https://relay.social.net.ua/inbox", Software: "activityrelay", Sites: 27, Policy: model.RelayPolicyUnknown, Location: "", Focus: ""},
+		{InboxURL: "https://relay.bark.lgbt/inbox", Software: "aoderelay", Sites: 25, Policy: model.RelayPolicyOpen, Location: "", Focus: "furry, LGBTQ+"},
 		{InboxURL: "https://open.relay.social.techniverse.net/inbox", Software: "aoderelay", Sites: 24, Policy: model.RelayPolicyOpen, Location: "Germany, Austria, Switzerland", Focus: ""},
+		{InboxURL: "https://relay.bolha.one/inbox", Software: "aoderelay", Sites: 23, Policy: model.RelayPolicyAllowlist, Location: "", Focus: "Portuguese"},
 		{InboxURL: "https://relay.fedimins.net/inbox", Software: "aoderelay", Sites: 21, Policy: model.RelayPolicyAllowlist, Location: "", Focus: "German-speaking admins"},
 		{InboxURL: "https://relay-new.activitypub.ca/inbox", Software: "activityrelay", Sites: 20, Policy: model.RelayPolicyUnknown, Location: "", Focus: "all posts or chosen hashtags"},
 		{InboxURL: "https://relay.witter.cz/inbox", Software: "activityrelay", Sites: 19, Policy: model.RelayPolicyApproval, Location: "", Focus: "Czech"},
@@ -65,15 +70,15 @@ var relays = sync.OnceValue(func() []model.Relay {
 		{InboxURL: "https://relay.retronerd.at/inbox", Software: "aoderelay", Sites: 14, Policy: model.RelayPolicyOpen, Location: "", Focus: ""},
 		{InboxURL: "https://relay.social.seattle.wa.us/inbox", Software: "activity-relay", Sites: 14, Policy: model.RelayPolicyUnknown, Location: "", Focus: ""},
 		{InboxURL: "https://relay.kryta.app/inbox", Software: "aoderelay", Sites: 11, Policy: model.RelayPolicyOpen, Location: "", Focus: ""},
-		{InboxURL: "https://relay.c.im/inbox", Software: "activityrelay", Sites: 10, Policy: model.RelayPolicyOpen, Location: "", Focus: ""},
 		{InboxURL: "https://relay.universeodon.com/inbox", Software: "aoderelay", Sites: 10, Policy: model.RelayPolicyAllowlist, Location: "", Focus: ""},
 		{InboxURL: "https://relay.fedi.cr/inbox", Software: "aoderelay", Sites: 9, Policy: model.RelayPolicyAllowlist, Location: "Latin America", Focus: "small servers"},
 		{InboxURL: "https://relay.rollenspiel.monster/inbox", Software: "aoderelay", Sites: 8, Policy: model.RelayPolicyAllowlist, Location: "", Focus: "roleplay"},
 		{InboxURL: "https://relay.darmstadt.social/inbox", Software: "activityrelay", Sites: 7, Policy: model.RelayPolicyUnknown, Location: "Rhine-Main, Germany", Focus: "German"},
 		{InboxURL: "https://relay.libori.social/inbox", Software: "aoderelay", Sites: 7, Policy: model.RelayPolicyAllowlist, Location: "", Focus: "church, German-speaking"},
-		{InboxURL: "https://relay-ap.nobigtech.es/inbox", Software: "activityrelay", Sites: 6, Policy: model.RelayPolicyUnknown, Location: "", Focus: "Spanish"},
-		{InboxURL: "https://relay.trvzhk.cc/inbox", Software: "aoderelay", Sites: 5, Policy: model.RelayPolicyOpen, Location: "", Focus: ""},
+		{InboxURL: "https://relay.fro.ge/inbox", Software: "aoderelay", Sites: 7, Policy: model.RelayPolicyOpen, Location: "", Focus: "general"},
+		{InboxURL: "https://relay.organica.social/inbox", Software: "aoderelay", Sites: 7, Policy: model.RelayPolicyAllowlist, Location: "", Focus: "Portuguese, partner instances"},
 		{InboxURL: "https://relay.wansaw.com/inbox", Software: "wansawrelay", Sites: 4, Policy: model.RelayPolicyOpen, Location: "", Focus: "general"},
+		{InboxURL: "https://relay.hadan.social/inbox", Software: "aoderelay", Sites: 4, Policy: model.RelayPolicyOpen, Location: "", Focus: "German"},
 		{InboxURL: "https://relayap.com/inbox", Software: "cf-activity-relay", Sites: 3, Policy: model.RelayPolicyUnknown, Location: "", Focus: "general"},
 		{InboxURL: "https://relay.argentwolf.org/inbox", Software: "activity-relay", Sites: 2, Policy: model.RelayPolicyOpen, Location: "", Focus: "general"},
 		{InboxURL: "https://relay.manalejandro.com/inbox", Software: "cf-activity-relay", Sites: 0, Policy: model.RelayPolicyUnknown, Location: "", Focus: "general"},
