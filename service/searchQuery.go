@@ -287,6 +287,12 @@ func (service *SearchQuery) LoadOrCreate(session data.Session, queryValues url.V
 	return model.NewSearchQuery(), derp.Wrap(err, location, "Locating SearchQuery")
 }
 
+// HasSearchValues returns TRUE if the queryValues describe a search that LoadOrCreate would accept
+func (service *SearchQuery) HasSearchValues(queryValues url.Values) bool {
+	_, isPopulated := service.parseQueryValues(queryValues)
+	return isPopulated
+}
+
 // parseQueryValues normalizes a URL query string into the fields of a SearchQuery
 func (service *SearchQuery) parseQueryValues(queryValues url.Values) (model.SearchQuery, bool) {
 
