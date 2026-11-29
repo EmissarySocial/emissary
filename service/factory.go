@@ -847,11 +847,6 @@ func (factory *Factory) Carpool() *clients.Carpool {
 	return factory.serverFactory.Carpool()
 }
 
-// RelayCatalog returns the server's process-wide relay catalog, which suggests relays to domain owners
-func (factory *Factory) RelayCatalog() *RelayCatalog {
-	return factory.serverFactory.RelayCatalog()
-}
-
 // DigitalDome returns the shared Digital Dome web-application firewall, which
 // tracks and blocks abusive client IP addresses.
 func (factory *Factory) DigitalDome() *dome.Dome {

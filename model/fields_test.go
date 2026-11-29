@@ -70,6 +70,7 @@ func TestFieldProjections(t *testing.T) {
 		{"OutboxMessage", OutboxMessage{}, OutboxMessageFields()},
 		{"OutboxMessageSummary", OutboxMessageSummary{}, OutboxMessageSummaryFields()},
 		{"Privilege", Privilege{}, Privilege{}.Fields()},
+		{"Relay", Relay{}, RelayFields()},
 		{"Response", Response{}, Response{}.Fields()},
 		{"Rule", Rule{}, Rule{}.Fields()},
 		{"RuleSummary", RuleSummary{}, RuleSummaryFields()},

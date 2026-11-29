@@ -20,11 +20,8 @@ func TestRelay_MarkAnswered_ReplicaSet(t *testing.T) {
 	session, err := mongodb.NewServer(database).Session(context.Background())
 	require.NoError(t, err)
 
-	catalog := NewRelayCatalog("https://unused.example/relays.json", "", nil)
-
 	service := NewRelay()
 	service.domainService = &Domain{host: "https://example.com"}
-	service.catalog = func() *RelayCatalog { return catalog }
 	service.queue = func() *queue.Queue { return nil }
 
 	load := func(relay model.Relay) model.Relay {

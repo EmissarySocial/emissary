@@ -3,6 +3,7 @@ package model
 import (
 	"testing"
 
+	"github.com/benpate/delta"
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/require"
 )
@@ -162,6 +163,88 @@ func TestRelay_InboxURLIsFixedOnceSaved(t *testing.T) {
 	require.Equal(t, "https://second.example/inbox", value)
 }
 
+// newCatalogTestRelay returns a relay from the catalog with every detail set, and a state, label, and ID of its own
+func newCatalogTestRelay() Relay {
+
+	result := NewRelay()
+	result.InboxURL = "https://catalog.example/inbox"
+	result.Label = "Catalog label"
+	result.StateID = delta.NewString(RelayStateAccepted)
+	result.IsCustom = true
+	result.Software = "aoderelay"
+	result.Sites = 30
+	result.Policy = RelayPolicyApproval
+	result.Location = "Canada"
+	result.Focus = "tech"
+
+	return result
+}
+
+// TestRelay_HasCatalogDetails compares the five details, and nothing else
+func TestRelay_HasCatalogDetails(t *testing.T) {
+
+	catalogRelay := newCatalogTestRelay()
+
+	// A stored relay with the same details matches, whatever its own inbox, state, label, and ID
+	relay := NewRelay()
+	relay.InboxURL = "https://mine.example/inbox"
+	relay.Label = "Mine"
+	relay.Software = catalogRelay.Software
+	relay.Sites = catalogRelay.Sites
+	relay.Policy = catalogRelay.Policy
+	relay.Location = catalogRelay.Location
+	relay.Focus = catalogRelay.Focus
+	require.True(t, relay.HasCatalogDetails(catalogRelay))
+
+	// Any one changed detail does not, including a detail the catalog cleared
+	for name, change := range map[string]func(*Relay){
+		"software":       func(changed *Relay) { changed.Software = "activityrelay" },
+		"sites":          func(changed *Relay) { changed.Sites = 31 },
+		"policy":         func(changed *Relay) { changed.Policy = RelayPolicyOpen },
+		"location":       func(changed *Relay) { changed.Location = "Japan" },
+		"focus":          func(changed *Relay) { changed.Focus = "general" },
+		"cleared focus":  func(changed *Relay) { changed.Focus = "" },
+		"no sites":       func(changed *Relay) { changed.Sites = 0 },
+		"unknown policy": func(changed *Relay) { changed.Policy = RelayPolicyUnknown },
+	} {
+		changed := catalogRelay
+		change(&changed)
+		require.False(t, relay.HasCatalogDetails(changed), name)
+	}
+}
+
+// TestRelay_SetCatalogDetails copies the five details, and leaves every other field alone
+func TestRelay_SetCatalogDetails(t *testing.T) {
+
+	catalogRelay := newCatalogTestRelay()
+
+	relay := NewRelay()
+	relay.InboxURL = "https://mine.example/inbox"
+	relay.Label = "Mine"
+	relay.StateID = delta.NewString(RelayStatePending)
+	relay.FollowActivityID = "https://example.com/follow"
+	relay.CreateDate = 1
+	relay.Sites = 5
+	relay.Focus = "stale focus"
+
+	expected := relay
+	expected.Software = catalogRelay.Software
+	expected.Sites = catalogRelay.Sites
+	expected.Policy = catalogRelay.Policy
+	expected.Location = catalogRelay.Location
+	expected.Focus = catalogRelay.Focus
+
+	relay.SetCatalogDetails(catalogRelay)
+	require.Equal(t, expected, relay)
+	require.True(t, relay.HasCatalogDetails(catalogRelay))
+	require.Equal(t, RelayStateAccepted, catalogRelay.StateID.Value(), "the catalog relay is only read")
+
+	// A catalog relay with no details clears them
+	relay.SetCatalogDetails(Relay{})
+	require.True(t, relay.HasCatalogDetails(Relay{}))
+	require.Equal(t, "Mine", relay.Label)
+}
+
 // TestRelay_InboxHost reads the hostname out of the inbox URL
 func TestRelay_InboxHost(t *testing.T) {
 
@@ -196,6 +279,23 @@ func TestRelay_WebsiteURL(t *testing.T) {
 		relay := NewRelay()
 		relay.InboxURL = inbox
 		require.Equal(t, expected, relay.WebsiteURL(), "inbox %q", inbox)
+	}
+}
+
+// TestRelay_PolicyLabel pins the words the Relays page shows for each policy
+func TestRelay_PolicyLabel(t *testing.T) {
+
+	table := map[string]string{
+		RelayPolicyOpen:      "Open to all",
+		RelayPolicyApproval:  "Operator approves each site",
+		RelayPolicyAllowlist: "Ask the operator first",
+		RelayPolicyUnknown:   "Policy not stated",
+		"":                   "Policy not stated",
+		"something-new":      "Policy not stated",
+	}
+
+	for policy, expected := range table {
+		require.Equal(t, expected, Relay{Policy: policy}.PolicyLabel(), "policy %q", policy)
 	}
 }
 

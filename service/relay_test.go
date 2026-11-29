@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"sort"
 	"strings"
 	"testing"
@@ -269,15 +270,12 @@ func (s relaySession) Context() context.Context { return s.ctx }
 // Close implements the data.Session interface. The stub holds no resources to release.
 func (s relaySession) Close() {}
 
-// newTestRelayService returns a Relay service for https://example.com whose catalog lists the provided
-// relays, and a session whose queued tasks the test can drain
-func newTestRelayService(catalog ...model.RelayCatalogEntry) (*Relay, relaySession) {
-
-	relayCatalog := NewRelayCatalog("https://unused.example/relays.json", "", catalog)
+// newTestRelayService returns a Relay service for https://example.com, and a session whose queued
+// tasks the test can drain
+func newTestRelayService() (*Relay, relaySession) {
 
 	service := NewRelay()
 	service.domainService = &Domain{host: "https://example.com"}
-	service.catalog = func() *RelayCatalog { return relayCatalog }
 	service.queue = func() *queue.Queue { return nil }
 	service.allowPrivateIPs = func() bool { return false }
 
@@ -497,6 +495,62 @@ func TestRelay_SaveRequiresAnHTTPSInbox(t *testing.T) {
 		require.Empty(t, session.collection.records)
 		require.Empty(t, session.tasks.Drain())
 	}
+}
+
+// TestIsRelayInboxURL pins which inbox URLs a relay may have
+func TestIsRelayInboxURL(t *testing.T) {
+
+	table := map[string]bool{
+		"https://relay.example/inbox":                        true,
+		"https://relay.example:8443/inbox":                   true,
+		"https://relay.example":                              true,
+		"https://relay.example/actor/inbox/":                 true,
+		"":                                                   false,
+		"relay.example/inbox":                                false,
+		"http://relay.example/inbox":                         false,
+		"HTTPS://relay.example/inbox":                        true,
+		"ftp://relay.example/inbox":                          false,
+		"https:///inbox":                                     false,
+		"https:relay.example/inbox":                          false,
+		"https://user@relay.example/inbox":                   false,
+		"https://user:secret@relay.example/inbox":            false,
+		"https://relay.example/inbox?token=1":                false,
+		"https://relay.example/inbox?":                       false,
+		"https://relay.example/inbox#fragment":               false,
+		"https://relay.example/\x00inbox":                    false,
+		"https://relay.example/" + strings.Repeat("a", 1024): false,
+	}
+
+	for value, expected := range table {
+		require.Equal(t, expected, isRelayInboxURL(value), "%q", value)
+	}
+}
+
+// FuzzIsRelayInboxURL confirms that an accepted inbox is always an https URL with a host and nothing extra
+func FuzzIsRelayInboxURL(f *testing.F) {
+
+	f.Add("https://relay.example/inbox")
+	f.Add("https://user@relay.example/inbox")
+	f.Add("https://relay.example/inbox?x#y")
+	f.Add("http://relay.example")
+	f.Add("https:relay.example")
+	f.Add("\xff\xfe")
+
+	f.Fuzz(func(t *testing.T, value string) {
+
+		if !isRelayInboxURL(value) {
+			return
+		}
+
+		parsed, err := url.Parse(value)
+		require.NoError(t, err)
+		require.Equal(t, "https", parsed.Scheme)
+		require.NotEmpty(t, parsed.Hostname())
+		require.Nil(t, parsed.User)
+		require.Empty(t, parsed.RawQuery)
+		require.Empty(t, parsed.Fragment)
+		require.LessOrEqual(t, len(value), relayInboxMaxLength)
+	})
 }
 
 // TestRelay_SaveTrimsTheInbox confirms that pasted whitespace does not make a second copy of a relay
@@ -806,42 +860,49 @@ func TestRelay_IsAModelService(t *testing.T) {
 	require.Equal(t, int64(1), count)
 }
 
-// TestRelay_SaveFlagsCustomRelays marks a new relay custom unless the catalog lists it, and never changes the flag afterward
+// storeCatalogRelay writes a catalog relay straight into the session's collection, as SyncCatalog does
+func storeCatalogRelay(t *testing.T, session relaySession, inboxURL string) model.Relay {
+
+	t.Helper()
+
+	relay := model.NewRelay()
+	relay.InboxURL = inboxURL
+	relay.Label = relay.InboxHost()
+	require.NoError(t, session.collection.Save(&relay, "Added from the relay catalog"))
+
+	return relay
+}
+
+// TestRelay_SaveFlagsCustomRelays marks every relay that Save creates custom, and never moves a catalog relay
 func TestRelay_SaveFlagsCustomRelays(t *testing.T) {
 
-	service, session := newTestRelayService(model.RelayCatalogEntry{Inbox: "https://listed.example/inbox"})
+	service, session := newTestRelayService()
 
-	listed := service.New()
-	listed.InboxURL = "https://listed.example/inbox"
-	require.NoError(t, service.Save(session, &listed, "added from the catalog"))
-	require.False(t, loadRelay(t, service, session, listed.RelayID).IsCustom)
-
+	// A caller cannot create a catalog relay through Save
 	custom := service.New()
 	custom.InboxURL = "https://custom.example/inbox"
-	custom.IsCustom = false // A new relay's flag is decided by the catalog, not by the caller
+	custom.IsCustom = false
 	require.NoError(t, service.Save(session, &custom, "added by hand"))
 	require.True(t, loadRelay(t, service, session, custom.RelayID).IsCustom)
 
-	// A catalog that changes later does not move a saved relay from one kind to the other
-	emptyCatalog := NewRelayCatalog("https://unused.example/relays.json", "", nil)
-	service.catalog = func() *RelayCatalog { return emptyCatalog }
-
+	// A catalog relay stays one through a save
+	listed := storeCatalogRelay(t, session, "https://listed.example/inbox")
 	stored := loadRelay(t, service, session, listed.RelayID)
-	require.NoError(t, service.Save(session, &stored, "saved after the catalog dropped it"))
+	require.NoError(t, service.Save(session, &stored, "switched"))
 	require.False(t, loadRelay(t, service, session, listed.RelayID).IsCustom)
+
+	// RULE: A catalog inbox typed into the add form is refused, because the catalog already holds it
+	duplicate := service.New()
+	duplicate.InboxURL = "https://listed.example/inbox"
+	require.True(t, derp.IsValidationError(service.Save(session, &duplicate, "added by hand")))
 }
 
 // TestRelay_SaveKeepsCatalogRelaysLabelledByHost renames only custom relays
 func TestRelay_SaveKeepsCatalogRelaysLabelledByHost(t *testing.T) {
 
-	service, session := newTestRelayService(model.RelayCatalogEntry{Inbox: "https://listed.example/inbox"})
+	service, session := newTestRelayService()
 
-	listed := service.New()
-	listed.InboxURL = "https://listed.example/inbox"
-	listed.Label = "Typed into the add form"
-	require.NoError(t, service.Save(session, &listed, "added"))
-	require.Equal(t, "listed.example", loadRelay(t, service, session, listed.RelayID).Label)
-
+	listed := storeCatalogRelay(t, session, "https://listed.example/inbox")
 	stored := loadRelay(t, service, session, listed.RelayID)
 	stored.Label = "Renamed"
 	require.NoError(t, service.Save(session, &stored, "renamed"))
@@ -857,10 +918,10 @@ func TestRelay_SaveKeepsCatalogRelaysLabelledByHost(t *testing.T) {
 // TestRelay_DeleteRefusesCatalogRelays leaves a catalog relay saved, subscribed, and silent when asked to delete it
 func TestRelay_DeleteRefusesCatalogRelays(t *testing.T) {
 
-	service, session := newTestRelayService(model.RelayCatalogEntry{Inbox: "https://listed.example/inbox"})
+	service, session := newTestRelayService()
 
-	relay := service.New()
-	relay.InboxURL = "https://listed.example/inbox"
+	listed := storeCatalogRelay(t, session, "https://listed.example/inbox")
+	relay := loadRelay(t, service, session, listed.RelayID)
 	switchRelay(t, service, &relay, true)
 	require.NoError(t, service.Save(session, &relay, "on"))
 	_ = session.tasks.Drain() // Only the delete below is under test

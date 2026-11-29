@@ -10,6 +10,7 @@ import (
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
+	"github.com/EmissarySocial/emissary/tools/dataset"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
 	mongodb "github.com/benpate/data-mongo"
@@ -830,4 +831,51 @@ func TestDomain_Save_ReachesAnotherServer(t *testing.T) {
 	updated.Label = "Second"
 	require.NoError(t, saving.Save(session, &updated, "test"))
 	require.Eventually(t, func() bool { return watching.Cached().Label == "Second" }, 10*time.Second, 20*time.Millisecond)
+}
+
+// TestDomain_SyncRelayCatalog_ReplicaSet writes the catalog that ships with Emissary into a domain's database
+func TestDomain_SyncRelayCatalog_ReplicaSet(t *testing.T) {
+
+	database := newDomainTestDatabase(t)
+	queries.SyncDomainIndexes(context.Background(), database)
+
+	relayService := NewRelay()
+
+	service := NewDomain()
+	service.relayService = &relayService
+	service.newSession = func(timeout time.Duration) (data.Session, context.CancelFunc, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		session, err := mongodb.NewServer(database).Session(ctx)
+		return session, cancel, err
+	}
+
+	// Run twice, as two starts would: the second adds nothing
+	service.syncRelayCatalog()
+	service.syncRelayCatalog()
+
+	session, err := mongodb.NewServer(database).Session(context.Background())
+	require.NoError(t, err)
+
+	relays, err := relayService.Query(session, exp.All())
+	require.NoError(t, err)
+	require.Len(t, relays, len(dataset.Relays()))
+
+	for _, relay := range relays {
+		require.False(t, relay.IsCustom)
+		require.False(t, relay.IsActive())
+	}
+}
+
+// TestDomain_SyncRelayCatalog_NoDatabase reports a failed connection and returns, so the domain still starts
+func TestDomain_SyncRelayCatalog_NoDatabase(t *testing.T) {
+
+	relayService := NewRelay()
+
+	service := NewDomain()
+	service.relayService = &relayService
+	service.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
+		return nil, func() {}, derp.Internal("test", "no database")
+	}
+
+	require.NotPanics(t, service.syncRelayCatalog)
 }

@@ -29,10 +29,6 @@ type ServerFactory interface {
 	// is created once and never replaced, so it is safe to capture.
 	Carpool() *clients.Carpool
 
-	// RelayCatalog returns the process-wide relay catalog that every domain's Relays page reads.  It is
-	// created once and never replaced, so it is safe to capture.
-	RelayCatalog() *RelayCatalog
-
 	// Queue returns the CURRENT task queue.  Domain factories must read it through this getter on
 	// every use -- never capture the pointer -- because a config reload can rebuild the queue,
 	// and a captured pointer then publishes tasks into a stopped queue that silently drops them.

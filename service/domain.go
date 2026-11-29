@@ -13,6 +13,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/service/providers"
+	"github.com/EmissarySocial/emissary/tools/dataset"
 	"github.com/EmissarySocial/emissary/tools/random"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
@@ -43,6 +44,7 @@ type Domain struct {
 	withTransaction     func(context.Context, data.TransactionCallbackFunc) (any, error)
 	providerService     *Provider
 	registrationService *Registration
+	relayService        *Relay
 	steranko            func(data.Session) *steranko.Steranko
 	themeService        *Theme
 	userService         *User
@@ -80,6 +82,7 @@ func (service *Domain) Refresh(factory *Factory) {
 	service.withTransaction = factory.WithTransaction
 	service.providerService = factory.Provider()
 	service.registrationService = factory.Registration()
+	service.relayService = factory.Relay()
 	service.steranko = factory.Steranko
 	service.themeService = factory.Theme()
 	service.userService = factory.User()
@@ -154,6 +157,9 @@ func (service *Domain) Start() error {
 
 		// After any necessary upgrades, sync the indexes for the domain collection
 		queries.SyncDomainIndexes(ctx, database)
+
+		// RULE: After the indexes, because the unique inbox index is what stops two servers adding one relay twice
+		service.syncRelayCatalog()
 	}()
 
 	return nil
@@ -235,6 +241,26 @@ func (service *Domain) stampHostname(session data.Session) error {
 	}
 
 	return nil
+}
+
+// syncRelayCatalog brings this domain's catalog relays into line with the catalog built into Emissary.
+// A failure is reported, and never stops the domain from starting.
+func (service *Domain) syncRelayCatalog() {
+
+	const location = "service.Domain.syncRelayCatalog"
+
+	session, cancel, err := service.newSession(time.Minute)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Connecting to database"))
+		return
+	}
+
+	defer cancel()
+
+	if err := service.relayService.SyncCatalog(session, dataset.Relays()); err != nil {
+		derp.Report(derp.Wrap(err, location, "Syncing the relay catalog"))
+	}
 }
 
 // needsHostnameStamp reports whether the stored hostname must be rewritten to match the configured

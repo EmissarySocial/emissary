@@ -27,6 +27,11 @@ type Relay struct {
 	StateDate        int64              `json:"stateDate"        bson:"stateDate"`        // Unix epoch (seconds) of the last change to StateID
 	FollowActivityID string             `json:"followActivityId" bson:"followActivityId"` // ID of the Follow currently sent to the relay, if any
 	IsCustom         bool               `json:"isCustom"         bson:"isCustom"`         // TRUE if an owner added this relay by hand, FALSE if it came from the relay catalog
+	Software         string             `json:"software"         bson:"software"`         // Software the relay runs, copied from the relay catalog
+	Sites            int                `json:"sites"            bson:"sites"`            // Number of sites the relay served when the catalog surveyed it
+	Policy           string             `json:"policy"           bson:"policy"`           // Who may subscribe, one of the RelayPolicy* constants, copied from the relay catalog
+	Location         string             `json:"location"         bson:"location"`         // Place the relay serves, if the catalog names one
+	Focus            string             `json:"focus"            bson:"focus"`            // Audience, language, or subject the relay states, if the catalog names one
 
 	// Embed journal to track changes
 	journal.Journal `json:"-" bson:",inline"`
@@ -38,6 +43,36 @@ func NewRelay() Relay {
 		RelayID: primitive.NewObjectID(),
 		StateID: delta.NewString(RelayStateOff),
 	}
+}
+
+// RelayFields returns the database fields that the Relays page reads
+func RelayFields() []string {
+	return []string{"_id", "label", "inboxUrl", "stateId", "isCustom", "software", "sites", "policy", "location", "focus"}
+}
+
+// Fields returns the database fields that the Relays page reads, and implements the FieldLister interface
+func (relay Relay) Fields() []string {
+	return RelayFields()
+}
+
+// HasCatalogDetails returns TRUE if this Relay carries every detail of the relay from the catalog.
+// The inbox, state, label, and ID are not details, so they are not compared.
+func (relay Relay) HasCatalogDetails(catalogRelay Relay) bool {
+	return (relay.Software == catalogRelay.Software) &&
+		(relay.Sites == catalogRelay.Sites) &&
+		(relay.Policy == catalogRelay.Policy) &&
+		(relay.Location == catalogRelay.Location) &&
+		(relay.Focus == catalogRelay.Focus)
+}
+
+// SetCatalogDetails copies the details of the relay from the catalog onto this Relay,
+// and leaves its inbox, state, label, and ID alone
+func (relay *Relay) SetCatalogDetails(catalogRelay Relay) {
+	relay.Software = catalogRelay.Software
+	relay.Sites = catalogRelay.Sites
+	relay.Policy = catalogRelay.Policy
+	relay.Location = catalogRelay.Location
+	relay.Focus = catalogRelay.Focus
 }
 
 // ID returns the unique ID of this Relay, and is required to implement the data.Object interface
@@ -78,6 +113,24 @@ func (relay Relay) WebsiteURL() string {
 
 	// Rebuilt from the scheme and host alone, so no user info, path, or query reaches the link
 	return parsed.Scheme + "://" + parsed.Host
+}
+
+// PolicyLabel returns a human-friendly description of who may subscribe to this relay
+func (relay Relay) PolicyLabel() string {
+
+	switch relay.Policy {
+
+	case RelayPolicyOpen:
+		return "Open to all"
+
+	case RelayPolicyApproval:
+		return "Operator approves each site"
+
+	case RelayPolicyAllowlist:
+		return "Ask the operator first"
+	}
+
+	return "Policy not stated"
 }
 
 // IsActive returns TRUE if this domain wants to publish to this relay, whether or not the relay has answered yet

@@ -2,6 +2,7 @@ package service
 
 import (
 	"iter"
+	"net/url"
 	"strings"
 	"time"
 
@@ -18,10 +19,12 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// relayInboxMaxLength matches the longest inbox URL that model.RelaySchema accepts
+const relayInboxMaxLength = 1024
+
 // Relay service manages this domain's subscriptions to Mastodon-style relays (RELAYS §1.1)
 type Relay struct {
 	domainService   *Domain
-	catalog         func() *RelayCatalog
 	queue           func() *queue.Queue
 	sendLocator     func(data.Session) SendLocator
 	allowPrivateIPs func() bool
@@ -39,7 +42,6 @@ func NewRelay() Relay {
 // Refresh updates this service with the latest configuration values
 func (service *Relay) Refresh(factory *Factory) {
 	service.domainService = factory.Domain()
-	service.catalog = factory.RelayCatalog
 	service.queue = factory.Queue
 	service.sendLocator = factory.SendLocator
 	service.allowPrivateIPs = factory.ActivityStream().AllowPrivateIPs
@@ -123,11 +125,10 @@ func (service *Relay) Save(session data.Session, relay *model.Relay, note string
 		return derp.Validation("A relay's inbox must be an https URL, such as https://relay.example/inbox", location)
 	}
 
-	// RULE: A new relay is custom unless the catalog lists its inbox.  No form writes the flag,
-	// so it never changes after the first save.
+	// RULE: Every relay that Save creates is custom.  Only SyncCatalog writes catalog relays, and
+	// no form writes the flag, so it never changes after the first save.
 	if relay.IsNew() {
-		_, isListed := service.catalog().Snapshot().Find(relay.InboxURL)
-		relay.IsCustom = !isListed
+		relay.IsCustom = true
 	}
 
 	// RULE: Only a custom relay can be renamed.  A catalog relay is always labelled by its host.
@@ -169,6 +170,46 @@ func (service *Relay) Save(session data.Session, relay *model.Relay, note string
 	}
 
 	return nil
+}
+
+// isRelayInboxURL returns TRUE if the value is an https URL with a host, and no user info, query, or fragment
+func isRelayInboxURL(value string) bool {
+
+	if len(value) > relayInboxMaxLength {
+		return false
+	}
+
+	parsed, err := url.Parse(value)
+
+	if err != nil {
+		return false
+	}
+
+	if parsed.Scheme != "https" {
+		return false
+	}
+
+	if parsed.Hostname() == "" {
+		return false
+	}
+
+	if parsed.Opaque != "" {
+		return false
+	}
+
+	if parsed.User != nil {
+		return false
+	}
+
+	if parsed.RawQuery != "" {
+		return false
+	}
+
+	if parsed.ForceQuery {
+		return false
+	}
+
+	return parsed.Fragment == ""
 }
 
 // requireUniqueInbox returns a validation error if another live Relay already uses this Relay's inbox
