@@ -136,6 +136,9 @@ func SetupDomainDelete(factory *server.SetupFactory) echo.HandlerFunc {
 		// Get the domain ID
 		domainID := ctx.Param("domain")
 
+		// Unsubscribe from relays while the domain can still sign, or they keep sending it posts
+		unsubscribeDomainRelays(factory, domainID)
+
 		// Delete the domain
 		if err := factory.DeleteDomain(domainID); err != nil {
 			return derp.Wrap(err, "handler.SetupDomainDelete", "Deleting domain")
@@ -145,6 +148,38 @@ func SetupDomainDelete(factory *server.SetupFactory) echo.HandlerFunc {
 		build.RefreshPage(ctx)
 		return ctx.NoContent(http.StatusOK)
 	}
+}
+
+// unsubscribeDomainRelays sends an Undo to every relay the domain is subscribed to.  It is
+// best-effort: a domain that cannot be reached is reported, and is still deleted.
+func unsubscribeDomainRelays(factory *server.SetupFactory, domainID string) {
+
+	const location = "handler.unsubscribeDomainRelays"
+
+	domainConfig, err := factory.FindDomain(domainID)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Finding domain", domainID))
+		return
+	}
+
+	domainFactory, err := factory.ByHostname(domainConfig.Hostname)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading domain", domainConfig.Hostname))
+		return
+	}
+
+	session, cancel, err := domainFactory.Session(time.Minute)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Opening database session", domainConfig.Hostname))
+		return
+	}
+
+	defer cancel()
+
+	domainFactory.Relay().UnsubscribeAll(session)
 }
 
 // SetupDomainSigninPost signs you in to the requested domain as an administrator

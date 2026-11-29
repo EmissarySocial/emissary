@@ -1,0 +1,30 @@
+<!-- One model.Relay on this domain, from the catalog or added by hand. -->
+<tr role="link" hx-get="/admin/relays/{{.ID}}/edit" class="clickable">
+	<!-- A label drawn as a button; a click on it opens the editor with the rest of the row. -->
+	<td class="nowrap">
+		{{- if .IsActive -}}
+			<span class="text-green bold">ON</span>
+		{{- else -}}
+			<span class="">OFF</span>
+		{{- end -}}
+	</td>
+	<td>
+		<div class="bold">{{.Label}}</div>
+		<div class="text-sm text-gray">
+			{{- $separator := "" -}}
+			{{- if ne .Label .InboxHost -}}
+				{{.InboxHost}}{{$separator = " · "}}
+			{{- end -}}
+			{{- if .IsCustom -}}
+				{{$separator}}Custom relay{{$separator = " · "}}
+			{{- end -}}
+			{{- if .IsActive -}}
+				{{$separator}}{{.StateLabel}}
+			{{- end -}}
+		</div>
+	</td>
+	<!--td class="align-right">{{if not .IsCustom}}{{.Sites}}{{end}}</td-->
+	<td class="hide md:show">{{.Location}}</td>
+	<td class="hide md:show">{{.Focus}}</td>
+	<td>{{if not .IsCustom}}{{.PolicyLabel}}{{end}}</td>
+</tr>
