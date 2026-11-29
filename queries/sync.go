@@ -170,6 +170,10 @@ func SyncDomainIndexes(ctx context.Context, session *mongo.Database) { // NOSONA
 		derp.Report(err)
 	}
 
+	if err := sync.Relay(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
 	if err := sync.Response(ctx, session); err != nil {
 		derp.Report(err)
 	}
