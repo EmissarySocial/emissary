@@ -8,11 +8,11 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/exp"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -27,25 +27,11 @@ func newAttachmentTestSession(t *testing.T) data.Session {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: Transactions need a replica set
+	mongotest.RequireReplicaSet(t, attachmentTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(attachmentTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + attachmentTestConnection)
-	}
-
-	// RULE: Transactions need a replica set, and a standalone server names none
-	hello := bson.M{}
-	if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil || hello["setName"] == nil {
-		_ = client.Disconnect(ctx) // Nothing to report: the test is skipped either way
-		t.Skip("Skipping: no MongoDB replica set at " + attachmentTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(attachmentTestConnection))
+	require.NoError(t, err)
 
 	database := client.Database("emissary_attachmenttest_" + primitive.NewObjectID().Hex())
 

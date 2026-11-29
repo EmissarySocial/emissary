@@ -11,6 +11,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/EmissarySocial/emissary/tools/ashash"
 	"github.com/EmissarySocial/emissary/tools/asrules"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/derp"
@@ -215,32 +216,18 @@ func newCycleTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: The cache write runs in a transaction, which a standalone server refuses
+	mongotest.RequireReplicaSet(t, cycleTestConnection)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	client, err := mongo.Connect(ctx, options.Client().ApplyURI(cycleTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + cycleTestConnection)
-	}
+	require.NoError(t, err)
 
 	t.Cleanup(func() {
 		_ = client.Disconnect(context.Background())
 	})
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("Skipping: no MongoDB at " + cycleTestConnection)
-	}
-
-	// RULE: The cache write runs in a transaction, which a standalone server refuses
-	var hello bson.M
-	if err := client.Database("admin").RunCommand(ctx, bson.M{"hello": 1}).Decode(&hello); err != nil || hello["setName"] == nil {
-		t.Skip("Skipping: MongoDB at " + cycleTestConnection + " is not a replica set")
-	}
 
 	// A per-test database name keeps parallel runs, and the real cache, well clear of this
 	database := client.Database("cycle_test_" + primitive.NewObjectID().Hex())

@@ -4,7 +4,6 @@ import (
 	"context"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/tools/dataset"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
 	mongodb "github.com/benpate/data-mongo"
@@ -22,7 +22,6 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -105,21 +104,11 @@ func newDomainTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
-
-	// RULE: The replica set is probed once per test binary.  Without a server, every probe waits
-	// out its timeout, and about a hundred of them push this package past CI's ten minutes.
-	if reason := domainTestReplicaSet(); reason != "" {
-		t.Skip(reason)
-	}
+	// RULE: Change streams need a replica set
+	mongotest.RequireReplicaSet(t, domainTestConnection)
 
 	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(domainTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + domainTestConnection)
-	}
+	require.NoError(t, err)
 
 	database := client.Database("emissary_domaintest_" + primitive.NewObjectID().Hex())
 
@@ -132,37 +121,6 @@ func newDomainTestDatabase(t *testing.T) *mongo.Database {
 
 	return database
 }
-
-// domainTestReplicaSet returns why the local MongoDB replica set cannot be used, or "" when it can.
-// It runs once per test binary, and every later call returns the first answer.
-var domainTestReplicaSet = sync.OnceValue(func() string {
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(domainTestConnection))
-
-	if err != nil {
-		return "Skipping: no MongoDB at " + domainTestConnection
-	}
-
-	defer func() {
-		_ = client.Disconnect(context.Background()) // Nothing to report: the probe's answer is already known
-	}()
-
-	// RULE: Change streams need a replica set, and a standalone server names none
-	hello := bson.M{}
-
-	if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil {
-		return "Skipping: no MongoDB replica set at " + domainTestConnection
-	}
-
-	if hello["setName"] == nil {
-		return "Skipping: no MongoDB replica set at " + domainTestConnection
-	}
-
-	return "" // Replica set, assemble!
-})
 
 // newReplicaSetSession returns a session on a throwaway database in the local replica set, and the
 // server it came from, for tests that need a real BSON round trip (see AGENTS.md).

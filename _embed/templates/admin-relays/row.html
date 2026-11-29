@@ -1,6 +1,6 @@
 <!-- One model.Relay on this domain, from the catalog or added by hand. -->
 <tr role="link" hx-get="/admin/relays/{{.ID}}/edit" class="clickable">
-	<!-- A label drawn as a button; a click on it opens the editor with the rest of the row. -->
+	<!-- The state's icon, which is not a control: a click on it opens the editor with the rest of the row. -->
 	<td class="nowrap text-lg">
 		{{- if .IsActive -}}
 			<i class="bi bi-check-circle-fill text-green" aria-label="Active"></i>

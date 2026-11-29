@@ -50,6 +50,10 @@ Two traps sit below the call site. The standard library's `*url.Error` quotes th
 
 A Go client connecting to a single-node replica set from the host will otherwise try to reach the node by its advertised replica-set name and hang until timeout, with no useful error. Every local connect string — config, tests, `mongosh` one-liners — needs the flag.
 
+## A test reaches MongoDB through `tools/mongotest`
+
+CI runs without a MongoDB server, and a probe of an address with nothing behind it waits out its whole five-second timeout before it fails. Every test helper used to probe on its own, so in the CI run of 2026-11-28, 311 tests each waited five seconds: `service` passed its ten-minute limit, and four more packages took three to four minutes each. A helper calls `mongotest.Require` or `mongotest.RequireReplicaSet` before `mongo.Connect`, and that package asks each address once per test binary ([tools/mongotest](tools/mongotest/README.md)). Never write a probe of your own.
+
 ## Never run `go mod tidy` while a local `replace` is in `go.mod`
 
 Emissary regularly consumes `benpate/*` and `EmissarySocial/*` libraries from local working copies while a fix waits for a tag. `go mod tidy` rewrites `go.sum` and the require block against those local trees, which produces a `go.mod` that cannot build for anyone else and is easy to commit by accident. If tidy is genuinely needed, drop the replaces first — and never keep its rewrite silently.

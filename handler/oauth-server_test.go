@@ -13,6 +13,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/emissary/tools/dataset"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
@@ -23,7 +24,6 @@ import (
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -861,25 +861,11 @@ func newOAuthTestServer(t *testing.T) (data.Server, data.Session) {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: Transactions need a replica set
+	mongotest.RequireReplicaSet(t, oauthTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(oauthTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + oauthTestConnection)
-	}
-
-	// RULE: Transactions need a replica set, and a standalone server names none
-	hello := bson.M{}
-	if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil || hello["setName"] == nil {
-		_ = client.Disconnect(ctx) // Nothing to report: the test is skipped either way
-		t.Skip("Skipping: no MongoDB replica set at " + oauthTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(oauthTestConnection))
+	require.NoError(t, err)
 
 	database := client.Database("emissary_oauthtest_" + primitive.NewObjectID().Hex())
 

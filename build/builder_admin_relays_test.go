@@ -364,14 +364,14 @@ func TestRelayRow(t *testing.T) {
 	listed.SetCatalogDetails(model.Relay{Sites: 30, Policy: model.RelayPolicyOpen, Location: "Canada", Focus: "general"})
 	rendered := renderRelayTemplate(t, "row", listed)
 
-	require.Contains(t, rendered, `<tr role="link" hx-get="/admin/relays/`+listed.RelayID.Hex()+`/edit" class="clickable"> <td class="nowrap text-lg"><i class="bi bi-circle-fill text-light-gray"></i></td>`, "the state icon is the first cell")
+	require.Contains(t, rendered, `<tr role="link" hx-get="/admin/relays/`+listed.RelayID.Hex()+`/edit" class="clickable"> <td class="nowrap text-lg"><i class="bi bi-circle-fill text-light-gray" aria-label="Inactive"></i></td>`, "the state icon is the first cell, and names the state")
 	require.Contains(t, rendered, `<div class="bold">relay.example</div> <div class="text-sm text-gray"></div> </td> <td class="hide md:show">Canada</td> <td class="hide md:show">general</td> <td>Open to all</td> </tr>`, "no server count between the label and the location")
 
 	// Switched on, it says how the relay answered
 	listed.StateID.Set(model.RelayStateAccepted)
 	rendered = renderRelayTemplate(t, "row", listed)
 
-	require.Contains(t, rendered, `<td class="nowrap text-lg"><i class="bi bi-check-circle-fill text-green"></i></td>`)
+	require.Contains(t, rendered, `<td class="nowrap text-lg"><i class="bi bi-check-circle-fill text-green" aria-label="Active"></i></td>`)
 	require.Contains(t, rendered, `<div class="text-sm text-gray">Connected</div>`)
 
 	// A custom relay says so, shows its host beside a label of its own, and leaves the catalog's columns empty
@@ -395,7 +395,7 @@ func TestRelayIndex(t *testing.T) {
 	_, err := parsed.New("menubar").Parse(`<div class="app-content">`)
 	require.NoError(t, err)
 
-	heading := `<th scope="col" role="link" tabindex="0" hx-trigger="click, keyup[key=='Enter']" hx-get="/admin/relays/index?sort=`
+	heading := `<th scope="col" role="link" hx-get="/admin/relays/index?sort=`
 
 	// The page opens with the most servers first, though no heading shows the count, and the state's heading has no text
 	sorts := []option.SortOption{}
@@ -458,7 +458,7 @@ func TestRelayState(t *testing.T) {
 	for state, explanation := range explanations {
 		relay := newTestRelay("Example", "https://relay.example/inbox", state)
 		rendered := renderRelayTemplate(t, "state", newTestRelayBuilder(t, factory, &relay))
-		require.Contains(t, rendered, `<tr> <td scope="row" class="nowrap">Status</td> <td> <span class="bold">`+relay.StateLabel()+`.</span> `+explanation, "state %s", state)
+		require.Contains(t, rendered, `<tr> <td class="nowrap">Status</td> <td> <span class="bold">`+relay.StateLabel()+`.</span> `+explanation, "state %s", state)
 	}
 
 	off := newTestRelay("Example", "https://relay.example/inbox", model.RelayStateOff)
@@ -488,7 +488,7 @@ func TestRelayView(t *testing.T) {
 	// Switched on, it says how the relay answered
 	listed.StateID.Set(model.RelayStateAccepted)
 	rendered = renderRelayTemplate(t, "view", newTestRelayBuilder(t, factory, &listed), "state")
-	require.Contains(t, rendered, `<td scope="row" class="nowrap">Status</td> <td> <span class="bold">Connected.</span>`)
+	require.Contains(t, rendered, `<td class="nowrap">Status</td> <td> <span class="bold">Connected.</span>`)
 
 	// A catalog relay that names no place, focus, or software leaves those rows out
 	plain := newTestRelay("plain.example", "https://plain.example/inbox", model.RelayStateOff)
@@ -510,7 +510,7 @@ func TestRelayEdit(t *testing.T) {
 	require.Contains(t, rendered, "My Relay</h1>")
 	require.Contains(t, rendered, `<tr> <td class="nowrap">Website</td> <td><a href="http://custom.example:8080" target="_blank" rel="noopener noreferrer">http://custom.example:8080</a></td> </tr>`)
 	require.Contains(t, rendered, `<td class="nowrap">Inbox</td> <td> <div>http://custom.example:8080/inbox</div> <div class="text-sm text-gray">A custom relay.`)
-	require.Contains(t, rendered, `<td scope="row" class="nowrap">Status</td> <td> <span class="bold">Refused.</span>`)
+	require.Contains(t, rendered, `<td class="nowrap">Status</td> <td> <span class="bold">Refused.</span>`)
 
 	// An inbox that is not a web address gets no website link
 	unlinked := newCustomTestRelay("Odd", "relay.example/inbox", model.RelayStateOff)

@@ -15,6 +15,7 @@ import (
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/service"
 	derpconsole "github.com/EmissarySocial/emissary/tools/derp-console"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
@@ -51,31 +52,15 @@ func requireLiveMongo(t *testing.T) *mongo.Client {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: Change streams and transactions both need a replica set
+	mongotest.RequireReplicaSet(t, liveTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(liveTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + liveTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(liveTestConnection))
+	require.NoError(t, err)
 
 	t.Cleanup(func() {
 		_ = client.Disconnect(context.Background()) // nothing left to release if this fails
 	})
-
-	if err := client.Ping(ctx, readpref.Primary()); err != nil {
-		t.Skip("Skipping: no MongoDB at " + liveTestConnection)
-	}
-
-	// Change streams and transactions both need a replica set
-	if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "replSetGetStatus", Value: 1}}).Err(); err != nil {
-		t.Skip("Skipping: MongoDB at " + liveTestConnection + " is not a replica set")
-	}
 
 	return client
 }
