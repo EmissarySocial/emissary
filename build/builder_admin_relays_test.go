@@ -364,23 +364,21 @@ func TestRelayRow(t *testing.T) {
 	listed.SetCatalogDetails(model.Relay{Sites: 30, Policy: model.RelayPolicyOpen, Location: "Canada", Focus: "general"})
 	rendered := renderRelayTemplate(t, "row", listed)
 
-	require.Contains(t, rendered, `<tr role="link" hx-get="/admin/relays/`+listed.RelayID.Hex()+`/edit" class="clickable"> <td class="nowrap"><span class="button text-sm">Off</span></td>`, "the switch is the first cell")
-	require.Contains(t, rendered, `<div class="bold">relay.example</div> <div class="text-sm text-gray"></div>`)
-	require.Contains(t, rendered, `<td class="align-right">30</td> <td class="hide md:show">Canada</td> <td class="hide md:show">general</td> <td>Open to all</td>`)
+	require.Contains(t, rendered, `<tr role="link" hx-get="/admin/relays/`+listed.RelayID.Hex()+`/edit" class="clickable"> <td class="nowrap text-lg"><i class="bi bi-circle-fill text-light-gray"></i></td>`, "the state icon is the first cell")
+	require.Contains(t, rendered, `<div class="bold">relay.example</div> <div class="text-sm text-gray"></div> </td> <td class="hide md:show">Canada</td> <td class="hide md:show">general</td> <td>Open to all</td> </tr>`, "no server count between the label and the location")
 
 	// Switched on, it says how the relay answered
 	listed.StateID.Set(model.RelayStateAccepted)
 	rendered = renderRelayTemplate(t, "row", listed)
 
-	require.Contains(t, rendered, `<td class="nowrap"><span class="button success text-sm">On</span></td>`)
+	require.Contains(t, rendered, `<td class="nowrap text-lg"><i class="bi bi-check-circle-fill text-green"></i></td>`)
 	require.Contains(t, rendered, `<div class="text-sm text-gray">Connected</div>`)
 
 	// A custom relay says so, shows its host beside a label of its own, and leaves the catalog's columns empty
 	byHand := newCustomTestRelay("Mine", "https://by-hand.example/inbox", model.RelayStatePending)
 	rendered = renderRelayTemplate(t, "row", byHand)
 
-	require.Contains(t, rendered, `<div class="bold">Mine</div> <div class="text-sm text-gray">by-hand.example · Custom relay · Waiting for approval</div>`)
-	require.Contains(t, rendered, `<td class="align-right"></td> <td class="hide md:show"></td> <td class="hide md:show"></td> <td></td>`)
+	require.Contains(t, rendered, `<div class="bold">Mine</div> <div class="text-sm text-gray">by-hand.example · Custom relay · Waiting for approval</div> </td> <td class="hide md:show"></td> <td class="hide md:show"></td> <td></td> </tr>`)
 }
 
 // TestRelayIndex asks the database for the sort the URL names, links each heading to its sort, and keeps the sort when the page redraws
@@ -399,15 +397,16 @@ func TestRelayIndex(t *testing.T) {
 
 	heading := `<th scope="col" role="link" tabindex="0" hx-trigger="click, keyup[key=='Enter']" hx-get="/admin/relays/index?sort=`
 
-	// The page opens with the most servers first, so that heading carries the arrow, and a click on it reverses the order
+	// The page opens with the most servers first, though no heading shows the count, and the state's heading has no text
 	sorts := []option.SortOption{}
 	rendered := executeRelayTemplate(t, parsed, newSortedRelayBuilder(t, factory, "", "", &sorts, stored...))
 
 	require.Equal(t, []option.SortOption{option.SortOption{FieldName: "sites", Direction: option.SortDirectionDescending}}, sorts)
 	require.Contains(t, rendered, `<thead hx-target="main" hx-swap="innerHTML" hx-push-url="true">`)
-	require.Contains(t, rendered, heading+`stateId&amp;order=asc" class="nowrap">Status</th>`)
+	require.Contains(t, rendered, heading+`stateId&amp;order=asc" class="nowrap"></th>`)
 	require.Contains(t, rendered, heading+`label&amp;order=asc" class="nowrap">Relay</th>`)
-	require.Contains(t, rendered, heading+`sites&amp;order=asc" class="nowrap align-right">Servers [caret-down-fill]</th>`)
+	require.NotContains(t, rendered, "sort=sites&amp;order=asc", "no heading sorts by the server count")
+	require.NotContains(t, rendered, "Servers")
 	require.Contains(t, rendered, heading+`location&amp;order=asc" class="nowrap hide md:show">Location</th>`)
 	require.Contains(t, rendered, heading+`focus&amp;order=asc" class="nowrap hide md:show">Focus</th>`)
 	require.Contains(t, rendered, heading+`policy&amp;order=asc" class="nowrap">Registration</th>`)
@@ -424,8 +423,15 @@ func TestRelayIndex(t *testing.T) {
 
 	require.Equal(t, []option.SortOption{option.SortOption{FieldName: "label", Direction: option.SortDirectionAscending}}, sorts)
 	require.Contains(t, rendered, heading+`label&amp;order=desc" class="nowrap">Relay [caret-up-fill]</th>`)
-	require.Contains(t, rendered, heading+`sites&amp;order=asc" class="nowrap align-right">Servers</th>`)
+	require.Contains(t, rendered, heading+`stateId&amp;order=asc" class="nowrap"></th>`)
 	require.Contains(t, rendered, `hx-get="/admin/relays/index?sort=label&amp;order=asc" hx-trigger="refreshPage from:window"`, "saving a relay keeps the sort")
+
+	// Sorted by state, that heading shows only its arrow
+	sorts = []option.SortOption{}
+	rendered = executeRelayTemplate(t, parsed, newSortedRelayBuilder(t, factory, "stateId", "desc", &sorts, stored...))
+
+	require.Equal(t, []option.SortOption{option.SortOption{FieldName: "stateId", Direction: option.SortDirectionDescending}}, sorts)
+	require.Contains(t, rendered, heading+`stateId&amp;order=asc" class="nowrap"> [caret-down-fill]</th>`)
 
 	// RULE: Only the listed columns sort the page; anything else draws the default
 	sorts = []option.SortOption{}
@@ -452,7 +458,7 @@ func TestRelayState(t *testing.T) {
 	for state, explanation := range explanations {
 		relay := newTestRelay("Example", "https://relay.example/inbox", state)
 		rendered := renderRelayTemplate(t, "state", newTestRelayBuilder(t, factory, &relay))
-		require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Status</th> <td> <span class="bold">`+relay.StateLabel()+`.</span> `+explanation, "state %s", state)
+		require.Contains(t, rendered, `<tr> <td scope="row" class="nowrap">Status</td> <td> <span class="bold">`+relay.StateLabel()+`.</span> `+explanation, "state %s", state)
 	}
 
 	off := newTestRelay("Example", "https://relay.example/inbox", model.RelayStateOff)
@@ -474,7 +480,7 @@ func TestRelayView(t *testing.T) {
 	require.Contains(t, rendered, `<tr> <td class="nowrap">Registration</td> <td>Operator approves each site</td> </tr>`)
 	require.Contains(t, rendered, `<tr> <td class="nowrap">Location</td> <td>Canada</td> </tr>`)
 	require.Contains(t, rendered, `<tr> <td class="nowrap">Focus</td> <td>tech</td> </tr>`)
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Servers</td> <td>30</td> </tr>`)
+	require.NotContains(t, rendered, "Servers", "the server count is not shown")
 	require.Contains(t, rendered, `<tr> <td class="nowrap">Software</td> <td>aoderelay</td> </tr>`)
 	require.NotContains(t, rendered, "Status", "a relay that is off has no status row")
 	require.NotContains(t, rendered, "<input")
@@ -482,14 +488,14 @@ func TestRelayView(t *testing.T) {
 	// Switched on, it says how the relay answered
 	listed.StateID.Set(model.RelayStateAccepted)
 	rendered = renderRelayTemplate(t, "view", newTestRelayBuilder(t, factory, &listed), "state")
-	require.Contains(t, rendered, `<th scope="row" class="nowrap">Status</th> <td> <span class="bold">Connected.</span>`)
+	require.Contains(t, rendered, `<td scope="row" class="nowrap">Status</td> <td> <span class="bold">Connected.</span>`)
 
 	// A catalog relay that names no place, focus, or software leaves those rows out
 	plain := newTestRelay("plain.example", "https://plain.example/inbox", model.RelayStateOff)
 	plain.SetCatalogDetails(model.Relay{Sites: 2, Policy: model.RelayPolicyOpen})
 	rendered = renderRelayTemplate(t, "view", newTestRelayBuilder(t, factory, &plain), "state")
 
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Registration</td> <td>Open to all</td> </tr> <tr> <td class="nowrap">Servers</td> <td>2</td> </tr></table>`)
+	require.Contains(t, rendered, `<tr> <td class="nowrap">Registration</td> <td>Open to all</td> </tr> </table>`)
 	require.NotContains(t, rendered, "Location")
 	require.NotContains(t, rendered, "Software")
 }
@@ -504,7 +510,7 @@ func TestRelayEdit(t *testing.T) {
 	require.Contains(t, rendered, "My Relay</h1>")
 	require.Contains(t, rendered, `<tr> <td class="nowrap">Website</td> <td><a href="http://custom.example:8080" target="_blank" rel="noopener noreferrer">http://custom.example:8080</a></td> </tr>`)
 	require.Contains(t, rendered, `<td class="nowrap">Inbox</td> <td> <div>http://custom.example:8080/inbox</div> <div class="text-sm text-gray">A custom relay.`)
-	require.Contains(t, rendered, `<th scope="row" class="nowrap">Status</th> <td> <span class="bold">Refused.</span>`)
+	require.Contains(t, rendered, `<td scope="row" class="nowrap">Status</td> <td> <span class="bold">Refused.</span>`)
 
 	// An inbox that is not a web address gets no website link
 	unlinked := newCustomTestRelay("Odd", "relay.example/inbox", model.RelayStateOff)
