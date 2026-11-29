@@ -150,8 +150,8 @@ func SetupDomainDelete(factory *server.SetupFactory) echo.HandlerFunc {
 	}
 }
 
-// unsubscribeDomainRelays sends an Undo to every relay the domain is subscribed to.  It is
-// best-effort: a domain that cannot be reached is reported, and is still deleted.
+// unsubscribeDomainRelays finds a domain and has it unsubscribe from its relays.  A domain that
+// cannot be found is reported, and is still deleted.
 func unsubscribeDomainRelays(factory *server.SetupFactory, domainID string) {
 
 	const location = "handler.unsubscribeDomainRelays"
@@ -170,16 +170,7 @@ func unsubscribeDomainRelays(factory *server.SetupFactory, domainID string) {
 		return
 	}
 
-	session, cancel, err := domainFactory.Session(time.Minute)
-
-	if err != nil {
-		derp.Report(derp.Wrap(err, location, "Opening database session", domainConfig.Hostname))
-		return
-	}
-
-	defer cancel()
-
-	domainFactory.Relay().UnsubscribeAll(session)
+	domainFactory.Domain().UnsubscribeRelays()
 }
 
 // SetupDomainSigninPost signs you in to the requested domain as an administrator

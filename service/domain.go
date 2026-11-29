@@ -343,6 +343,24 @@ func (service *Domain) inviteOwner(session data.Session, owner *model.User) {
 	}
 }
 
+// UnsubscribeRelays sends an Undo to every relay this domain is subscribed to, just before the
+// domain is deleted.  A failure is reported, and never returned.
+func (service *Domain) UnsubscribeRelays() {
+
+	const location = "service.Domain.UnsubscribeRelays"
+
+	session, cancel, err := service.newSession(time.Minute)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Connecting to database"))
+		return
+	}
+
+	defer cancel()
+
+	service.relayService.UnsubscribeAll(session)
+}
+
 /******************************************
  * Common Data Methods
  ******************************************/

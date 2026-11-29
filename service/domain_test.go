@@ -879,3 +879,40 @@ func TestDomain_SyncRelayCatalog_NoDatabase(t *testing.T) {
 
 	require.NotPanics(t, service.syncRelayCatalog)
 }
+
+// TestDomain_UnsubscribeRelays hands the relays a session of its own, and closes it afterwards
+func TestDomain_UnsubscribeRelays(t *testing.T) {
+
+	relayService, session := newTestRelayService()
+
+	var received data.Session
+	relayService.sendLocator = func(given data.Session) SendLocator {
+		received = given
+		return SendLocator{host: "https://example.com"}
+	}
+
+	isClosed := false
+
+	service := NewDomain()
+	service.relayService = relayService
+	service.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
+		return session, func() { isClosed = true }, nil
+	}
+
+	service.UnsubscribeRelays()
+
+	require.Equal(t, session, received)
+	require.True(t, isClosed)
+}
+
+// TestDomain_UnsubscribeRelays_NoDatabase reports a failed connection and returns before reaching the relays
+func TestDomain_UnsubscribeRelays_NoDatabase(t *testing.T) {
+
+	// A nil relay service panics if it is reached
+	service := NewDomain()
+	service.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
+		return nil, func() {}, derp.Internal("test", "no database")
+	}
+
+	require.NotPanics(t, service.UnsubscribeRelays)
+}

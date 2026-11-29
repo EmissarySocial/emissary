@@ -282,7 +282,7 @@ What it does not cover. A User or Stream created before its Template listed chil
 
 A relay's Accept or Reject is written by `markAnswered` as one `$set` matched on `_id` and `followActivityId`, never through `Save`, so an answer to an earlier Follow matches nothing. Two guards matter. An empty Follow ID is refused, because it would match every relay that is switched off. And the answering actor must be on the inbox's own host. The mirror-image hazard is an owner saving a copy loaded before the answer arrived, which would write `PENDING` back over `ACCEPTED`; `keepStoredAnswer` copies the stored answer into any save whose switch did not move. The `$set` needs a real database, so `TestRelay_MarkAnswered_ReplicaSet` runs against the local replica set; the other Relay tests use a fake that stores BSON, because `data-mock` hands back the saved struct, and a `delta.String` learns its original value only from a decode.
 
-`UnsubscribeAll` is the one path that does not queue: the setup console calls it just before deleting a domain, after which no queued task could find the domain's key.
+`UnsubscribeAll` is the one path that does not queue: the setup console calls it through `Domain.UnsubscribeRelays` just before deleting a domain, after which no queued task could find the domain's key.
 
 ## Catalog relays are synced into each domain at startup, and only the sync writes them
 
