@@ -62,6 +62,7 @@
       "$numberLong": "1700000000000"
     }
   },
+  "stateId": "ACCEPTED",
   "where": {
     "country": "US",
     "formatted": "3317 E Colfax Ave, Denver, CO 80206",
