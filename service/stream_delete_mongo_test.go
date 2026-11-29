@@ -278,6 +278,142 @@ func TestStreamDelete_QueuesTheOutboxTask(t *testing.T) {
 	})
 }
 
+// saveAuthor stores a User for the outbox task to send as, and gives the service what the task reads
+func (test *streamDeleteTest) saveAuthor(t *testing.T) model.User {
+
+	t.Helper()
+
+	test.service.host = "https://example.test"
+	test.service.userService = &User{}
+
+	author := model.NewUser()
+	require.NoError(t, test.session.Collection("User").Save(&author, "test setup"))
+	return author
+}
+
+// syncDeletes runs every queued outbox task, as the consumer would, and returns the actor and
+// the object of each Delete that they queue for delivery
+func (test *streamDeleteTest) syncDeletes(t *testing.T) []string {
+
+	t.Helper()
+
+	result := make([]string, 0)
+
+	for _, task := range test.tasks.Drain() {
+
+		if task.Name != StreamOutboxTaskName {
+			continue
+		}
+
+		// BUG-006001: the consumer fails a task that names no domain, and never retries it
+		require.Equal(t, "example.test", task.Arguments.GetString("hostname"))
+
+		streamID, err := primitive.ObjectIDFromHex(task.Arguments.GetString("streamId"))
+		require.NoError(t, err)
+		require.NoError(t, test.service.SyncOutbox(test.session, streamID, OutboxChanges{}))
+
+		for _, sent := range test.tasks.Drain() {
+
+			activity := sent.Arguments.GetMap("activity")
+
+			if (sent.Name != delivery.TaskFanOut) || (activity.GetString(vocab.PropertyType) != vocab.ActivityTypeDelete) {
+				continue
+			}
+
+			result = append(result, activity.GetString(vocab.PropertyActor)+" deletes "+activity.GetMap(vocab.PropertyObject).GetString(vocab.PropertyID))
+		}
+	}
+
+	return result
+}
+
+// TestStreamDelete_TaskSendsTheDelete verifies the whole path from a delete to the Delete that
+// followers are sent: the queued task names its domain, and running it sends one Delete for each
+// Stream that followers hold (BUG-259).  A scheduled delete and a delete step both start here.
+func TestStreamDelete_TaskSendsTheDelete(t *testing.T) {
+
+	userURL := func(test *streamDeleteTest, author model.User) string {
+		return test.service.locatorService.ActorURL(model.ActorTypeUser, author.UserID)
+	}
+
+	t.Run("followers hold it", func(t *testing.T) {
+		test := newStreamDeleteTest(t)
+		author := test.saveAuthor(t)
+		stream := test.saveSentStream(t, author.UserID, primitive.NewObjectID())
+
+		require.NoError(t, test.service.Delete(test.session, &stream, "Scheduled delete"))
+		require.Equal(t, []string{userURL(&test, author) + " deletes " + stream.URL}, test.syncDeletes(t))
+
+		// Followers now hold nothing, so a task that runs again sends nothing
+		require.NoError(t, test.service.SyncOutbox(test.session, stream.StreamID, OutboxChanges{}))
+		require.Zero(t, test.deletesSent(t))
+	})
+
+	t.Run("followers hold nothing", func(t *testing.T) {
+		test := newStreamDeleteTest(t)
+		author := test.saveAuthor(t)
+		stream := test.saveStream(t, author.UserID, primitive.NewObjectID(), true)
+
+		require.NoError(t, test.service.Delete(test.session, &stream, "test"))
+		require.Empty(t, test.syncDeletes(t))
+
+		// Even a task that is run by hand sends nothing
+		require.NoError(t, test.service.SyncOutbox(test.session, stream.StreamID, OutboxChanges{}))
+		require.Zero(t, test.deletesSent(t))
+	})
+
+	t.Run("the author is gone", func(t *testing.T) {
+		test := newStreamDeleteTest(t)
+		test.saveAuthor(t)
+		stream := test.saveSentStream(t, primitive.NewObjectID(), primitive.NewObjectID())
+
+		require.NoError(t, test.service.Delete(test.session, &stream, "test"))
+		require.Empty(t, test.syncDeletes(t))
+	})
+
+	t.Run("children", func(t *testing.T) {
+		test := newStreamDeleteTest(t)
+		author := test.saveAuthor(t)
+		parent := test.saveSentStream(t, author.UserID, primitive.NewObjectID())
+		child := test.saveSentStream(t, author.UserID, parent.StreamID)
+		test.saveStream(t, author.UserID, parent.StreamID, true)
+
+		require.NoError(t, test.service.Delete(test.session, &parent, "test"))
+
+		// One Delete for the parent and one for the child that followers hold.  The draft sends none.
+		require.ElementsMatch(t, []string{
+			userURL(&test, author) + " deletes " + parent.URL,
+			userURL(&test, author) + " deletes " + child.URL,
+		}, test.syncDeletes(t))
+	})
+
+	t.Run("a child that its deleted parent announced", func(t *testing.T) {
+		test := newStreamDeleteTest(t)
+		author := test.saveAuthor(t)
+
+		parentTemplate := model.NewTemplate("parent", nil)
+		parentTemplate.Actor.BoostChildren = true
+		test.service.templateService = &Template{templates: set.Map[model.Template]{"parent": parentTemplate}}
+
+		parent := test.saveSentStream(t, author.UserID, primitive.NewObjectID())
+		child := test.saveSentStream(t, author.UserID, parent.StreamID)
+		child.ParentTemplateID = "parent"
+		require.NoError(t, test.session.Collection("Stream").Save(&child, "test setup"))
+
+		require.NoError(t, test.service.Delete(test.session, &parent, "test"))
+
+		// The child's task runs after its parent is deleted, and still sends the parent's
+		// followers a Delete, as the parent Stream
+		parentURL := test.service.locatorService.ActorURL(model.ActorTypeStream, parent.StreamID)
+
+		require.ElementsMatch(t, []string{
+			userURL(&test, author) + " deletes " + parent.URL,
+			userURL(&test, author) + " deletes " + child.URL,
+			parentURL + " deletes " + child.ActivityPubURL(),
+		}, test.syncDeletes(t))
+	})
+}
+
 // TestStreamDelete_DeletesOutbox2Activities verifies that deleting a Stream removes the activities in its
 // own Outbox2, and leaves another Stream's and a User's with the same ID alone
 func TestStreamDelete_DeletesOutbox2Activities(t *testing.T) {
