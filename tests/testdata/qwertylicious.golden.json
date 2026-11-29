@@ -343,53 +343,6 @@
 				}
 			}
 		},
-		"template:admin-domain/defaults@theme=minimal/0:as-modal.SubSteps/1:edit": {
-			"fields": [
-				"defaultAnonymous (text, schema.String)",
-				"defaultAuthenticated (text, schema.String)",
-				"defaultOwner (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"defaultAnonymous": "string",
-						"defaultAuthenticated": "string",
-						"defaultOwner": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"defaultAnonymous": "string",
-						"defaultAuthenticated": "string",
-						"defaultOwner": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"defaultAnonymous": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
-						"defaultAuthenticated": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
-						"defaultOwner": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"defaultAnonymous": "string",
-						"defaultAuthenticated": "string",
-						"defaultOwner": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"defaultAnonymous": "string Sample defaultAnonymous",
-						"defaultAuthenticated": "string Sample defaultAuthenticated",
-						"defaultOwner": "string Sample defaultOwner"
-					},
-					"types": {
-						"defaultAnonymous": "string",
-						"defaultAuthenticated": "string",
-						"defaultOwner": "string"
-					}
-				}
-			}
-		},
 		"template:admin-domain/defaults@theme=qwerty-theme/0:as-modal.SubSteps/1:edit": {
 			"fields": [
 				"defaultAnonymous (text, schema.String)",
@@ -494,91 +447,6 @@
 				}
 			}
 		},
-		"template:admin-domain/index@theme=minimal/1:edit": {
-			"fields": [
-				"description (textarea, schema.String)",
-				"iconUrl (upload, schema.String)",
-				"imageUrl (upload, schema.String)",
-				"label (text, schema.String)",
-				"themeData.footer (textarea, schema.String)",
-				"themeData.header (textarea, schema.String)",
-				"themeData.showNavigation (toggle, schema.Boolean)",
-				"themeData.showSignup (toggle, schema.Boolean)",
-				"themeData.stylesheet (textarea, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"description": "string",
-						"iconUrl": "string",
-						"imageUrl": "string",
-						"label": "string",
-						"themeData.footer": "unreadable",
-						"themeData.header": "unreadable",
-						"themeData.showNavigation": "unreadable",
-						"themeData.showSignup": "unreadable",
-						"themeData.stylesheet": "unreadable"
-					}
-				},
-				"empty": {
-					"types": {
-						"description": "string",
-						"iconUrl": "string",
-						"imageUrl": "string",
-						"label": "string",
-						"themeData.footer": "unreadable",
-						"themeData.header": "unreadable",
-						"themeData.showNavigation": "unreadable",
-						"themeData.showSignup": "unreadable",
-						"themeData.stylesheet": "unreadable"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"description": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
-						"themeData": "removed",
-						"themeData.footer": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (32770 bytes, sha256 8a90bbc15434)",
-						"themeData.header": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (32770 bytes, sha256 8a90bbc15434)",
-						"themeData.stylesheet": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (1048578 bytes, sha256 0ac4d76d7883)"
-					},
-					"types": {
-						"description": "string",
-						"iconUrl": "string",
-						"imageUrl": "string",
-						"label": "string",
-						"themeData.footer": "string",
-						"themeData.header": "string",
-						"themeData.showNavigation": "unreadable",
-						"themeData.showSignup": "unreadable",
-						"themeData.stylesheet": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"description": "string Sample description",
-						"label": "string Sample label",
-						"themeData": "removed",
-						"themeData.footer": "string Sample themeData.footer",
-						"themeData.header": "string Sample themeData.header",
-						"themeData.showNavigation": "bool true",
-						"themeData.showSignup": "bool true",
-						"themeData.stylesheet": "string Sample themeData.stylesheet"
-					},
-					"types": {
-						"description": "string",
-						"iconUrl": "string",
-						"imageUrl": "string",
-						"label": "string",
-						"themeData.footer": "string",
-						"themeData.header": "string",
-						"themeData.showNavigation": "bool",
-						"themeData.showSignup": "bool",
-						"themeData.stylesheet": "string"
-					}
-				}
-			}
-		},
 		"template:admin-domain/index@theme=qwerty-theme/1:edit": {
 			"fields": [
 				"description (textarea, schema.String)",
@@ -643,17 +511,6 @@
 			}
 		},
 		"template:admin-following/create@theme=default/0:with-follower.SubSteps@with-follower/0:as-modal.SubSteps/0:edit": {
-			"fields": [
-				"url (text, not in schema)"
-			],
-			"scenarios": {
-				"absent": {},
-				"empty": {},
-				"hostile": {},
-				"typical": {}
-			}
-		},
-		"template:admin-following/create@theme=minimal/0:with-follower.SubSteps@with-follower/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"url (text, not in schema)"
 			],
@@ -1028,7 +885,7 @@
 				}
 			}
 		},
-		"template:admin-sso/index@theme=minimal/1:edit": {
+		"template:admin-sso/index@theme=qwerty-theme/1:edit": {
 			"fields": [
 				"data.sso_active (toggle, schema.String)",
 				"data.sso_secret (text, schema.String)"
@@ -1070,44 +927,122 @@
 				}
 			}
 		},
-		"template:admin-sso/index@theme=qwerty-theme/1:edit": {
+		"template:admin-startup/domain@theme=default/0:as-modal.SubSteps/1:edit": {
 			"fields": [
-				"data.sso_active (toggle, schema.String)",
-				"data.sso_secret (text, schema.String)"
+				"description (textarea, schema.String)",
+				"iconUrl (upload, schema.String)",
+				"imageUrl (upload, schema.String)",
+				"label (text, schema.String)",
+				"themeData.stylesheet (textarea, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
 					"types": {
-						"data.sso_active": "unreadable",
-						"data.sso_secret": "unreadable"
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.stylesheet": "unreadable"
 					}
 				},
 				"empty": {
 					"types": {
-						"data.sso_active": "unreadable",
-						"data.sso_secret": "unreadable"
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.stylesheet": "unreadable"
 					}
 				},
 				"hostile": {
 					"changes": {
-						"data": "removed",
-						"data.sso_active": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (4098 bytes, sha256 a8568b2f6578)",
-						"data.sso_secret": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (4098 bytes, sha256 a8568b2f6578)"
+						"description": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
+						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
-						"data.sso_active": "string",
-						"data.sso_secret": "string"
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.stylesheet": "unreadable"
 					}
 				},
 				"typical": {
 					"changes": {
-						"data": "removed",
-						"data.sso_active": "string true",
-						"data.sso_secret": "string Sample data.sso_secret"
+						"description": "string Sample description",
+						"label": "string Sample label",
+						"themeData": "removed",
+						"themeData.stylesheet": "string body { color: #336699; }\n"
 					},
 					"types": {
-						"data.sso_active": "string",
-						"data.sso_secret": "string"
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.stylesheet": "string"
+					}
+				}
+			}
+		},
+		"template:admin-startup/domain@theme=qwerty-theme/0:as-modal.SubSteps/1:edit": {
+			"fields": [
+				"description (textarea, schema.String)",
+				"iconUrl (upload, schema.String)",
+				"imageUrl (upload, schema.String)",
+				"label (text, schema.String)",
+				"themeData.colorway (select, schema.String)",
+				"themeData.navigation (select, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.colorway": "unreadable",
+						"themeData.navigation": "unreadable"
+					}
+				},
+				"empty": {
+					"types": {
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.colorway": "unreadable",
+						"themeData.navigation": "unreadable"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"description": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
+						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
+					},
+					"types": {
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.colorway": "unreadable",
+						"themeData.navigation": "unreadable"
+					}
+				},
+				"typical": {
+					"changes": {
+						"description": "string Sample description",
+						"label": "string Sample label",
+						"themeData": "removed",
+						"themeData.colorway": "string stone",
+						"themeData.navigation": "string always"
+					},
+					"types": {
+						"description": "string",
+						"iconUrl": "string",
+						"imageUrl": "string",
+						"label": "string",
+						"themeData.colorway": "string",
+						"themeData.navigation": "string"
 					}
 				}
 			}
@@ -2974,10 +2909,10 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
-				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
+				"isPrimary (toggle, schema.Boolean)",
 				"isPublic (toggle, schema.Boolean)",
 				"outboxTemplate (select, schema.String)",
 				"username (text, schema.String)"
@@ -2988,10 +2923,10 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
@@ -3002,10 +2937,10 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
@@ -3014,17 +2949,16 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
@@ -3037,10 +2971,10 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
-						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
+						"isPrimary": "bool true",
 						"isPublic": "bool true",
 						"outboxTemplate": "string Sample outboxTemplate",
 						"username": "string visitor_name"
@@ -3049,10 +2983,10 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
@@ -3124,10 +3058,10 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
-				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
+				"isPrimary (toggle, schema.Boolean)",
 				"isPublic (toggle, schema.Boolean)",
 				"outboxTemplate (select, schema.String)",
 				"username (text, schema.String)"
@@ -3138,10 +3072,10 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
@@ -3152,10 +3086,10 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
@@ -3164,17 +3098,16 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
@@ -3187,10 +3120,10 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
-						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
+						"isPrimary": "bool true",
 						"isPublic": "bool true",
 						"outboxTemplate": "string Sample outboxTemplate",
 						"username": "string visitor_name"
@@ -3199,115 +3132,13 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
-						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
+						"isPrimary": "bool",
 						"isPublic": "bool",
 						"outboxTemplate": "string",
 						"username": "string"
-					}
-				}
-			}
-		},
-		"template:admin-webhooks/add/0:as-modal.SubSteps/0:edit": {
-			"fields": [
-				"events (multiselect, schema.Array)",
-				"label (text, schema.String)",
-				"targetUrl (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
-					}
-				},
-				"empty": {
-					"changes": {
-						"events": "removed",
-						"events[0]": "string "
-					},
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"label": "string alert(1)‮\txxxxxxxxxxxxxx"
-					},
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"events": "removed",
-						"events[0]": "string stream:create",
-						"events[1]": "string stream:create",
-						"label": "string Sample label",
-						"targetUrl": "string https://example.com/targetUrl"
-					},
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
-					}
-				}
-			}
-		},
-		"template:admin-webhooks/edit/0:as-modal.SubSteps/0:edit": {
-			"fields": [
-				"events (multiselect, schema.Array)",
-				"label (text, schema.String)",
-				"targetUrl (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
-					}
-				},
-				"empty": {
-					"changes": {
-						"events": "removed",
-						"events[0]": "string "
-					},
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"label": "string alert(1)‮\txxxxxxxxxxxxxx"
-					},
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"events": "removed",
-						"events[0]": "string stream:create",
-						"events[1]": "string stream:create",
-						"label": "string Sample label",
-						"targetUrl": "string https://example.com/targetUrl"
-					},
-					"types": {
-						"events": "*sliceof.String",
-						"label": "string",
-						"targetUrl": "string"
 					}
 				}
 			}
@@ -3779,7 +3610,7 @@
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)",
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
 						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 da7a3d8994d4)"
+						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
 					},
 					"types": {
 						"data.tags": "string",
@@ -4703,10 +4534,11 @@
 		"template:qwerty-article/properties/0:as-modal.SubSteps/1:if.Otherwise/0:edit": {
 			"fields": [
 				"content.format (select, schema.String)",
-				"data.bannerDescription (textarea, schema.Any)",
-				"data.bannerUrl (upload, schema.Any)",
-				"data.iconDescription (textarea, schema.Any)",
-				"data.tags (text, schema.Any)",
+				"data.bannerDescription (textarea, schema.String)",
+				"data.bannerUrl (upload, schema.String)",
+				"data.iconDescription (textarea, schema.String)",
+				"data.showSummary (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"isFeatured (toggle, schema.Boolean)",
 				"name (text, schema.String)",
@@ -4715,18 +4547,13 @@
 			],
 			"scenarios": {
 				"absent": {
-					"changes": {
-						"data.bannerDescription": "null",
-						"data.bannerUrl": "null",
-						"data.iconDescription": "null",
-						"data.tags": "null"
-					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "unreadable",
+						"data.bannerUrl": "unreadable",
+						"data.iconDescription": "unreadable",
+						"data.showSummary": "unreadable",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"name": "string",
@@ -4735,18 +4562,13 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.bannerDescription[0]": "string ",
-						"data.bannerUrl[0]": "string ",
-						"data.iconDescription[0]": "string ",
-						"data.tags[0]": "string "
-					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "unreadable",
+						"data.bannerUrl": "unreadable",
+						"data.iconDescription": "unreadable",
+						"data.showSummary": "unreadable",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"name": "string",
@@ -4756,20 +4578,20 @@
 				},
 				"hostile": {
 					"changes": {
-						"data.bannerDescription[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
-						"data.bannerUrl[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
-						"data.iconDescription[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
-						"data.tags[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
+						"data.bannerDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
+						"data.iconDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
+						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"token": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "string",
+						"data.bannerUrl": "unreadable",
+						"data.iconDescription": "string",
+						"data.showSummary": "unreadable",
+						"data.tags": "string",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"name": "string",
@@ -4780,10 +4602,11 @@
 				"typical": {
 					"changes": {
 						"content.format": "string HTML",
-						"data.bannerDescription[0]": "string Sample data.bannerDescription",
-						"data.bannerUrl[0]": "string Sample data.bannerUrl",
-						"data.iconDescription[0]": "string Sample data.iconDescription",
-						"data.tags[0]": "string Sample data.tags",
+						"data.bannerDescription": "string Sample data.bannerDescription",
+						"data.bannerUrl": "string https://example.com/data-bannerUrl",
+						"data.iconDescription": "string Sample data.iconDescription",
+						"data.showSummary": "bool true",
+						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"isFeatured": "bool true",
 						"label": "string Sample name",
@@ -4792,10 +4615,11 @@
 					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "string",
+						"data.bannerUrl": "string",
+						"data.iconDescription": "string",
+						"data.showSummary": "bool",
+						"data.tags": "string",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"name": "string",
@@ -4808,10 +4632,11 @@
 		"template:qwerty-article/properties/0:as-modal.SubSteps/1:if.Then/0:edit": {
 			"fields": [
 				"content.format (select, schema.String)",
-				"data.bannerDescription (textarea, schema.Any)",
-				"data.bannerUrl (upload, schema.Any)",
-				"data.iconDescription (textarea, schema.Any)",
-				"data.tags (text, schema.Any)",
+				"data.bannerDescription (textarea, schema.String)",
+				"data.bannerUrl (upload, schema.String)",
+				"data.iconDescription (textarea, schema.String)",
+				"data.showSummary (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"name (text, schema.String)",
 				"summary (textarea, schema.String)",
@@ -4819,18 +4644,13 @@
 			],
 			"scenarios": {
 				"absent": {
-					"changes": {
-						"data.bannerDescription": "null",
-						"data.bannerUrl": "null",
-						"data.iconDescription": "null",
-						"data.tags": "null"
-					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "unreadable",
+						"data.bannerUrl": "unreadable",
+						"data.iconDescription": "unreadable",
+						"data.showSummary": "unreadable",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"name": "string",
 						"summary": "string",
@@ -4838,18 +4658,13 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.bannerDescription[0]": "string ",
-						"data.bannerUrl[0]": "string ",
-						"data.iconDescription[0]": "string ",
-						"data.tags[0]": "string "
-					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "unreadable",
+						"data.bannerUrl": "unreadable",
+						"data.iconDescription": "unreadable",
+						"data.showSummary": "unreadable",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"name": "string",
 						"summary": "string",
@@ -4858,20 +4673,20 @@
 				},
 				"hostile": {
 					"changes": {
-						"data.bannerDescription[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
-						"data.bannerUrl[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
-						"data.iconDescription[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
-						"data.tags[0]": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)",
+						"data.bannerDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
+						"data.iconDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
+						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"token": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "string",
+						"data.bannerUrl": "unreadable",
+						"data.iconDescription": "string",
+						"data.showSummary": "unreadable",
+						"data.tags": "string",
 						"iconUrl": "string",
 						"name": "string",
 						"summary": "string",
@@ -4881,10 +4696,11 @@
 				"typical": {
 					"changes": {
 						"content.format": "string HTML",
-						"data.bannerDescription[0]": "string Sample data.bannerDescription",
-						"data.bannerUrl[0]": "string Sample data.bannerUrl",
-						"data.iconDescription[0]": "string Sample data.iconDescription",
-						"data.tags[0]": "string Sample data.tags",
+						"data.bannerDescription": "string Sample data.bannerDescription",
+						"data.bannerUrl": "string https://example.com/data-bannerUrl",
+						"data.iconDescription": "string Sample data.iconDescription",
+						"data.showSummary": "bool true",
+						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample name",
 						"summary": "string Sample summary",
@@ -4892,10 +4708,11 @@
 					},
 					"types": {
 						"content.format": "string",
-						"data.bannerDescription": "[]string",
-						"data.bannerUrl": "[]string",
-						"data.iconDescription": "[]string",
-						"data.tags": "[]string",
+						"data.bannerDescription": "string",
+						"data.bannerUrl": "string",
+						"data.iconDescription": "string",
+						"data.showSummary": "bool",
+						"data.tags": "string",
 						"iconUrl": "string",
 						"name": "string",
 						"summary": "string",
@@ -4967,54 +4784,75 @@
 		"template:qwerty-collection/settings-articles/1:edit": {
 			"fields": [
 				"allowReplies (toggle, schema.Boolean)",
+				"data.hardWraps (toggle, schema.Boolean)",
 				"data.layout (radio-button-group, schema.String)",
 				"data.sortType (select, schema.String)",
+				"data.tags (list, schema.Array)",
 				"label (text, schema.String)",
 				"summary (textarea, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.layout": "unreadable",
 						"data.sortType": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"empty": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.layout": "unreadable",
 						"data.sortType": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
+						"data.tags[0]": "string x",
+						"data.tags[1]": "string not-an-objectid",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.layout": "unreadable",
 						"data.sortType": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"typical": {
 					"changes": {
+						"data.hardWraps": "bool true",
 						"data.layout": "string column-1",
 						"data.sortType": "string publishDate",
+						"data.tags[0]": "string Sample data.tags.0",
+						"data.tags[1]": "string Sample data.tags.1",
 						"label": "string Sample label",
 						"replyPolicy": "string everyone",
 						"summary": "string # Sample\n\n*summary*"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "bool",
 						"data.layout": "string",
 						"data.sortType": "string",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
@@ -5025,39 +4863,58 @@
 			"fields": [
 				"allowReplies (toggle, schema.Boolean)",
 				"data.calendarView (radio-button-group, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (list, schema.Array)",
 				"label (text, schema.String)",
 				"summary (textarea, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
 						"data.calendarView": "unreadable",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"empty": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
 						"data.calendarView": "unreadable",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
+						"data.tags[0]": "string x",
+						"data.tags[1]": "string not-an-objectid",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"allowReplies": "bool",
 						"data.calendarView": "unreadable",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"typical": {
 					"changes": {
+						"data.hardWraps": "bool true",
+						"data.tags[0]": "string Sample data.tags.0",
+						"data.tags[1]": "string Sample data.tags.1",
 						"label": "string Sample label",
 						"replyPolicy": "string everyone",
 						"summary": "string # Sample\n\n*summary*"
@@ -5065,6 +4922,8 @@
 					"types": {
 						"allowReplies": "bool",
 						"data.calendarView": "unreadable",
+						"data.hardWraps": "bool",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
@@ -5074,6 +4933,8 @@
 		"template:qwerty-collection/settings-map/1:edit": {
 			"fields": [
 				"allowReplies (toggle, schema.Boolean)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (list, schema.Array)",
 				"data.zoom (select, schema.Integer)",
 				"label (text, schema.String)",
 				"location (place, schema.Object)",
@@ -5084,8 +4945,13 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"data.zoom": "unreadable",
 						"label": "string",
 						"location": "*geo.Address",
@@ -5096,8 +4962,13 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"data.zoom": "unreadable",
 						"label": "string",
 						"location": "*geo.Address",
@@ -5109,11 +4980,15 @@
 				},
 				"hostile": {
 					"changes": {
+						"data.tags[0]": "string x",
+						"data.tags[1]": "string not-an-objectid",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"location.formatted": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"data.zoom": "unreadable",
 						"label": "string",
 						"location": "*geo.Address",
@@ -5125,6 +5000,9 @@
 				},
 				"typical": {
 					"changes": {
+						"data.hardWraps": "bool true",
+						"data.tags[0]": "string Sample data.tags.0",
+						"data.tags[1]": "string Sample data.tags.1",
 						"data.zoom": "int32 7",
 						"label": "string Sample label",
 						"location.formatted": "string 1 Main Street, Portland, OR",
@@ -5135,6 +5013,8 @@
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "bool",
+						"data.tags": "*sliceof.String",
 						"data.zoom": "int",
 						"label": "string",
 						"location": "*geo.Address",
@@ -5149,6 +5029,7 @@
 		"template:qwerty-collection/settings-notes/1:edit": {
 			"fields": [
 				"allowReplies (toggle, schema.Boolean)",
+				"data.hardWraps (toggle, schema.Boolean)",
 				"label (text, schema.String)",
 				"summary (textarea, schema.String)"
 			],
@@ -5156,6 +5037,7 @@
 				"absent": {
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"label": "string",
 						"summary": "string"
 					}
@@ -5163,6 +5045,7 @@
 				"empty": {
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"label": "string",
 						"summary": "string"
 					}
@@ -5173,18 +5056,21 @@
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"typical": {
 					"changes": {
+						"data.hardWraps": "bool true",
 						"label": "string Sample label",
 						"replyPolicy": "string everyone",
 						"summary": "string # Sample\n\n*summary*"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "bool",
 						"label": "string",
 						"summary": "string"
 					}
@@ -5194,48 +5080,69 @@
 		"template:qwerty-collection/settings-photos/1:edit": {
 			"fields": [
 				"allowReplies (toggle, schema.Boolean)",
+				"data.hardWraps (toggle, schema.Boolean)",
 				"data.sortType (select, schema.String)",
+				"data.tags (list, schema.Array)",
 				"label (text, schema.String)",
 				"summary (textarea, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.sortType": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"empty": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.sortType": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
+						"data.tags[0]": "string x",
+						"data.tags[1]": "string not-an-objectid",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.sortType": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"typical": {
 					"changes": {
+						"data.hardWraps": "bool true",
 						"data.sortType": "string publishDate",
+						"data.tags[0]": "string Sample data.tags.0",
+						"data.tags[1]": "string Sample data.tags.1",
 						"label": "string Sample label",
 						"replyPolicy": "string everyone",
 						"summary": "string # Sample\n\n*summary*"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "bool",
 						"data.sortType": "string",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
@@ -5245,6 +5152,7 @@
 		"template:qwerty-collection/settings-podcast/1:edit": {
 			"fields": [
 				"allowReplies (toggle, schema.Boolean)",
+				"data.hardWraps (toggle, schema.Boolean)",
 				"data.sortDirection (select, schema.String)",
 				"label (text, schema.String)",
 				"summary (textarea, schema.String)"
@@ -5253,6 +5161,7 @@
 				"absent": {
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.sortDirection": "unreadable",
 						"label": "string",
 						"summary": "string"
@@ -5261,6 +5170,7 @@
 				"empty": {
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.sortDirection": "unreadable",
 						"label": "string",
 						"summary": "string"
@@ -5272,6 +5182,7 @@
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
 						"data.sortDirection": "unreadable",
 						"label": "string",
 						"summary": "string"
@@ -5279,6 +5190,7 @@
 				},
 				"typical": {
 					"changes": {
+						"data.hardWraps": "bool true",
 						"data.sortDirection": "string desc",
 						"label": "string Sample label",
 						"replyPolicy": "string everyone",
@@ -5286,6 +5198,7 @@
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "bool",
 						"data.sortDirection": "string",
 						"label": "string",
 						"summary": "string"
@@ -5296,42 +5209,63 @@
 		"template:qwerty-collection/settings-timeline/1:edit": {
 			"fields": [
 				"allowReplies (toggle, schema.Boolean)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (list, schema.Array)",
 				"label (text, schema.String)",
 				"summary (textarea, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"empty": {
+					"changes": {
+						"data.tags": "array []"
+					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
+						"data.tags[0]": "string x",
+						"data.tags[1]": "string not-an-objectid",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "unreadable",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
 				},
 				"typical": {
 					"changes": {
+						"data.hardWraps": "bool true",
+						"data.tags[0]": "string Sample data.tags.0",
+						"data.tags[1]": "string Sample data.tags.1",
 						"label": "string Sample label",
 						"replyPolicy": "string everyone",
 						"summary": "string # Sample\n\n*summary*"
 					},
 					"types": {
 						"allowReplies": "bool",
+						"data.hardWraps": "bool",
+						"data.tags": "*sliceof.String",
 						"label": "string",
 						"summary": "string"
 					}
@@ -5342,6 +5276,7 @@
 			"fields": [
 				"content.raw (textarea, schema.String)",
 				"data.audioUrl (upload, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)"
 			],
@@ -5350,6 +5285,7 @@
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "unreadable",
+						"data.hardWraps": "unreadable",
 						"iconUrl": "string",
 						"label": "string"
 					}
@@ -5358,6 +5294,7 @@
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "unreadable",
+						"data.hardWraps": "unreadable",
 						"iconUrl": "string",
 						"label": "string"
 					}
@@ -5369,6 +5306,7 @@
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "unreadable",
+						"data.hardWraps": "unreadable",
 						"iconUrl": "string",
 						"label": "string"
 					}
@@ -5377,12 +5315,14 @@
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
 						"data.audioUrl": "string https://example.com/data-audioUrl",
+						"data.hardWraps": "bool true",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label"
 					},
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "string",
+						"data.hardWraps": "bool",
 						"iconUrl": "string",
 						"label": "string"
 					}
@@ -5393,6 +5333,7 @@
 			"fields": [
 				"content.raw (textarea, schema.String)",
 				"data.audioUrl (upload, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)",
 				"publishDateTime (datetime, schema.String)"
@@ -5402,6 +5343,7 @@
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "unreadable",
+						"data.hardWraps": "unreadable",
 						"iconUrl": "string",
 						"label": "string",
 						"publishDateTime": "string"
@@ -5411,6 +5353,7 @@
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "unreadable",
+						"data.hardWraps": "unreadable",
 						"iconUrl": "string",
 						"label": "string",
 						"publishDateTime": "string"
@@ -5423,6 +5366,7 @@
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "unreadable",
+						"data.hardWraps": "unreadable",
 						"iconUrl": "string",
 						"label": "string",
 						"publishDateTime": "string"
@@ -5432,12 +5376,14 @@
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
 						"data.audioUrl": "string https://example.com/data-audioUrl",
+						"data.hardWraps": "bool true",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label"
 					},
 					"types": {
 						"content.raw": "string",
 						"data.audioUrl": "string",
+						"data.hardWraps": "bool",
 						"iconUrl": "string",
 						"label": "string",
 						"publishDateTime": "string"
@@ -5448,7 +5394,8 @@
 		"template:qwerty-event/create/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"data.tags (text, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"endDate (datetime, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)",
@@ -5463,6 +5410,7 @@
 				"absent": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5478,6 +5426,7 @@
 				"empty": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5498,6 +5447,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5513,6 +5463,7 @@
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
+						"data.hardWraps": "bool true",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label",
@@ -5523,6 +5474,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "bool",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5540,7 +5492,8 @@
 		"template:qwerty-event/edit/0:as-modal.SubSteps/2:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"data.tags (text, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"endDate (datetime, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)",
@@ -5555,6 +5508,7 @@
 				"absent": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5570,6 +5524,7 @@
 				"empty": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5590,6 +5545,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5605,6 +5561,7 @@
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
+						"data.hardWraps": "bool true",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label",
@@ -5615,6 +5572,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "bool",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -5671,32 +5629,39 @@
 		},
 		"template:qwerty-outbox/edit-status/0:as-modal.SubSteps/0:edit": {
 			"fields": [
+				"data.hardWraps (toggle, schema.String)",
 				"statusMessage (textarea, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
 					"types": {
+						"data.hardWraps": "unreadable",
 						"statusMessage": "string"
 					}
 				},
 				"empty": {
 					"types": {
+						"data.hardWraps": "unreadable",
 						"statusMessage": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 da7a3d8994d4)"
+						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
 					},
 					"types": {
+						"data.hardWraps": "unreadable",
 						"statusMessage": "string"
 					}
 				},
 				"typical": {
 					"changes": {
+						"data": "removed",
+						"data.hardWraps": "string true",
 						"statusMessage": "string Sample statusMessage"
 					},
 					"types": {
+						"data.hardWraps": "string",
 						"statusMessage": "string"
 					}
 				}
@@ -5740,6 +5705,7 @@
 		},
 		"template:qwerty-outbox/settings-general-form/0:edit": {
 			"fields": [
+				"data.hardWraps (toggle, schema.String)",
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
@@ -5750,6 +5716,7 @@
 			"scenarios": {
 				"absent": {
 					"types": {
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"displayName": "string",
 						"emailAddress": "string",
@@ -5760,6 +5727,7 @@
 				},
 				"empty": {
 					"types": {
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"displayName": "string",
 						"emailAddress": "string",
@@ -5774,9 +5742,10 @@
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)",
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
 						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 da7a3d8994d4)"
+						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
 					},
 					"types": {
+						"data.hardWraps": "unreadable",
 						"data.tags": "string",
 						"displayName": "string",
 						"emailAddress": "string",
@@ -5788,6 +5757,7 @@
 				"typical": {
 					"changes": {
 						"data": "removed",
+						"data.hardWraps": "string true",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
 						"emailAddress": "string visitor@example.com",
@@ -5796,6 +5766,7 @@
 						"username": "string visitor_name"
 					},
 					"types": {
+						"data.hardWraps": "string",
 						"data.tags": "string",
 						"displayName": "string",
 						"emailAddress": "string",
@@ -6458,6 +6429,37 @@
 				}
 			}
 		},
+		"template:qwerty-outbox/settings-stylesheet-form/0:edit": {
+			"fields": [
+				"data.stylesheet (textarea, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"data.stylesheet": "unreadable"
+					}
+				},
+				"empty": {
+					"types": {
+						"data.stylesheet": "unreadable"
+					}
+				},
+				"hostile": {
+					"types": {
+						"data.stylesheet": "unreadable"
+					}
+				},
+				"typical": {
+					"changes": {
+						"data": "removed",
+						"data.stylesheet": "string Sample data.stylesheet"
+					},
+					"types": {
+						"data.stylesheet": "string"
+					}
+				}
+			}
+		},
 		"template:qwerty-outbox/wizard-1/0:if.Otherwise/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
@@ -6550,43 +6552,56 @@
 		"template:qwerty-photo/create/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"iconUrl (upload, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
+				"isFeatured (toggle, schema.Boolean)",
 				"label (text, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "unreadable",
+						"isFeatured": "bool",
 						"label": "string"
 					}
 				},
 				"empty": {
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "unreadable",
+						"isFeatured": "bool",
 						"label": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
+						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "string",
+						"isFeatured": "bool",
 						"label": "string"
 					}
 				},
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
-						"iconUrl": "string https://example.com/iconUrl",
+						"data.hardWraps": "bool true",
+						"data.tags": "string Sample data.tags",
+						"isFeatured": "bool true",
 						"label": "string Sample label"
 					},
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "bool",
+						"data.tags": "string",
+						"isFeatured": "bool",
 						"label": "string"
 					}
 				}
@@ -6595,7 +6610,8 @@
 		"template:qwerty-photo/edit/0:as-modal.SubSteps/1:if.Otherwise/0:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"iconUrl (upload, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"isFeatured (toggle, schema.Boolean)",
 				"label (text, schema.String)"
 			],
@@ -6603,7 +6619,8 @@
 				"absent": {
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "unreadable",
 						"isFeatured": "bool",
 						"label": "string"
 					}
@@ -6611,18 +6628,21 @@
 				"empty": {
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "unreadable",
 						"isFeatured": "bool",
 						"label": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
+						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "string",
 						"isFeatured": "bool",
 						"label": "string"
 					}
@@ -6630,13 +6650,15 @@
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
-						"iconUrl": "string https://example.com/iconUrl",
+						"data.hardWraps": "bool true",
+						"data.tags": "string Sample data.tags",
 						"isFeatured": "bool true",
 						"label": "string Sample label"
 					},
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "bool",
+						"data.tags": "string",
 						"isFeatured": "bool",
 						"label": "string"
 					}
@@ -6646,43 +6668,50 @@
 		"template:qwerty-photo/edit/0:as-modal.SubSteps/1:if.Then/0:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"iconUrl (upload, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"label (text, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "unreadable",
 						"label": "string"
 					}
 				},
 				"empty": {
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "unreadable",
 						"label": "string"
 					}
 				},
 				"hostile": {
 					"changes": {
+						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "unreadable",
+						"data.tags": "string",
 						"label": "string"
 					}
 				},
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
-						"iconUrl": "string https://example.com/iconUrl",
+						"data.hardWraps": "bool true",
+						"data.tags": "string Sample data.tags",
 						"label": "string Sample label"
 					},
 					"types": {
 						"content.raw": "string",
-						"iconUrl": "string",
+						"data.hardWraps": "bool",
+						"data.tags": "string",
 						"label": "string"
 					}
 				}
@@ -6691,7 +6720,8 @@
 		"template:qwerty-placemark/create/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"data.tags (text, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)",
 				"location (place, schema.Object)",
@@ -6704,6 +6734,7 @@
 				"absent": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"label": "string",
@@ -6717,6 +6748,7 @@
 				"empty": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"label": "string",
@@ -6735,6 +6767,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "string",
 						"iconUrl": "string",
 						"label": "string",
@@ -6748,6 +6781,7 @@
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
+						"data.hardWraps": "bool true",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label",
@@ -6758,6 +6792,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "bool",
 						"data.tags": "string",
 						"iconUrl": "string",
 						"label": "string",
@@ -6773,7 +6808,8 @@
 		"template:qwerty-placemark/edit/0:as-modal.SubSteps/2:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"data.tags (text, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)",
 				"location (place, schema.Object)",
@@ -6786,6 +6822,7 @@
 				"absent": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"label": "string",
@@ -6799,6 +6836,7 @@
 				"empty": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"label": "string",
@@ -6817,6 +6855,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "string",
 						"iconUrl": "string",
 						"label": "string",
@@ -6830,6 +6869,7 @@
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
+						"data.hardWraps": "bool true",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label",
@@ -6840,6 +6880,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "bool",
 						"data.tags": "string",
 						"iconUrl": "string",
 						"label": "string",
@@ -6855,7 +6896,8 @@
 		"template:qwerty-timeline-entry/create/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"data.tags (text, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"endDate (date, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)",
@@ -6870,6 +6912,7 @@
 				"absent": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -6885,6 +6928,7 @@
 				"empty": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -6905,6 +6949,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -6920,6 +6965,7 @@
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
+						"data.hardWraps": "bool true",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label",
@@ -6930,6 +6976,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "bool",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -6947,7 +6994,8 @@
 		"template:qwerty-timeline-entry/edit/0:as-modal.SubSteps/2:edit": {
 			"fields": [
 				"content.raw (textarea, schema.String)",
-				"data.tags (text, schema.String)",
+				"data.hardWraps (toggle, schema.Boolean)",
+				"data.tags (html-remote, schema.String)",
 				"endDate (date, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"label (text, schema.String)",
@@ -6962,6 +7010,7 @@
 				"absent": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -6977,6 +7026,7 @@
 				"empty": {
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "unreadable",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -6997,6 +7047,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "unreadable",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -7012,6 +7063,7 @@
 				"typical": {
 					"changes": {
 						"content.raw": "string # Sample\n\n*content.raw*",
+						"data.hardWraps": "bool true",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
 						"label": "string Sample label",
@@ -7022,6 +7074,7 @@
 					},
 					"types": {
 						"content.raw": "string",
+						"data.hardWraps": "bool",
 						"data.tags": "string",
 						"endDate": "string",
 						"iconUrl": "string",
@@ -7335,7 +7388,7 @@
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
 						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 da7a3d8994d4)"
+						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
 					},
 					"types": {
 						"displayName": "string",
@@ -8016,7 +8069,7 @@
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)",
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
 						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 da7a3d8994d4)"
+						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
 					},
 					"types": {
 						"data.tags": "string",
@@ -9279,7 +9332,8 @@
 		},
 		"template:user-settings/notifications-form/1:edit": {
 			"fields": [
-				"notificationChannels (check-button-group, schema.Array)"
+				"notificationChannels (check-button-group, schema.Array)",
+				"notificationEmailHours (radio-button-group, schema.Integer)"
 			],
 			"scenarios": {
 				"absent": {
@@ -9291,7 +9345,8 @@
 						"notificationChannels[3]": "removed"
 					},
 					"types": {
-						"notificationChannels": "*sliceof.String"
+						"notificationChannels": "*sliceof.String",
+						"notificationEmailHours": "int"
 					}
 				},
 				"empty": {
@@ -9302,12 +9357,14 @@
 						"notificationChannels[3]": "removed"
 					},
 					"types": {
-						"notificationChannels": "*sliceof.String"
+						"notificationChannels": "*sliceof.String",
+						"notificationEmailHours": "int"
 					}
 				},
 				"hostile": {
 					"types": {
-						"notificationChannels": "*sliceof.String"
+						"notificationChannels": "*sliceof.String",
+						"notificationEmailHours": "int"
 					}
 				},
 				"typical": {
@@ -9317,7 +9374,8 @@
 						"notificationChannels[3]": "removed"
 					},
 					"types": {
-						"notificationChannels": "*sliceof.String"
+						"notificationChannels": "*sliceof.String",
+						"notificationEmailHours": "int"
 					}
 				}
 			}
@@ -9536,7 +9594,6 @@
 				},
 				"typical": {
 					"changes": {
-						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isPublic": "bool true"
 					},
@@ -9883,22 +9940,21 @@
 	},
 	"inventory": {
 		"template:admin-connections/edit@theme=default/0:edit-connection": "not pinned: provider forms are defined in Go, not in templates",
-		"template:admin-connections/edit@theme=minimal/0:edit-connection": "not pinned: provider forms are defined in Go, not in templates",
 		"template:admin-connections/edit@theme=qwerty-theme/0:edit-connection": "not pinned: provider forms are defined in Go, not in templates",
 		"template:admin-domain/delete-icon@theme=default/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
-		"template:admin-domain/delete-icon@theme=minimal/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:admin-domain/delete-icon@theme=qwerty-theme/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:admin-domain/delete-image@theme=default/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
-		"template:admin-domain/delete-image@theme=minimal/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:admin-domain/delete-image@theme=qwerty-theme/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:admin-domain/index@theme=default/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:admin-domain/index@theme=default/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:admin-domain/index@theme=minimal/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:admin-domain/index@theme=minimal/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:admin-domain/index@theme=qwerty-theme/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:admin-domain/index@theme=qwerty-theme/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:admin-navigation/add/0:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
 		"template:admin-navigation/sort/0:sort": "not pinned: POST keys are database record IDs",
+		"template:admin-startup/domain@theme=default/0:as-modal.SubSteps/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
+		"template:admin-startup/domain@theme=default/0:as-modal.SubSteps/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
+		"template:admin-startup/domain@theme=qwerty-theme/0:as-modal.SubSteps/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
+		"template:admin-startup/domain@theme=qwerty-theme/0:as-modal.SubSteps/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:admin-tags/delete-image/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:admin-tags/edit/0:as-modal.SubSteps/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:article-base/add-child/0:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
@@ -9979,6 +10035,7 @@
 		"template:qwerty-collection/add/1:if.Otherwise/0:if.Otherwise/0:if.Then/0:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
 		"template:qwerty-collection/add/1:if.Otherwise/0:if.Then/0:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
 		"template:qwerty-collection/add/1:if.Then/0:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
+		"template:qwerty-collection/settings-about/5:with-parent.SubSteps": "not pinned: the sub-builder's template belongs to a related Stream, known only at runtime",
 		"template:qwerty-collection/sharing/1:as-modal.SubSteps/0:if.Otherwise/0:if.Otherwise/0:if.Otherwise/0:if.Otherwise/0:set-circle-sharing": "not pinned: reads circle IDs that must exist in the database",
 		"template:qwerty-collection/sharing/1:as-modal.SubSteps/0:if.Otherwise/0:if.Otherwise/0:if.Otherwise/0:if.Then/0:set-circle-sharing": "not pinned: reads circle IDs that must exist in the database",
 		"template:qwerty-collection/sharing/1:as-modal.SubSteps/0:if.Otherwise/0:if.Otherwise/0:if.Then/0:set-circle-sharing": "not pinned: reads circle IDs that must exist in the database",
@@ -9994,7 +10051,7 @@
 		"template:qwerty-episode/edit/0:as-modal.SubSteps/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-episode/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:qwerty-event/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
-		"template:qwerty-event/create/0:as-modal.SubSteps/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
+		"template:qwerty-event/create/0:as-modal.SubSteps/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-event/delete-icon/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:qwerty-event/edit/0:as-modal.SubSteps/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-event/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
@@ -10017,20 +10074,18 @@
 		"template:qwerty-outbox/wizard-1/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
 		"template:qwerty-photo/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
-		"template:qwerty-photo/create/0:as-modal.SubSteps/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:qwerty-photo/create/0:as-modal.SubSteps/2:set-thumbnail": "not pinned: writes the ID or URL of a stored attachment",
-		"template:qwerty-photo/edit/0:as-modal.SubSteps/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:qwerty-photo/edit/0:as-modal.SubSteps/3:set-thumbnail": "not pinned: writes the ID or URL of a stored attachment",
 		"template:qwerty-photo/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
+		"template:qwerty-photo/photos/0:edit-attachments": "not pinned: stores, deletes, and sorts attachments through the Attachment service",
+		"template:qwerty-photo/photos/1:set-thumbnail": "not pinned: writes the ID or URL of a stored attachment",
 		"template:qwerty-placemark/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
-		"template:qwerty-placemark/create/0:as-modal.SubSteps/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
+		"template:qwerty-placemark/create/0:as-modal.SubSteps/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-placemark/delete-icon/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:qwerty-placemark/edit/0:as-modal.SubSteps/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-placemark/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:qwerty-replies/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:qwerty-replies/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:qwerty-timeline-entry/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
-		"template:qwerty-timeline-entry/create/0:as-modal.SubSteps/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
+		"template:qwerty-timeline-entry/create/0:as-modal.SubSteps/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-timeline-entry/delete-icon/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:qwerty-timeline-entry/edit/0:as-modal.SubSteps/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-timeline-entry/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
@@ -10038,7 +10093,6 @@
 		"template:user-inbox/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:user-inbox/folder-sort/0:with-folder.SubSteps@with-folder/0:sort": "not pinned: POST keys are database record IDs",
 		"template:user-inbox/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
-		"template:user-inbox/message-set-response/0:with-message.SubSteps@with-message/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:user-inbox/reply/1:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
 		"template:user-notifications/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:user-notifications/like-button/0:set-response": "not pinned: writes a Response record through service.Response",

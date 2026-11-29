@@ -2,10 +2,12 @@ package consumer
 
 import (
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/benpate/hannibal/delivery"
 	"github.com/benpate/turbine/queue"
 )
 
-// PreProcessor defines global rules for all tasks in the system
+// PreProcessor gives a task the priority that the table below lists for its name, unless its
+// publisher already chose one.  Consumer.OnPublish runs it on every task that enters the queue.
 func PreProcessor(task *queue.Task) error {
 
 	// If the priority has already been set, then leave it alone
@@ -30,7 +32,15 @@ func PreProcessor(task *queue.Task) error {
 	// Outbox-Publish is the follower fan-out (F2). It is cheap (DB reads + enqueue, no HTTP),
 	// so it runs promptly post-commit — preserving the old synchronous fan-out timing — while the
 	// per-recipient Outbox:SendToSingleRecipient deliveries it enqueues stay background (256 below).
-	case "Outbox-Publish":
+	case "Outbox-Publish", delivery.TaskFanOut:
+		task.Priority = 16
+
+	// The outbox task decides what a Stream's followers are sent, so it runs promptly after the
+	// commit, as Outbox-Publish does.  The deliveries it queues stay in the background (256 below).
+	case service.StreamOutboxTaskName:
+		task.Priority = 16
+
+	case service.TaskSendDeleteQuoteAuthorization:
 		task.Priority = 16
 
 	case "SendSearchResult":
@@ -63,13 +73,21 @@ func PreProcessor(task *queue.Task) error {
 	// database, and are NOT executed immediately
 
 	// (64) User Facing but Low Priority Tasks
-	case "Geocode":
+	case service.TaskGeocode:
+		task.Priority = 64
+
+	// A post's preview card appears on a later load, as on Mastodon, so the read can wait
+	case service.TaskFetchLinkPreview:
 		task.Priority = 64
 
 	case "ImportItem":
 		task.Priority = 64
 
 	case "ReceiveActivityPub-Add":
+		task.Priority = 64
+
+	// A boost or like whose post could not be loaded on delivery. Signed, so it waits in storage.
+	case service.TaskReceiveReaction:
 		task.Priority = 64
 
 	case "RepairStripeConnect", "ReconcileStripeSubscriptions":
@@ -84,16 +102,29 @@ func PreProcessor(task *queue.Task) error {
 	case "MakeStreamArchive":
 		task.Priority = 256
 
+	// A one-time repair that sends nothing, so it waits behind everything a person is waiting for
+	case service.StreamFillFingerprintsTaskName:
+		task.Priority = 256
+
 	case "Outbox:SendToAllRecipients":
 		task.Priority = 256
 
 	case "Outbox:SendToSingleRecipient":
 		task.Priority = 256
 
+	// RULE: Deliveries run below user-facing work, so that a large fan-out cannot delay it
+	case delivery.TaskSend, service.TaskOutbox2Email:
+		task.Priority = 256
+
 	case "syndication.create", "syndication.update", "syndication.delete":
 		task.Priority = 256
 
 	// (512) System Tasks that should happen mostly on time
+	// Nothing serves a deleted Attachment's files, so removing them can wait.  The priority also
+	// keeps the task in the database, where a restart cannot lose it.
+	case service.TaskDeleteAttachmentFiles:
+		task.Priority = 512
+
 	case "DeleteStream":
 		task.Priority = 512
 
@@ -137,7 +168,16 @@ func PreProcessor(task *queue.Task) error {
 	case "PurgeDomeLog":
 		task.Priority = 1024
 
+	case TaskProbeDormantHosts:
+		task.Priority = 1024
+
 	case "PurgeNotifications":
+		task.Priority = 1024
+
+	case "PurgeStagedUploads":
+		task.Priority = 1024
+
+	case "SendNotificationEmails":
 		task.Priority = 1024
 
 	case "RecycleDomain":

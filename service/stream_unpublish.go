@@ -1,8 +1,6 @@
 package service
 
 import (
-	"time"
-
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
@@ -14,83 +12,21 @@ import (
  * UnPublish Methods
  ******************************************/
 
-// UnPublish ends this Stream's publication, and tells its followers and syndication targets when `outbox` is TRUE
-func (service *Stream) UnPublish(session data.Session, user *model.User, stream *model.Stream, stateID string, outbox bool) error {
+// UnPublish moves this Stream into the provided state.  The save queues the outbox task,
+// which is what tells followers and syndication targets.
+func (service *Stream) UnPublish(session data.Session, stream *model.Stream, stateID string) error {
 
 	const location = "service.Stream.UnPublish"
 
-	// Unpublish from the outboxes first, before the Stream is modified
-	if outbox {
-
-		// Send a Delete to the User's followers
-		if !user.IsNew() {
-			if err := service.unpublish_outbox_user(session, user.UserID, stream); err != nil {
-				return derp.Wrap(err, location, "Unpublishing from the User's outbox", stream)
-			}
-		}
-
-		// Send a Delete to the parent Stream's followers
-		if err := service.unpublish_outbox_stream(session, stream); err != nil {
-			return derp.Wrap(err, location, "Unpublishing from parent Stream's outbox", stream)
-		}
-
-		// Send stream:publish:undo Webhooks
-		service.webhookService.Send(stream, model.WebhookEventStreamPublishUndo)
-
-		// Queue a syndication.delete message for each target
-		if err := service.sendSyndicationMessages(session, stream, nil, nil, stream.Syndication.Values); err != nil {
-			derp.Report(derp.Wrap(err, location, "Sending syndication messages", stream))
-		}
-	}
-
-	// Set the new state, and end publication now
-	stream.StateID = stateID
-	stream.UnPublishDate = time.Now().Unix()
+	// Set the new state.  The save takes the Stream out of the outbox when the state says so.
+	stream.StateID.Set(stateID)
 
 	// Re-save the Stream with the updated values.
 	if err := service.Save(session, stream, "UnPublish"); err != nil {
-		return derp.Wrap(err, location, "Saving the Stream", stream)
+		return derp.Wrap(err, location, "Saving the Stream", stream.StreamID)
 	}
 
 	// Done.
-	return nil
-}
-
-// federateDelete sends a Delete for a deleted Stream wherever its author's outbox published it
-func (service *Stream) federateDelete(session data.Session, stream *model.Stream) error {
-
-	const location = "service.Stream.federateDelete"
-
-	// RULE: A Stream with no author was never published to a User's outbox
-	authorID := stream.AttributedTo.UserID
-
-	if authorID.IsZero() {
-		return nil
-	}
-
-	// RULE: Send a Delete only while the author's outbox still holds the Stream.  Unpublishing
-	// removes it, and so does deleting the author, so neither one sends a second Delete.
-	published, err := service.outboxService.HasObject(session, model.FollowerTypeUser, authorID, stream.URL)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Checking the author's outbox", stream.URL)
-	}
-
-	if !published {
-		return nil
-	}
-
-	// Send the Delete to the author's followers
-	if err := service.unpublish_outbox_user(session, authorID, stream); err != nil {
-		return derp.Wrap(err, location, "Unpublishing from the User's outbox", stream.URL)
-	}
-
-	// Send the Delete to the parent Stream's followers
-	if err := service.unpublish_outbox_stream(session, stream); err != nil {
-		return derp.Wrap(err, location, "Unpublishing from the parent Stream's outbox", stream.URL)
-	}
-
-	// Gone with the wind
 	return nil
 }
 
@@ -99,9 +35,10 @@ func (service *Stream) unpublish_outbox_user(session data.Session, userID primit
 
 	const location = "service.Stream.unpublish_outbox_user"
 
-	// Send the Delete from the User's outbox
+	// Send the Delete from the User's outbox. It copies the addressing of the Stream's Create, and a
+	// Stream that was published before Outbox2 has none, so it falls back to the Stream's audience.
 	log.Trace().Str("id", stream.URL).Msg("Publishing a DELETE from User's outbox")
-	if err := service.outboxService.DeleteActivity(session, model.FollowerTypeUser, userID, stream.URL, stream.DefaultAllow); err != nil {
+	if err := service.outbox2Service.DeleteActivity(session, model.ActorTypeUser, userID, stream.URL, stream.DefaultAllow, service.audienceMap(stream)); err != nil {
 		return derp.Wrap(err, location, "Unpublishing activity", stream.URL)
 	}
 
@@ -131,9 +68,9 @@ func (service *Stream) unpublish_outbox_stream(session data.Session, stream *mod
 		return nil
 	}
 
-	// Send the Delete from the parent Stream's outbox
-	if err := service.outboxService.DeleteActivity(session, model.FollowerTypeStream, stream.ParentID, stream.ActivityPubURL(), stream.DefaultAllow); err != nil {
-		return derp.Wrap(err, location, "Publishing a DELETE activity for this Stream", stream)
+	// Send the Delete from the parent Stream's outbox, to the audience that the parent announced it to
+	if err := service.outbox2Service.DeleteActivity(session, model.ActorTypeStream, stream.ParentID, stream.ActivityPubURL(), stream.DefaultAllow, service.parentAudience(stream)); err != nil {
+		return derp.Wrap(err, location, "Publishing a DELETE activity for this Stream", stream.URL)
 	}
 
 	// Done.

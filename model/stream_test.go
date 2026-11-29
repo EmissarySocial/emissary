@@ -8,6 +8,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/tools/datetime"
 	"github.com/EmissarySocial/emissary/tools/id"
+	"github.com/benpate/delta"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
@@ -75,7 +76,7 @@ func TestStreamSchema(t *testing.T) {
 		{"widgets.0.location", "TOP", nil},
 		{"widgets.0.label", "Markdown", nil},
 
-		// note: "isPublished" is a read-only virtual field (computed from publishDate/unpublishDate),
+		// note: "isPublished" is a read-only virtual field (computed from the outbox flag),
 		// and "syndication" is a delta.Slice written as a WHOLE array rather than by element path
 		// (see TestStreamSchema_Syndication).  Neither round-trips through this table helper.
 		{"attributedTo.name", "DOC-AUTHOR-NAME", nil},
@@ -105,7 +106,6 @@ func TestStreamSchema(t *testing.T) {
 		{"data.XYZ", "SECOND VALUE", nil},
 
 		{"publishDate", 12345678, int64(12345678)},
-		{"unpublishDate", 123456789, int64(123456789)},
 		{"isFeatured", true, nil},
 	}
 
@@ -230,6 +230,9 @@ func TestStream_JSON(t *testing.T) {
 	}, `"endDate":"2009-11-17T20:34:58.651387237Z"`)
 }
 
+// Stream.Syndication must be a list to the schema package, through its pointer
+var _ schema.ArrayGetterSetter = (*delta.Slice[string])(nil)
+
 // TestStreamSchema_Syndication pins how Stream.Syndication is written.  It is a delta.Slice,
 // which the schema package reaches through ValueSetter rather than the per-index setters
 // that back the other slice fields, so it is written as a whole array and is deliberately
@@ -243,9 +246,9 @@ func TestStreamSchema_Syndication(t *testing.T) {
 		posted := sliceof.String{"bandwagon", "spotify"}
 
 		require.NoError(t, s.Set(&stream, "syndication", &posted))
-		require.Equal(t, []string{"bandwagon", "spotify"}, stream.Syndication.Values)
-		require.Equal(t, []string{"bandwagon", "spotify"}, stream.Syndication.Added)
-		require.Empty(t, stream.Syndication.Deleted)
+		require.Equal(t, []string{"bandwagon", "spotify"}, stream.Syndication.Value())
+		require.Equal(t, []string{"bandwagon", "spotify"}, stream.Syndication.Added())
+		require.Empty(t, stream.Syndication.Deleted())
 	}
 
 	{ // RULE: The schema's "token" format is enforced, and a rejected value never lands
@@ -253,7 +256,7 @@ func TestStreamSchema_Syndication(t *testing.T) {
 		posted := sliceof.String{"not a token"}
 
 		require.Error(t, s.Set(&stream, "syndication", &posted))
-		require.Empty(t, stream.Syndication.Values)
+		require.Empty(t, stream.Syndication.Value())
 	}
 
 	// A single element is NOT addressable by path: delta.Slice implements neither
@@ -302,7 +305,7 @@ func TestStream_ActivityPubUsername(t *testing.T) {
 	streamID := stream.StreamID.Hex()
 
 	// The default token IS the StreamID, and must come back unchanged
-	require.Equal(t, streamID, stream.Token)
+	require.Equal(t, streamID, stream.Token.Value())
 	require.Equal(t, streamID, stream.ActivityPubUsername())
 
 	tests := []struct {
@@ -323,7 +326,7 @@ func TestStream_ActivityPubUsername(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		stream.Token = test.token
+		stream.Token.Set(test.token)
 		require.Equal(t, test.expected, stream.ActivityPubUsername(), "token %q", test.token)
 	}
 }
@@ -434,24 +437,34 @@ func TestStream_RefusesReplies(t *testing.T) {
 
 // TestStream_InteractionPolicyJSONLD pins the published policy: Public when open, and only the author when
 // closed or private, never an empty list (which JSON-LD reads as Public).  Mentions are not approved.
+// canQuote always publishes the same list as canReply, and no other sub-policy or key is published.
 func TestStream_InteractionPolicyJSONLD(t *testing.T) {
 
-	automaticApproval := func(stream Stream) any {
-		return stream.InteractionPolicyJSONLD().GetMap(vocab.PropertyCanReply)[vocab.PropertyAutomaticApproval]
+	// requirePolicy asserts that canReply and canQuote each approve exactly the expected actors
+	requirePolicy := func(stream Stream, expected []string, message string) {
+		t.Helper()
+
+		policy := stream.InteractionPolicyJSONLD()
+		require.ElementsMatch(t, []string{vocab.PropertyCanReply, vocab.PropertyCanQuote}, policy.Keys(), message)
+
+		for _, permission := range []string{vocab.PropertyCanReply, vocab.PropertyCanQuote} {
+			subPolicy := policy.GetMap(permission)
+			require.Equal(t, mapof.Any{vocab.PropertyAutomaticApproval: expected}, subPolicy, "%s: %s", message, permission)
+		}
 	}
 
 	stream := NewStream()
 	stream.DefaultAllow = Permissions{MagicGroupIDAnonymous}
 	stream.AttributedTo = PersonLink{ProfileURL: "https://local.example/@author"}
 	stream.Tags = TagList{{Type: vocab.LinkTypeMention, Name: "a@remote.example", Href: "https://remote.example/users/a"}}
-	require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic}, automaticApproval(stream))
+	requirePolicy(stream, []string{vocab.NamespaceActivityStreamsPublic}, "an open Stream")
 
 	stream.ReplyPolicy = ReplyPolicyNobody
-	require.Equal(t, []string{"https://local.example/@author"}, automaticApproval(stream))
+	requirePolicy(stream, []string{"https://local.example/@author"}, "a closed Stream")
 
 	stream.ReplyPolicy = ""
 	stream.DefaultAllow = Permissions{MagicGroupIDAuthenticated}
-	require.Equal(t, []string{"https://local.example/@author"}, automaticApproval(stream), "a private Stream accepts no replies")
+	requirePolicy(stream, []string{"https://local.example/@author"}, "a private Stream accepts no replies")
 }
 
 // TestStream_AllowReplies pins the virtual "allowReplies" toggle: it reads TRUE unless replies are closed,
@@ -475,4 +488,114 @@ func TestStream_AllowReplies(t *testing.T) {
 	// A toggle posts strings
 	require.Nil(t, s.Set(&stream, "allowReplies", "true"))
 	require.Equal(t, ReplyPolicyEveryone, stream.ReplyPolicy)
+}
+
+// TestStream_AcceptsQuotes pins that a Stream approves quotes exactly when it accepts replies (FEP-044f's canQuote)
+func TestStream_AcceptsQuotes(t *testing.T) {
+
+	public := Permissions{MagicGroupIDAnonymous}
+	private := Permissions{MagicGroupIDAuthenticated}
+
+	table := []struct {
+		policy   string
+		allow    Permissions
+		expected bool
+	}{
+		{"", public, true},
+		{ReplyPolicyEveryone, public, true},
+		{ReplyPolicyNobody, public, false},
+		{"", private, false},
+		{ReplyPolicyEveryone, private, false},
+		{ReplyPolicyNobody, private, false},
+		{"", nil, false},
+	}
+
+	for _, row := range table {
+		stream := NewStream()
+		stream.ReplyPolicy = row.policy
+		stream.DefaultAllow = row.allow
+		require.Equal(t, row.expected, stream.AcceptsQuotes(), "policy=%q allow=%v", row.policy, row.allow)
+		require.Equal(t, stream.AcceptsReplies(), stream.AcceptsQuotes(), "policy=%q allow=%v: quote and reply rules must agree", row.policy, row.allow)
+	}
+}
+
+// TestStream_ActivityPubQuoteAuthorizationURL pins the QuoteAuthorization route that the Accept's result names
+func TestStream_ActivityPubQuoteAuthorizationURL(t *testing.T) {
+
+	stream := NewStream()
+	stream.URL = "https://local.example/my-post"
+	collectionItemID := primitive.NewObjectID()
+
+	require.Equal(t, "https://local.example/my-post/pub/quoteAuthorization/"+collectionItemID.Hex(), stream.ActivityPubQuoteAuthorizationURL(collectionItemID))
+}
+
+// TestStream_QuoteAuthorizationJSONLD pins every field that Mastodon's verify_quote_service.rb checks,
+// and the @context that declares the QuoteAuthorization type and the gts: terms it uses
+func TestStream_QuoteAuthorizationJSONLD(t *testing.T) {
+
+	stream := NewStream()
+	stream.URL = "https://local.example/my-post"
+	stream.AttributedTo = PersonLink{ProfileURL: "https://local.example/@author"}
+
+	quote := NewCollectionItem()
+	quote.CollectionType = CollectionTypeQuotes
+	quote.URI = "https://remote.example/notes/1"
+
+	authorization := stream.QuoteAuthorizationJSONLD(quote)
+
+	require.Equal(t, sliceof.Any{vocab.ContextTypeActivityStreams, vocab.ContextTypeQuotePosts, vocab.ContextTypeGoToSocial}, authorization[vocab.AtContext])
+	require.Equal(t, "https://local.example/my-post/pub/quoteAuthorization/"+quote.CollectionItemID.Hex(), authorization.GetString(vocab.PropertyID))
+	require.Equal(t, vocab.ObjectTypeQuoteAuthorization, authorization.GetString(vocab.PropertyType))
+	require.Equal(t, "https://local.example/@author", authorization.GetString(vocab.PropertyAttributedTo))
+	require.Equal(t, "https://remote.example/notes/1", authorization.GetString(vocab.PropertyInteractingObject))
+	require.Equal(t, "https://local.example/my-post", authorization.GetString(vocab.PropertyInteractionTarget))
+	require.Len(t, authorization, 6, "no other field is published")
+
+	// The id must share a host with attributedTo, or Mastodon refuses the authorization
+	require.True(t, strings.HasPrefix(authorization.GetString(vocab.PropertyID), "https://local.example/"))
+
+	// Every term the document uses is declared by its @context
+	require.Contains(t, vocab.ContextTypeQuotePosts, vocab.ObjectTypeQuoteAuthorization)
+	require.Contains(t, vocab.ContextTypeGoToSocial, vocab.PropertyInteractingObject)
+	require.Contains(t, vocab.ContextTypeGoToSocial, vocab.PropertyInteractionTarget)
+
+	// The document survives JSON encoding with its type intact
+	encoded, err := json.Marshal(authorization)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"type":"QuoteAuthorization"`)
+}
+
+// TestStream_QuoteAuthorizationJSONLD_EachQuoteIsDistinct pins that two quotes of one Stream get two
+// different authorizations, because Mastodon checks interactingObject against the quote it holds
+func TestStream_QuoteAuthorizationJSONLD_EachQuoteIsDistinct(t *testing.T) {
+
+	stream := NewStream()
+	stream.URL = "https://local.example/my-post"
+
+	first := NewCollectionItem()
+	first.URI = "https://remote.example/notes/1"
+
+	second := NewCollectionItem()
+	second.URI = "https://remote.example/notes/2"
+
+	firstAuthorization := stream.QuoteAuthorizationJSONLD(first)
+	secondAuthorization := stream.QuoteAuthorizationJSONLD(second)
+
+	require.NotEqual(t, firstAuthorization.GetString(vocab.PropertyID), secondAuthorization.GetString(vocab.PropertyID))
+	require.NotEqual(t, firstAuthorization.GetString(vocab.PropertyInteractingObject), secondAuthorization.GetString(vocab.PropertyInteractingObject))
+}
+
+// TestStreamToot_EditedAt confirms edited_at is sent only for a Stream its author has edited
+func TestStreamToot_EditedAt(t *testing.T) {
+
+	stream := NewStream()
+	stream.PublishDate = time.Date(2026, 11, 12, 15, 0, 0, 0, time.UTC).Unix()
+
+	require.Empty(t, stream.Toot("https://example.com").EditedAt, "an unedited post carries no edited_at")
+
+	stream.EditDate = time.Date(2026, 11, 12, 15, 30, 0, 0, time.UTC).Unix()
+	status := stream.Toot("https://example.com")
+
+	require.Equal(t, MastodonDate(time.Unix(stream.EditDate, 0)), status.EditedAt)
+	require.Equal(t, MastodonDate(time.Unix(stream.PublishDate, 0)), status.CreatedAt, "editing does not move created_at")
 }

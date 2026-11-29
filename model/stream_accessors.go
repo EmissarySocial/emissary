@@ -48,7 +48,6 @@ func StreamSchema() schema.Element {
 			"data":             schema.Object{Wildcard: schema.Any{}},
 			"publishDate":      schema.Integer{BitSize: 64},
 			"publishDateTime":  schema.String{MaxLength: 64},
-			"unpublishDate":    schema.Integer{BitSize: 64},
 			"isPublished":      schema.Boolean{},
 			"isFeatured":       schema.Boolean{},
 			"replyPolicy":      schema.String{Enum: []string{"", ReplyPolicyEveryone, ReplyPolicyNobody}},
@@ -156,9 +155,6 @@ func (stream *Stream) GetPointer(name string) (any, bool) {
 	case "publishDate":
 		return &stream.PublishDate, true
 
-	case "unpublishDate":
-		return &stream.UnPublishDate, true
-
 	case "socialRole":
 		return &stream.SocialRole, true
 
@@ -166,7 +162,7 @@ func (stream *Stream) GetPointer(name string) (any, bool) {
 		return &stream.NavigationID, true
 
 	case "stateId":
-		return &stream.StateID, true
+		return stream.StateID.Pointer(), true
 
 	case "templateId":
 		return &stream.TemplateID, true
@@ -175,7 +171,7 @@ func (stream *Stream) GetPointer(name string) (any, bool) {
 		return &stream.TemplateID, true
 
 	case "token":
-		return &stream.Token, true
+		return stream.Token.Pointer(), true
 
 	case "isFeatured":
 		return &stream.IsFeatured, true
@@ -215,7 +211,7 @@ func (stream *Stream) GetBoolOK(name string) (bool, bool) {
 
 	switch name {
 
-	// This is a READ-ONLY, virtual field that's computed based on Publish and UnPublish dates.
+	// This is a READ-ONLY, virtual field: TRUE when the Stream is in the outbox and not deleted
 	case "isPublished":
 		return stream.IsPublished(), true
 
@@ -269,8 +265,8 @@ func (stream *Stream) GetStringOK(name string) (string, bool) {
 	case "endDate":
 		return stream.EndDate.String(), true
 
-	// A virtual field over PublishDate, so a datetime widget can edit it.  Empty while unpublished
-	// or unscheduled (math.MaxInt64), and past year 9999, which RFC 3339 cannot write.
+	// A virtual field over PublishDate, so a datetime widget can edit it.  Empty while the Stream
+	// has no date, and past year 9999, which RFC 3339 cannot write.
 	case "publishDateTime":
 		if (stream.PublishDate <= 0) || (stream.PublishDate > maxPublishDateTime) {
 			return "", true
@@ -320,7 +316,7 @@ func (stream *Stream) SetString(name string, value string) bool {
 var maxPublishDateTime = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC).Unix()
 
 // setPublishDateTime sets PublishDate from a date-time string read as UTC.  An empty string changes
-// nothing, so clearing the field never unpublishes, and a value in the same minute keeps the seconds.
+// nothing, so clearing the field never removes a date, and a value in the same minute keeps the seconds.
 func setPublishDateTime(stream *Stream, value string) bool {
 
 	if value == "" {
@@ -329,7 +325,7 @@ func setPublishDateTime(stream *Stream, value string) bool {
 
 	publishTime, ok := convert.TimeOk(value, time.Time{})
 
-	// RULE: Only a moment after the Unix epoch, because 0 means "unpublished", and one it can read back
+	// RULE: Only a moment after the Unix epoch, because 0 means "never entered the outbox", and one it can read back
 	if !ok || (publishTime.Unix() <= 0) || (publishTime.Unix() > maxPublishDateTime) {
 		return false
 	}

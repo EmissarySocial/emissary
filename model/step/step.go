@@ -91,6 +91,9 @@ func New(stepInfo mapof.Any, funcMap template.FuncMap) (Step, error) {
 	case "edit":
 		return NewEditModelObject(stepInfo, funcMap)
 
+	case "edit-attachments":
+		return NewEditAttachments(stepInfo)
+
 	case "edit-connection":
 		return NewEditConnection(stepInfo)
 
@@ -143,7 +146,7 @@ func New(stepInfo mapof.Any, funcMap template.FuncMap) (Step, error) {
 		return NewMarkNotificationsRead(stepInfo)
 
 	case "process-content":
-		return NewProcessContent(stepInfo)
+		return NewProcessContent(stepInfo, funcMap)
 
 	case "process-tags":
 		return NewProcessTags(stepInfo)
@@ -232,14 +235,14 @@ func New(stepInfo mapof.Any, funcMap template.FuncMap) (Step, error) {
 	case "sort":
 		return NewSort(stepInfo)
 
-	case "sort-attachments":
-		return NewSortAttachments(stepInfo)
-
 	case "sort-widgets":
 		return NewSortWidgets(stepInfo)
 
 	case "startup-complete":
 		return NewStartupComplete(stepInfo)
+
+	case "startup-create-groups":
+		return NewStartupCreateGroups(stepInfo)
 
 	case "startup-create-streams":
 		return NewStartupCreateStreams(stepInfo)
@@ -285,6 +288,9 @@ func New(stepInfo mapof.Any, funcMap template.FuncMap) (Step, error) {
 
 	case "with-circle":
 		return NewWithCircle(stepInfo, funcMap)
+
+	case "with-collection-item":
+		return NewWithCollectionItem(stepInfo, funcMap)
 
 	case "with-draft":
 		return NewWithDraft(stepInfo, funcMap)
@@ -358,11 +364,13 @@ func NewPipeline[T ~map[string]any](stepInfo []T, funcMap template.FuncMap) ([]S
 
 	for index := range stepInfo {
 
-		if step, err := New(mapof.Any(stepInfo[index]), funcMap); err != nil {
+		step, err := New(mapof.Any(stepInfo[index]), funcMap)
+
+		if err != nil {
 			return result, derp.Wrap(err, location, "Parsing step", stepInfo)
-		} else {
-			result[index] = step
 		}
+
+		result[index] = step
 	}
 
 	return result, nil

@@ -1,9 +1,7 @@
 package service
 
 import (
-	"math"
 	"slices"
-	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
@@ -19,94 +17,44 @@ import (
  * Publish Methods
  ******************************************/
 
-// Publish marks this stream as "published"
-func (service *Stream) Publish(session data.Session, user *model.User, stream *model.Stream, stateID string, outbox bool, republish bool) error {
+// Publish moves this Stream into the provided state, with the User as its author.  The save
+// dates the Stream when the state puts it in the outbox for the first time.
+// The save queues the outbox task, which is what sends to followers and syndication targets.
+func (service *Stream) Publish(session data.Session, user *model.User, stream *model.Stream, stateID string, republish bool) error {
 
 	const location = "service.Stream.Publish"
-
-	wasPublished := stream.IsPublished()
-
-	// RULE: IF this stream is not yet published, then set the publish date
-	if (stream.PublishDate > time.Now().Unix()) || (stream.StateID != stateID) {
-		stream.PublishDate = time.Now().Unix()
-	}
-
-	// RULE: Move unpublish date all the way to the end of time.
-	// TODO: LOW: May want to set automatic unpublish dates later...
-	stream.UnPublishDate = math.MaxInt64
 
 	// RULE: Set Author to the currently logged in user.
 	stream.SetAttributedTo(user.PersonLink())
 
 	// RULE: Set the new state ID
-	stream.StateID = stateID
+	stream.StateID.Set(stateID)
+
+	// RULE: `republish` asks the outbox task to send every syndication target again,
+	// even when followers are already up to date
+	mode := outboxModeQueue
+
+	if republish {
+		mode = outboxModeRepublish
+	}
 
 	// Re-save the Stream with the updated values.
-	if err := service.Save(session, stream, "Publishing"); err != nil {
-		return derp.Wrap(err, location, "Saving stream", stream)
-	}
-
-	// Publish to user/stream outboxes
-	if outbox {
-		if err := service.publish_outbox(session, user, stream, wasPublished); err != nil {
-			return derp.Wrap(err, location, "Publishing to outbox", stream)
-		}
-	}
-
-	// Send stream:publish Webhooks
-	service.webhookService.Send(stream, model.WebhookEventStreamPublish)
-
-	// Send syndication messages to all targets
-	switch {
-
-	// If the stream is being published for the first time, then only send "Create" activities
-	case !wasPublished:
-		if err := service.sendSyndicationMessages(session, stream, stream.Syndication.Values, nil, nil); err != nil {
-			return derp.Wrap(err, location, "Sending syndication messages", stream)
-		}
-
-	// If the syndication settings have been changed (or is being republished) then send "Update" activities
-	case stream.Syndication.IsChanged() || republish:
-
-		if err := service.sendSyndicationMessages(session, stream, stream.Syndication.Added, stream.Syndication.Unchanged(), stream.Syndication.Deleted); err != nil {
-			return derp.Wrap(err, location, "Sending syndication messages", stream)
-		}
+	if err := service.save(session, stream, "Publishing", mode); err != nil {
+		return derp.Wrap(err, location, "Saving stream", stream.StreamID)
 	}
 
 	return nil
 }
 
-// publish_outbox sends a Create (or Update) activity for the Stream to its author's Outbox
-func (service *Stream) publish_outbox(session data.Session, user *model.User, stream *model.Stream, wasPublished bool) error {
+// publish_outbox sends the Stream's object to its author's Outbox, as the provided Create or Update
+func (service *Stream) publish_outbox(session data.Session, user *model.User, stream *model.Stream, activityType string, object mapof.Any) error {
 
 	const location = "service.Stream.publish_outbox"
-
-	// Create the Activity to send to the User's Outbox.  @mentions were already extracted and
-	// resolved by Stream.Save (CalculateMentions), so the object arrives fully tagged.
-	object := service.JSONLD(session, stream)
-
-	// RULE: A reply must reach the AUTHOR of the post it replies to, so they receive it (and a Reply
-	// notification) even when they do not follow the replier — the common case for replies. We add
-	// that author to the reply's `cc`, which the to/cc copy below carries onto the Create/Update
-	// wrapper; Outbox.Publish then delivers to every addressee on top of the follower fan-out. This
-	// mirrors how an Announce cc's the reacted-to author (see service.Response.reactionAudience).
-	if authorURL := service.inReplyToAuthorURL(stream); authorURL != "" {
-		if cc, _ := object[vocab.PropertyCC].([]string); !slices.Contains(cc, authorURL) {
-			object[vocab.PropertyCC] = append(cc, authorURL)
-		}
-	}
 
 	// Save the object to the ActivityStream cache
 	if err := service.activityService.Save(streams.NewDocument(object)); err != nil {
 		return derp.Wrap(err, location, "Saving object to ActivityStream cache", object)
 	}
-
-	// If this has not been published yet, then `Create` activity. Otherwise, `Update`
-	activityType := iif(
-		wasPublished,
-		vocab.ActivityTypeUpdate,
-		vocab.ActivityTypeCreate,
-	)
 
 	// Create the Activity to send to Followers.
 	//
@@ -122,13 +70,8 @@ func (service *Stream) publish_outbox(session data.Session, user *model.User, st
 		vocab.PropertyPublished: datetime.Now(),
 	}
 
-	if to, ok := object[vocab.PropertyTo]; ok {
-		activity[vocab.PropertyTo] = to
-	}
-
-	if cc, ok := object[vocab.PropertyCC]; ok {
-		activity[vocab.PropertyCC] = cc
-	}
+	// The activity reaches exactly the audience its object names
+	copyAddressing(activity, object)
 
 	// Publish to the User's outbox
 	if err := service.publish_outbox_user(session, user, stream, activity); err != nil {
@@ -141,6 +84,23 @@ func (service *Stream) publish_outbox(session data.Session, user *model.User, st
 	}
 
 	return nil
+}
+
+// addReplyAuthor adds the author of the post that the Stream replies to into the `cc` of its object
+func (service *Stream) addReplyAuthor(stream *model.Stream, object mapof.Any) {
+
+	// RULE: A reply must reach the AUTHOR of the post it replies to, so they receive it (and a Reply
+	// notification) even when they do not follow the replier. JSONLD leaves this out because finding
+	// the author can mean a fetch, and JSONLD also serves every page view.
+	authorURL := service.inReplyToAuthorURL(stream)
+
+	if authorURL == "" {
+		return
+	}
+
+	if cc := object.GetSliceOfString(vocab.PropertyCC); !slices.Contains(cc, authorURL) {
+		object[vocab.PropertyCC] = append(cc, authorURL)
+	}
 }
 
 // publish_outbox_user publishes this stream to the User's outbox
@@ -158,15 +118,15 @@ func (service *Stream) publish_outbox_user(session data.Session, user *model.Use
 		return nil
 	}
 
-	// Try to publish via sendNotifications
+	// Publish through Outbox2, which stores the activity and queues its delivery
 	objectID := activity.GetString(vocab.PropertyID)
 	objectType := activity.GetString(vocab.PropertyType)
 	log.Trace().Str("location", location).Str("objectId", objectID).Str("type", objectType).Msg("Publishing to User's outbox")
 
 	document := streams.NewDocument(activity)
 
-	if err := service.outboxService.Publish(session, model.FollowerTypeUser, user.UserID, document, stream.DefaultAllow); err != nil {
-		return derp.Wrap(err, location, "Publishing activity to user's outbox", activity)
+	if _, err := service.outbox2Service.Publish(session, model.ActorTypeUser, user.UserID, document, stream.DefaultAllow); err != nil {
+		return derp.Wrap(err, location, "Publishing activity to user's outbox", "streamId: "+stream.StreamID.Hex())
 	}
 
 	// Done.
@@ -197,18 +157,23 @@ func (service *Stream) publish_outbox_stream(session data.Session, stream *model
 
 	// Make a new "Announce/Boost" activity so that our encryption keys are correct.
 	announce := mapof.Any{
-		vocab.AtContext:      vocab.ContextTypeActivityStreams,
-		vocab.PropertyType:   vocab.ActivityTypeAnnounce,
-		vocab.PropertyActor:  service.ActivityPubURL(stream.ParentID),
-		vocab.PropertyObject: activity,
+		vocab.AtContext:         vocab.ContextTypeActivityStreams,
+		vocab.PropertyType:      vocab.ActivityTypeAnnounce,
+		vocab.PropertyActor:     service.ActivityPubURL(stream.ParentID),
+		vocab.PropertyObject:    activity,
+		vocab.PropertyPublished: datetime.Now(),
 	}
+
+	// RULE: The parent announces to the Stream's audience, as the parent sees it. A Stream names no
+	// circles, so a circle-only child is announced to no one.
+	copyAddressing(announce, service.parentAudience(stream))
 
 	document := streams.NewDocument(announce)
 
-	// Try to publish via sendNotifications
+	// Publish through Outbox2, which stores the activity and queues its delivery
 	log.Trace().Str("id", stream.URL).Msg("Publishing to parent Stream's outbox")
-	if err := service.outboxService.Publish(session, model.FollowerTypeStream, stream.ParentID, document, stream.DefaultAllow); err != nil {
-		return derp.Wrap(err, location, "Publishing activity to parent Stream outbox", activity)
+	if _, err := service.outbox2Service.Publish(session, model.ActorTypeStream, stream.ParentID, document, stream.DefaultAllow); err != nil {
+		return derp.Wrap(err, location, "Publishing activity to parent Stream outbox", "streamId: "+stream.StreamID.Hex())
 	}
 
 	// Done.
@@ -239,4 +204,10 @@ func (service *Stream) inReplyToAuthorURL(stream *model.Stream) string {
 	}
 
 	return parent.AttributedTo().ID()
+}
+
+// parentAudience returns the addressing of an activity that a Stream's parent sends about it
+func (service *Stream) parentAudience(stream *model.Stream) mapof.Any {
+	to, cc := service.Addressing(stream, model.ActorTypeStream, stream.ParentID)
+	return mapof.Any{vocab.PropertyTo: to, vocab.PropertyCC: cc}
 }

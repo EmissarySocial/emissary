@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/asnormalizer"
+
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
@@ -50,6 +52,7 @@ func (client *countingClient) Load(uri string, options ...any) (streams.Document
 	if client.forgeCacheHeader {
 		header.Set(HeaderHannibalCache, "true")
 		header.Set(HeaderHannibalCacheDate, time.Now().Format(time.RFC3339))
+		header.Set(HeaderHannibalSeenBefore, "true")
 	}
 
 	// A custom value is bound to this client, so any load it triggers is counted as a call
@@ -76,36 +79,6 @@ func (client *countingClient) Save(streams.Document) error { return nil }
 
 // Delete satisfies streams.Client.  The origin does not store anything.
 func (client *countingClient) Delete(string) error { return nil }
-
-// newTestClient returns a cache Client backed by an in-memory database, plus the origin it fronts.
-func newTestClient() (*Client, *countingClient) {
-
-	inner := &countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}
-	client := New(inner, nil, newFakeServer(), "Application", primitive.NilObjectID, "test.example")
-
-	return client, inner
-}
-
-// ageCachedValue rewinds all of a cached entry's timestamps, simulating the passage of time.
-// All three must move together: rewinding "Received" alone ages the entry past its cooldown while
-// leaving it un-expired, which is a state the cache itself can never produce.
-func ageCachedValue(t *testing.T, client *Client, url string, age time.Duration) {
-
-	t.Helper()
-
-	session, err := client.commonDatabase.Session(context.Background())
-	require.NoError(t, err)
-
-	value := NewValue()
-	require.NoError(t, client.loadByURL(session, url, &value))
-
-	seconds := int64(age.Seconds())
-	value.Received = value.Received - seconds
-	value.Expires = value.Expires - seconds
-	value.Revalidates = value.Revalidates - seconds
-
-	require.NoError(t, client.collection(session).Save(&value, "aging for test"))
-}
 
 // TestClient_Load_BurstCollapse is the amplification fix stated directly: repeated reads of the same
 // document contact the origin exactly once.
@@ -281,6 +254,91 @@ func TestClient_Load_CacheHitIsStamped(t *testing.T) {
 	require.True(t, FromCache(fromCooldown))
 }
 
+// TestClient_Load_SeenBeforeIsStamped pins the signal the news feed reads: a document fetched to
+// replace an expired copy is marked, and one this server has never held is not.
+func TestClient_Load_SeenBeforeIsStamped(t *testing.T) {
+
+	const url = "https://remote.example/@alice"
+
+	client, origin := newTestClient()
+
+	// A first load is new to this server
+	first, err := client.Load(url)
+	require.NoError(t, err)
+	require.False(t, FromCache(first))
+	require.False(t, SeenBefore(first))
+
+	// A cache hit never reached the origin, so it replaced nothing
+	cached, err := client.Load(url)
+	require.NoError(t, err)
+	require.True(t, FromCache(cached))
+	require.False(t, SeenBefore(cached))
+
+	// An expired copy is fetched again, and the fetch is marked
+	ageCachedValue(t, client, url, 2*time.Hour)
+
+	refetched, err := client.Load(url)
+	require.NoError(t, err)
+	require.Equal(t, 2, origin.calls)
+	require.False(t, FromCache(refetched))
+	require.True(t, SeenBefore(refetched))
+
+	// A forced reload past a copy that has left its cooldown is marked too
+	ageCachedValue(t, client, url, 2*time.Minute)
+
+	forced, err := client.Load(url, WithWriteOnly())
+	require.NoError(t, err)
+	require.Equal(t, 3, origin.calls)
+	require.True(t, SeenBefore(forced))
+
+	// The stamp is never stored
+	session, err := client.commonDatabase.Session(context.Background())
+	require.NoError(t, err)
+
+	value := NewValue()
+	require.NoError(t, client.loadByURL(session, url, &value))
+	require.Empty(t, value.HTTPHeader.Get(HeaderHannibalSeenBefore))
+
+	// Once the copy is deleted, the document is new again
+	require.NoError(t, client.Delete(url))
+
+	afterDelete, err := client.Load(url)
+	require.NoError(t, err)
+	require.False(t, SeenBefore(afterDelete))
+}
+
+// TestStampSeenBefore confirms the stamp is written to a copy, and survives a missing header
+func TestStampSeenBefore(t *testing.T) {
+
+	// A document with no header gets one
+	bare := streams.NewDocument(mapof.Any{"id": "https://remote.example/note/1"})
+	stampSeenBefore(&bare)
+	require.True(t, SeenBefore(bare))
+
+	// The header the document arrived with is left alone
+	original := make(http.Header)
+	original.Set("Etag", "abc")
+
+	document := streams.NewDocument(mapof.Any{"id": "https://remote.example/note/2"}, streams.WithHTTPHeader(original))
+	stampSeenBefore(&document)
+
+	require.True(t, SeenBefore(document))
+	require.Equal(t, "abc", document.HTTPHeader().Get("Etag"))
+	require.Empty(t, original.Get(HeaderHannibalSeenBefore))
+}
+
+// TestClient_Load_ForgedSeenBeforeHeaderIsStripped confirms a remote server cannot mark its own
+// response as already seen, which would keep its thread from ever being crawled
+func TestClient_Load_ForgedSeenBeforeHeaderIsStripped(t *testing.T) {
+
+	client, origin := newTestClient()
+	origin.forgeCacheHeader = true
+
+	fromOrigin, err := client.Load("https://evil.example/@mallory")
+	require.NoError(t, err)
+	require.False(t, SeenBefore(fromOrigin), "a forged header must not be believed")
+}
+
 // TestClient_save_ExpiredContextFails proves the test database honors its context.  Without this,
 // the slow-fetch test below would pass whether or not the write ever had a budget of its own.
 func TestClient_save_ExpiredContextFails(t *testing.T) {
@@ -337,23 +395,6 @@ func TestClient_Load_PassesFetchContextDown(t *testing.T) {
 	// The caller's own options must survive alongside it.
 	require.Len(t, remote.Options(origin.receivedOptions...), 1)
 	require.Equal(t, CacheModeWriteOnly, NewLoadConfig(origin.receivedOptions...).mode)
-}
-
-// cachedURLs returns the alias list stored for a document, or nil when nothing is cached under that key
-func cachedURLs(t *testing.T, client *Client, key string) []string {
-
-	t.Helper()
-
-	session, err := client.commonDatabase.Session(context.Background())
-	require.NoError(t, err)
-
-	value := NewValue()
-
-	if err := client.loadByURL(session, key, &value); err != nil {
-		return nil
-	}
-
-	return value.URLs
 }
 
 // TestClient_Load_AliasesSameHostKeyOnly is BUG-01's cache rule stated directly: a lookup key becomes an
@@ -541,6 +582,23 @@ func TestClient_Load_ArrayTypeIsCached(t *testing.T) {
 	require.Equal(t, []string{url}, cachedURLs(t, client, url))
 }
 
+// cachedURLs returns the alias list stored for a document, or nil when nothing is cached under that key
+func cachedURLs(t *testing.T, client *Client, key string) []string {
+
+	t.Helper()
+
+	session, err := client.commonDatabase.Session(context.Background())
+	require.NoError(t, err)
+
+	value := NewValue()
+
+	if err := client.loadByURL(session, key, &value); err != nil {
+		return nil
+	}
+
+	return value.URLs
+}
+
 // TestClient_Load_ForeignDocumentCannotClaimAnotherHostsID confirms that a document served by one host,
 // claiming an id on another, is never served as the document for that id.
 func TestClient_Load_ForeignDocumentCannotClaimAnotherHostsID(t *testing.T) {
@@ -584,4 +642,60 @@ func TestClient_Load_StaleAllowedServesExpiredCopy(t *testing.T) {
 	_, err = client.Load("https://remote.example/@alice")
 	require.NoError(t, err)
 	require.Equal(t, 2, origin.calls, "a normal read still refuses the expired copy")
+}
+
+// newTestClient returns a cache Client backed by an in-memory database, plus the origin it fronts.
+func newTestClient() (*Client, *countingClient) {
+
+	inner := &countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}
+	client := New(inner, nil, newFakeServer(), "Application", primitive.NilObjectID, "test.example")
+
+	return client, inner
+}
+
+// ageCachedValue rewinds all of a cached entry's timestamps, simulating the passage of time.
+// All three must move together: rewinding "Received" alone ages the entry past its cooldown while
+// leaving it un-expired, which is a state the cache itself can never produce.
+func ageCachedValue(t *testing.T, client *Client, url string, age time.Duration) {
+
+	t.Helper()
+
+	session, err := client.commonDatabase.Session(context.Background())
+	require.NoError(t, err)
+
+	value := NewValue()
+	require.NoError(t, client.loadByURL(session, url, &value))
+
+	seconds := int64(age.Seconds())
+	value.Received = value.Received - seconds
+	value.Expires = value.Expires - seconds
+	value.Revalidates = value.Revalidates - seconds
+
+	require.NoError(t, client.collection(session).Save(&value, "aging for test"))
+}
+
+// TestClient_asDocument_FillsMissingHashedID pins that a row cached without a hashed ID is read
+// with one, and that a row which has one keeps it (BUG-383)
+func TestClient_asDocument_FillsMissingHashedID(t *testing.T) {
+
+	client := &Client{}
+
+	first := NewValue()
+	first.Object = map[string]any{"id": "https://example.com/notes/1", "type": "Note"}
+
+	second := NewValue()
+	second.Object = map[string]any{"id": "https://example.com/notes/2", "type": "Note"}
+
+	firstID := client.asDocument(first).Metadata.HashedID
+	secondID := client.asDocument(second).Metadata.HashedID
+
+	require.Equal(t, asnormalizer.HashedID("https://example.com/notes/1"), firstID)
+	require.NotEqual(t, firstID, secondID, "two rows without a hashed ID must not share one")
+
+	// A stored value wins
+	first.Metadata.HashedID = "stored"
+	require.Equal(t, "stored", client.asDocument(first).Metadata.HashedID)
+
+	// A row with no ID gets nothing, and does not panic
+	require.Empty(t, client.asDocument(NewValue()).Metadata.HashedID)
 }

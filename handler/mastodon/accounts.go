@@ -518,8 +518,8 @@ func GetAccount_Statuses(serverFactory *server.Factory) func(model.Authorization
 
 		if err != nil {
 
-			// Not a local account. If it still resolves to something real (a cached
-			// remote actor), the ID is valid -- serve what the News Feed holds.
+			// Not a local account. If it still resolves to something real (a cached remote actor),
+			// the ID is valid -- serve the actor's own outbox, or the News Feed when that fails.
 			if accountURL, resolveErr := resolveAccountURL(factory, session, t.ID); resolveErr == nil {
 
 				// A remote account's pinned posts come from its own featured collection
@@ -538,6 +538,11 @@ func GetAccount_Statuses(serverFactory *server.Factory) func(model.Authorization
 
 		if t.Pinned {
 			criteria = criteria.AndEqual("isFeatured", true)
+		}
+
+		// Only posts with a hashtag, if asked (as when a client opens a featured tag)
+		if tagged := strings.TrimPrefix(t.Tagged, "#"); tagged != "" {
+			criteria = exp.And(criteria, exp.In("tags.name", hashtagSpellings(factory, session, tagged)))
 		}
 
 		limit := pageLimit(t.Limit)
@@ -620,8 +625,8 @@ func remoteAccountStatuses(factory *service.Factory, session data.Session, auth 
 			continue
 		}
 
-		// A post already in the News Feed keeps its NewsItem ID, so favourite and boost work on it. Any
-		// other post is identified by its encoded URL, which those endpoints cannot resolve yet.
+		// A post already in the News Feed keeps its NewsItem ID. Any other post is identified by its
+		// encoded URL, which favourite and boost decode in reactToStatus.
 		status := remotePostStatus(client, factory, session, auth, accounts, post, account)
 
 		if t.OnlyMedia && len(status.MediaAttachments) == 0 {
@@ -872,13 +877,38 @@ func GetAccount_Endorsements(serverFactory *server.Factory) func(model.Authoriza
 	}
 }
 
-// GetAccount_FeaturedTags implements the Mastodon "get account featured tags" endpoint, and always returns an empty list
-func GetAccount_FeaturedTags(serverFactory *server.Factory) func(model.Authorization, txn.GetAccount_FeaturedTags) ([]object.Tag, toot.PageInfo, error) {
+// GetAccount_FeaturedTags implements the Mastodon "get account featured tags" endpoint
+func GetAccount_FeaturedTags(serverFactory *server.Factory) func(model.Authorization, txn.GetAccount_FeaturedTags) ([]object.FeaturedTag, toot.PageInfo, error) {
 
-	return func(auth model.Authorization, t txn.GetAccount_FeaturedTags) ([]object.Tag, toot.PageInfo, error) {
+	const location = "handler.mastodon.GetAccount_FeaturedTags"
 
-		// Emissary does not (currently?) publish featured tags
-		return []object.Tag{}, toot.PageInfo{}, nil
+	return func(auth model.Authorization, t txn.GetAccount_FeaturedTags) ([]object.FeaturedTag, toot.PageInfo, error) {
+
+		// Get the Domain factory for this request
+		factory, err := serverFactory.ByHostname(t.Host)
+
+		if err != nil {
+			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Unrecognized Domain")
+		}
+
+		// Get a database session for this request
+		session, cancel, err := factory.Session(time.Minute)
+
+		if err != nil {
+			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Creating session")
+		}
+
+		defer cancel()
+
+		// RULE: Only local Users have profile hashtags here; remote accounts show none
+		user, err := loadUserByAccountID(factory, session, t.ID)
+
+		if err != nil {
+			return []object.FeaturedTag{}, toot.PageInfo{}, nil
+		}
+
+		// Now featuring...
+		return featuredTags(factory, session, auth, &user), toot.PageInfo{}, nil
 	}
 }
 
@@ -984,10 +1014,11 @@ func PostAccount_Unfollow(serverFactory *server.Factory) func(model.Authorizatio
 }
 
 // buildRelationship describes the caller's relationship to one account: who follows whom, and
-// any block, mute, or private note. The Relationship ID is always the ID the client used (id),
-// never the resolved actor URL -- the client matches responses to accounts on screen by it.
+// any block, mute, server block, or private note
 func buildRelationship(factory *service.Factory, session data.Session, auth model.Authorization, id string) object.Relationship {
 
+	// The ID is always the one the client used, never the resolved actor URL --
+	// the client matches responses to accounts on screen by it
 	relationship := object.Relationship{
 		ID:        id,
 		Languages: []string{},
@@ -1030,7 +1061,37 @@ func buildRelationship(factory *service.Factory, session data.Session, auth mode
 		}
 	}
 
+	// "domain_blocking": one of the caller's own DOMAIN blocks covers the account's server
+	if domainRules, err := factory.Rule().QueryByMatchKeys(session, auth.UserID, model.DomainMatchKeys(accountURL)); err == nil {
+		relationship.DomainBlocking = isDomainBlocked(domainRules, auth.UserID, time.Now().Unix())
+	}
+
+	// Relationship status: it's complicated
 	return relationship
+}
+
+// isDomainBlocked returns TRUE if one of the User's own unexpired DOMAIN Rules is a BLOCK
+func isDomainBlocked(rules []model.RuleSummary, userID primitive.ObjectID, now int64) bool {
+
+	for _, rule := range rules {
+
+		// RULE: Only the User's own blocks count; server-wide ones are the admin's, not the User's
+		if rule.UserID != userID {
+			continue
+		}
+
+		// RULE: Expired Rules are inert
+		if rule.ExpireDate > 0 && rule.ExpireDate < now {
+			continue
+		}
+
+		if rule.Type == model.RuleTypeDomain && rule.Action == model.RuleActionBlock {
+			return true
+		}
+	}
+
+	// Nope, all clear
+	return false
 }
 
 // PostAccount_Block implements the Mastodon "block account" endpoint
@@ -1260,7 +1321,8 @@ func PostAccount_Unpin(serverFactory *server.Factory) func(model.Authorization, 
 	}
 }
 
-// PostAccount_Note is the Mastodon "set private note" endpoint, which Emissary does not implement
+// PostAccount_Note is the Mastodon "set private note" endpoint. It saves the note on the caller's
+// Following record for the account, and returns the relationship.
 func PostAccount_Note(serverFactory *server.Factory) func(model.Authorization, txn.PostAccount_Note) (object.Relationship, error) {
 
 	const location = "handler.mastodon_PostAccount_Note"
@@ -1307,8 +1369,9 @@ func PostAccount_Note(serverFactory *server.Factory) func(model.Authorization, t
 // GetAccount_Relationships implements the Mastodon "check relationships" endpoint.
 // The client calls this for every account it shows -- profile screens, follow
 // buttons -- and expects a JSON array, so a derp.NotImplemented here breaks those
-// screens. Emissary answers "following" from a Following record and
-// "blocking"/"muting" from an ACTOR Rule; every other flag is reported false.
+// screens. buildRelationship answers "following" and the note from a Following
+// record, "followed_by" from a Follower record, and "blocking", "muting" and "domain_blocking"
+// from Rules; the flags it does not set are reported false.
 func GetAccount_Relationships(serverFactory *server.Factory) func(model.Authorization, txn.GetAccount_Relationships) ([]object.Relationship, error) {
 
 	const location = "handler.mastodon_GetAccount_Relationships"
@@ -1344,9 +1407,8 @@ func GetAccount_FamiliarFollowers(serverFactory *server.Factory) func(model.Auth
 
 	return func(auth model.Authorization, t txn.GetAccount_FamiliarFollowers) (object.FamiliarFollowers, error) {
 
-		// Emissary doesn't track a followers graph, so an honest empty result is the
-		// correct answer for any t.IDs -- same "honest empty" pattern as
-		// GetAccount_Followers/GetAccount_Following, rather than derp.NotImplemented.
+		// Emissary cannot say which of the caller's follows also follow another account, so an
+		// honest empty result is the correct answer for any t.IDs, rather than derp.NotImplemented.
 		return object.FamiliarFollowers{}, nil
 	}
 }
@@ -1595,7 +1657,9 @@ func PostAccount_RemoveFromFollowers(serverFactory *server.Factory) func(model.A
 			}
 
 			rejectID := followerService.ActivityPubID(&follower) + "#reject"
-			factory.Outbox().SendRejectFollow(session, user.ActivityPubURL(), rejectID, accountURL)
+			if err := factory.Outbox2().SendRejectFollow(session, user.ActivityPubURL(), rejectID, accountURL); err != nil {
+				return object.Relationship{}, derp.Wrap(err, location, "Sending Reject", accountURL)
+			}
 		}
 
 		return buildRelationship(factory, session, auth, t.ID), nil

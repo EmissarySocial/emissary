@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -115,7 +117,7 @@ func TestStream_ValidateChangedToken(t *testing.T) {
 	t.Run("the default token is never checked", func(t *testing.T) {
 		service, session := setup()
 		stream := newActorStream("group", "")
-		stream.Token = stream.StreamID.Hex()
+		stream.Token.Set(stream.StreamID.Hex())
 
 		require.NoError(t, service.validateChangedToken(session, &stream, true))
 		require.NoError(t, service.validateChangedToken(session, &stream, false))
@@ -126,29 +128,31 @@ func TestStream_ValidateChangedToken(t *testing.T) {
 	t.Run("an unchanged token is not re-checked", func(t *testing.T) {
 		service, session := setup()
 		stream := shadowed
+		stream.MarkSaved()
 
 		require.NoError(t, service.validateChangedToken(session, &stream, false))
-		require.Equal(t, 1, session.streams.loads, "only the stored copy is loaded")
+		require.Zero(t, session.streams.loads, "the Stream itself says that its token has not changed")
 		require.Zero(t, session.users.loads)
 	})
 
 	t.Run("a changed token is checked", func(t *testing.T) {
 		service, session := setup()
 		stream := mine
+		stream.MarkSaved()
 
-		stream.Token = "their-article"
+		stream.Token.Set("their-article")
 		err := service.validateChangedToken(session, &stream, false)
 		require.True(t, derp.IsBadRequest(err), "another Stream's token")
 
-		stream.Token = "signin"
+		stream.Token.Set("signin")
 		err = service.validateChangedToken(session, &stream, false)
 		require.True(t, derp.IsBadRequest(err), "a server route")
 
-		stream.Token = "alice"
+		stream.Token.Set("alice")
 		err = service.validateChangedToken(session, &stream, false)
 		require.True(t, derp.IsBadRequest(err), "a username, even though another Stream already holds it")
 
-		stream.Token = "something-new"
+		stream.Token.Set("something-new")
 		require.NoError(t, service.validateChangedToken(session, &stream, false))
 	})
 
@@ -159,7 +163,7 @@ func TestStream_ValidateChangedToken(t *testing.T) {
 		err := service.validateChangedToken(session, &stream, true)
 		require.True(t, derp.IsBadRequest(err))
 
-		stream.Token = "something-new"
+		stream.Token.Set("something-new")
 		loads := session.streams.loads
 		require.NoError(t, service.validateChangedToken(session, &stream, true))
 		require.Equal(t, loads+1, session.streams.loads, "only ValidateToken's own lookup by token")
@@ -200,4 +204,55 @@ func TestStream_ValidateToken_ErrorsAreNotAvailability(t *testing.T) {
 	err = service.ValidateToken(session, primitive.NilObjectID, "something-new")
 	require.Error(t, err)
 	require.Equal(t, 500, derp.ErrorCode(err))
+}
+
+// TestStream_Save_ErrorsNameOnlyTheStreamID confirms that every error Save returns names the Stream by
+// its ID, and never carries the record, whose author holds an email address
+func TestStream_Save_ErrorsNameOnlyTheStreamID(t *testing.T) {
+
+	const email = "sarah@connor.mil"
+	service := newDefaultChildService()
+
+	// newStream returns a collection Stream whose author has an email address
+	newStream := func() model.Stream {
+		stream := model.NewStream()
+		stream.TemplateID = "test-collection"
+		stream.Rank = 1
+		stream.AttributedTo = model.PersonLink{Name: "Sarah Connor", EmailAddress: email}
+		return stream
+	}
+
+	// requireOnlyTheStreamID fails unless the error names the Stream's ID, and not its author
+	requireOnlyTheStreamID := func(t *testing.T, err error, stream model.Stream) {
+		t.Helper()
+		require.Error(t, err)
+		secretcheck.RequireAbsent(t, err, email)
+
+		forms, findErr := secretcheck.Find(err, "StreamID: "+stream.StreamID.Hex())
+		require.NoError(t, findErr)
+		require.NotEmpty(t, forms, "the error must name the Stream")
+	}
+
+	t.Run("no template", func(t *testing.T) {
+		stream := newStream()
+		stream.TemplateID = ""
+		err := service.Save(brokenSession{}, &stream, "test")
+		requireOnlyTheStreamID(t, err, stream)
+		require.Equal(t, 400, derp.ErrorCode(err))
+	})
+
+	t.Run("schema", func(t *testing.T) {
+		stream := newStream()
+		stream.Data = mapof.Any{"layout": "not-a-layout"}
+		err := service.Save(brokenSession{}, &stream, "test")
+		requireOnlyTheStreamID(t, err, stream)
+		require.Contains(t, derp.Message(err), "Invalid Stream")
+	})
+
+	t.Run("database", func(t *testing.T) {
+		stream := newStream()
+		err := service.Save(brokenSession{}, &stream, "test")
+		requireOnlyTheStreamID(t, err, stream)
+		require.Equal(t, "Synthetic failure", derp.Message(derp.RootCause(err)))
+	})
 }

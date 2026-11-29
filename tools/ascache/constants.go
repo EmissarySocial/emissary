@@ -31,6 +31,10 @@ const HeaderExpires = "Expires"
 // HeaderHannibalCache is the custom header that marks a response as served from the cache
 const HeaderHannibalCache = "X-Hannibal-Cache"
 
+// HeaderHannibalSeenBefore is the custom header that marks a response fetched from the origin to
+// replace a copy the cache already held
+const HeaderHannibalSeenBefore = "X-Hannibal-Seen-Before"
+
 // HeaderHannibalCacheDate is the custom header carrying the date the cached value was saved
 const HeaderHannibalCacheDate = "X-Hannibal-Cache-Date"
 

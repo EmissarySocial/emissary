@@ -13,6 +13,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/asrules"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/clients"
 	"github.com/benpate/hannibal/metadata"
 	"github.com/benpate/hannibal/streams"
@@ -30,7 +31,7 @@ import (
 // cycleTestConnection is the local MongoDB that these tests require
 const cycleTestConnection = "mongodb://localhost:27017/?directConnection=true"
 
-// TestClientCycle_FullStack_EveryShapeLoads confirms that every cycle shape loads through the whole
+// TestClientCycle_FullStack_EveryShapeLoads confirms that every cycle shape returns from the whole
 // stack, and that nothing without a type is left in the cache.
 func TestClientCycle_FullStack_EveryShapeLoads(t *testing.T) {
 
@@ -40,7 +41,7 @@ func TestClientCycle_FullStack_EveryShapeLoads(t *testing.T) {
 	server := newCycleShapeServer(t)
 
 	for _, url := range server.shapeURLs() {
-		loadWithin(t, fullStack(server, clients.NewCarpool(), database), url)
+		loadShape(t, server, fullStack(server, clients.NewCarpool(), database), url)
 	}
 
 	require.Zero(t, untypedCacheEntries(t, database))
@@ -54,15 +55,14 @@ func TestClientCycle_FullStack_SecondLoadIsCached(t *testing.T) {
 	server := newCycleShapeServer(t)
 
 	for _, url := range server.shapeURLs() {
-		loadWithin(t, fullStack(server, clients.NewCarpool(), database), url)
+		loadShape(t, server, fullStack(server, clients.NewCarpool(), database), url)
 	}
 
 	before := server.requestsWithPrefix("/")
 
 	for _, url := range server.shapeURLs() {
 
-		// The cross-host Note is cached under its claimed id alone, so a load by its URL always
-		// misses, as ascache intends for a URL on another host than the document's id (BUG-01)
+		// The cross-host Note is refused, so it is never cached and every load of it reaches the server
 		if url == server.url("/notes/crosshost") {
 			continue
 		}
@@ -149,13 +149,29 @@ func newCycleShapeServer(t *testing.T) *cycleServer {
 	keySelf["publicKey"] = server.url("/actors/keyself") + "#main-key"
 	server.serve("/actors/keyself", keySelf)
 
-	// A Note that claims an id on another host and names its own URL as author. The Note is cached
-	// under that id alone, so the stub for its URL is the only cache entry that URL ever gets.
+	// A Note that claims an id on another host and names its own URL as author. The Note is refused
+	// for naming an author on another host, so the stub for its URL is the only thing left to cache.
 	server.serve("/notes/crosshost", map[string]any{"id": server.localhostURL("/notes/crosshost"), "type": "Note", "attributedTo": server.url("/notes/crosshost")})
 
 	server.serveChain(cycleChainLength)
 
 	return server
+}
+
+// loadShape loads one cycle shape, requiring the cross-host Note to be refused and every other
+// shape to load.
+func loadShape(t *testing.T, server *cycleServer, client streams.Client, url string) {
+
+	t.Helper()
+
+	// BUG-223: a host attributes a post only to its own actors
+	if url == server.url("/notes/crosshost") {
+		_, err := client.Load(url)
+		require.True(t, derp.IsForbidden(err), "loading %s", url)
+		return
+	}
+
+	loadWithin(t, client, url)
 }
 
 // localhostURL returns the URL of a path on this server addressed as "localhost", which the cache

@@ -42,7 +42,7 @@ func templateContexts(group *loadedGroup, template model.Template) []builderCont
 				Label:        "theme=" + theme.ThemeID,
 				Schema:       domainSchema,
 				NewObject:    newPointer(model.NewWritableDomain),
-				PropertyForm: theme.Form,
+				PropertyForm: theme.PropertyForm(template.TemplateID),
 			})
 		}
 
@@ -69,7 +69,7 @@ func isStreamModel(name string) bool {
 	switch name {
 	case "User", "Outbox", "Inbox", "Settings", "Conversations", "Notifications",
 		"Domain", "Search", "SSO", "Followers", "Following", "Syndication",
-		"Group", "Identity", "Relay", "Rule", "Tag", "Webhook":
+		"Group", "Identity", "Relay", "Rule", "Tag":
 		return false
 	}
 	return true
@@ -101,6 +101,8 @@ func subContext(parent builderContext, composite step.Step) (builderContext, str
 		return modelContext("with-annotation", model.AnnotationSchema, newPointer(model.NewAnnotation)), ""
 	case step.WithCircle:
 		return modelContext("with-circle", model.CircleSchema, newPointer(model.NewCircle)), ""
+	case step.WithCollectionItem:
+		return modelContext("with-collection-item", model.CollectionItemSchema, newPointer(model.NewCollectionItem)), ""
 	case step.WithFolder:
 		return modelContext("with-folder", model.FolderSchema, newPointer(model.NewFolder)), ""
 	case step.WithFollowing:

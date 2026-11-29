@@ -67,29 +67,37 @@ func TestNextPollDate(t *testing.T) {
 	const hour = int64(60 * 60)
 	lastPolled := int64(1_700_000_000)
 
-	// The ordinary case: one PollDuration (in hours) after the attempt
-	require.Equal(t, lastPolled+(24*hour), nextPollDate(&model.Following{PollDuration: 24}, lastPolled))
-	require.Equal(t, lastPolled+(8*hour), nextPollDate(&model.Following{PollDuration: 8}, lastPolled))
-	require.Equal(t, lastPolled+hour, nextPollDate(&model.Following{PollDuration: 1}, lastPolled))
+	// A polled feed is read once a day
+	polled := &model.Following{Method: model.FollowingMethodPoll}
+	require.Equal(t, lastPolled+(24*hour), nextPollDate(polled, lastPolled))
 
-	// The ActivityPub cadence (30 days) does not overflow
-	activityPub := &model.Following{PollDuration: 24 * 7 * 30}
-	require.Equal(t, lastPolled+(5040*hour), nextPollDate(activityPub, lastPolled))
-	require.Greater(t, nextPollDate(activityPub, lastPolled), lastPolled)
+	// An ActivityPub Following is read every 30 days, because its posts arrive through the inbox
+	activityPub := &model.Following{Method: model.FollowingMethodActivityPub}
+	require.Equal(t, lastPolled+(30*24*hour), nextPollDate(activityPub, lastPolled))
 
-	// RULE: A missing or corrupt PollDuration falls back to the 24-hour default. A zero here
-	// would schedule the next poll in the PAST, putting the record in every single sweep.
-	for _, pollDuration := range []int{0, -1, -24, -1_000_000} {
-		following := &model.Following{PollDuration: pollDuration}
-		require.Equal(t, lastPolled+(24*hour), nextPollDate(following, lastPolled), "pollDuration %d", pollDuration)
+	// RULE: A missing or unknown method is polled daily.  A zero interval would schedule the
+	// next poll in the PAST, putting the record in every single sweep.
+	for _, method := range []string{"", "UNKNOWN", "activitypub", " ACTIVITYPUB"} {
+		following := &model.Following{Method: method}
+		require.Equal(t, lastPolled+(24*hour), nextPollDate(following, lastPolled), "method %q", method)
 	}
 
-	// RULE: The result is ALWAYS in the future relative to the attempt, for every input.
-	for _, pollDuration := range []int{-100, -1, 0, 1, 24, 168, 5040, 100_000} {
-		following := &model.Following{PollDuration: pollDuration}
-		require.Greater(t, nextPollDate(following, lastPolled), lastPolled, "pollDuration %d", pollDuration)
-	}
+	// A new Following has no method yet, and is still scheduled
+	newFollowing := model.NewFollowing()
+	require.Equal(t, lastPolled+(24*hour), nextPollDate(&newFollowing, lastPolled))
 
 	// A zero "lastPolled" (a Following that has never been polled) is handled, not special-cased
-	require.Equal(t, 24*hour, nextPollDate(&model.Following{PollDuration: 24}, 0))
+	require.Equal(t, 24*hour, nextPollDate(polled, 0))
+}
+
+// TestPollHours pins the two intervals, and that neither can be zero or negative
+func TestPollHours(t *testing.T) {
+
+	require.Equal(t, int64(720), pollHours(model.FollowingMethodActivityPub))
+	require.Equal(t, int64(24), pollHours(model.FollowingMethodPoll))
+	require.Equal(t, int64(24), pollHours(""))
+
+	for _, method := range []string{"", model.FollowingMethodPoll, model.FollowingMethodActivityPub, "UNKNOWN"} {
+		require.Positive(t, pollHours(method), "method %q", method)
+	}
 }

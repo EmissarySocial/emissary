@@ -43,6 +43,9 @@ func (service LookupProvider) Group(path string) form.LookupGroup {
 	case "circle-icons":
 		return form.NewReadOnlyLookupGroup(dataset.Icons()...)
 
+	case "default-pages":
+		return service.getDefaultPages()
+
 	case "folders":
 		return NewFolderLookupProvider(service.session, service.factory.Folder(), service.userID)
 
@@ -85,6 +88,16 @@ func (service LookupProvider) Group(path string) form.LookupGroup {
 			form.LookupCode{Value: model.NotificationChannelMentionNotFollowing, Label: "Mentions from people I don't follow", Description: "Someone you don't follow tags you in a public post.", Icon: "chat"},
 			form.LookupCode{Value: model.NotificationChannelFollow, Label: "New Followers", Description: "Someone starts following you.", Icon: "person-add"},
 			form.LookupCode{Value: model.NotificationChannelReaction, Label: "Boosts and Likes", Description: "Someone boosts or likes one of your posts.", Icon: "heart"},
+		)
+
+	case "notification-email-hours":
+		return form.NewReadOnlyLookupGroup(
+			form.LookupCode{Value: "0", Label: "None", Icon: "slash-circle", Description: "Do not send me emails with unread notifications"},
+			form.LookupCode{Value: "1", Label: "1 hour", Icon: "clock"},
+			form.LookupCode{Value: "6", Label: "6 hours", Icon: "clock"},
+			form.LookupCode{Value: "12", Label: "12 hours", Icon: "clock"},
+			form.LookupCode{Value: "24", Label: "24 hours", Icon: "clock"},
+			form.LookupCode{Value: "48", Label: "48 hours", Icon: "clock"},
 		)
 
 	case "outbox-templates":
@@ -197,17 +210,6 @@ func (service LookupProvider) Group(path string) form.LookupGroup {
 	case "themes":
 		return NewThemeLookupProvider(service.factory.Theme())
 
-	case "webhook-types":
-		return form.NewReadOnlyLookupGroup(
-			form.LookupCode{Label: "stream:create", Description: "Occurs when a Stream is first created", Value: "stream:create"},
-			form.LookupCode{Label: "stream:update", Description: "Occurs when a Stream is updated", Value: "stream:update"},
-			form.LookupCode{Label: "stream:delete", Description: "Occurs when a Stream is deleted", Value: "stream:delete"},
-			form.LookupCode{Label: "stream:publish", Description: "Occurs when a Stream is published", Value: "stream:publish"},
-			form.LookupCode{Label: "stream:publish:undo", Description: "Occurs when a Stream is unpublished", Value: "stream:publish:undo"},
-			form.LookupCode{Label: "user:create", Description: "Occurs when a User is first created", Value: "user:create"},
-			form.LookupCode{Label: "user:update", Description: "Occurs when a User is updated", Value: "user:update"},
-			form.LookupCode{Label: "user:delete", Description: "Occurs when a User is deleted", Value: "user:delete"},
-		)
 	}
 
 	// If we've fallen through to here, then look for a template-based dataset
@@ -234,6 +236,65 @@ func (service LookupProvider) Group(path string) form.LookupGroup {
 /******************************************
  * Custom Queries
  ******************************************/
+
+// getDefaultPages returns the landing pages that a Domain owner is most likely to choose from
+func (service *LookupProvider) getDefaultPages() form.LookupGroup {
+
+	const location = "service.LookupProvider.getDefaultPages"
+
+	// The Theme's own recommendations lead the list
+	readOnlyDomain := service.factory.Domain().Cached()
+	theme := service.factory.Theme().GetTheme(readOnlyDomain.ThemeID)
+
+	// Every top-level Stream is a page that a visitor can land on
+	streams, err := service.factory.Stream().RangeByParent(service.session, primitive.NilObjectID)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading top-level streams"))
+		return form.NewReadOnlyLookupGroup(defaultPageCodes(theme.StartupDefaultPages, nil)...)
+	}
+
+	tokens := make([]string, 0)
+
+	for stream := range streams {
+		tokens = append(tokens, stream.Token.Value())
+	}
+
+	// Follow the yellow brick road
+	return form.NewReadOnlyLookupGroup(defaultPageCodes(theme.StartupDefaultPages, tokens)...)
+}
+
+// defaultPageCodes lists a Theme's landing pages, then each top-level page, then the built-in pages, without repeats
+func defaultPageCodes(pages model.StartupDefaultPages, tokens []string) []form.LookupCode {
+
+	candidates := []string{pages.Anonymous, pages.Authenticated, pages.Owner}
+
+	for _, token := range tokens {
+		if token != "" {
+			candidates = append(candidates, "/"+token)
+		}
+	}
+
+	candidates = append(candidates, "/home", "/@me", "/@me/newsfeed", "/admin")
+
+	// Keep the first appearance of each page
+	result := make([]form.LookupCode, 0, len(candidates))
+
+	for _, candidate := range candidates {
+
+		if candidate == "" {
+			continue
+		}
+
+		if slices.ContainsFunc(result, func(lookupCode form.LookupCode) bool { return lookupCode.Value == candidate }) {
+			continue
+		}
+
+		result = append(result, form.LookupCode{Value: candidate, Label: candidate})
+	}
+
+	return result
+}
 
 // getSubscribableStreams returns all streams that have subscribe-able content
 func (service *LookupProvider) getSubscribableStreams() form.LookupGroup {

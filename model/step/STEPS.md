@@ -295,7 +295,7 @@ Removes a cached Stream archive on `POST`. Requires the `Stream` model.
 
 ## delete-attachments
 
-Removes attachments from the current object. The `attachmentId` query parameter, when present, narrows the selection further. With none of the three attributes set, the step does nothing.
+Removes attachments from the current object. The `attachmentId` query parameter, when present, narrows the selection to that one attachment, and a value that is not an AttachmentID halts with a 400 rather than widening the delete. With none of the three selecting attributes set, the step does nothing.
 
 **Attributes**
 
@@ -304,6 +304,7 @@ Removes attachments from the current object. The `attachmentId` query parameter,
 | all | Delete every attachment on this object |
 | field | Delete only the attachment named by this property, which holds its AttachmentID or its URL (as `set-thumbnail` writes into `iconUrl`), and clear the property |
 | category | Delete every attachment in this category |
+| minimum | Fewest attachments the category may be left holding. A delete that would leave fewer halts with a 400 and deletes nothing. Ignored with `field`. Defaults to `0` |
 
 <br>
 
@@ -370,6 +371,49 @@ Modal form for an **existing** object: renders on `GET`, saves on `POST`. Unlike
 				label: "Summary"
 			}
 		]
+	}
+}
+```
+
+---
+
+## edit-attachments
+
+Draws the multi-file zone that an `html-remote` form element loads, and uploads, deletes, and sorts the files in one category in place. The element is a plain loader: it draws an empty shell that fills itself from the action this step runs on, which its `url` names (`/{{.ID}}/photos` on an edit form), so the step holds the category's whole configuration, including the field name the files post under. A `create` action runs the same action inline with `include`, on the POST alone (`method: "post"`) because the element's own request draws the zone, so the files a new object's form posts are stored under its ID.
+
+On GET it writes the zone for a saved object, the grid the theme's behavior and styles find: the tile row with the limits as `data-` attributes and the multipart encoding its uploads need, then the plus that adds one file, the hidden single-file input named by `fieldname`, and the status line. With `?readonly=true`, which the widget's read-only view sends, it writes the tiles alone with no controls and the row marked `data-readonly`, so the browser behavior leaves it be. On POST it applies one change and writes the row alone again, so the plus and the input stay in place while the row swaps. `?attachmentId=` deletes that one file, and is refused with a 400 when the ID is not one of the category's files on this object, or with an inline error when the category would fall below `minimum`. Otherwise the files posted under `fieldname` are sniffed against `accept-type`, and any `{fieldname}.order` value naming a file the signed-in User staged through this step is adopted into the category, with the stored type checked against `accept-type`. The posted and staged files are stored and adopted after the category's highest rank, and then the order values re-rank the category's files in the order posted. This is how a create form's files reach the new object: the widget stages each one as it is dropped, and the Save posts their IDs. The step never deletes more than one file, and reads the files and the order from the body alone.
+
+The limits apply differently to the two kinds of POST. On a new object, the POST is the create form's Save: the files past `maximum` are dropped, the posted ones kept before the staged ones and each in the order posted, and a dropped staged file stays staged until the purge removes it; the Save is then refused inline when the category would hold fewer than `minimum`. On a saved object, the POST is one change from the widget: an upload is refused as a batch when it would pass `maximum`, while a sort, or an upload that leaves the category short of `minimum`, goes through, so a category outside its limits can still be sorted and filled.
+
+**Before the object exists.** A new object has no route of its own, so its create form's element reaches this step through the parent's `add`, with the action named in the query: `url: "/{{.ParentID.Hex}}/add?action=photos"`, plus `&templateId={{.TemplateID}}` when the add's step names no template. `add-stream` mints the child as it does for the form, runs the named action on it, and answers with that action's result alone. The action must be one the child's `create` action runs through `include`, at any depth, or `add-stream` refuses the request with a 400, because the Save finishes that action's work and any other action could save a child that `create` never shaped; the action's own roles apply, with the signed-in User as the child's author. The step tells that request from the form's Save by where it sits: when the current action holds the step, the request is the widget's own, and when another action reached it through `include`, the request is the Save. On a new object the widget's GET draws an empty row wired to post each file back through the same route, then the plus, the file input, and the status line, and the Save's GET draws nothing. The widget's POST stores the one file posted under `fieldname` in the `upload-staging` category of the signed-in User, sniffed against `accept-type` so the form hears a wrong type at once, and answers with its tile alone, which the widget appends to its row; the tile's `{fieldname}.order` input carries the staged file's ID, so the Save posts IDs and no file. `?attachmentId=` deletes that one staged file and writes nothing, so the tile removes itself; an ID that is not one of the User's own staged files is refused with a 400, a body with no file or more than one with a 400, and a request with no signed-in User with a 401. Each of the widget's answers on a new object halts the action, so a `save` or any other step after this one in the widget's action runs only for a saved object; the Save through `include` continues as usual. A staged file that no Save adopts within a day is deleted by the `PurgeStagedUploads` task.
+
+**Attributes**
+
+| Attribute | Description |
+| --- | --- |
+| category | **Required.** Category of the files this step manages |
+| fieldname | Form field holding the files, and the prefix of the `.order` field holding their order. Defaults to the category |
+| accept&#8209;type | MIME type filter, e.g. `image/*`, enforced by sniffing each file |
+| minimum | Fewest files the category may hold. A delete that would leave fewer, or a create form's Save that would, is refused. Defaults to `0`, and cannot exceed `maximum` |
+| maximum | Most files the category may hold. An upload to a saved object that would pass it is refused whole; a create form's Save keeps the files that fit. Defaults to `1`, and can never be lower |
+| rules.height | Fixed height for all downloads |
+| rules.width | Fixed width for all downloads |
+| rules.types | Allowed extensions. The first value is the default |
+
+<br>
+
+**Example**
+
+```hjson
+{
+	do: "edit-attachments"
+	category: "photo"
+	fieldname: "photos"
+	accept-type: "image/*"
+	minimum: 1
+	maximum: 64
+	rules: {
+		types: ["webp"]
 	}
 }
 ```
@@ -640,13 +684,14 @@ Evaluates `condition` as a template and runs either `then` or `else`. Both branc
 
 ## include
 
-Looks up another action on the current Template and runs its pipeline inline, in the current phase.
+Looks up another action on the current Template and runs its pipeline inline, in the current phase. The included steps run on the caller's builder, so `.Action` in any file they render still names the caller. A `view-html` or `view-css` in the included action renders its own action's file unless it names another.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | action | **Required.** Name of the action to run. An unknown name halts with a `400` at request time |
+| method | `get`, `post`, or `both`. Defaults to `both`. A form's GET runs on past the form, so an include that only saves needs `post`, or it runs again when the form opens |
 
 <br>
 
@@ -785,7 +830,10 @@ Marks every unread item in the folder named by the `folderId` query parameter as
 
 ## mark-notifications-read
 
-Marks all of the current User's notifications as read.
+Marks the current User's notifications as read, on a POST. A GET does nothing. It reads two query parameters:
+
+- `notificationId` marks that one notification, and nothing else. A notification that is already read, purged, or owned by someone else is left alone.
+- `type` marks every notification in that tab (`MENTION`, `QUOTE`, `ANNOUNCE`, `LIKE`, `FOLLOW`), when no `notificationId` is given. `ALL`, or no `type`, marks every notification.
 
 **Attributes**
 
@@ -810,6 +858,7 @@ Reformats a Stream's content: converts between formats, optionally strips HTML, 
 | Attribute | Description |
 | --- | --- |
 | format | `MARKDOWN`, `EDITORJS`, or `HTML`. Any other value is a load-time error; an empty value leaves the format alone |
+| hard&#8209;wraps | A template, executed against the builder. When it gives `true`, every line break in the content becomes a `<br>`; anything else, and the default `false`, keeps standard Markdown, where a line ends with `\` or two spaces to break. Requires `format: "MARKDOWN"`; beside any other format it is a load-time error. Write `true`, or read the choice from the Stream: `"{{.Data \`hardWraps\`}}"` |
 | remove&#8209;html | Strip HTML from the source content |
 | add&#8209;links | Convert bare URLs into links |
 | add&#8209;tags | **Deprecated and ignored.** Logs a warning when the Template loads |
@@ -1092,15 +1141,14 @@ Saves the current object to the database. The optional `on-error` pipeline runs 
 
 ## save-and-publish
 
-Saves the object, stamps its publish date, moves it into `state`, and optionally fans it out to the User's outbox and syndication targets.
+Makes the signed-in User the author, stamps the publish date, moves the Stream into `state`, and saves it. Followers and syndication targets are sent the Stream when that state carries the `outbox` flag, by a task that runs after the save commits.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | state | State to move into. Defaults to `published`, and must be defined in the Template's `states` |
-| outbox | Also send updates to this User's outbox |
-| republish | Republish this Stream to its syndication targets |
+| republish | Send this Stream to every syndication target again, even when nothing changed |
 
 <br>
 
@@ -1110,7 +1158,6 @@ Saves the object, stamps its publish date, moves it into `state`, and optionally
 {
 	do: "save-and-publish"
 	state: "published"
-	outbox: true
 }
 ```
 
@@ -1477,13 +1524,14 @@ Moves the object into a new state.
 
 ## set-thumbnail
 
-Scans the object's attachments and writes the first image into `path` — as a bare AttachmentID for `User` objects, and as a permalink URL for everything else. When no image is found, `path` is cleared.
+Scans the object's attachments in rank order and writes the first image into `path` — as a bare AttachmentID for `User` objects, and as a permalink URL for everything else. When no image is found, `path` is cleared.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | path | **Required.** Schema path that receives the thumbnail. An invalid path halts the pipeline |
+| category | Consider only attachments in this category. Defaults to every category |
 
 <br>
 
@@ -1498,7 +1546,7 @@ Scans the object's attachments and writes the first image into `path` — as a b
 
 ---
 
-## setup-complete
+## startup-complete
 
 Ends the startup wizard, moving the Domain out of its `STARTUP` state and into production, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin` — ending setup opens the whole Domain to the public, so `Domain` alone would still admit a public-facing Template. A Domain that is already live is left alone, so a double submit does not fail the surrounding action.
 
@@ -1511,7 +1559,7 @@ Ends the startup wizard, moving the Domain out of its `STARTUP` state and into p
 **Example**
 
 ```hjson
-{do: "setup-complete"}
+{do: "startup-complete"}
 ```
 
 ---
@@ -1589,28 +1637,6 @@ With `direction: "asc"`, the posted records are numbered 1, 2, 3, and so on. Wit
 
 ---
 
-## sort-attachments
-
-The same operation as [`sort`](#sort), scoped to the current object's attachments.
-
-**Attributes**
-
-| Attribute | Description |
-| --- | --- |
-| keys | Property matched against each posted key. Defaults to `_id` |
-| values | Property that receives the new rank. Defaults to `rank` |
-| message | Audit comment recorded with each save |
-
-<br>
-
-**Example**
-
-```hjson
-{do: "sort-attachments"}
-```
-
----
-
 ## sort-widgets
 
 Re-ranks a Stream's widgets and re-assigns them to the Template's widget locations from a form POST. Stream builders only.
@@ -1629,27 +1655,39 @@ Re-ranks a Stream's widgets and re-assigns them to the Template's widget locatio
 
 ---
 
-## startup-create-streams
+## startup-create-groups
 
-Seeds an empty Domain with the Streams its Theme declares in `startupStreams`, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin`. Every precondition failure is a silent no-op, so a Domain that is already live does not fail the surrounding action.
-
-The form POST chooses *which* Streams to create. Every value posted under the `tokens` field is matched against the `token` of each entry in the Theme's `startupStreams`, and an entry whose token was not posted is skipped. The Theme stays the authority on what can be created — a token it does not define matches nothing — so posting no tokens creates no Streams, which is a legitimate choice rather than an error.
+Seeds a Domain that has no Groups with the Groups its Theme declares in `startupGroups`, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin`. A Domain that already has Groups is left as it is, so running the step again is safe.
 
 **Attributes**
 
-*No attributes.* The selection arrives with the form POST:
-
-| Form Field | Description |
-| --- | --- |
-| tokens | Repeated field naming the `startupStreams` entries to create. Anything the Theme does not define is ignored |
+*No attributes.* The Theme is the only input.
 
 <br>
 
 **Example**
 
-```html
-<input name="tokens" value="{{.token}}" type="checkbox" checked>
+```hjson
+{do: "startup-create-groups"}
 ```
+
+---
+
+## startup-create-streams
+
+Seeds an empty Domain with every Stream its Theme declares in `startupStreams`, on `POST`, then sets the Domain's three start pages from the Theme's `startupDefaultPages`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin`. A Domain that already has Streams is left as it is: no Stream is created, and no start page is changed.
+
+An entry with `parentToken` is created as a sub-page of the entry with that token, which must come before it in the list and whose Template role must be in the sub-page's `containedBy`. Every other entry is created at the top level.
+
+A start page is stored only when it is a path on this website, such as `/home`. A page the Theme leaves out keeps the Domain's own value.
+
+**Attributes**
+
+*No attributes.* The Theme is the only input.
+
+<br>
+
+**Example**
 
 ```hjson
 {do: "startup-create-streams"}
@@ -1742,14 +1780,13 @@ Fires one named HX-Trigger event with a template-evaluated value, on `POST`. Use
 
 ## unpublish
 
-Retracts a published Stream and returns it to `state`. The inverse of [`save-and-publish`](#save-and-publish). Requires the `Stream` model.
+Moves a Stream into `state`, ends its publication, and saves it. The inverse of [`save-and-publish`](#save-and-publish). Followers and syndication targets are told the Stream is gone when that state has no `outbox` flag, by a task that runs after the save commits. Requires the `Stream` model.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | state | State to return to. Defaults to `default`, and must be defined in the Template's `states` |
-| outbox | Also send the retraction to this User's outbox |
 
 <br>
 
@@ -1758,7 +1795,7 @@ Retracts a published Stream and returns it to `state`. The inverse of [`save-and
 ```hjson
 {
 	do: "unpublish"
-	outbox: true
+	state: "default"
 }
 ```
 
@@ -1767,6 +1804,8 @@ Retracts a published Stream and returns it to `state`. The inverse of [`save-and
 ## upload-attachments
 
 Accepts file uploads and attaches them to the current object. The optional `*-path` attributes write the resulting AttachmentID, download URL, and original filename back into the object's schema, which is how a single-file upload becomes an `iconId` or a `coverImage`.
+
+Every posted file is checked against `accept-type` before any is stored, so a refused file leaves nothing behind. New files take ranks after the ones the category already holds, in the order posted, and `replace` starts them again at 1.
 
 **Attributes**
 
@@ -1780,6 +1819,7 @@ Accepts file uploads and attaches them to the current object. The optional `*-pa
 | accept&#8209;type | MIME type filter, e.g. `image/*` |
 | category | Category applied to each Attachment |
 | maximum | Maximum number of uploads. Defaults to `1`, and can never be lower |
+| minimum | Fewest attachments the category may hold once the upload is done. A post that would leave fewer, including one with no file at all, halts with an inline error. Defaults to `0`, and cannot exceed `maximum` |
 | json&#8209;result | Return a JSON structure instead of HTML. Forces `maximum: 1` |
 | label | Literal value for `attachment.label` |
 | label&#8209;fieldname | Form field that supplies the label |
@@ -1849,7 +1889,7 @@ Renders a template file and serves it as a stylesheet.
 
 | Attribute | Description |
 | --- | --- |
-| file | **Required.** Name of the file in the Template directory |
+| file | Name of the file in the Template directory. Defaults to the name of the action that declares the step, even when another action reaches it through `include` |
 
 <br>
 
@@ -1866,7 +1906,7 @@ Renders a template file and serves it as a stylesheet.
 
 ## view-feed
 
-Renders the Stream's children — or a search query — as RSS, Atom, or JSONFeed. The format comes from the `format` query parameter (`json`, `atom`, `rss`), falling back to `Accept` header negotiation. Child Streams are filtered by the *viewer's* permissions as well as the publish-date window, so gated content is never leaked through a feed.
+Renders the Stream's children — or a search query — as RSS, Atom, or JSONFeed. The format comes from the `format` query parameter (`json`, `atom`, `rss`), falling back to `Accept` header negotiation. Child Streams are filtered by the *viewer's* permissions, so gated content is never leaked through a feed.
 
 **Attributes**
 
@@ -1892,7 +1932,7 @@ Renders one of the Template's HTML files. The workhorse of nearly every `view` a
 
 | Attribute | Description |
 | --- | --- |
-| file | **Required.** Name of the `.html` file in the Template directory |
+| file | Name of the `.html` file in the Template directory. Defaults to the name of the action that declares the step, even when another action reaches it through `include` |
 | method | `get`, `post`, or `both`. Defaults to `get` |
 | cache&#8209;control | Overrides the default `Cache-Control` policy, which lives in [/build](../../build/) beside the headers it guards |
 | as&#8209;full&#8209;page | Render the full page chrome, not just the fragment |
@@ -2035,6 +2075,35 @@ Switches to the Circle named by the request and runs `steps` against its Builder
 	steps: [
 		{do: "edit"}
 		{do: "save"}
+	]
+}
+```
+
+---
+
+## with-collection-item
+
+Switches to one CollectionItem that the signed-in User owns, and runs `steps` against its Builder. The `collectionItemId` query parameter names the item. An item owned by anyone else, or of any other collection type, is reported as not found. On `POST`, an item that is already gone is passed on empty, so that deleting it twice still succeeds.
+
+Deleting a `Quotes` item rejects that quote: it revokes the FEP-044f `QuoteAuthorization`, removes the author's QUOTE notification, and queues a `Delete` of the authorization for the quoting actor and the author's followers. No other collection type has delete side effects yet.
+
+**Attributes**
+
+| Attribute | Description |
+| --- | --- |
+| type | **Required.** The one collection type this step works on, such as `Quotes` |
+| steps | **Required.** Sub-pipeline run against the CollectionItem Builder |
+
+<br>
+
+**Example**
+
+```hjson
+{
+	do: "with-collection-item"
+	type: "Quotes"
+	steps: [
+		{do: "delete", method: "post"}
 	]
 }
 ```
@@ -2506,4 +2575,33 @@ delete-source: [{do: "with-stream-source", steps: [
 	{do: "delete", title: "Stop syncing this article?"}
 	{do: "refresh-page"}
 ]}]
+```
+
+---
+
+## with-user-connection
+
+Switches to one of the signed-in User's connections to an external service, such as Mailchimp, and runs `steps` against it. The connection is found by `?userConnectionId=`, or by `?type=` when the User has not connected that service yet, in which case a new one is created in memory. Every lookup is scoped to the signed-in User, and an anonymous request is refused.
+
+**Attributes**
+
+| Attribute | Description |
+| --- | --- |
+| steps | **Required.** Sub-pipeline run against the `UserConnection` Builder |
+
+<br>
+
+**Example**
+
+```hjson
+{do: "with-user-connection", steps: [
+	{do: "edit", form: {
+		type: layout-vertical
+		children: [
+			{type: text, path: "vault.apiKey", label: "API Key"}
+			{type: toggle, path: isActive}
+		]
+	}}
+	{do: "save"}
+]}
 ```

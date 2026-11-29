@@ -59,6 +59,27 @@ func TestDome_KeepsAPIClientErrors(t *testing.T) {
 	require.Nil(t, digitalDome.VerifyRequest(newAPIRequest(http.MethodGet, "/api/v1/timelines/home")))
 }
 
+// TestDome_KeepsSignedOutErrorsOnEveryRoute asserts that a 401 from any registered route reaches the
+// error handler unchanged, so a signed-out visitor is sent to sign in and is never scored.
+func TestDome_KeepsSignedOutErrorsOnEveryRoute(t *testing.T) {
+
+	// Dome once rewrote any 4xx on a soft-blocked path into a scored 403, and "/new" matches
+	// inside /@me/newsfeed (BUG-267)
+	signedOut := derp.Unauthorized("test", "You must be signed in to perform this action")
+	digitalDome := newTestDome()
+	routes := makeTestRoutes().Routes()
+	require.NotEmpty(t, routes)
+
+	for _, route := range routes {
+		request := newAPIRequest(route.Method, samplePath(route.Path))
+		returned := digitalDome.HandleError(request, signedOut)
+		require.True(t, derp.IsUnauthorized(returned), "%s %s", route.Method, route.Path)
+	}
+
+	// One 401 per route later, the visitor still gets in
+	require.Nil(t, digitalDome.VerifyRequest(newAPIRequest(http.MethodGet, "/@me/newsfeed/feed")))
+}
+
 // TestDome_UnimplementedAPICallsAreNotScored asserts that a Mastodon client calling an endpoint
 // Emissary does not implement gets a 404 for any method, and keeps its access to the server.
 func TestDome_UnimplementedAPICallsAreNotScored(t *testing.T) {

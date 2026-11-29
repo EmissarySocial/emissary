@@ -13,7 +13,7 @@ import (
 )
 
 // These tests pin the permission gate that StepViewFeed applies to the RSS/Atom/JSON
-// feed. The feed query is `parentId AND defaultAllowed() AND withinPublishDate()`
+// feed. The feed query is `parentId AND defaultAllowed()`
 // (build/step_ViewFeed.go), mirroring the HTML view (build.Stream.Children). The
 // security-critical piece is Common.defaultAllowed(): without it the feed leaked
 // gated (circle/paid/non-anonymous) children to anonymous callers. These tests prove
@@ -157,8 +157,8 @@ func TestFeedListOptions(t *testing.T) {
 		}
 	}
 
-	require.Equal(t, "publishDate", sort.FieldName)
-	require.True(t, sort.IsDescending(), "a feed lists the newest children first")
+	require.Equal(t, "createDate", sort.FieldName, "every Stream has a create date, and an unsent page has no publish date")
+	require.True(t, sort.IsDescending(), "a feed loads the newest children")
 	require.Equal(t, int64(60), maxRows.MaxRows())
 	require.Equal(t, convert.StreamFeedFields(), fields.Fields())
 }

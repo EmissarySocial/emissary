@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/EmissarySocial/emissary/queries/sync"
+	floodgatemongo "github.com/EmissarySocial/emissary/tools/floodgate-mongo"
 	"github.com/benpate/derp"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -36,11 +37,19 @@ func SyncSharedIndexes(ctx context.Context, session *mongo.Database) {
 		derp.Report(err)
 	}
 
+	if err := sync.LinkPreview(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
 	if err := sync.Log(ctx, session); err != nil {
 		derp.Report(err)
 	}
 
 	if err := sync.Queue(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
+	if err := floodgatemongo.SyncIndexes(ctx, session); err != nil {
 		derp.Report(err)
 	}
 
@@ -146,6 +155,10 @@ func SyncDomainIndexes(ctx context.Context, session *mongo.Database) { // NOSONA
 		derp.Report(err)
 	}
 
+	if err := sync.OutboxItem(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
 	if err := sync.OAuthClient(ctx, session); err != nil {
 		derp.Report(err)
 	}
@@ -211,10 +224,6 @@ func SyncDomainIndexes(ctx context.Context, session *mongo.Database) { // NOSONA
 	}
 
 	if err := sync.User(ctx, session); err != nil {
-		derp.Report(err)
-	}
-
-	if err := sync.Webhook(ctx, session); err != nil {
 		derp.Report(err)
 	}
 

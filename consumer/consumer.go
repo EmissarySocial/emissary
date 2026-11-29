@@ -2,6 +2,7 @@ package consumer
 
 import (
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/benpate/hannibal/delivery"
 	"github.com/benpate/hannibal/sender"
 	"github.com/benpate/turbine/queue"
 )
@@ -45,13 +46,19 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "CrawlDownReplyTree":
 		return WithFactory(consumer.serverFactory, args, CrawlDownReplyTree)
 
+	case service.TaskDeleteAttachmentFiles:
+		return WithFactory(consumer.serverFactory, args, DeleteAttachmentFiles)
+
 	case "DeleteEmptySearchQuery":
 		return WithSession(consumer.serverFactory, args, DeleteEmptySearchQuery)
 
 	case "DeleteStream":
 		return WithSession(consumer.serverFactory, args, DeleteStream)
 
-	case "Geocode":
+	case service.TaskFetchLinkPreview:
+		return WithFactory(consumer.serverFactory, args, FetchLinkPreview)
+
+	case service.TaskGeocode:
 		return WithStream(consumer.serverFactory, args, Geocode)
 
 	case "ImportStartup":
@@ -81,6 +88,13 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "Outbox-Publish":
 		return WithSession(consumer.serverFactory, args, OutboxPublish)
 
+	// Fan an activity out to its recipients, or deliver it to one of them
+	case delivery.TaskFanOut, delivery.TaskSend:
+		return Delivery(consumer.serverFactory, task)
+
+	case service.TaskOutbox2Email:
+		return WithFactory(consumer.serverFactory, args, Outbox2Email)
+
 	case "PollFollowing-Index":
 		return WithSession(consumer.serverFactory, args, PollFollowing_Index)
 
@@ -99,11 +113,17 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "PurgeDomeLog":
 		return PurgeDomeLog(consumer.serverFactory)
 
+	case TaskProbeDormantHosts:
+		return ProbeDormantHosts(consumer.serverFactory)
+
 	case "PurgeImports":
 		return WithSession(consumer.serverFactory, args, PurgeImports)
 
 	case "PurgeNotifications":
 		return WithSession(consumer.serverFactory, args, PurgeNotifications)
+
+	case "PurgeStagedUploads":
+		return WithSession(consumer.serverFactory, args, PurgeStagedUploads)
 
 	case "Rule-Cleanup":
 		return WithSession(consumer.serverFactory, args, RuleCleanup)
@@ -116,6 +136,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case "ReceiveActivityPub-Move":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubMove)
+
+	case service.TaskReceiveReaction:
+		return WithSession(consumer.serverFactory, args, ReceiveActivityPubReaction)
 
 	case "ReconcileStripeSubscriptions":
 		return WithFactory(consumer.serverFactory, args, ReconcileStripeSubscriptions)
@@ -141,6 +164,12 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ScheduleHourly":
 		return ScheduleHourly(consumer.serverFactory)
 
+	case service.TaskSendDeleteQuoteAuthorization:
+		return WithSession(consumer.serverFactory, args, SendDeleteQuoteAuthorization)
+
+	case "SendNotificationEmails":
+		return WithFactory(consumer.serverFactory, args, SendNotificationEmails)
+
 	case "SendSearchResult":
 		return WithSession(consumer.serverFactory, args, SendSearchResult)
 
@@ -151,13 +180,19 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 		return WithSession(consumer.serverFactory, args, SendWebPushNotification)
 
 	case "Shuffle":
-		return WithSession(consumer.serverFactory, args, Shuffle)
+		return WithFactory(consumer.serverFactory, args, Shuffle)
 
 	case service.TaskSyncStreamSource:
 		return WithSession(consumer.serverFactory, args, SyncStreamSource)
 
 	case service.TaskSyncStreamSourceAttachment:
 		return WithFactory(consumer.serverFactory, args, SyncStreamSourceAttachment)
+
+	case service.StreamFillFingerprintsTaskName:
+		return WithSession(consumer.serverFactory, args, StreamFillFingerprints)
+
+	case service.StreamOutboxTaskName:
+		return WithSession(consumer.serverFactory, args, StreamOutbox)
 
 	case "syndication.create", "syndication.update", "syndication.delete":
 		return StreamSyndicate(name, args)
@@ -169,9 +204,10 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 // OnPublish is called for every task on its way onto the queue.
 // Implements the queue.Consumer interface.
 func (consumer Consumer) OnPublish(task *queue.Task) error {
-	// No task changes itself on the way onto the queue yet.  This is where the priority table in
-	// PreProcessor belongs, once someone decides to turn it on -- see preprocessor.go.
-	return nil
+
+	// RULE: Every task takes its priority from the table in PreProcessor, unless its publisher
+	// chose one.  The queue fills in its default for a name the table does not list.
+	return PreProcessor(task)
 }
 
 // OnSuccess is called after an attempt that succeeded.

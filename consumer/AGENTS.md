@@ -22,9 +22,11 @@ Turbine reports a task's error exactly once, when the task fails: a `queue.Failu
 
 ## Polling has two clocks, and they own different questions
 
-`Following.NextPoll` answers **"how often do we check this source?"** — a cadence, in hours. Turbine's task retry answers **"did that one HTTP call blip?"** — recovery, in minutes. Keeping them separate is deliberate; the two used to be conflated in an exponential backoff written onto `NextPoll`, at a 1m–256m timescale that matched neither the four-hour sweep nor the 24-hour `PollDuration` (BUG-148).
+`Following.NextPoll` answers **"how often do we check this source?"** — a cadence, in hours. Turbine's task retry answers **"did that one HTTP call blip?"** — recovery, in minutes. Keeping them separate is deliberate; the two used to be conflated in an exponential backoff written onto `NextPoll`, at a 1m–256m timescale that matched neither the four-hour sweep nor the 24-hour poll interval (BUG-148).
 
-So `PollFollowing_Record` ends **every** completed attempt by writing the cadence: `SetStatusPollSuccess` on success, `SetStatusPollFailure` on any failure, `SetStatusGone` on a `410`. Success and failure both set `NextPoll` one `PollDuration` ahead — a failure uses the *same* cadence as a success, on purpose. Only a `429` hands anything back to turbine, via `requeue`, because a rate limit is the host's throttle and not this record's fault. `FAILURE` exists to tell the owner the feed is broken; it never changes how often we check.
+So `PollFollowing_Record` ends **every** completed attempt by writing the cadence: `SetStatusPollSuccess` on success, `SetStatusPollFailure` on any failure, `SetStatusGone` on a `410`. Success and failure both set `NextPoll` one poll interval ahead — a failure uses the *same* cadence as a success, on purpose. Only a `429` hands anything back to turbine, via `requeue`, because a rate limit is the host's throttle and not this record's fault. `FAILURE` exists to tell the owner the feed is broken; it never changes how often we check.
+
+**The poll interval is decided by the Following's `Method`, and is not stored.** `service.pollHours` returns 720 hours (30 days) for an ActivityPub Following, whose posts arrive through the inbox, and 24 for everything else. The record once carried a `pollDuration` field with two writers that disagreed: the `Accept` handler wrote 30, meaning hours, and `Following.Save` wrote `24 * 7 * 30` under a comment that said 30 days. Every accepted follow was polled every 32 hours for as long as that lasted (BUG-183 §16). Stored documents still carry the old key, and the decoder ignores it. Do not add the field back; change the constants in [../model/following_constants.go](../model/following_constants.go). The sweep runs every four hours and a poll stamps `LastPolled` when it ends, so a 24-hour interval is read every 28 hours in practice.
 
 **A dead domain never answers 4xx.** It answers DNS failure, connection refused, TLS handshake failure, or timeout, and `derp` reports all of those as 500. So `derp.IsClientError` is the wrong gate for "did this attempt complete?" — an earlier cut classified only client errors and left exactly the dead-domain case touching the record at all, churning an error-log entry every sweep forever. `actorError` now records **every** completed attempt and reserves `derp.Report` for the non-4xx ones, which are the unexpected ones.
 
@@ -66,9 +68,19 @@ The task ([publishRealtimeMessage.go](publishRealtimeMessage.go)) delivers to `f
 
 A missing case in `PreProcessor` is silent: the name falls through, `Priority` keeps its `-1` sentinel, and `prepareTask` swaps in the queue default. So a test asking "is the priority low enough?" passes against `-1` and proves nothing. Assert the exact value.
 
+## `DeleteAttachmentFiles` removes files after the record's delete commits
+
+It is published by `Attachment.Delete`, so it exists only once the delete has committed (see [../service/AGENTS.md](../service/AGENTS.md)). It runs through `WithFactory` and a plain session, as `SyncStreamSourceAttachment` does: it writes no record, and a storage call can outlast MongoDB's 60-second transaction limit. A storage failure is `Error`, because the handler is safe to repeat. Its priority is 512, which also keeps it in the database, where a restart cannot lose it.
+
+## `ReceiveActivityPub-Reaction` loads past the failure memo, and ends quietly
+
+The inbox publishes this task when a boost or like names a post that would not load (BUG-350, and [handler/AGENTS.md](../handler/AGENTS.md)). It runs seconds after that failed attempt, while `ascache`'s failure memo still answers a normal read with a 502 that carries no response. So the task loads with `ascache.WithWriteOnly()`, which skips the memo, and can tell a web page from an outage.
+
+`reactionLoadResult` follows the Success-not-Failure rule above: a 429 is rescheduled, a 4xx or a 2xx that is not ActivityPub ends the task as a success, and anything else is a `queue.Error` on turbine's default retries, about four hours. A boost whose post's server stays down longer than that is lost, by decision (Ben, 2026-11-28). The task loads its own Following instead of using `WithFollowing`, because a Following deleted since the delivery must end the task and not retry it.
+
 ## New tasks need a case in `PreProcessor` too
 
-[preprocessor.go](preprocessor.go) assigns a priority only when `task.Priority == -1`. Priorities ≤ 32 may run immediately when the queue is idle; anything at 64 or above is always written to storage first. A delivery-style task without a case here gets no tuned priority, and a task whose name is not in the [consumer.go](consumer.go) switch returns `queue.Ignored()` silently — renaming a task name (or its argument names) strands already-queued rows unless a fallback drains them, which is exactly why the `"host"` fallback exists.
+[preprocessor.go](preprocessor.go) assigns a priority only when `task.Priority == -1`. `Consumer.OnPublish` runs it on every task that enters the queue, which is the only thing that applies the table: from 2026-09-19 (`7faddd0cf`) until 2026-11-26 the hook returned nil, so every task ran at the queue's default of 16 and none waited in storage. `TestConsumer_PrioritiesReachTheQueue` publishes through a real queue to pin the wiring. Priorities ≤ 32 may run immediately when the queue is idle; anything at 64 or above is always written to storage first. A delivery-style task without a case here gets no tuned priority, and a task whose name is not in the [consumer.go](consumer.go) switch returns `queue.Ignored()` silently — renaming a task name (or its argument names) strands already-queued rows unless a fallback drains them, which is exactly why the `"host"` fallback exists.
 
 ## Scheduling is idempotent via task signatures
 
@@ -82,6 +94,26 @@ A missing case in `PreProcessor` is silent: the name falls through, `Priority` k
 
 [purgeNotifications.go](purgeNotifications.go) ages out read and unread notifications alike at 90 days (deliberate — do not "fix" unread being purged) and then trims each User to `notificationCapPerUser` (2000) as a flood backstop, deleting read rows before unread. The cap is enforced here, in the daily task, and NOT in the notification hot path — that placement is a decision (see `emissary-specs/NOTIFICATION-FLOOD-CONTROL.md`), not an oversight. `PurgeOverCap` treats a non-positive cap as disabled so a misconfiguration cannot wipe the collection.
 
+## `SendNotificationEmails` runs outside a transaction, and never returns one User's failure
+
+[sendNotificationEmails.go](sendNotificationEmails.go) runs once an hour for each Domain and emails every User who is owed a list of unread notifications (emissary-specs NOTIFICATION-IMPROVEMENTS §1.7). Three rules hold it together:
+
+- **No transaction.** It is registered with `WithFactory` and opens a plain session. Inside `WithSession`, one failed User would roll back every claim made in the run while the emails already sent stay sent, and every one of those Users would be mailed again an hour later. A transaction would also turn a lost claim into a write conflict, which reruns the whole handler.
+- **The claim comes before the send.** `Notification.EmailUnread` moves the User's watermark with one conditional update, and sends only if that update matched. Two servers running the task at the same moment therefore send one email between them. A failed send moves the watermark back.
+- **One User's failure is reported, and the task still succeeds.** Returning the error would retry the Domain. The error names the User by ID, never by email address.
+
+A Domain with no SMTP connection is skipped before anything is claimed, so its Users get their email once it is configured.
+
+## A task that writes a whole collection runs outside a transaction
+
+`Shuffle` ([shuffle.go](shuffle.go)) gives every SearchResult on a Domain a new random `shuffle` value once an hour, with one pipeline `UpdateMany` (`queries.Shuffle`). It is registered with `WithFactory` and opens a plain session. Inside `WithSession`, every write would stay uncommitted until the last one, pinned in the database's cache, and a run longer than MongoDB's 60-second transaction limit would be aborted and start again. Until [BUG-003415](../../emissary-specs/bugs/BUG-003415-Shuffle-Rewrites-Every-Record-One-Round-Trip-At-A-Time.md) it did exactly that, with two round trips per record. Three more rules hold:
+
+- **Only SearchResults are shuffled.** Nothing reads a shuffled order of Streams, so `model.Stream` no longer has the field. Bandwagon's search pages are the readers, through `SearchBuilder.ByShuffle` and `AfterShuffle`.
+- **A partial or doubled run is harmless.** Every value is random, so a run that stops halfway, or two servers running at once, still leaves a shuffled collection. The task needs no signature beyond the hourly batch's.
+- **Each Domain starts at its own minute.** `hourlyOffsetSeconds` hashes the hostname into the first fifty minutes of the hour, because every Domain shares one database server. Use it for any new hourly task that writes a whole collection.
+
+A new SearchResult sorts after every shuffled one until the next run: the service starts it near `math.MaxInt64`, and shuffled values stay below 2^53 (`TestShuffleRange_NewRecordsSortLast`).
+
 ## Import fetches are origin-gated — the rule lives in service/AGENTS.md
 
 [importStartup.go](importStartup.go) skips cross-origin documents at item creation and [importItems.go](importItems.go) re-checks `uri.NotSameOrigin` at the fetch sink so the user's source-scoped OAuth Bearer token can never travel off-origin. The full reasoning (and the service-side gates) is in [../service/AGENTS.md](../service/AGENTS.md) — keep both check sites; the duplication is belt-and-suspenders, not redundancy.
@@ -89,6 +121,14 @@ A missing case in `PreProcessor` is silent: the name falls through, `Priority` k
 ## Outbound delivery filters through the sending actor's rules
 
 `WithSender` in [wrappers.go](wrappers.go) binds the send locator with `BoundToSender(args["actor"])` so recipient resolution respects the sender's block rules, and constructs the hannibal sender with `AllowPrivateIPs` from the server factory — FALSE in production, true only for local/dev federation on a private network. Both `Outbox:SendTo*` task names come from `hannibal/sender` constants; use the constants, not string literals.
+
+## Delivery tasks run outside a transaction, and are routed by the sending actor
+
+`Delivery:FanOut` and `Delivery:Send` are hannibal's delivery pipeline, and `Outbox2-Email` is its email recipient. [delivery.go](delivery.go) runs all three through `WithFactory` and a plain session, deliberately **not** `WithSession`: a send makes an HTTP request, a fan-out over a large follower list can outlast MongoDB's 60-second limit on a transaction, and none of them writes to the domain database. The pipeline is built once per task by `Outbox2.Pipeline`, bound to the actor in the task's `actor` argument, because its lookups run on that task's session.
+
+A send task carries no `hostname`, so `getHostnameFromArgs` finds its domain from the `actor` URL. Keep that argument's name. A fan-out is priority 16, so that it runs promptly after its commit; sends and emails are 256, so that a large fan-out cannot delay user-facing work. Hannibal sets the retry count and the one-day backoff cap on each send task when it queues it.
+
+The legacy `Outbox:SendToAllRecipients`, `Outbox:SendToSingleRecipient` and `Outbox-Publish` tasks are still registered. Search results, an account's `Move`, the identity verification message, and the legacy outbox still queue them. Accepts, Rejects, Follows, Undos of a Follow, and a Stream's rebroadcasts go through `Outbox2.Send` and the pipeline.
 
 ## The lifecycle hooks run for EVERY task, so each one checks the task name first
 
@@ -99,3 +139,7 @@ Those hooks are also the **only** place a `StreamSource` status can be written, 
 ## `consumeSafely`'s panic path reaches no hook
 
 turbine recovers a panicking task in `consumeSafely`, which has no `Consumer` value — it was lost when the stack unwound — so it passes `nil` and no lifecycle hook fires. A task that panics therefore records no status anywhere. Any handler whose status the user reads must not panic; return a `queue.Result` instead.
+
+## `SendDeleteQuoteAuthorization` sends even when it cannot find the quoting actor
+
+Rejecting a quote deletes its CollectionItem at once and queues this task ([sendDeleteQuoteAuthorization.go](sendDeleteQuoteAuthorization.go)) to tell the quoting server. Nothing stores who quoted, so the task loads the quote post and reads its `attributedTo`. `retryQuoteLookup` sorts the failures: a 429 requeues, any other 4xx sends the `Delete` to Public and the author's followers alone, and everything else returns `queue.Error` before anything is sent. The 4xx branch must not become a `Failure`: a deleted quote post is the ordinary case, and the followers still need the `Delete`. The task carries the whole QuoteAuthorization as strings, because the item is gone when it runs and the Stream may be gone too.

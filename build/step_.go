@@ -54,6 +54,9 @@ func ExecutableStep(stepInfo step.Step) Step {
 	case step.Dump:
 		return StepDump(s)
 
+	case step.EditAttachments:
+		return StepEditAttachments(s)
+
 	case step.EditConnection:
 		return StepEditConnection(s)
 
@@ -192,14 +195,14 @@ func ExecutableStep(stepInfo step.Step) Step {
 	case step.Sort:
 		return StepSort(s)
 
-	case step.SortAttachments:
-		return StepSortAttachments(s)
-
 	case step.SortWidgets:
 		return StepSortWidgets(s)
 
 	case step.StartupComplete:
 		return StepStartupComplete(s)
+
+	case step.StartupCreateGroups:
+		return StepStartupCreateGroups(s)
 
 	case step.StartupCreateStreams:
 		return StepStartupCreateStreams(s)
@@ -251,6 +254,9 @@ func ExecutableStep(stepInfo step.Step) Step {
 
 	case step.WithCircle:
 		return StepWithCircle(s)
+
+	case step.WithCollectionItem:
+		return StepWithCollectionItem(s)
 
 	case step.WithDraft:
 		return StepWithDraft(s)

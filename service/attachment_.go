@@ -1,25 +1,36 @@
 package service
 
 import (
+	"bytes"
+	"cmp"
 	"iter"
+	"slices"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/mediaserver"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
+	"github.com/benpate/turbine/queue"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// TaskDeleteAttachmentFiles is the queue task that removes one deleted Attachment's stored files
+const TaskDeleteAttachmentFiles = "DeleteAttachmentFiles"
+
 // Attachment manages all interactions with the Attachment collection
 type Attachment struct {
 	host              string
+	hostname          string
 	importItemService *ImportItem
 	mediaServer       mediaserver.MediaServer
+	queue             *queue.Queue
 }
 
 // NewAttachment returns a fully populated Attachment service
@@ -34,8 +45,10 @@ func NewAttachment() Attachment {
 // Refresh updates any stateful data that is cached inside this service.
 func (service *Attachment) Refresh(factory *Factory) {
 	service.host = factory.Host()
+	service.hostname = factory.Hostname()
 	service.importItemService = factory.ImportItem()
 	service.mediaServer = factory.MediaServer()
+	service.queue = factory.Queue()
 }
 
 // Close stops any background processes controlled by this service
@@ -128,22 +141,57 @@ func (service *Attachment) Save(session data.Session, attachment *model.Attachme
 	return nil
 }
 
-// Delete removes an Attachment from the database (virtual delete)
+// Delete removes an Attachment from the database (virtual delete), and queues the removal
+// of its stored files
 func (service *Attachment) Delete(session data.Session, attachment *model.Attachment, note string) error {
 
 	const location = "service.Attachment.Delete"
 
-	// Delete uploaded files from MediaServer
-	if err := service.mediaServer.Delete(attachment.AttachmentID.Hex()); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting attached files", attachment))
-		// Fail loudly, but do not stop.
-	}
-
-	// Delete Attachment record last.
+	// Delete the Attachment record
 	if err := service.collection(session).Delete(attachment, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Attachment", attachment, note)
+		return derp.Wrap(err, location, "Deleting Attachment", "attachmentID: "+attachment.AttachmentID.Hex(), note)
 	}
 
+	// RULE: The files are removed only after the commit.  A rollback restores the record, and
+	// drops this task, so a restored record still has its files (see AGENTS.md).
+	postcommit.Publish(
+		session,
+		service.queue,
+		TaskDeleteAttachmentFiles,
+		mapof.Any{
+			"hostname":     service.hostname,
+			"attachmentId": attachment.AttachmentID.Hex(),
+		},
+		queue.WithSignature(TaskDeleteAttachmentFiles+":"+attachment.AttachmentID.Hex()),
+	)
+
+	// Out of sight, soon out of storage.
+	return nil
+}
+
+// DeleteFiles removes the stored files of an Attachment whose record has been deleted.
+// It removes nothing while a live record holds the ID, and it is safe to repeat.
+func (service *Attachment) DeleteFiles(session data.Session, attachmentID primitive.ObjectID) error {
+
+	const location = "service.Attachment.DeleteFiles"
+
+	// RULE: Never remove the files of an Attachment that is still live
+	count, err := service.Count(session, exp.Equal("_id", attachmentID))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Counting live Attachments", "attachmentID: "+attachmentID.Hex())
+	}
+
+	if count > 0 {
+		return nil
+	}
+
+	// Remove the original, its processed copies, and this server's working copies
+	if err := service.mediaServer.Delete(attachmentID.Hex()); err != nil {
+		return derp.Wrap(err, location, "Deleting attached files", "attachmentID: "+attachmentID.Hex())
+	}
+
+	// Gone for good.
 	return nil
 }
 
@@ -241,18 +289,51 @@ func (service *Attachment) Schema() schema.Schema {
  * Custom Queries
  ******************************************/
 
-// QueryByObjectID returns all Attachments that match the provided object (type and ID)
+// QueryByObjectID returns all Attachments that match the provided object (type and ID), in rank order
 func (service *Attachment) QueryByObjectID(session data.Session, objectType string, objectID primitive.ObjectID) ([]model.Attachment, error) {
-	return service.Query(
-		session,
-		exp.Equal("objectType", objectType).
-			AndEqual("objectId", objectID),
-		option.SortAsc("rank"))
+
+	result, err := service.Query(session, categoryCriteria(objectType, objectID, ""), option.SortAsc("rank"))
+
+	if err != nil {
+		return result, err
+	}
+
+	return sortByRank(result), nil
 }
 
-// QueryByCategory returns all Attachments that match the provided object (type and ID).  If the "category"
-// parameter is provided, then only Attachments with that category will be returned.
+// QueryByCategory returns all Attachments that match the provided object (type and ID), in rank order.
+// If the "category" parameter is provided, then only Attachments with that category will be returned.
 func (service *Attachment) QueryByCategory(session data.Session, objectType string, objectID primitive.ObjectID, category string) ([]model.Attachment, error) {
+
+	result, err := service.Query(session, categoryCriteria(objectType, objectID, category), option.SortAsc("rank"))
+
+	if err != nil {
+		return result, err
+	}
+
+	return sortByRank(result), nil
+}
+
+// sortByRank orders Attachments by rank, and equal ranks by ID, so that files stored before
+// ranks were assigned come back in upload order. The database sorts by rank alone, because
+// data-mongo keeps only the last sort option it is given, so the tie-break is applied here.
+func sortByRank(attachments []model.Attachment) []model.Attachment {
+
+	slices.SortStableFunc(attachments, func(a model.Attachment, b model.Attachment) int {
+
+		if byRank := cmp.Compare(a.Rank, b.Rank); byRank != 0 {
+			return byRank
+		}
+
+		return bytes.Compare(a.AttachmentID[:], b.AttachmentID[:])
+	})
+
+	return attachments
+}
+
+// categoryCriteria matches the Attachments on an object that are in the category, or every
+// Attachment on the object when the category is empty.
+func categoryCriteria(objectType string, objectID primitive.ObjectID, category string) exp.Expression {
 
 	criteria := exp.Equal("objectType", objectType).
 		AndEqual("objectId", objectID)
@@ -261,7 +342,7 @@ func (service *Attachment) QueryByCategory(session data.Session, objectType stri
 		criteria = criteria.AndEqual("category", category)
 	}
 
-	return service.Query(session, criteria, option.SortAsc("rank"))
+	return criteria
 }
 
 // LoadFirstByCategory retrieves the highest-ranked Attachment on an object that falls in one of the provided categories
@@ -355,6 +436,66 @@ func (service *Attachment) DeleteByID(session data.Session, objectType string, o
 
 	// Success.
 	return nil
+}
+
+// DeleteFromCategory removes one Attachment from the object's category. An ID that is not one of
+// that category's files on that object is refused as a bad request, and nothing is deleted.
+func (service *Attachment) DeleteFromCategory(session data.Session, objectType string, objectID primitive.ObjectID, category string, attachmentID primitive.ObjectID, note string) error {
+
+	const location = "service.Attachment.DeleteFromCategory"
+
+	// Load the Attachment, scoped to the object that owns it
+	attachment := model.NewAttachment(objectType, objectID)
+
+	if err := service.LoadByID(session, objectType, objectID, attachmentID, &attachment); err != nil {
+
+		if derp.IsNotFound(err) {
+			return derp.BadRequest(location, "Attachment is not on this object", objectType, objectID, attachmentID)
+		}
+
+		return derp.Wrap(err, location, "Loading attachment", objectType, objectID, attachmentID)
+	}
+
+	// RULE: Each caller deletes only the files of its own category
+	if attachment.Category != category {
+		return derp.BadRequest(location, "Attachment is not in this category", attachmentID, category)
+	}
+
+	if err := service.Delete(session, &attachment, note); err != nil {
+		return derp.Wrap(err, location, "Deleting attachment", attachmentID)
+	}
+
+	// And it's gone.
+	return nil
+}
+
+// CountByCategory returns how many Attachments the object holds in the category, or in every
+// category when it is empty
+func (service *Attachment) CountByCategory(session data.Session, objectType string, objectID primitive.ObjectID, category string) (int, error) {
+
+	count, err := service.Count(session, categoryCriteria(objectType, objectID, category))
+
+	if err != nil {
+		return 0, derp.Wrap(err, "service.Attachment.CountByCategory", "Counting attachments", objectType, objectID, category)
+	}
+
+	return int(count), nil
+}
+
+// CountByCriteria returns how many Attachments on the object match the criteria, scoped the way DeleteByCriteria scopes a delete
+func (service *Attachment) CountByCriteria(session data.Session, objectType string, objectID primitive.ObjectID, criteria exp.Expression) (int, error) {
+
+	criteria = criteria.
+		AndEqual("objectType", objectType).
+		AndEqual("objectId", objectID)
+
+	count, err := service.Count(session, criteria)
+
+	if err != nil {
+		return 0, derp.Wrap(err, "service.Attachment.CountByCriteria", "Counting attachments", objectType, objectID)
+	}
+
+	return int(count), nil
 }
 
 // DeleteByCriteria removes all attachments from the provided object/type within a criteria expression (virtual delete)

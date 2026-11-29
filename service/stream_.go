@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"iter"
-	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -15,17 +14,16 @@ import (
 	"github.com/EmissarySocial/emissary/tools/datetime"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/EmissarySocial/emissary/tools/parse"
-	"github.com/EmissarySocial/emissary/tools/random"
 	"github.com/EmissarySocial/emissary/tools/set"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
+	"github.com/benpate/delta"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/geo"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/mediaserver"
 	"github.com/benpate/rosetta/convert"
-	"github.com/benpate/rosetta/delta"
 	"github.com/benpate/rosetta/html"
 	"github.com/benpate/rosetta/list"
 	"github.com/benpate/rosetta/mapof"
@@ -40,34 +38,35 @@ import (
 
 // Stream manages all interactions with the Stream collection
 type Stream struct {
-	activityService     *ActivityStream
-	attachmentService   *Attachment
-	circleService       *Circle
-	collectionService   *Collection
-	contentService      *Content
-	domainService       *Domain
-	draftService        *StreamDraft
-	geocodeService      GeocodeAddress
-	importService       *Import
-	importItemService   *ImportItem
-	keyService          *EncryptionKey
-	locatorService      *Locator
-	notificationService *Notification
-	outboxService       *Outbox
-	permissionService   *Permission
-	searchResultService *SearchResult
-	searchTagService    *SearchTag
-	streamSourceService *StreamSource
-	templateService     *Template
-	followerService     *Follower
-	ruleService         *Rule
-	userService         *User
-	webhookService      *Webhook
-	host                string
-	mediaserver         mediaserver.MediaServer
-	queue               *queue.Queue
-	sseUpdateChannel    chan<- realtime.Message
-	newSession          func(timeout time.Duration) (data.Session, context.CancelFunc, error)
+	activityService       *ActivityStream
+	attachmentService     *Attachment
+	circleService         *Circle
+	collectionService     *Collection
+	collectionItemService *CollectionItem
+	contentService        *Content
+	domainService         *Domain
+	draftService          *StreamDraft
+	geocodeService        GeocodeAddress
+	importService         *Import
+	importItemService     *ImportItem
+	keyService            *EncryptionKey
+	locatorService        *Locator
+	notificationService   *Notification
+	outboxService         *Outbox
+	outbox2Service        *Outbox2
+	permissionService     *Permission
+	searchResultService   *SearchResult
+	searchTagService      *SearchTag
+	streamSourceService   *StreamSource
+	templateService       *Template
+	followerService       *Follower
+	ruleService           *Rule
+	userService           *User
+	host                  string
+	mediaserver           mediaserver.MediaServer
+	queue                 *queue.Queue
+	sseUpdateChannel      chan<- realtime.Message
+	newSession            func(timeout time.Duration) (data.Session, context.CancelFunc, error)
 }
 
 // NewStream returns a fully populated Stream service.
@@ -85,6 +84,7 @@ func (service *Stream) Refresh(factory *Factory) {
 	service.attachmentService = factory.Attachment()
 	service.circleService = factory.Circle()
 	service.collectionService = factory.Collection()
+	service.collectionItemService = factory.CollectionItem()
 	service.contentService = factory.Content()
 	service.domainService = factory.Domain()
 	service.draftService = factory.StreamDraft()
@@ -96,6 +96,7 @@ func (service *Stream) Refresh(factory *Factory) {
 	service.locatorService = factory.Locator()
 	service.notificationService = factory.Notification()
 	service.outboxService = factory.Outbox()
+	service.outbox2Service = factory.Outbox2()
 	service.permissionService = factory.Permission()
 	service.ruleService = factory.Rule()
 	service.searchResultService = factory.SearchResult()
@@ -103,7 +104,6 @@ func (service *Stream) Refresh(factory *Factory) {
 	service.streamSourceService = factory.StreamSource()
 	service.templateService = factory.Template()
 	service.userService = factory.User()
-	service.webhookService = factory.Webhook()
 	service.mediaserver = factory.MediaServer()
 	service.queue = factory.Queue()
 	service.newSession = factory.Session
@@ -111,6 +111,9 @@ func (service *Stream) Refresh(factory *Factory) {
 	service.host = factory.Host()
 	service.sseUpdateChannel = factory.SSEUpdateChannel()
 }
+
+// startupParentToken is the key of a startupStreams entry that names the token of its parent Stream
+const startupParentToken = "parentToken"
 
 // Startup seeds an empty database with the Streams that a new Theme provides.  The Theme is the
 // sole authority on what gets created: callers create all of a Theme's "startupStreams" or none
@@ -139,6 +142,9 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 		return nil
 	}
 
+	// Streams created so far, by token, so that a later entry can name one as its parent
+	created := make(map[string]model.Stream, len(startupStreams))
+
 	for _, data := range startupStreams {
 
 		// Build a Stream from the theme's startup data
@@ -146,6 +152,11 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 
 		if err != nil {
 			return derp.Wrap(err, location, "Building startup stream", data)
+		}
+
+		// Place the Stream beneath its parent, when the theme names one
+		if err := service.setStartupParent(&stream, data.GetString(startupParentToken), created); err != nil {
+			return derp.Wrap(err, location, "Placing startup stream", stream.Token.Value())
 		}
 
 		// Save the new Stream to the database.  Save is the single validation gate: it
@@ -156,15 +167,17 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 		if err := service.Save(session, &stream, "Created by Startup"); err != nil {
 			return derp.Wrap(err, location, "Saving startup stream", stream)
 		}
+
+		created[stream.Token.Value()] = stream
 	}
 
 	return nil
 }
 
-// newStartupStream builds a single published Stream from one theme.StartupStreams
+// newStartupStream builds a single Stream from one theme.StartupStreams
 // entry.  It is separated from Startup so the schema-application step -- the part that
 // silently failed for every startup stream -- can be exercised directly by tests without
-// a database, template registry, or webhook service.  The returned Stream is NOT yet
+// a database or template registry.  The returned Stream is NOT yet
 // normalized or persisted; Startup passes it to Save, which is the single validation gate.
 func (service *Stream) newStartupStream(data mapof.Any) (model.Stream, error) {
 
@@ -179,7 +192,7 @@ func (service *Stream) newStartupStream(data mapof.Any) (model.Stream, error) {
 	// shared across requests.
 	values := make(mapof.Any, len(data))
 	for key, value := range data {
-		if key == "content" {
+		if (key == "content") || (key == startupParentToken) {
 			continue
 		}
 		values[key] = value
@@ -189,15 +202,43 @@ func (service *Stream) newStartupStream(data mapof.Any) (model.Stream, error) {
 		return stream, derp.Wrap(err, location, "Setting stream data", values)
 	}
 
-	// Set this Stream as "Published"
-	stream.PublishDate = 0
-
 	// If we have default content, then add that too.
 	if content, ok := data["content"].(model.Content); ok {
 		stream.Content = content
 	}
 
 	return stream, nil
+}
+
+// setStartupParent makes a startup Stream the child of the Stream already created under parentToken.
+// An empty parentToken leaves the Stream at the top level.
+func (service *Stream) setStartupParent(stream *model.Stream, parentToken string, created map[string]model.Stream) error {
+
+	const location = "service.Stream.setStartupParent"
+
+	if parentToken == "" {
+		return nil
+	}
+
+	// RULE: A parent is listed before its children, so it already exists when they are placed
+	parent, exists := created[parentToken]
+
+	if !exists {
+		return derp.Internal(location, "Startup stream names a parent that is not listed before it", stream.Token.Value(), parentToken)
+	}
+
+	// A top-level startup Stream has no NavigationID of its own, so its children take its ID
+	if parent.NavigationID == "" {
+		parent.NavigationID = parent.StreamID.Hex()
+	}
+
+	template, err := service.templateService.Load(stream.TemplateID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading template", stream.TemplateID)
+	}
+
+	return service.SetLocationChild(&template, stream, &parent)
 }
 
 // CreateDefaultChildrenForUser creates the starter Streams in a new User's outbox, as defined by their outbox Template
@@ -348,15 +389,10 @@ func (service *Stream) newDefaultChild(entry mapof.Any) (model.Stream, model.Tem
  * Common Methods
  ******************************************/
 
-// collection returns the mongo collection where Streams are stored
-func (service *Stream) collection(session data.Session) data.Collection {
-	return session.Collection("Stream")
-}
-
-// New returns a new Stream that uses the named template.
+// New returns a new Stream, with no Template
 func (service *Stream) New() model.Stream {
 	result := model.NewStream()
-	result.URL = service.host + "/" + result.Token
+	result.URL = service.host + "/" + result.Token.Value()
 	return result
 }
 
@@ -425,24 +461,6 @@ func (service *Stream) RangeSummary(session data.Session, criteria exp.Expressio
 	return RangeFunc(iter, model.NewStreamSummary), nil
 }
 
-// List returns an iterator containing all of the Streams that match the provided criteria
-func (service *Stream) List(session data.Session, criteria exp.Expression, options ...option.Option) (data.Iterator, error) {
-
-	const location = "service.Stream.List"
-
-	// NILCHECK: Service cannot be nil
-	if service == nil {
-		return nil, derp.Internal(location, "Service cannot be nil. This should never happen.")
-	}
-
-	// NILCHECK: Session cannot be nil
-	if session == nil {
-		return nil, derp.BadRequest(location, "Session cannot be nil. This should never happen.")
-	}
-
-	return service.collection(session).Iterator(notDeleted(criteria), options...)
-}
-
 // Load retrieves an Stream from the database
 func (service *Stream) Load(session data.Session, criteria exp.Expression, stream *model.Stream, options ...option.Option) error {
 
@@ -453,7 +471,7 @@ func (service *Stream) Load(session data.Session, criteria exp.Expression, strea
 		return derp.Internal(location, "Service cannot be nil. This should never happen.")
 	}
 
-	// NILCHECK: Stream cannot be nil
+	// NILCHECK: Session cannot be nil
 	if session == nil {
 		return derp.BadRequest(location, "Session cannot be nil. This should never happen.")
 	}
@@ -462,148 +480,6 @@ func (service *Stream) Load(session data.Session, criteria exp.Expression, strea
 	if err := service.collection(session).Load(notDeleted(criteria), stream, options...); err != nil {
 		return derp.Wrap(err, location, "Loading Stream", criteria)
 	}
-
-	return nil
-}
-
-// Save adds/updates an Stream in the database
-func (service *Stream) Save(session data.Session, stream *model.Stream, note string) error {
-
-	const location = "service.Stream.Save"
-
-	// NILCHECK: Service cannot be nil
-	if service == nil {
-		return derp.Internal(location, "Service cannot be nil. This should never happen.")
-	}
-
-	// NILCHECK: Stream cannot be nil
-	if session == nil {
-		return derp.BadRequest(location, "Session cannot be nil. This should never happen.")
-	}
-
-	// NILCHECK: Stream cannot be nil
-	if stream == nil {
-		return derp.BadRequest(location, "Stream cannot be nil. This should never happen.")
-	}
-
-	// Track changes to key status fields
-	wasNew := stream.IsNew()
-
-	// RULE: Calculate rank
-	if stream.Rank == 0 {
-		maxRank, err := service.MaxRank(session, stream.ParentID)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Calculating max rank")
-		}
-		stream.Rank = maxRank
-	}
-
-	// RULE: If unassigned, shuffle the stream after the first trillion other results (will reset in 1 hour)
-	if stream.Shuffle == 0 {
-		stream.Shuffle = math.MaxInt64 - int64(random.GenerateInt(1, 999_999_999_999))
-	}
-
-	// RULE: Default Token
-	if stream.Token == "" {
-		stream.Token = stream.StreamID.Hex()
-	}
-
-	// Geocode the Location (if needed)
-	if stream.Location.NotZero() {
-		if err := service.geocodeService.GeocodeAndQueue(session, stream); err != nil {
-			return derp.Wrap(err, location, "Geocoding stream", stream.Location)
-		}
-	}
-
-	// RULE: Every Stream must be associated with a Template
-	if stream.TemplateID == "" {
-		return derp.BadRequest(location, "Stream cannot be saved without a TemplateID", stream)
-	}
-
-	// Load the template used by this Stream
-	template, err := service.templateService.Load(stream.TemplateID)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Loading template", stream.TemplateID)
-	}
-
-	// Copy default values from the Template
-	stream.SocialRole = template.SocialRole
-	stream.IsSubscribable = template.IsSubscribable()
-	stream.URL = service.host + "/" + stream.StreamID.Hex()
-
-	// RULE: A Stream whose parent's Template shares with children takes the parent's sharing,
-	// before its "defaultAllow" groups are calculated from that sharing
-	if err := service.inheritPermissions(session, stream); err != nil {
-		return derp.Wrap(err, location, "Inheriting permissions from parent", stream.ParentID)
-	}
-
-	// A Template that shares with children pushes its sharing down, but only when that sharing changed
-	shareWithChildren, err := service.sharingChanged(session, &template, stream, wasNew)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Comparing sharing with the saved Stream", stream.StreamID)
-	}
-
-	// RULE: Calculate "defaultAllow" groups for this stream.
-	service.calcDefaultAllow(&template, stream)
-
-	// RULE: Extract and linkify #hashtags for Templates that configure tagging.  This runs
-	// BEFORE Normalize so the injected anchors pass through the same schema sanitization as
-	// any other content HTML.  @mentions are extracted from the same paths and resolved here
-	// too -- CalculateMentions carries already-resolved Hrefs forward, so a save only reaches
-	// the network for a handle this Stream has never seen.
-	if len(template.TagPaths) > 0 {
-		service.CalculateTags(session, stream)
-		service.CalculateMentions(stream)
-		service.applyHashtagLinks(&template, stream)
-	}
-
-	// Normalize the value (using the template-specific schema) before saving.  Values are
-	// rewritten in place to conform to the schema, so that legacy data written under older
-	// rules is repaired progressively as records are saved.  The template schema inherits
-	// the full Stream schema as its baseline, so this covers every Stream property while
-	// honoring the template's format overrides.
-	rewrites, err := template.Schema.Normalize(stream)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Invalid Stream: using TemplateSchema", stream)
-	}
-
-	if len(rewrites) > 0 {
-		log.Debug().Strs("rewrites", rewrites).Str("streamId", stream.StreamID.Hex()).Msg("Stream values normalized during save")
-	}
-
-	// RULE: A changed token must be available, checked AFTER Normalize because the schema truncates it (see AGENTS.md)
-	if err := service.validateChangedToken(session, stream, wasNew); err != nil {
-		return derp.Wrap(err, location, "Validating token", stream.StreamID)
-	}
-
-	// RULE: calculate Parent IDs
-	service.calcParentIDs(session, stream)
-
-	// RULE: Calculate privileges for this stream
-	service.calcPrivilegeIDs(stream)
-
-	// Try to save the Stream to the database
-	if err := service.collection(session).Save(stream, note); err != nil {
-		return derp.Wrap(err, location, "Saving Stream", stream, note)
-	}
-
-	// Stamp the new sharing on every child, after the parent is saved so that each child reads it
-	if shareWithChildren {
-		if err := service.saveChildPermissions(session, stream.StreamID); err != nil {
-			return derp.Wrap(err, location, "Sharing with child streams", stream.StreamID)
-		}
-	}
-
-	// Send SSE notifications to `InReplyTo` streams (if possible)
-	service.NotifyInReplyTo(session, stream.InReplyTo)
-
-	// Send stream:create and stream:update Webhooks
-	eventName := iif(wasNew, model.WebhookEventStreamCreate, model.WebhookEventStreamUpdate)
-	service.webhookService.Send(stream, eventName)
 
 	return nil
 }
@@ -619,88 +495,6 @@ func (service *Stream) HardDeleteByID(session data.Session, streamID primitive.O
 		return derp.Wrap(err, location, "Deleting Stream")
 	}
 
-	return nil
-}
-
-// Delete removes an Stream from the database (virtual delete)
-func (service *Stream) Delete(session data.Session, stream *model.Stream, note string) error {
-
-	const location = "service.Stream.Delete"
-
-	// RULE: Read the published state first.  Deleting marks the Stream deleted, which IsPublished
-	// then reports as unpublished, so a check after the delete can never pass (BUG-241).
-	wasPublished := stream.IsPublished() //nolint:scopeguard // must be read before the delete below
-
-	// Delete this Stream
-	if err := service.collection(session).Delete(stream, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Stream from database", stream, note)
-	}
-
-	// Send Webhooks (if configured)
-	service.webhookService.Send(stream, model.WebhookEventStreamDelete)
-
-	if wasPublished {
-		service.webhookService.Send(stream, model.WebhookEventStreamPublishUndo)
-
-		if err := service.sendSyndicationMessages(session, stream, nil, nil, stream.Syndication.Values); err != nil {
-			derp.Report(derp.Wrap(err, location, "Sending syndication messages", stream))
-		}
-	}
-
-	// RULE: Tell followers who received this Stream that it is gone, whichever path deleted it (BUG-259)
-	if err := service.federateDelete(session, stream); err != nil {
-		derp.Report(derp.Wrap(err, location, "Federating Delete", stream))
-	}
-
-	// RULE: Remove this Stream from the search index.  Keyed by URL, never by SearchResultID:
-	// the index is a projection of the Stream, so it holds no ID that a Stream can name.
-	if err := service.searchResultService.DeleteByURL(session, stream.URL); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting search result", stream, note))
-	}
-
-	// RULE: Delete all related Children
-	if err := service.DeleteByParent(session, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting child streams", stream, note))
-	}
-
-	// RULE: Delete all related Attachments
-	if err := service.attachmentService.DeleteAll(session, model.AttachmentObjectTypeStream, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting attachments", stream, note))
-	}
-
-	// RULE: Delete all related Drafts
-	if err := service.draftService.Delete(session, stream, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting drafts", stream, note))
-	}
-
-	// RULE: Delete all related StreamSources.  A StreamSource is reached only through its Stream,
-	// so one left behind can never be seen or removed again -- while its webhook token keeps
-	// queueing syncs that reach the network and then fail on the Stream that is gone.
-	if err := service.streamSourceService.DeleteByStreamID(session, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting stream sources", stream, note))
-	}
-
-	// RULE: Delete related Context Collection (if exists)
-	if err := service.collectionService.DeleteByURL(session, stream.Context); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting context collection", stream, note))
-	}
-
-	// RULE: If this Stream is a reply, remove it from its parent's Replies collection (and refresh the count).
-	if err := service.RemoveReply(session, stream.InReplyTo, stream.ActivityPubURL()); err != nil {
-		derp.Report(derp.Wrap(err, location, "Removing reply from parent collection", stream, note))
-	}
-
-	// RULE: Delete Outbox Messages
-	if err := service.outboxService.DeleteByParentID(session, model.FollowerTypeStream, stream.StreamID); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting outbox messages", stream, note))
-	}
-
-	// NON-BLOCKING: Notify other processes on this server that the stream has been updated
-	go func() {
-		service.sseUpdateChannel <- realtime.NewMessage_ChildUpdated(stream.ParentID)
-	}()
-
-	// Bueno!!
 	return nil
 }
 
@@ -724,25 +518,81 @@ func (service *Stream) DeleteMany(session data.Session, criteria exp.Expression,
 	return nil
 }
 
-// saveChildPermissions re-saves every child of the parent Stream, so that each one takes up the parent's sharing
-// when Save calls inheritPermissions.  Save writes the whole document, so a concurrent edit to a child can lose.
-func (service *Stream) saveChildPermissions(session data.Session, parentID primitive.ObjectID) error {
+// Delete removes an Stream from the database (virtual delete)
+func (service *Stream) Delete(session data.Session, stream *model.Stream, note string) error {
 
-	const location = "service.Stream.saveChildPermissions"
+	const location = "service.Stream.Delete"
 
-	it, err := service.List(session, exp.Equal("parentId", parentID).AndEqual("deleteDate", 0))
-
-	if err != nil {
-		return derp.Wrap(err, location, "Listing child streams", parentID)
+	// Delete this Stream
+	if err := service.collection(session).Delete(stream, note); err != nil {
+		return derp.Wrap(err, location, "Deleting Stream from database", stream, note)
 	}
 
-	for child := model.NewStream(); it.Next(&child); child = model.NewStream() {
-		if err := service.Save(session, &child, "Sharing inherited from parent"); err != nil {
-			return derp.Wrap(err, location, "Saving child stream", child.StreamID)
-		}
+	// RULE: Tell followers and syndication targets who received this Stream that it is gone,
+	// whichever path deleted it (BUG-259).  The outbox task sends the Deletes after commit, and
+	// only if followers still hold the Stream (BUG-241).
+	service.queueOutbox(session, stream, false)
+
+	// RULE: Remove this Stream from the search index.  Keyed by URL, never by SearchResultID:
+	// the index is a projection of the Stream, so it holds no ID that a Stream can name.
+	if err := service.searchResultService.DeleteByURL(session, stream.URL); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting search result", stream.StreamID.Hex(), note))
 	}
 
-	// I'm sharing!
+	// RULE: Delete all related Children
+	if err := service.DeleteByParent(session, stream.StreamID, note); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting child streams", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Delete all related Attachments
+	if err := service.attachmentService.DeleteAll(session, model.AttachmentObjectTypeStream, stream.StreamID, note); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting attachments", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Delete all related Drafts
+	if err := service.draftService.Delete(session, stream, note); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting drafts", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Delete all related StreamSources.  A StreamSource is reached only through its Stream,
+	// so one left behind can never be seen or removed again -- while its webhook token keeps
+	// queueing syncs that reach the network and then fail on the Stream that is gone.
+	if err := service.streamSourceService.DeleteByStreamID(session, stream.StreamID, note); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting stream sources", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Delete the Context Collection that this Stream owns.  A reply owns none: its `context`
+	// names the Context of its thread, which belongs to the root.
+	if err := service.collectionService.DeleteContext(session, stream); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting context collection", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: If this Stream is a reply, remove it from its parent's Replies collection (and refresh the count).
+	if err := service.RemoveReply(session, stream.InReplyTo, stream.ActivityPubURL()); err != nil {
+		derp.Report(derp.Wrap(err, location, "Removing reply from parent collection", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Remove this Stream from every other Collection that lists it, such as its thread's Context
+	if err := service.collectionItemService.HardDeleteByURI(session, stream.ActivityPubURL()); err != nil {
+		derp.Report(derp.Wrap(err, location, "Removing Stream from collections", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Delete Outbox Messages
+	if err := service.outboxService.DeleteByParentID(session, model.FollowerTypeStream, stream.StreamID); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting outbox messages", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Delete this Stream's Outbox2 activities
+	if err := service.outbox2Service.DeleteByActor(session, model.ActorTypeStream, stream.StreamID); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting Outbox2 activities", stream.StreamID, note))
+	}
+
+	// NON-BLOCKING: Notify other processes on this server that the stream has been updated
+	go func() {
+		service.sseUpdateChannel <- realtime.NewMessage_ChildUpdated(stream.ParentID)
+	}()
+
+	// Bueno!!
 	return nil
 }
 
@@ -776,6 +626,215 @@ func (service *Stream) SetOutboxReplyPolicy(session data.Session, userID primiti
 	}
 
 	return nil
+}
+
+// Save adds/updates an Stream in the database
+func (service *Stream) Save(session data.Session, stream *model.Stream, note string) error {
+	return service.save(session, stream, note, outboxModeQueue)
+}
+
+// SaveWithoutOutbox adds/updates a Stream without queueing its outbox task.  It is for changes that
+// followers never receive, such as a refreshed counter.
+func (service *Stream) SaveWithoutOutbox(session data.Session, stream *model.Stream, note string) error {
+	return service.save(session, stream, note, outboxModeSkip)
+}
+
+// save adds/updates a Stream in the database, and queues its outbox task as the mode asks
+func (service *Stream) save(session data.Session, stream *model.Stream, note string, mode outboxMode) error {
+
+	const location = "service.Stream.Save"
+
+	// NILCHECK: Service cannot be nil
+	if service == nil {
+		return derp.Internal(location, "Service cannot be nil. This should never happen.")
+	}
+
+	// NILCHECK: Session cannot be nil
+	if session == nil {
+		return derp.BadRequest(location, "Session cannot be nil. This should never happen.")
+	}
+
+	// NILCHECK: Stream cannot be nil
+	if stream == nil {
+		return derp.BadRequest(location, "Stream cannot be nil. This should never happen.")
+	}
+
+	// Track changes to key status fields
+	wasNew := stream.IsNew()
+
+	// RULE: Calculate rank
+	if stream.Rank == 0 {
+		maxRank, err := service.MaxRank(session, stream.ParentID)
+
+		if err != nil {
+			return derp.Wrap(err, location, "Calculating max rank")
+		}
+		stream.Rank = maxRank
+	}
+
+	// RULE: Default Token
+	if stream.Token.Value() == "" {
+		stream.Token.Set(stream.StreamID.Hex())
+	}
+
+	// Geocode the Location (if needed)
+	if stream.Location.NotZero() {
+		if err := service.geocodeService.GeocodeAndQueue(session, stream); err != nil {
+			return derp.Wrap(err, location, "Geocoding stream", stream.Location)
+		}
+	}
+
+	// RULE: Every Stream must be associated with a Template
+	if stream.TemplateID == "" {
+		return derp.BadRequest(location, "Stream cannot be saved without a TemplateID", "StreamID: "+stream.StreamID.Hex())
+	}
+
+	// Load the template used by this Stream
+	template, err := service.templateService.Load(stream.TemplateID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading template", stream.TemplateID)
+	}
+
+	// Copy default values from the Template
+	stream.SocialRole = template.SocialRole
+	stream.IsSubscribable = template.IsSubscribable()
+	stream.URL = service.host + "/" + stream.StreamID.Hex()
+
+	// RULE: A Stream whose parent's Template shares with children takes the parent's sharing,
+	// before its "defaultAllow" groups are calculated from that sharing
+	if err := service.inheritPermissions(session, stream); err != nil {
+		return derp.Wrap(err, location, "Inheriting permissions from parent", stream.ParentID)
+	}
+
+	// A Template that shares with children pushes its sharing down, but only when that sharing changed
+	shareWithChildren, err := service.sharingChanged(session, &template, stream, wasNew)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Comparing sharing with the saved Stream", stream.StreamID)
+	}
+
+	// RULE: Calculate "defaultAllow" groups for this stream.
+	service.calcDefaultAllow(&template, stream)
+
+	// RULE: A Stream whose State changed takes that State's "outbox" flag
+	calcOutbox(&template, stream, wasNew)
+
+	// RULE: A Stream that enters the outbox joins its conversation before it is stored, because
+	// its context is part of the object that followers are sent.  An import keeps the context
+	// it arrives with, so that a parent which cannot be loaded never loses the User a post.
+	if mode != outboxModeImport {
+		if err := service.joinConversation(session, stream); err != nil {
+			return derp.Wrap(err, location, "Joining conversation", stream.StreamID)
+		}
+	}
+
+	// RULE: Extract and linkify #hashtags for Templates that configure tagging.  This runs
+	// BEFORE Normalize so the injected anchors pass through the same schema sanitization as
+	// any other content HTML.  @mentions are extracted from the same paths and resolved here
+	// too -- CalculateMentions carries already-resolved Hrefs forward, so a save only reaches
+	// the network for a handle this Stream has never seen.
+	if len(template.TagPaths) > 0 {
+		service.CalculateTags(session, stream)
+		service.CalculateMentions(stream)
+		service.applyHashtagLinks(&template, stream)
+	}
+
+	// Normalize the value (using the template-specific schema) before saving.  Values are
+	// rewritten in place to conform to the schema, so that legacy data written under older
+	// rules is repaired progressively as records are saved.  The template schema inherits
+	// the full Stream schema as its baseline, so this covers every Stream property while
+	// honoring the template's format overrides.
+	rewrites, err := template.Schema.Normalize(stream)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Invalid Stream: using TemplateSchema", "StreamID: "+stream.StreamID.Hex())
+	}
+
+	if len(rewrites) > 0 {
+		log.Debug().Strs("rewrites", rewrites).Str("streamId", stream.StreamID.Hex()).Msg("Stream values normalized during save")
+	}
+
+	// RULE: A changed token must be available, checked AFTER Normalize because the schema truncates it (see AGENTS.md)
+	if err := service.validateChangedToken(session, stream, wasNew); err != nil {
+		return derp.Wrap(err, location, "Validating token", stream.StreamID)
+	}
+
+	// RULE: calculate Parent IDs
+	service.calcParentIDs(session, stream)
+
+	// RULE: Calculate privileges for this stream
+	service.calcPrivilegeIDs(stream)
+
+	// Try to save the Stream to the database
+	if err := service.collection(session).Save(stream, note); err != nil {
+		return derp.Wrap(err, location, "Saving Stream", "StreamID: "+stream.StreamID.Hex())
+	}
+
+	// Queue the task that brings followers up to date, once this transaction commits
+	if (mode == outboxModeQueue) || (mode == outboxModeRepublish) {
+		service.queueOutbox(session, stream, mode == outboxModeRepublish)
+	}
+
+	// The database now holds this State and flag, so the next save of this copy compares against them
+	stream.MarkSaved()
+
+	// Stamp the new sharing on every child, after the parent is saved so that each child reads it
+	if shareWithChildren {
+		if err := service.saveChildPermissions(session, stream.StreamID); err != nil {
+			return derp.Wrap(err, location, "Sharing with child streams", stream.StreamID)
+		}
+	}
+
+	// Send SSE notifications to `InReplyTo` streams (if possible)
+	service.NotifyInReplyTo(session, stream.InReplyTo)
+
+	return nil
+}
+
+// saveChildPermissions re-saves every child of the parent Stream, so that each one takes up the parent's sharing
+// when Save calls inheritPermissions.  Save writes the whole document, so a concurrent edit to a child can lose.
+func (service *Stream) saveChildPermissions(session data.Session, parentID primitive.ObjectID) error {
+
+	const location = "service.Stream.saveChildPermissions"
+
+	it, err := service.List(session, exp.Equal("parentId", parentID).AndEqual("deleteDate", 0))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Listing child streams", parentID)
+	}
+
+	for child := model.NewStream(); it.Next(&child); child = model.NewStream() {
+		if err := service.Save(session, &child, "Sharing inherited from parent"); err != nil {
+			return derp.Wrap(err, location, "Saving child stream", child.StreamID)
+		}
+	}
+
+	// I'm sharing!
+	return nil
+}
+
+// List returns an iterator containing all of the Streams that match the provided criteria
+func (service *Stream) List(session data.Session, criteria exp.Expression, options ...option.Option) (data.Iterator, error) {
+
+	const location = "service.Stream.List"
+
+	// NILCHECK: Service cannot be nil
+	if service == nil {
+		return nil, derp.Internal(location, "Service cannot be nil. This should never happen.")
+	}
+
+	// NILCHECK: Session cannot be nil
+	if session == nil {
+		return nil, derp.BadRequest(location, "Session cannot be nil. This should never happen.")
+	}
+
+	return service.collection(session).Iterator(notDeleted(criteria), options...)
+}
+
+// collection returns the mongo collection where Streams are stored
+func (service *Stream) collection(session data.Session) data.Collection {
+	return session.Collection("Stream")
 }
 
 /******************************************
@@ -846,18 +905,7 @@ func (service *Stream) Schema() schema.Schema {
  * Custom Queries
  ******************************************/
 
-// RangePublished returns a RangeFunc over all streams that are currently published
-func (service *Stream) RangePublished(session data.Session) (iter.Seq[model.Stream], error) {
-
-	now := time.Now().Unix()
-
-	criteria := exp.LessOrEqual("publishDate", now).
-		AndGreaterOrEqual("unpublishDate", now)
-
-	return service.Range(session, criteria)
-}
-
-// ListNavigation returns all Streams of type FOLDER at the top of the hierarchy
+// ListNavigation returns every Stream at the top of the hierarchy
 func (service *Stream) ListNavigation(session data.Session) (data.Iterator, error) {
 	return service.List(
 		session,
@@ -871,17 +919,14 @@ func (service *Stream) RangeByParent(session data.Session, parentID primitive.Ob
 	return service.Range(session, exp.Equal("parentId", parentID))
 }
 
-// RangePublishedByParent returns an iterator over the currently-published child streams of the
-// provided parentID. It applies the publish-date window (a Stream's own lifecycle state, not a
-// permission check) in the query so unpublished/scheduled children never leave the database.
-// Per-viewer permission filtering (Stream.IsVisibleTo) is intentionally left to the caller.
-func (service *Stream) RangePublishedByParent(session data.Session, parentID primitive.ObjectID) (iter.Seq[model.Stream], error) {
-
-	now := time.Now().Unix()
+// RangeOutboxByParent returns an iterator over the child streams of the provided parentID that
+// are in their author's outbox. The flag is tested in the query, so a child that followers were
+// never sent does not leave the database. Per-viewer permission filtering (Stream.IsVisibleTo)
+// is intentionally left to the caller.
+func (service *Stream) RangeOutboxByParent(session data.Session, parentID primitive.ObjectID) (iter.Seq[model.Stream], error) {
 
 	criteria := exp.Equal("parentId", parentID).
-		AndLessOrEqual("publishDate", now).
-		AndGreaterOrEqual("unpublishDate", now)
+		AndEqual("isOutbox", true)
 
 	return service.Range(session, criteria)
 }
@@ -904,25 +949,6 @@ func (service *Stream) RangeByPrivileges(session data.Session, privileges ...pri
 	criteria := exp.In("privilegeIds", privileges)
 
 	return service.Range(session, criteria)
-}
-
-// ListPublishedByParent returns all Streams that match a particular parentID
-func (service *Stream) ListPublishedByParent(session data.Session, parentID primitive.ObjectID) (data.Iterator, error) {
-
-	const location = "service.Stream.ListPublishedByParent"
-
-	// RULE: ParentID is required
-	if parentID.IsZero() {
-		return nil, derp.BadRequest(location, "ParentID is required")
-	}
-
-	now := time.Now().Unix()
-
-	criteria := exp.LessOrEqual("publishDate", now).
-		AndGreaterOrEqual("unpublishDate", now).
-		AndEqual("parentId", parentID)
-
-	return service.List(session, criteria, option.SortDesc("publishDate"))
 }
 
 // ListByTemplate returns all `Streams` that use a particular `Template`
@@ -1015,18 +1041,21 @@ func (service *Stream) QueryByPrivilege(session data.Session, privilegeIDs ...pr
 	return service.Query(session, criteria)
 }
 
-// LoadByToken returns a single `Stream` that matches a particular `Token`
-func (service *Stream) LoadByToken(session data.Session, token string, result *model.Stream) error {
+// validateChangedToken applies ValidateToken to a Stream's token when it has changed since the Stream was loaded.
+// The default token, which is the Stream's own ID, is never checked.
+func (service *Stream) validateChangedToken(session data.Session, stream *model.Stream, wasNew bool) error {
 
-	// If the token looks like an ObjectID, then try Load by ID first.
-	if streamID, err := primitive.ObjectIDFromHex(token); err == nil {
-		if err := service.LoadByID(session, streamID, result); err == nil {
-			return nil
-		}
+	// No other Stream can hold this Stream's ID
+	if stream.Token.Value() == stream.StreamID.Hex() {
+		return nil
 	}
 
-	// Default to Load by Token
-	return service.Load(session, exp.Equal("token", token), result)
+	// RULE: An unchanged token is not re-checked, so a token saved before these rules still saves
+	if !wasNew && stream.Token.NotChanged() {
+		return nil
+	}
+
+	return service.ValidateToken(session, stream.StreamID, stream.Token.Value())
 }
 
 // ValidateToken returns an error if the provided token cannot be assigned to the identified Stream
@@ -1075,33 +1104,18 @@ func (service *Stream) ValidateToken(session data.Session, streamID primitive.Ob
 	return nil
 }
 
-// validateChangedToken applies ValidateToken to a Stream's token when it differs from the stored copy.
-// The default token, which is the Stream's own ID, is never checked.
-func (service *Stream) validateChangedToken(session data.Session, stream *model.Stream, wasNew bool) error {
+// LoadByToken returns a single `Stream` that matches a particular `Token`
+func (service *Stream) LoadByToken(session data.Session, token string, result *model.Stream) error {
 
-	const location = "service.Stream.validateChangedToken"
-
-	// No other Stream can hold this Stream's ID
-	if stream.Token == stream.StreamID.Hex() {
-		return nil
-	}
-
-	// RULE: An unchanged token is not re-checked, so a token saved before these rules still saves
-	if !wasNew {
-
-		saved := model.NewStream()
-		err := service.Load(session, exp.Equal("_id", stream.StreamID), &saved, option.Fields("token"))
-
-		if (err != nil) && !derp.IsNotFound(err) {
-			return derp.Wrap(err, location, "Loading saved Stream", stream.StreamID)
-		}
-
-		if (err == nil) && (saved.Token == stream.Token) {
+	// If the token looks like an ObjectID, then try Load by ID first.
+	if streamID, err := primitive.ObjectIDFromHex(token); err == nil {
+		if err := service.LoadByID(session, streamID, result); err == nil {
 			return nil
 		}
 	}
 
-	return service.ValidateToken(session, stream.StreamID, stream.Token)
+	// Default to Load by Token
+	return service.Load(session, exp.Equal("token", token), result)
 }
 
 // reservedStreamTokens lists the first path segments of the server's own routes, which no Stream token may use
@@ -1167,29 +1181,6 @@ func (service *Stream) LoadNavigationByID(session data.Session, streamID primiti
 	return service.Load(session, criteria, result)
 }
 
-// LoadWithOptions loads the first Stream that matches the provided criteria and query options
-func (service *Stream) LoadWithOptions(session data.Session, criteria exp.Expression, result *model.Stream, options ...option.Option) error {
-
-	const location = "service.stream.LoadWithOptions"
-
-	it, err := service.List(session, criteria, options...)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Getting iterator")
-	}
-
-	for it.Next(result) {
-		return nil
-	}
-
-	return derp.NotFound(location, "collection is empty")
-}
-
-// LoadFirstSibling loads the lowest-ranked child of the provided parent
-func (service *Stream) LoadFirstSibling(session data.Session, parentID primitive.ObjectID, result *model.Stream) error {
-	return service.LoadWithOptions(session, exp.Equal("parentId", parentID), result, option.SortAsc("rank"))
-}
-
 // LoadPrevSibling loads the child ranked just before the provided rank, wrapping around to the last
 func (service *Stream) LoadPrevSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
@@ -1214,6 +1205,11 @@ func (service *Stream) LoadPrevSibling(session data.Session, parentID primitive.
 	return derp.Wrap(err, location, "Loading Previous Sibling")
 }
 
+// LoadLastSibling loads the highest-ranked child of the provided parent
+func (service *Stream) LoadLastSibling(session data.Session, parentID primitive.ObjectID, result *model.Stream) error {
+	return service.LoadWithOptions(session, exp.Equal("parentId", parentID), result, option.SortDesc("rank"))
+}
+
 // LoadNextSibling loads the child ranked just after the provided rank, wrapping around to the first
 func (service *Stream) LoadNextSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
@@ -1234,9 +1230,27 @@ func (service *Stream) LoadNextSibling(session data.Session, parentID primitive.
 	return derp.Wrap(err, location, "Loading Next Sibling")
 }
 
-// LoadLastSibling loads the highest-ranked child of the provided parent
-func (service *Stream) LoadLastSibling(session data.Session, parentID primitive.ObjectID, result *model.Stream) error {
-	return service.LoadWithOptions(session, exp.Equal("parentId", parentID), result, option.SortDesc("rank"))
+// LoadFirstSibling loads the lowest-ranked child of the provided parent
+func (service *Stream) LoadFirstSibling(session data.Session, parentID primitive.ObjectID, result *model.Stream) error {
+	return service.LoadWithOptions(session, exp.Equal("parentId", parentID), result, option.SortAsc("rank"))
+}
+
+// LoadWithOptions loads the first Stream that matches the provided criteria and query options
+func (service *Stream) LoadWithOptions(session data.Session, criteria exp.Expression, result *model.Stream, options ...option.Option) error {
+
+	const location = "service.stream.LoadWithOptions"
+
+	it, err := service.List(session, criteria, options...)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Getting iterator")
+	}
+
+	for it.Next(result) {
+		return nil
+	}
+
+	return derp.NotFound(location, "collection is empty")
 }
 
 // LoadFirstAttachment loads the first Attachment that belongs to the provided Stream
@@ -1327,17 +1341,6 @@ func (service *Stream) SetLocationChild(template *model.Template, stream *model.
 /******************************************
  * Custom Actions
  ******************************************/
-
-// Shuffle assigns a unique random number to the "shuffle" field of each Stream
-func (service *Stream) Shuffle(session data.Session) error {
-
-	collection := service.collection(session)
-	if err := queries.Shuffle(session.Context(), collection); err != nil {
-		return derp.Wrap(err, "service.Stream.Shuffle", "Shuffling users")
-	}
-
-	return nil
-}
 
 // SetAttributedTo assigns a User to the "attributedTo" field of each Stream
 func (service *Stream) SetAttributedTo(user *model.User) {
@@ -1637,7 +1640,7 @@ func (service *Stream) calcDefaultAllow(template *model.Template, stream *model.
 
 	// Find the default action/roles for this Stream
 	defaultAction := template.Default()
-	defaultRoles := defaultAction.AllowedRoles(stream.StateID)
+	defaultRoles := defaultAction.AllowedRoles(stream.StateID.Value())
 
 	// Calculate the GroupIDs and PrivilegeIDs for these roles
 	groupIDs := stream.RolesToGroupIDs(defaultRoles...)
@@ -1973,7 +1976,7 @@ func (service *Stream) MoveByUserID(session data.Session, userID primitive.Objec
 }
 
 // Move updates a Stream to indicate that it has been moved to another server,
-// and deletes all related Attachments and Mentions.
+// and deletes all related Attachments and Notifications.
 func (service *Stream) Move(session data.Session, stream *model.Stream, movedTo string) error {
 
 	const location = "service.Stream.Move"
@@ -1984,7 +1987,7 @@ func (service *Stream) Move(session data.Session, stream *model.Stream, movedTo 
 	// Zero out (almost) all other fields in this stream
 	stream.TemplateID = ""
 	stream.ParentTemplateID = ""
-	stream.StateID = ""
+	stream.StateID.Clear()
 	stream.SocialRole = ""
 	stream.Groups = mapof.NewObject[id.Slice]()
 	stream.Circles = mapof.NewObject[id.Slice]()
@@ -2006,8 +2009,6 @@ func (service *Stream) Move(session data.Session, stream *model.Stream, movedTo 
 	stream.StartDate = datetime.New()
 	stream.EndDate = datetime.New()
 	stream.Syndication = delta.NewSlice[string]()
-	stream.Shuffle = 0
-	stream.UnPublishDate = time.Now().Unix()
 	stream.IsFeatured = false
 	stream.IsSubscribable = false
 
@@ -2016,6 +2017,11 @@ func (service *Stream) Move(session data.Session, stream *model.Stream, movedTo 
 	// stream.Token
 	// stream.AttributedTo
 	// stream.PublishDate
+
+	// RULE: A moved Stream is out of the outbox, and its followers are sent no Delete.
+	// The raw save below skips the outbox rules, so the flag and the fingerprint are cleared here.
+	stream.IsOutbox.Clear()
+	stream.Fingerprint.Clear()
 
 	// Update the Stream with the new "movedTo" value but skip all other business rules.
 	if err := service.collection(session).Save(stream, "moved"); err != nil {
@@ -2044,8 +2050,9 @@ func (service *Stream) SearchResult(stream *model.Stream) model.SearchResult {
 
 	result := model.NewSearchResult()
 
-	// If the stream has been published, then try to generate a SearchResult for it.
-	if stream.IsPublished() {
+	// RULE: A deleted Stream is not searchable. One that is on the site and not in the
+	// outbox, as an article is, still is.
+	if stream.DeleteDate == 0 {
 
 		// Only create a search result if the stream is visible by ALL people
 		if stream.DefaultAllowAnonymous() {

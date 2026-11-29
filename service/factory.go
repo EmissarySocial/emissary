@@ -20,6 +20,7 @@ import (
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/derp"
 	"github.com/benpate/digital-dome/dome"
+	"github.com/benpate/floodgate"
 	"github.com/benpate/form"
 	"github.com/benpate/hannibal/clients"
 	"github.com/benpate/icon"
@@ -109,7 +110,6 @@ type Factory struct {
 	realtimeBroker          *realtime.Broker
 	userConnectionService   UserConnection
 	userService             User
-	webhookService          Webhook
 	relayService            Relay
 
 	// real-time watchers
@@ -202,7 +202,6 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.privilegeService = NewPrivilege()
 	factory.userConnectionService = NewUserConnection()
 	factory.userService = NewUser()
-	factory.webhookService = NewWebhook()
 	factory.relayService = NewRelay()
 
 	// Refresh the configuration with values that (may) change during the lifetime of the factory.
@@ -287,7 +286,6 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.privilegeService.Refresh(factory)
 	factory.userConnectionService.Refresh(factory)
 	factory.userService.Refresh(factory)
-	factory.webhookService.Refresh(factory)
 	factory.relayService.Refresh(factory)
 
 	// The client that a reconnect replaces, closed once the watchers using it have stopped
@@ -428,6 +426,11 @@ func (factory *Factory) Host() string {
 	return uri.GuessProtocolForHostname(factory.config.Hostname) + factory.config.Hostname + factory.port
 }
 
+// RequestHostname returns the public hostname that a request was sent to, as the server factory reads it
+func (factory *Factory) RequestHostname(request *http.Request) string {
+	return factory.serverFactory.Hostname(request)
+}
+
 // Hostname returns the domain name only (without a protocol) => e.g. "example.com"
 func (factory *Factory) Hostname() string {
 	return factory.config.Hostname
@@ -499,6 +502,11 @@ func (factory *Factory) WithTransaction(ctx context.Context, callback data.Trans
 // ActivityStream returns a fully populated ActivityStream service
 func (factory *Factory) ActivityStream() *ActivityStream {
 	return &factory.activityStream
+}
+
+// LinkPreview returns the service that caches the metadata of pages that posts link to
+func (factory *Factory) LinkPreview() LinkPreview {
+	return NewLinkPreview(factory.serverFactory.CommonDatabase, factory.Queue, factory.Hostname(), factory.Version())
 }
 
 // Annotation returns a fully populated Annotation service
@@ -747,11 +755,6 @@ func (factory *Factory) Widget() *Widget {
 	return factory.widgetService
 }
 
-// Webhook returns a fully populated Webhook service
-func (factory *Factory) Webhook() *Webhook {
-	return &factory.webhookService
-}
-
 // Relay returns a fully populated Relay service
 func (factory *Factory) Relay() *Relay {
 	return &factory.relayService
@@ -977,6 +980,16 @@ func (factory *Factory) RSS() *RSS {
  * Helper Utilities
  ******************************************/
 
+// Floodgate returns the circuit breaker for outbound deliveries, which every domain on the server shares
+func (factory *Factory) Floodgate() floodgate.Gate {
+	return factory.serverFactory.Floodgate()
+}
+
+// ReviveHost tells Floodgate that the host of an Actor URL has just sent a request that passed validation
+func (factory *Factory) ReviveHost(actorURL string) {
+	factory.serverFactory.ReviveHost(actorURL)
+}
+
 // ImportableLocator returns an ImportableLocator for this domain
 func (factory *Factory) ImportableLocator() ImportableLocator {
 
@@ -1029,8 +1042,12 @@ func (factory *Factory) ImportableLocator() ImportableLocator {
 		case "emissary:merchantAccount":
 			return factory.MerchantAccount(), nil
 
+		case "emissary:outboxItem":
+			return factory.Outbox2(), nil
+
+		// A legacy export is converted, so that every imported activity lands in Outbox2
 		case "emissary:outboxMessage":
-			return factory.Outbox(), nil
+			return factory.Outbox2().LegacyImporter(), nil
 
 		case "emissary:privilege":
 			return factory.Privilege(), nil
@@ -1123,6 +1140,9 @@ func (factory *Factory) ModelService(object data.Object) ModelService {
 
 	case *model.Circle:
 		return factory.Circle()
+
+	case *model.CollectionItem:
+		return factory.CollectionItem()
 
 	case *model.Folder:
 		return factory.Folder()
@@ -1218,7 +1238,6 @@ func (factory *Factory) Collections() []string {
 		"StreamOutbox",
 		"StreamSource",
 		"User",
-		"Webhook",
 	}
 }
 

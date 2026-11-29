@@ -55,7 +55,6 @@ func inbox_AcceptFollow(context Context, activity streams.Document) error {
 	following.IconURL = first.String(remoteActor.IconOrImage().URL(), following.IconURL)
 	following.Method = model.FollowingMethodActivityPub
 	following.Secret = ""
-	following.PollDuration = 30
 
 	// Save the `Following` record to the database
 	if err := followingService.SetStatusSuccess(context.session, &following); err != nil {

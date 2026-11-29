@@ -28,6 +28,7 @@
 		published: {
 			label: Published
 			description: This item is visible to all Viewers
+			outbox: true
 		}
 	}
 	roles: {
@@ -51,7 +52,7 @@
 					data.format:"TABLE"
 					}
 				}
-				{do:"save-and-publish", outbox:"true"}
+				{do:"save-and-publish"}
 				{do:"forward-to", url:"/{{.StreamID}}"}
 			]
 		}
@@ -89,7 +90,7 @@
 								]
 							}
 						}, 
-						{do:"save-and-publish", state:"published", outbox:"true"}
+						{do:"save-and-publish", state:"published"}
 					]
 				}
 				{do:"refresh-page"}
@@ -99,7 +100,7 @@
 		delete: {
 			roles: ["author", "editor"]
 			steps: [
-				{do:"unpublish", state:"default", outbox:"true"}
+				{do:"unpublish", state:"default"}
 				{do:"delete", title:"Delete this Folder?", message:"This will permanently delete this folder and all of its contents"}
 				{do:"forward-to", url:"/{{.ParentID}}"}
 			]
@@ -108,7 +109,7 @@
 		add-child: {
 			roles: ["author", "editor"]
 			steps:[
-				{do:"add-stream", location:"child", title:"Add Item", comment:"Created by {{.Author.DisplayName}}"}
+				{do:"add-stream", location:"child", title:"Add Item"}
 				{do:"refresh-page"}
 			]
 		}
@@ -124,7 +125,7 @@
 			steps: [
 				{do:"as-modal", steps: [
 					{do:"set-simple-sharing", role: "viewer", title:"Sharing Settings", message:"Select Which People Can See This Folder"}
-					{do:"save", message:"Sharing updated by {{.Author}}"}
+					{do:"save", comment:"Sharing updated"}
 				]}
 			]
 		}
@@ -137,7 +138,7 @@
 				// cached form values; formdata.Parse caches on the Request and re-reads nothing.
 				{do:"set-data", from-form:["data.format"]}
 				{do:"sort-widgets"}
-				{do:"save", message:"Widgets updated by {{.Author}}"}
+				{do:"save", comment:"Widgets updated"}
 				{do:"view-html", method:"both"}
 			]
 		}
@@ -146,7 +147,7 @@
 			roles: ["author", "editor"]
 			steps: [
 				{do:"edit-widget"}
-				{do:"save", comment:"Widget updated by {{.Author}}"}
+				{do:"save", comment:"Widget updated"}
 			]
 		}
 

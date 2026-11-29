@@ -53,6 +53,14 @@ EditorJS 2.31 saves a block with the block tool's own rules, so a typed Shift+En
 
 `data.width` is `["FULL","LARGE","MEDIUM","SMALL"]` defaulting to `FULL`. Adding `FULL` above `LARGE` silently redefined `LARGE` from 100% to 75%, so four article templates that seeded `LARGE` on create started producing 75%-wide articles. The seed and the default live in different files and nothing connects them — `TestLayoutControls_CreateSeedsMatchWidthDefault` is that connection, so extend the test's reach rather than working around it.
 
+## An `html-remote` element and its `edit-attachments` step are linked by nothing but a test
+
+A multi-file field is an `html-remote` element, the form library's plain loader, whose `url` names the action that serves it, and the `edit-attachments` step on that action draws the whole zone and owns the category, the field name, the types, and the limits. The template writes the URL (Ben, 2026-11-04): `/{{.ID}}/photos` on an edit form, and the parent's add with the action in its query on a create form, `/{{.ParentID.Hex}}/add?action=photos`, because the object has no route of its own yet; a chooser-style add needs `&templateId={{.TemplateID}}` too, and a top-level template writes its own add route. So a mismatch is a template that loads and then fails in the browser: a URL naming no such action on the template, or one without `edit-attachments`, draws a shell that never fills. A create form's `create` action must run that action through `include`, at any depth, for two reasons: the include is what adopts the staged files at the Save, so a create form whose pipeline does not reach the step drops every staged file; and `add-stream` runs an action on an unsaved child only when `create` includes it, so without the include the element's requests before the Save are refused with a 400. That include takes `method: "post"`, because a form's GET runs on past the form and the element's own request already draws the zone; `TestIncludes_LoaderActionsRunOnPostOnly` in [../../tests/viewfiles_test.go](../../tests/viewfiles_test.go) checks it for every loader on a parent's add (BUG-344). `TestUploadMultiple_WidgetAndStepAgree` in [../../tests/uploadmultiple_test.go](../../tests/uploadmultiple_test.go) is that connection, for every template here and in each package checked out beside Emissary that holds an `edit-attachments` step, so extend its reach rather than working around it. A template may hold other `html-remote` loaders too, such as qwertylicious' `tag-options`, which binds a string field through its `path`; the test holds every loader on such a template to naming an action the template defines, and a create form's loader to the add route and the include, and counts only the loaders whose action holds `edit-attachments` as file fields (2026-11-06). Earlier on 2026-11-04 this was an `upload-multiple` widget of its own, first with `url` and `staging` URL templates and a `stage-attachment` step on `base-outbox`, then with an `action` option answered by Emissary's `LookupProvider`; all of that is gone.
+
+## A `tagPaths` entry and the schema element behind it are linked by nothing but a test
+
+`Stream.Save` reads each `tagPaths` entry through the template's schema and parses the hashtags out of the string it finds, so an entry has to name a string element. The form that edits the same path writes through the same schema, and a path the template does not declare falls through to the Stream's `data` wildcard, which accepts anything: the form library then stores the posted `[]string` whole, a one-element array, which `convert.String` reads back as an empty string once MongoDB has returned it as a `primitive.A`. The symptom is a hashtag field that saves and shows nothing, and a save that clears the item's tags. qwertylicious' Article declared its `data` block inside `content` by one misplaced brace from 2025-10-15 to 2026-11-06 and did exactly that. `TestTagPaths_AreStrings` in [../../tests/tagpaths_test.go](../../tests/tagpaths_test.go) holds every `tagPaths` entry, in every package checked out beside Emissary, to a `schema.String`, and an entry that names no element at all fails it too, because the save finds nothing there and such an entry is dead.
+
 ## A tab holding exactly one textarea takes no `label:`
 
 In a `layout-tabs` form, the tab heading already names a lone field, so a label repeats the same word directly beneath itself and makes the form look like it is missing a field. Keep the `description:` — that explains rather than names. With two or more fields in a tab, every field keeps its label.
@@ -81,19 +89,27 @@ A `{{...}}` inside a form element's `options:{...}` (a `validator` URL, an uploa
 
 `model/step/ifCondition.go` reads `condition`, `then`, and `else`. A branch written as `otherwise:` parses without error and is dropped, so a false condition runs nothing and the action answers `200` with an empty body. That is how the `annotation` action showed a blank modal for every annotation whose type was not `ACTOR`. `index` and `notifications` in user-inbox had the same defect until 2026-10-11, so their legacy redirects ran only the `then` branch.
 
+## A journal note is `comment:` on a `save` step, and it names no one
+
+`model/step/save.go` reads `comment` and nothing else, so a note written as `message:` parses and is never stored, and `save-and-publish` and `add-stream` take no note at all. Do not render `{{.Author}}` into one: it is the Stream's `AttributedTo`, not the person saving, and `model.PersonLink` has no `String` method, so the note stored the whole record, email address included. Until 2026-11-07, 34 notes did one or the other (EmissarySocial BUG-345). Write a fixed phrase, such as `comment:"Settings updated"`.
+
 ## A click on an icon inside a button has the icon as its target
 
 `event.target` is the innermost element pressed, so a click on an icon-only button lands on the `<i>`, not the `<button>`. `blockselect` used to test only `event.target` for `hx-get`, so a click on the icon of an annotation button inside a newsfeed row also opened the row's `browse` modal, and the two modal requests raced: the Notes view appeared for some posts and not others. Test with `event.target.closest(…)`, limited to elements inside the behavior's own element.
 
-## Never write a remote value into a `script` attribute
+## Never write a remote or user-edited value into a `script` attribute
 
-`html/template` escapes a `script="…"` attribute as plain HTML, not as hyperscript, and the browser decodes that escaping before hyperscript parses it. A URL from a remote document can hold a `'`, so `install refreshPeers(id:'{{$url}}')` let a remote actor's ID end the string and inject hyperscript. Put the value in a `data-` attribute and have the behavior read it with `@data-…`, as `refreshPeers` and `annotationPeer` in theme-global do. Compare those values in hyperscript rather than building a CSS selector from them, which breaks on `]` and quotes.
+`html/template` escapes a `script="…"` attribute as plain HTML, not as hyperscript, and the browser decodes that escaping before hyperscript parses it. A URL from a remote document can hold a `'`, so `install refreshPeers(id:'{{$url}}')` let a remote actor's ID end the string and inject hyperscript. A Stream's `Label` and `Summary` are no safer, because any author can type a quote into them. Put the value in a `data-` attribute and have the behavior read it with `@data-…`, as `refreshPeers`, `annotationPeer`, and `Share` in theme-global do. Compare those values in hyperscript rather than building a CSS selector from them, which breaks on `]` and quotes.
 
 ## A behavior builds an element from data, never an HTML string
 
 `put` parses a string as HTML, so `select` and `selectGroup` once built each choice with ``put `<option value="${option.value}">${option.label}</option>` ``, and a lookup label could run an `onerror` handler while a value could end its attribute. Both now `make an Option from option.label, option.value` and `add()` it, which sets the label and value as text. Any behavior that writes data into the page must do the same: `make` the element and `set` its properties or `textContent`. `colorpicker._hs` still interpolates its stored value into markup, which is safe only because every colorpicker path today has `Format: "color"`.
 
-## Only four template directories are parsed by any test — add yours to the list
+## An email body reads values that Go always supplies, never a federated map
+
+`html/template` prints a missing key as an empty string, but passing one to a typed helper such as `htmlMinimal` stops the render. `email-follower-activity` once read `.Activity.object.content` and piped it into `htmlMinimal`, so every post without a body failed to send, for every subscriber, and nothing retried it (BUG-372). The sender now builds every value as a string or struct that is always present, and the body wraps each optional part in `{{with}}`. Do the same in any new email body: decide in Go what the message shows, and render a test of the shipped body for each shape the sender can supply.
+
+## Only the listed template directories are parsed by any test — add yours to the list
 
 `TestEmbeddedTemplates_HTMLParses` in [service/template_html_parse_test.go](../../service/template_html_parse_test.go) is the only thing that parses `*.html` here with the real funcMap, and it is **scoped to a hand-maintained `dirs` list**, not a full sweep. A directory that is not named there is never parsed by anything, so a syntax error, an undefined funcMap function, or the attribute-context lexer gotcha first appears in front of a visitor.
 
@@ -144,3 +160,23 @@ Template validation checks every form path against the template's own schema. Un
 ## An outbox's schema validates profile saves, and only its `data` strings count
 
 The Outbox builder validates against `model.UserSchemaForTemplate`, which is `UserSchema` plus the String rules the outbox declares under `data`. Every other field keeps `UserSchema`'s rules, even where the outbox redeclares it, and every `data` value stays capped at 4096 characters. A non-String `data` rule is ignored, because `User.Data` holds only strings. An invalid value is dropped, not refused: `form.SetURLValues` logs a field that fails and saves the rest.
+
+## A remote value never goes inside `hx-vals`
+
+`hx-vals` holds JSON inside an HTML attribute. `html/template` escapes a value there for HTML only, so a `"` becomes `&#34;`, the browser decodes it back, and htmx parses JSON in which the value has closed its own string. A remote post whose ID held `","type":"Announce","url":"…` turned a reader's Like into a Boost of a URL the sender chose (found 2026-11-10). Put the value in the link, as `?url={{$url | urlquery}}`, and keep `hx-vals` to constants. `set-response` reads `url` from the link or the body. `TestTemplates_NoFederatedValueInHxVals` checks the folders that draw federated content.
+
+## A state's `outbox` flag decides what followers are sent, and no step does
+
+A Stream is sent to its author's followers while it sits in a state that sets `outbox: true`. Emissary copies the flag onto the Stream when its state changes, and a background task then sends a Create, an Update, or a Delete (emissary-specs PUBLICATION, and [service/AGENTS.md](../../service/AGENTS.md)). Five rules follow for a Template.
+
+- **`save-and-publish`, `unpublish`, and `delete` take no `outbox` attribute.** One written there is ignored. `save-and-publish` and `unpublish` only move the Stream to a state and save it, and `delete` sends a Delete for any Stream that followers hold, so no action needs `unpublish` before `delete`. Five Emissary templates still run it there, which is harmless: the Delete is sent once.
+- **Every save of a Stream in a flagged state can send an Update,** a plain `save` step included, whenever what followers see has changed.
+- **A state that redeclares its parent's takes none of the parent's flags.** `stream-outbox-reply` sets `outbox: true` on its own `default` for that reason.
+- **A state that anyone may view is a published state.** No publish date hides a Stream any more, so a state whose `view` roles include `anonymous` must mean "finished".
+- **A page that is on the site and not sent gets no flag.** An article is one. It has no publish date, `.IsPublished` is false for it, and it is left out of the Mastodon API's lists. Never gate something such a page needs on `.IsPublished`.
+
+`tests/outboxStates_test.go` pins the list of flagged states. Editing a flag moves no existing Stream: each keeps its flag until its state next changes.
+
+## Bump `?v=` when a global bundle changes
+
+The global stylesheet, JavaScript, and hyperscript bundles are served for an hour (`model.Bundle.GetCacheControl`), and a rolling deploy serves old and new pages side by side. A page that pairs a new bundle with a cached old one breaks without an error: the new JavaScript calls a hyperscript function the old bundle no longer has. So every theme's `includes-head.html` and `includes-foot.html` put one `?v=` number on all three, and a release that changes any file under `theme-global/stylesheet`, `javascript`, or `hyperscript` raises it in the same commit. Themes in other repositories carry their own copy of the number.

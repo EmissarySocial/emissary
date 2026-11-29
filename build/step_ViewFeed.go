@@ -1,13 +1,14 @@
 package build
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/convert"
-	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
@@ -18,12 +19,12 @@ import (
 	accept "github.com/timewasted/go-accept-headers"
 )
 
-// StepViewFeed is a Step that can build a Stream into HTML
+// StepViewFeed is a Step that writes a Stream's children as an RSS, Atom, or JSON feed
 type StepViewFeed struct {
 	SearchTypes []string
 }
 
-// Get builds the Stream HTML to the context
+// Get writes the feed in the format that the request asks for
 func (step StepViewFeed) Get(builder Builder, buffer io.Writer) PipelineBehavior {
 
 	const location = "build.StepViewFeed.Get"
@@ -44,13 +45,12 @@ func (step StepViewFeed) Get(builder Builder, buffer io.Writer) PipelineBehavior
 	// This is NOT a search builder
 	case false:
 
-		// Get the published child streams that the CURRENT VIEWER is permitted to see.
-		// This mirrors the HTML/collection views (build.Stream.Children): the feed must
-		// apply the same defaultAllow permission filter, not just the publish-date window,
-		// so gated (circle/paid/non-anonymous) children are never leaked through the feed.
+		// Get the child streams that the CURRENT VIEWER is permitted to see.  This mirrors
+		// the HTML/collection views (build.Stream.Children): the feed applies the same
+		// defaultAllow permission filter, so gated (circle/paid/non-anonymous) children
+		// are never leaked through the feed.
 		criteria := exp.Equal("parentId", builder.objectID()).
-			And(builder.defaultAllowed()).
-			And(builder.withinPublishDate())
+			And(builder.defaultAllowed())
 
 		children, err := builder.factory().Stream().List(builder.session(), criteria, feedListOptions()...)
 
@@ -58,12 +58,14 @@ func (step StepViewFeed) Get(builder Builder, buffer io.Writer) PipelineBehavior
 			return Halt().WithError(derp.Wrap(err, location, "Querying child streams"))
 		}
 
+		streams := feedOrder(iterator.Slice(children, model.NewStream))
+
 		// Special case for JSONFeed
 		if mimeType == model.MimeTypeJSONFeed {
-			return step.asJSONFeed(builder, buffer, children)
+			return step.asJSONFeed(builder, buffer, streams)
 		}
 
-		result.Items = slice.Map(iterator.Slice(children, model.NewStream), convert.StreamToGorillaFeed)
+		result.Items = slice.Map(streams, convert.StreamToGorillaFeed)
 
 	// This IS a search builder
 	case true:
@@ -134,22 +136,35 @@ func (step StepViewFeed) detectMimeType(builder Builder) string {
 		return result
 	}
 
-	// Finally, use JSONFeed as the default
+	// Finally, use RSS as the default
 	return model.MimeTypeRSS
 }
 
-// feedListOptions returns the query options for a feed's child streams: the newest
-// feedMaxItems, loading only the fields the feed converters read
+// feedListOptions returns the query options for a feed's child streams: the feedMaxItems
+// created most recently, loading only the fields the feed converters read
 func feedListOptions() []option.Option {
+
+	// RULE: Every Stream has a create date, and a page that was never sent to followers has
+	// no publish date, so the newest are chosen by "createDate" and put in order by feedOrder
 	return []option.Option{
-		option.SortDesc("publishDate"),
+		option.SortDesc("createDate"),
 		option.MaxRows(feedMaxItems),
 		option.Fields(convert.StreamFeedFields()...),
 	}
 }
 
+// feedOrder sorts a feed's Streams by the date each one shows, newest first
+func feedOrder(streams []model.Stream) []model.Stream {
+
+	slices.SortStableFunc(streams, func(a model.Stream, b model.Stream) int {
+		return cmp.Compare(b.DisplayDate(), a.DisplayDate())
+	})
+
+	return streams
+}
+
 // asJSONFeed renders the provided children as a JSONFeed document
-func (step StepViewFeed) asJSONFeed(builder Builder, buffer io.Writer, children data.Iterator) PipelineBehavior {
+func (step StepViewFeed) asJSONFeed(builder Builder, buffer io.Writer, children []model.Stream) PipelineBehavior {
 
 	const location = "build.StepViewFeed.asJSONFeed"
 
@@ -161,7 +176,7 @@ func (step StepViewFeed) asJSONFeed(builder Builder, buffer io.Writer, children 
 		Description: builder.Summary(),
 	}
 
-	feed.Items = slice.Map(iterator.Slice(children, model.NewStream), convert.StreamToJsonFeed)
+	feed.Items = slice.Map(children, convert.StreamToJsonFeed)
 
 	builder.response().Header().Add("Content-Type", model.MimeTypeJSONFeed)
 

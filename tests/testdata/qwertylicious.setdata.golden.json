@@ -69,75 +69,6 @@
 				}
 			}
 		},
-		"template:admin-domain/theme-switch@theme=minimal/0:if.Then/0:set-data": {
-			"fields": [
-				"themeId (from-url, schema.String)"
-			],
-			"results": {
-				"GET/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/prefilled": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/prefilled": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				}
-			}
-		},
 		"template:admin-domain/theme-switch@theme=qwerty-theme/0:if.Then/0:set-data": {
 			"fields": [
 				"themeId (from-url, schema.String)"
@@ -268,127 +199,6 @@
 			}
 		},
 		"template:admin-mls/index@theme=default/2:set-data": {
-			"fields": [
-				"mlsGroupIds (from-form, schema.String)",
-				"mlsMode (from-form, schema.String)"
-			],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {
-					"changes": {
-						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
-					},
-					"types": {
-						"mlsGroupIds": "string",
-						"mlsMode": "string"
-					}
-				},
-				"POST/hostile": {
-					"error": ": mlsMode: Must be one of the specified values",
-					"types": {
-						"mlsGroupIds": "string",
-						"mlsMode": "string"
-					}
-				},
-				"POST/literal": {
-					"changes": {
-						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
-					},
-					"types": {
-						"mlsGroupIds": "string",
-						"mlsMode": "string"
-					}
-				},
-				"POST/prefilled": {
-					"changes": {
-						"mlsGroupIds[0]": "string ",
-						"mlsMode": "string "
-					},
-					"types": {
-						"mlsGroupIds": "string",
-						"mlsMode": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string Sample mlsGroupIds",
-						"mlsMode": "string ALL"
-					},
-					"types": {
-						"mlsGroupIds": "string",
-						"mlsMode": "string"
-					}
-				}
-			}
-		},
-		"template:admin-mls/index@theme=minimal/0:set-data": {
-			"fields": [
-				"data.mls-active (defaults, schema.String)"
-			],
-			"defaults": {
-				"data.mls-active": "\"NONE\""
-			},
-			"results": {
-				"GET/empty": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/hostile": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/literal": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/prefilled": {},
-				"GET/typical": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/empty": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/literal": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/prefilled": {},
-				"POST/typical": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				}
-			}
-		},
-		"template:admin-mls/index@theme=minimal/2:set-data": {
 			"fields": [
 				"mlsGroupIds (from-form, schema.String)",
 				"mlsMode (from-form, schema.String)"
@@ -622,58 +432,6 @@
 				}
 			}
 		},
-		"template:admin-sso/themes@theme=minimal/0:as-modal.SubSteps/1:set-data": {
-			"fields": [
-				"themeId (from-form, schema.String)"
-			],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {
-					"changes": {
-						"themeId": "string "
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/literal": {
-					"changes": {
-						"themeId": "string "
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/prefilled": {
-					"changes": {
-						"themeId": "string "
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				}
-			}
-		},
 		"template:admin-sso/themes@theme=qwerty-theme/0:as-modal.SubSteps/1:set-data": {
 			"fields": [
 				"themeId (from-form, schema.String)"
@@ -712,213 +470,6 @@
 					"changes": {
 						"themeId": "string "
 					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				}
-			}
-		},
-		"template:admin-startup/choose-theme@theme=default/0:as-modal.SubSteps/1:set-data": {
-			"fields": [
-				"themeId (from-url, schema.String)"
-			],
-			"results": {
-				"GET/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/prefilled": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/prefilled": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				}
-			}
-		},
-		"template:admin-startup/choose-theme@theme=minimal/0:as-modal.SubSteps/1:set-data": {
-			"fields": [
-				"themeId (from-url, schema.String)"
-			],
-			"results": {
-				"GET/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/prefilled": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/prefilled": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				}
-			}
-		},
-		"template:admin-startup/choose-theme@theme=qwerty-theme/0:as-modal.SubSteps/1:set-data": {
-			"fields": [
-				"themeId (from-url, schema.String)"
-			],
-			"results": {
-				"GET/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/prefilled": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"GET/typical": {
-					"changes": {
-						"themeId": "string Sample themeId"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/empty": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"themeId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"themeId": "string"
-					}
-				},
-				"POST/prefilled": {
 					"types": {
 						"themeId": "string"
 					}
@@ -2370,23 +1921,28 @@
 			"fields": [
 				"content.format (values, schema.String)",
 				"content.raw (values, schema.String)",
+				"data.showSummary (values, schema.Boolean)",
 				"name (values, schema.String)"
 			],
 			"values": {
 				"content.format": "EDITORJS (literal)",
 				"content.raw": "{\"time\":0,\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"Enter your article text here...\"}}],\"version\":\"2.31.5\"} (literal)",
+				"data.showSummary": "true (literal)",
 				"name": "New Article Title (literal)"
 			},
 			"results": {
-				"GET/empty": {},
+				"GET/empty": {
+					"error": ": data.showSummary: Value must be a boolean"
+				},
 				"GET/hostile": {
-					"error": ": content.format: Must be one of the specified values",
+					"error": "varies with map order",
 					"orderDependent": true
 				},
 				"GET/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
 						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
+						"data.showSummary": "bool true",
 						"label": "string New Article Title"
 					}
 				},
@@ -2401,18 +1957,22 @@
 					"changes": {
 						"content.format": "string HTML",
 						"content.raw": "string Sample content.raw",
+						"data.showSummary": "bool true",
 						"label": "string Sample name"
 					}
 				},
-				"POST/empty": {},
+				"POST/empty": {
+					"error": ": data.showSummary: Value must be a boolean"
+				},
 				"POST/hostile": {
-					"error": ": content.format: Must be one of the specified values",
+					"error": "varies with map order",
 					"orderDependent": true
 				},
 				"POST/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
 						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
+						"data.showSummary": "bool true",
 						"label": "string New Article Title"
 					}
 				},
@@ -2427,6 +1987,7 @@
 					"changes": {
 						"content.format": "string HTML",
 						"content.raw": "string Sample content.raw",
+						"data.showSummary": "bool true",
 						"label": "string Sample name"
 					}
 				}
@@ -2434,60 +1995,42 @@
 		},
 		"template:qwerty-article/delete-banner/2:set-data": {
 			"fields": [
-				"data.bannerUrl (values, schema.Any)"
+				"data.bannerUrl (values, schema.String)"
 			],
 			"values": {
 				"data.bannerUrl": " (literal)"
 			},
 			"results": {
-				"GET/empty": {
-					"changes": {
-						"data.bannerUrl": "string "
-					}
-				},
+				"GET/empty": {},
 				"GET/hostile": {
-					"changes": {
-						"data.bannerUrl": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)"
-					}
+					"error": "schema.Schema.Set: Value is not valid for this schema",
+					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
 				},
-				"GET/literal": {
-					"changes": {
-						"data.bannerUrl": "string "
-					}
-				},
+				"GET/literal": {},
 				"GET/prefilled": {
 					"changes": {
-						"data.bannerUrl": "string "
+						"data.bannerUrl": "removed"
 					}
 				},
 				"GET/typical": {
 					"changes": {
-						"data.bannerUrl": "string Sample data.bannerUrl"
+						"data.bannerUrl": "string https://example.com/data-bannerUrl"
 					}
 				},
-				"POST/empty": {
-					"changes": {
-						"data.bannerUrl": "string "
-					}
-				},
+				"POST/empty": {},
 				"POST/hostile": {
-					"changes": {
-						"data.bannerUrl": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (302 bytes, sha256 ccc62627a67b)"
-					}
+					"error": "schema.Schema.Set: Value is not valid for this schema",
+					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
 				},
-				"POST/literal": {
-					"changes": {
-						"data.bannerUrl": "string "
-					}
-				},
+				"POST/literal": {},
 				"POST/prefilled": {
 					"changes": {
-						"data.bannerUrl": "string "
+						"data.bannerUrl": "removed"
 					}
 				},
 				"POST/typical": {
 					"changes": {
-						"data.bannerUrl": "string Sample data.bannerUrl"
+						"data.bannerUrl": "string https://example.com/data-bannerUrl"
 					}
 				}
 			}
@@ -2860,7 +2403,7 @@
 				"label (values, schema.String)"
 			],
 			"values": {
-				"label": "{{with .Data `layout`}}{{if eq . `gallery`}}Photos{{else}}{{if eq . `podcast`}}Podcast{{else}}{{if eq . `timeline`}}Timeline{{else}}{{if eq . `calendar`}}Calendar{{else}}{{if eq . `map`}}Map{{else}}{{if eq . `notes`}}Notes{{else}}Articles{{end}}{{end}}{{end}}{{end}}{{end}}{{end}}{{end}} (renders against the builder; mocked)"
+				"label": "{{with .Data `layout`}}{{if eq . `gallery`}}Photos{{else}}{{if eq . `podcast`}}Podcast{{else}}{{if eq . `timeline`}}Timeline{{else}}{{if eq . `calendar`}}Calendar{{else}}{{if eq . `map`}}Map{{else}}{{if eq . `notes`}}Notes{{else}}{{if eq . `about`}}About{{else}}Articles{{end}}{{end}}{{end}}{{end}}{{end}}{{end}}{{end}}{{end}} (renders against the builder; mocked)"
 			},
 			"results": {
 				"GET/empty": {
@@ -2899,6 +2442,72 @@
 				"POST/typical": {
 					"changes": {
 						"label": "string Sample label"
+					}
+				}
+			}
+		},
+		"template:qwerty-collection/settings-about/2:set-data": {
+			"fields": [
+				"label (defaults, schema.String)",
+				"label (from-form, schema.String)"
+			],
+			"defaults": {
+				"label": "\"About\""
+			},
+			"results": {
+				"GET/empty": {
+					"changes": {
+						"label": "string About"
+					}
+				},
+				"GET/hostile": {
+					"changes": {
+						"label": "string About"
+					}
+				},
+				"GET/literal": {
+					"changes": {
+						"label": "string About"
+					}
+				},
+				"GET/prefilled": {},
+				"GET/typical": {
+					"changes": {
+						"label": "string About"
+					}
+				},
+				"POST/empty": {
+					"error": ": label: Value is required",
+					"types": {
+						"label": "string"
+					}
+				},
+				"POST/hostile": {
+					"changes": {
+						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
+					},
+					"types": {
+						"label": "string"
+					}
+				},
+				"POST/literal": {
+					"error": ": label: Value is required",
+					"types": {
+						"label": "string"
+					}
+				},
+				"POST/prefilled": {
+					"error": ": label: Value is required",
+					"types": {
+						"label": "string"
+					}
+				},
+				"POST/typical": {
+					"changes": {
+						"label": "string Sample label"
+					},
+					"types": {
+						"label": "string"
 					}
 				}
 			}
@@ -3302,9 +2911,9 @@
 				"POST/typical": {}
 			}
 		},
-		"template:qwerty-outbox/settings-about/0:set-data": {
+		"template:qwerty-outbox/settings-stylesheet-form/1:set-data": {
 			"fields": [
-				"data.show-about (from-form, schema.String)"
+				"data.stylesheet (from-form, schema.String)"
 			],
 			"results": {
 				"GET/empty": {},
@@ -3314,36 +2923,36 @@
 				"GET/typical": {},
 				"POST/empty": {
 					"types": {
-						"data.show-about": "unreadable"
+						"data.stylesheet": "unreadable"
 					}
 				},
 				"POST/hostile": {
-					"error": ": data.show-about: Must be one of the specified values",
+					"error": ": data.stylesheet: The stylesheet cannot contain \"\u003c/\" (line 1).",
 					"types": {
-						"data.show-about": "unreadable"
+						"data.stylesheet": "unreadable"
 					}
 				},
 				"POST/literal": {
 					"types": {
-						"data.show-about": "unreadable"
+						"data.stylesheet": "unreadable"
 					}
 				},
 				"POST/prefilled": {
 					"changes": {
 						"data": "document {}",
-						"data.show-about": "removed"
+						"data.stylesheet": "removed"
 					},
 					"types": {
-						"data.show-about": "unreadable"
+						"data.stylesheet": "unreadable"
 					}
 				},
 				"POST/typical": {
 					"changes": {
 						"data": "removed",
-						"data.show-about": "string true"
+						"data.stylesheet": "string Sample data.stylesheet"
 					},
 					"types": {
-						"data.show-about": "string"
+						"data.stylesheet": "string"
 					}
 				}
 			}
@@ -3363,94 +2972,6 @@
 				"POST/typical": {}
 			}
 		},
-		"template:qwerty-photo/create/0:as-modal.SubSteps/3:set-data": {
-			"fields": [
-				"data.photoCount (values, schema.Integer)"
-			],
-			"values": {
-				"data.photoCount": "{{len (.AttachmentsByCategory `photo`)}} (renders against the builder; mocked)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/hostile": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/literal": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/prefilled": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/typical": {
-					"changes": {
-						"data.photoCount": "int32 7"
-					}
-				},
-				"POST/empty": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/hostile": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/literal": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/prefilled": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/typical": {
-					"changes": {
-						"data.photoCount": "int32 7"
-					}
-				}
-			}
-		},
-		"template:qwerty-photo/edit/0:as-modal.SubSteps/4:set-data": {
-			"fields": [
-				"data.photoCount (values, schema.Integer)"
-			],
-			"values": {
-				"data.photoCount": "{{len (.AttachmentsByCategory `photo`)}} (renders against the builder; mocked)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/hostile": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/literal": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/prefilled": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"GET/typical": {
-					"changes": {
-						"data.photoCount": "int32 7"
-					}
-				},
-				"POST/empty": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/hostile": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/literal": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/prefilled": {
-					"error": ": data.photoCount: Value must be an integer"
-				},
-				"POST/typical": {
-					"changes": {
-						"data.photoCount": "int32 7"
-					}
-				}
-			}
-		},
 		"template:qwerty-photo/like-button/1:set-data": {
 			"fields": [],
 			"results": {
@@ -3464,6 +2985,50 @@
 				"POST/literal": {},
 				"POST/prefilled": {},
 				"POST/typical": {}
+			}
+		},
+		"template:qwerty-photo/photos/2:set-data": {
+			"fields": [
+				"data.photoCount (values, schema.Integer)"
+			],
+			"values": {
+				"data.photoCount": "{{len (.AttachmentsByCategory `photo`)}} (renders against the builder; mocked)"
+			},
+			"results": {
+				"GET/empty": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"GET/hostile": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"GET/literal": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"GET/prefilled": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"GET/typical": {
+					"changes": {
+						"data.photoCount": "int32 7"
+					}
+				},
+				"POST/empty": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"POST/hostile": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"POST/literal": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"POST/prefilled": {
+					"error": ": data.photoCount: Value must be an integer"
+				},
+				"POST/typical": {
+					"changes": {
+						"data.photoCount": "int32 7"
+					}
+				}
 			}
 		},
 		"template:qwerty-placemark/btn-social-outline/1:set-data": {
@@ -3688,315 +3253,6 @@
 				"POST/typical": {
 					"changes": {
 						"label": "string Sample label"
-					}
-				}
-			}
-		},
-		"template:user-inbox/actor-button-block-update/0:with-rule.SubSteps@with-rule/0:set-data": {
-			"fields": [
-				"summary (from-form, schema.String)"
-			],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {
-					"types": {
-						"summary": "string"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"summary": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)"
-					},
-					"types": {
-						"summary": "string"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"summary": "string"
-					}
-				},
-				"POST/prefilled": {
-					"changes": {
-						"summary": "string "
-					},
-					"types": {
-						"summary": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"summary": "string Sample summary"
-					},
-					"types": {
-						"summary": "string"
-					}
-				}
-			}
-		},
-		"template:user-inbox/actor-button-block/0:with-rule.SubSteps@with-rule/0:set-data": {
-			"fields": [
-				"action (values, schema.String)",
-				"trigger (values, schema.String)",
-				"type (values, schema.String)"
-			],
-			"values": {
-				"action": "BLOCK (literal)",
-				"trigger": "{{.QueryParam `url`}} (renders against the builder; mocked)",
-				"type": "ACTOR (literal)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/literal": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"GET/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"GET/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
-					}
-				},
-				"POST/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/literal": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"POST/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"POST/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
-					}
-				}
-			}
-		},
-		"template:user-inbox/actor-button-follow-update/0:with-following.SubSteps@with-following/0:set-data": {
-			"fields": [
-				"behavior (from-form, schema.String)",
-				"isPublic (from-form, schema.Boolean)"
-			],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/hostile": {
-					"error": ": behavior: Must be one of the specified values",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/literal": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/prefilled": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"behavior": "string POSTS",
-						"isPublic": "bool true"
-					},
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				}
-			}
-		},
-		"template:user-inbox/actor-button-follow/0:with-following.SubSteps@with-following/0:set-data": {
-			"fields": [
-				"behavior (values, schema.String)",
-				"folderId (from-url, schema.String)",
-				"url (from-url, schema.String)"
-			],
-			"values": {
-				"behavior": "POSTS+REPLIES (literal)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/literal": {
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/prefilled": {
-					"changes": {
-						"behavior": "string POSTS+REPLIES"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/typical": {
-					"changes": {
-						"behavior": "string POSTS",
-						"folderId": "objectId 0123456789abcdef01234567",
-						"url": "string https://example.com/url"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/empty": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/prefilled": {
-					"changes": {
-						"behavior": "string POSTS+REPLIES"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"behavior": "string POSTS",
-						"folderId": "objectId 0123456789abcdef01234567",
-						"url": "string https://example.com/url"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				}
-			}
-		},
-		"template:user-inbox/actor-button-mute/0:with-rule.SubSteps@with-rule/0:set-data": {
-			"fields": [
-				"action (values, schema.String)",
-				"trigger (values, schema.String)",
-				"type (values, schema.String)"
-			],
-			"values": {
-				"action": "MUTE (literal)",
-				"trigger": "{{.QueryParam `url`}} (renders against the builder; mocked)",
-				"type": "ACTOR (literal)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/literal": {
-					"error": ": trigger: Value is required"
-				},
-				"GET/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"GET/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
-					}
-				},
-				"POST/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/literal": {
-					"error": ": trigger: Value is required"
-				},
-				"POST/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"POST/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
 					}
 				}
 			}

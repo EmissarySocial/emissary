@@ -95,6 +95,7 @@ Text inputs, `textarea`, `select`, and anything with `.input` or `[role="textbox
 - **`.checkbutton` / `.radiobutton`** — the native box is hidden and the whole labeled block becomes the target, highlighting in blue with `:has(:checked)`.
 - **`.toggle`** — an iOS-style switch driven by a `[value="true"]` attribute on `.toggle-container`; the marker slides via a transform.
 - **`.multiselect`** — a bordered scrolling option list with a side button column.
+- **`.list-widget`** ([03-widgets-list.css](stylesheet/03-widgets-list.css), [hyperscript/list._hs](hyperscript/list._hs)) — the form library's `list` widget: a `table.grid` with one text input per row, a grip that drags the row, a round X button that removes it, and an add button below. A row's input ringed in focus rings the whole row, as a `.input` wrapper is ringed. Enter adds a row below, Backspace in an empty row removes it, and Alt with the arrows, Home, or End moves a row. A row that repeats an earlier one, ignoring case, is struck out in red, and the form's Save is stopped while the list holds fewer values than its minimum.
 
 ### Buttons
 
@@ -108,6 +109,10 @@ Text inputs, `textarea`, `select`, and anything with `.input` or `[role="textbox
 - **`[disabled]`**, `.inactive` — muted, non-interactive.
 - **`.barberpole`** — an animated diagonal-stripe progress state (there is a blue "working" version and a gray idle version).
 - **`.button-group`** — joins adjacent buttons into a single segmented control with shared borders and rounded ends.
+
+A Share button installs the `Share` behavior ([hyperscript/share._hs](hyperscript/share._hs)), which opens the OS share menu. The button carries `data-share-url`, plus optional `data-share-title` and `data-share-text`, and the menu gets a title or text only when the button carries one. The button is sent with `hidden`, and the behavior removes it only where the browser has `navigator.share`. That rules out desktop Firefox, and every browser on a site served over plain http from anywhere but localhost. Closing the menu is not an error, and nothing is logged.
+
+A copy control installs the `Clipboard` behavior ([hyperscript/clipboard._hs](hyperscript/clipboard._hs)). Clicking its `.clipboard-copy-button` copies the `innerText` of its `.clipboard-text`, then shows its `.clipboard-copy-feedback` for 1.5 seconds. On a plain-http site anywhere but localhost, where there is no clipboard API, it copies through a hidden textarea instead. A copy the browser refuses shows no feedback and is logged.
 
 ### Form layout
 
@@ -123,14 +128,16 @@ Each `03-` file is one component. Reach for these before building your own:
 
 - **[Card](03-widgets-card.css)** (`.card`) — bordered, subtly shadowed container; `.clickable` adds a hover border, `.selected` a heavy border. It is a container query context, so children can respond to the card's own width.
 - **[Modal](03-widgets-modal.css)** (`#modal`) — a full-screen centered dialog with a blurred underlay. Supports fixed `#modal-header` / `#modal-body` / `#modal-footer` regions and three sizes beyond the default 600px: `.medium` (up to 800px), `.large` (up to 1024px), and `.huge` (96% of the window). Animates in on the `.ready` class.
-- **[Tabs](03-widgets-tabs.css)** — driven by ARIA (`[role="tablist"]` / `[role="tab"]` / `[aria-selected]`). Five visual styles via a modifier class: default folder tabs, `.underlined`, `.pills`, `.wizard` (numbered stepper with done/disabled states), and `.vertical`.
+- **[Tabs](03-widgets-tabs.css)** — driven by ARIA (`[role="tablist"]` / `[role="tab"]` / `[aria-selected]`). Five visual styles via a modifier class: default folder tabs, `.underlined`, `.pills`, `.wizard` (numbered stepper with done/disabled states), and `.vertical`. The `TabContainer` behavior ([hyperscript/tabs._hs](hyperscript/tabs._hs)) moves the focus to the first control in a panel when a click, Enter, or Space selects its tab.
 - **[Tables](03-widgets-tables.css)** — `table.table` for read views, `table.grid` for inline-editable grids, and `div.table` for flexbox row layouts that behave like tables. Clickable rows use `[role=link]` / `.clickable`.
 - **[Alerts](03-widgets-alert.css)** — `.alert-red`, `.alert-blue`, `.alert-green`, `.alert-gray` banner messages.
+- **[Upload multiple](03-widgets-upload-multiple.css)** (`.upload-multiple`) — the multi-file zone that `edit-attachments` draws behind an `html-remote` form element: a bordered grid of square tiles, each a preview that drags as its own handle and takes focus for the arrow keys, with a black X over it, centered in its circle, that shows while the mouse is over the tile or focus is inside it, a dashed plus tile after them that adds one file, a bar across a tile while its file is sent, and a status line under them that takes no room until it has something to say. The form library's `html-remote` draws only an empty shell, and the `edit-attachments` step draws the zone inside it. Its script uploads every file at once: to the object's own route on a saved object, and through the parent's add on a new one, where the step stages the file under the User and the Save then carries the staged IDs. It stops the form's Save while the files are short of the minimum or past the maximum, and takes no new file while the Save is in flight. The zone is the grid and the tile row inside it is `display: contents`; see AGENTS.md for why.
 - **[Tags](03-widgets-tags.css)** — `.tag` pills (`.blue`, `.green`, `.warning` variants) and the `.info` callout box.
 - **[Menu](03-widgets-menu.css)** — `.menu` with `[role=menuitem]` children; selection highlights with the primary accent.
 - **[Pop-up](03-widgets-popUp.css)** (`.popUp` / `.popUp-content`) — a positioned floating panel that scales in when the container gets `.visible`.
 - **[Tooltip](03-widgets-tooltips.css)** — `.tooltip` inside a `.tooltip-container`; appears above on hover/focus with a pointer triangle.
 - **[Hover utilities](03-widgets-hover.css)** — `.hover-show` / `.hover-hide` / `.hover-swell` and a `.hover-trigger` parent that reveals or animates children on hover. All gated behind `@media (hover: hover)` so touch devices are unaffected.
+- **Upload single** (`.upload-single`, in [03-widgets-upload-multiple.css](03-widgets-upload-multiple.css)) — the form library's `upload` widget, drawn as the same bordered zone holding one file: a tile 96px tall whose width follows its image, between 96px and the smaller of 640px and the zone's width, or an icon and a filename for anything that is not an image, or a dashed plus of the same height when the field is empty. The black X shows with the mouse or with focus inside the tile, and the status line sits beside the tile. Its script, `javascript/upload-single.js`, opens the picker from the plus or the tile, takes a dropped file into the input, draws a picked file as a tile before it is saved, and puts the saved file back when the pick's X is pressed. The file travels with the form's Save.
 - **[Autocomplete](03-widget-autocomplete.css)**, **[Picture](03-widgets-picture.css)**, **[Slideshow](03-widgets-slideshow.css)** (scroll-snapping carousel), **[Uploader](03-widgets-uploader.css)** (drag-and-drop file target), **[Selection](03-widget-selection.css)** (`.selected-show` / `.selected-hide`), **[Draggable](03-widgets-draggable.css)**.
 
 ## Layout and spacing utilities

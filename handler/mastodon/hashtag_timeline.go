@@ -43,8 +43,8 @@ const (
 
 // https://docs.joinmastodon.org/methods/timelines/#tag
 //
-// Emissary indexes no posts by hashtag, so this asks the servers of the accounts
-// the caller follows for their public posts under the tag, and merges the results.
+// This lists this server's own posts under the tag and the caller's feed, then asks the
+// servers of the accounts the caller follows for their public posts, and merges the results.
 // Those servers hand back their own IDs, so every status is remapped to the IDs
 // this API uses everywhere else (see remapRemoteStatus).
 //
@@ -98,6 +98,11 @@ func GetTimeline_Hashtag(serverFactory *server.Factory) func(model.Authorization
 
 		remote := mergeHashtagStatuses(results, limit, t.OnlyMedia)
 
+		// The remote servers' own cards are dropped by remapRemoteStatus, so these get this server's
+		for index := range remote {
+			applyLinkCard(factory, session, &remote[index])
+		}
+
 		// Local posts and the caller's own feed come first, so they win over a remote copy
 		own := localHashtagStatuses(factory, session, auth, hashtag, int64(limit), exp.All())
 		markReacted(factory, session, auth.UserID, own)
@@ -112,8 +117,8 @@ func GetTimeline_Hashtag(serverFactory *server.Factory) func(model.Authorization
 
 // https://docs.joinmastodon.org/methods/tags/#get
 //
-// Emissary has no local index of posts by hashtag, so history comes from followed servers
-// (mergeHashtagHistories), falling back to a tally of the posts they show if none publish one.
+// History is a tally of this server's own posts merged with the histories that followed servers
+// publish (mergeHashtagHistories), falling back to a tally of the posts they show if that is empty.
 func GetTag(serverFactory *server.Factory) func(model.Authorization, txn.GetTag) (object.Tag, error) {
 
 	const location = "handler.mastodon.GetTag"
@@ -181,16 +186,7 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 
 	const location = "handler.mastodon.localHashtagStatuses"
 
-	// Tag names keep whatever spelling was first used, so try the likely ones
-	names := []string{hashtag, strings.ToLower(hashtag)}
-
-	if known, err := factory.SearchTag().QueryByValue(session, []string{model.ToToken(hashtag)}); err == nil {
-		for _, tag := range known {
-			names = append(names, tag.Name)
-		}
-	}
-
-	streams, err := factory.Stream().QueryByHashtag(session, auth, names, criteria, option.MaxRows(limit))
+	streams, err := factory.Stream().QueryByHashtag(session, auth, hashtagSpellings(factory, session, hashtag), criteria, option.MaxRows(limit))
 
 	if err != nil {
 		derp.Report(derp.Wrap(err, location, "Querying local posts", hashtag))
@@ -212,6 +208,22 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 	}
 
 	return result
+}
+
+// hashtagSpellings returns the stored tag names a hashtag may appear under on this server
+func hashtagSpellings(factory *service.Factory, session data.Session, hashtag string) []string {
+
+	// Tag names keep whatever spelling was first used, so try the likely ones
+	names := []string{hashtag, strings.ToLower(hashtag)}
+
+	if known, err := factory.SearchTag().QueryByValue(session, []string{model.ToToken(hashtag)}); err == nil {
+		for _, tag := range known {
+			names = append(names, tag.Name)
+		}
+	}
+
+	// Spellings, bee
+	return names
 }
 
 // feedHashtagStatuses returns posts in the caller's own feed carrying a hashtag, catching any

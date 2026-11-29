@@ -54,11 +54,15 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 		vocab.PropertyReplies: stream.ActivityPubRepliesURL(),
 	}
 
-	// PublishDate carries two sentinels that are not real dates: 0 (unpublished)
-	// and math.MaxInt64 (not yet scheduled). FromUnixSeconds renders both as "",
-	// so omit `published` rather than federating a 1970 or 12-digit-year timestamp.
+	// A PublishDate of 0 means the Stream never entered the outbox. FromUnixSeconds
+	// renders it as "", so omit `published` rather than federating a 1970 timestamp.
 	if published := datetime.FromUnixSeconds(stream.PublishDate); published != "" {
 		result[vocab.PropertyPublished] = published
+	}
+
+	// Receiving servers apply an Update as an edit when the post says when it was edited
+	if stream.EditDate > 0 {
+		result[vocab.PropertyUpdated] = datetime.FromUnixSeconds(stream.EditDate)
 	}
 
 	if stream.Label != "" {
@@ -89,7 +93,6 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 	// The `tag` array carries every kind of tag and is assigned exactly ONCE, so all of them
 	// must be collected before it is written.
 	tags := make([]mapof.String, 0, len(stream.Tags))
-	mentioned := make([]string, 0, len(stream.Tags))
 
 	for _, tag := range stream.Tags {
 
@@ -107,7 +110,6 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 
 			if tag.IsResolved() {
 				tags = append(tags, tag.JSONLD(service.host, template.TagURL))
-				mentioned = append(mentioned, tag.Href)
 			}
 		}
 	}
@@ -116,31 +118,23 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 		result[vocab.PropertyTag] = tags
 	}
 
-	// RULE: A mentioned actor must also be ADDRESSED. Mastodon resolves mentions from the `tag`
-	// array, but delivery is driven by addressing -- without this, a mentioned account that does
-	// not already follow the author never receives the post at all. Outbox.Publish delivers to
-	// every addressee on top of the follower fan-out (see publishRecipients).
-	//
-	// This is a plain []string because service.Stream.publish_outbox type-asserts it as one when
-	// it appends the in-reply-to author; a named slice type would silently fail that assertion.
-	if len(mentioned) > 0 {
-		result[vocab.PropertyCC] = mentioned
-	}
-
 	if stream.Location.NotZero() {
 		result[vocab.PropertyLocation] = stream.Location.JSONLD()
 	}
 
-	// Who may reply, as GoToSocial's interactionPolicy (REPLY-CONTROLS §1.3)
+	// Who may reply and quote, as GoToSocial's interactionPolicy (REPLY-CONTROLS §1.3)
 	result[vocab.PropertyInteractionPolicy] = stream.InteractionPolicyJSONLD()
 
-	// NOTE: According to Mastodon ActivityPub guide (https://docs.joinmastodon.org/spec/activitypub/)
-	// putting as:public in the To field means that this mesage is public, and "listed"
-	// putting as:public in the Cc field means that this message is public, but "unlisted"
-	// and leaving as:public out entirely means that this message is "private" -- for whatever that's worth...
+	// Address the object to everyone its author sends it to. Mastodon reads Public in `to` as a
+	// listed post (https://docs.joinmastodon.org/spec/activitypub/).
+	to, cc := service.audience(stream)
 
-	if stream.DefaultAllowAnonymous() {
-		result[vocab.PropertyTo] = []string{vocab.NamespacePublic}
+	if len(to) > 0 {
+		result[vocab.PropertyTo] = to
+	}
+
+	if len(cc) > 0 {
+		result[vocab.PropertyCC] = cc
 	}
 
 	// Custom behaviors for different stream types
@@ -201,11 +195,6 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 	return result
 }
 
-// ActivityPubURL returns the URL that identifies the provided Stream to ActivityPub
-func (service *Stream) ActivityPubURL(streamID primitive.ObjectID) string {
-	return service.host + "/" + streamID.Hex()
-}
-
 // PublicKeyID returns the key ID ("#main-key" fragment URL) that this Stream Actor advertises
 func (service *Stream) PublicKeyID(streamID primitive.ObjectID) string {
 	return service.ActivityPubURL(streamID) + "#main-key"
@@ -216,7 +205,7 @@ func (service *Stream) PrivateKey(session data.Session, streamID primitive.Objec
 
 	const location = "service.Stream.PrivateKey"
 
-	// Try to load the user's keys from the database
+	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
 	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading encryption key", streamID)
@@ -240,7 +229,7 @@ func (service *Stream) ActivityPubActor(session data.Session, streamID primitive
 
 	const location = "service.Stream.ActivityPubActor"
 
-	// Try to load the user's keys from the database
+	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
 	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
 		return outbox.Actor{}, derp.Wrap(err, location, "Loading encryption key", streamID)
@@ -263,6 +252,11 @@ func (service *Stream) ActivityPubActor(session data.Session, streamID primitive
 	)
 
 	return actor, nil
+}
+
+// ActivityPubURL returns the URL that identifies the provided Stream to ActivityPub
+func (service *Stream) ActivityPubURL(streamID primitive.ObjectID) string {
+	return service.host + "/" + streamID.Hex()
 }
 
 // RangeActivityPubFollowers iterates over the profile URLs of a Stream Actor's ActivityPub Followers
@@ -359,6 +353,56 @@ func (service *Stream) CalcContext(session data.Session, stream *model.Stream) e
 	return nil
 }
 
+// RefusesReply returns TRUE when inReplyToURL is a local, public Stream with closed replies
+// (REPLY-CONTROLS §1.2).  The inbox checks this before a reply is notified or recorded.
+func (service *Stream) RefusesReply(session data.Session, inReplyToURL string) (bool, error) {
+
+	const location = "service.Stream.RefusesReply"
+
+	// RULE: A non-reply (empty inReplyTo) has no parent to refuse it.
+	if inReplyToURL == "" {
+		return false, nil
+	}
+
+	parent := model.NewStream()
+
+	if err := service.LoadByURL(session, inReplyToURL, &parent); err != nil {
+
+		// A parent that is not a local Stream has no policy for us to apply
+		if derp.IsNotFound(err) {
+			return false, nil
+		}
+
+		return false, derp.Wrap(err, location, "Loading parent Stream", "inReplyTo: "+inReplyToURL)
+	}
+
+	return parent.RefusesReplies(), nil
+}
+
+// ReindexReplies re-projects every reply Stream into its parent's Replies collection
+// and refreshes counts. It is safe to re-run (idempotent).
+func (service *Stream) ReindexReplies(session data.Session) error {
+
+	const location = "service.Stream.ReindexReplies"
+
+	// AddReply is idempotent: AddItem de-dupes by URI and counts are recomputed, so a
+	// repeated run converges to the same state.
+	replies, err := service.Range(session, exp.NotEqual("inReplyTo", ""))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Ranging reply Streams")
+	}
+
+	for reply := range replies {
+		if err := service.AddReply(session, reply.InReplyTo, reply.ActivityPubURL()); err != nil {
+			// Report and continue: one bad row must not abort the whole backfill.
+			derp.Report(derp.Wrap(err, location, "Projecting reply", reply.StreamID.Hex()))
+		}
+	}
+
+	return nil
+}
+
 // AddReply records replyURL in the JIT Replies collection of the local Stream that inReplyToURL
 // points to. No-op when inReplyToURL is empty, not a local Stream, or does not accept replies.
 func (service *Stream) AddReply(session data.Session, inReplyToURL string, replyURL string) error {
@@ -421,56 +465,6 @@ func (service *Stream) AddReply(session data.Session, inReplyToURL string, reply
 	return nil
 }
 
-// RefusesReply returns TRUE when inReplyToURL is a local, public Stream with closed replies
-// (REPLY-CONTROLS §1.2).  The inbox checks this before a reply is notified or recorded.
-func (service *Stream) RefusesReply(session data.Session, inReplyToURL string) (bool, error) {
-
-	const location = "service.Stream.RefusesReply"
-
-	// RULE: A non-reply (empty inReplyTo) has no parent to refuse it.
-	if inReplyToURL == "" {
-		return false, nil
-	}
-
-	parent := model.NewStream()
-
-	if err := service.LoadByURL(session, inReplyToURL, &parent); err != nil {
-
-		// A parent that is not a local Stream has no policy for us to apply
-		if derp.IsNotFound(err) {
-			return false, nil
-		}
-
-		return false, derp.Wrap(err, location, "Loading parent Stream", "inReplyTo: "+inReplyToURL)
-	}
-
-	return parent.RefusesReplies(), nil
-}
-
-// ReindexReplies re-projects every reply Stream into its parent's Replies collection
-// and refreshes counts. It is safe to re-run (idempotent).
-func (service *Stream) ReindexReplies(session data.Session) error {
-
-	const location = "service.Stream.ReindexReplies"
-
-	// AddReply is idempotent: AddItem de-dupes by URI and counts are recomputed, so a
-	// repeated run converges to the same state.
-	replies, err := service.Range(session, exp.NotEqual("inReplyTo", ""))
-
-	if err != nil {
-		return derp.Wrap(err, location, "Ranging reply Streams")
-	}
-
-	for reply := range replies {
-		if err := service.AddReply(session, reply.InReplyTo, reply.ActivityPubURL()); err != nil {
-			// Report and continue: one bad row must not abort the whole backfill.
-			derp.Report(derp.Wrap(err, location, "Projecting reply", reply.StreamID.Hex()))
-		}
-	}
-
-	return nil
-}
-
 // RemoveReply removes replyURL from the Replies collection of the local Stream that
 // inReplyToURL points to, and refreshes the count. No-op when the parent is not a local Stream.
 func (service *Stream) RemoveReply(session data.Session, inReplyToURL string, replyURL string) error {
@@ -514,6 +508,47 @@ func (service *Stream) RemoveReply(session data.Session, inReplyToURL string, re
 	return nil
 }
 
+// RefreshReplyCount recomputes the ReplyCount of the Stream with the provided ID from its Replies
+// collection.  A Stream that is gone, or that has no Replies collection, is a no-op.
+func (service *Stream) RefreshReplyCount(session data.Session, streamID primitive.ObjectID) error {
+
+	const location = "service.Stream.RefreshReplyCount"
+
+	// Load the Stream that counts the replies
+	parent := model.NewStream()
+
+	if err := service.LoadByID(session, streamID, &parent); err != nil {
+
+		// A deleted Stream counts nothing
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Loading Stream", streamID.Hex())
+	}
+
+	// Locate its Replies collection
+	collection := model.NewCollection()
+
+	if err := service.collectionService.LoadByType(session, parent.StreamID, model.CollectionTypeReplies, &collection); err != nil {
+
+		// No collection means there was never a reply to count
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Loading Replies collection", streamID.Hex())
+	}
+
+	// Count and save
+	if err := service.refreshReplyCount(session, &parent, &collection); err != nil {
+		return derp.Wrap(err, location, "Refreshing reply count", streamID.Hex())
+	}
+
+	// One, two, three... ah ah ah.
+	return nil
+}
+
 // refreshReplyCount recomputes the parent Stream's denormalized ReplyCount from the live
 // Replies collection size and Saves it.
 func (service *Stream) refreshReplyCount(session data.Session, parent *model.Stream, collection *model.Collection) error {
@@ -530,7 +565,7 @@ func (service *Stream) refreshReplyCount(session data.Session, parent *model.Str
 
 	parent.ReplyCount = int(count)
 
-	if err := service.Save(session, parent, "Refreshed reply count"); err != nil {
+	if err := service.SaveWithoutOutbox(session, parent, "Refreshed reply count"); err != nil {
 		return derp.Wrap(err, location, "Saving Stream with refreshed reply count", parent.StreamID.Hex())
 	}
 
@@ -662,7 +697,7 @@ func (service *Stream) refreshResponseCount(session data.Session, target *model.
 		return derp.Internal(location, "Unexpected collection type", collectionType)
 	}
 
-	if err := service.Save(session, target, "Refreshed response count"); err != nil {
+	if err := service.SaveWithoutOutbox(session, target, "Refreshed response count"); err != nil {
 		return derp.Wrap(err, location, "Saving Stream with refreshed response count", target.StreamID.Hex())
 	}
 

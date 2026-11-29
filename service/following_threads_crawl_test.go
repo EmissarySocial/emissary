@@ -1,9 +1,13 @@
 package service
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/ascache"
+	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )
 
@@ -121,4 +125,35 @@ func TestShouldCrawl_UnchangedPrimaryIsNotCrawled(t *testing.T) {
 // today, because a reply always flags a READ thread; pinned so rule 5 cannot quietly widen.)
 func TestShouldCrawl_UnchangedReadIsNotCrawled(t *testing.T) {
 	require.False(t, shouldCrawl(newsItemUnchanged, model.NewsItemStateRead, true, true))
+}
+
+/******************************************
+ * isFreshDocument
+ ******************************************/
+
+// TestIsFreshDocument pins which arriving documents count as new to this server (BUG-183 §16)
+func TestIsFreshDocument(t *testing.T) {
+
+	withHeader := func(name string) streams.Document {
+
+		header := make(http.Header)
+
+		if name != "" {
+			header.Set(name, "true")
+		}
+
+		return streams.NewDocument(mapof.Any{"id": "https://remote.example/note/1"}, streams.WithHTTPHeader(header))
+	}
+
+	// A document with neither stamp was pushed to the inbox, or fetched for the first time
+	require.True(t, isFreshDocument(withHeader("")))
+
+	// A poll re-read served from the cache is not new
+	require.False(t, isFreshDocument(withHeader(ascache.HeaderHannibalCache)))
+
+	// A poll re-read that replaced an expired copy is not new either
+	require.False(t, isFreshDocument(withHeader(ascache.HeaderHannibalSeenBefore)))
+
+	// A document with no headers at all is new
+	require.True(t, isFreshDocument(streams.NilDocument()))
 }

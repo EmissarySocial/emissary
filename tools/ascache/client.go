@@ -17,6 +17,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
@@ -107,6 +108,9 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 
 	defer cancel()
 
+	// Remember whether the cache already holds a copy, even one too old to serve
+	seenBefore := false
+
 	// There are multiple reasons we might try the cache (minAge or isReadAllowed)
 	if config.tryCache() {
 
@@ -114,6 +118,8 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 		value := NewValue()
 
 		if err := client.loadByURL(session, url, &value); err == nil {
+
+			seenBefore = true
 
 			// RULE: The cooldown answers only for a caller that has opted OUT of the TTL. For a normal
 			// read the TTL is the authority -- a cooldown that outranked it would silently extend every
@@ -197,6 +203,12 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 		client.countRelatedDocuments(result)
 	}
 
+	// RULE: The stamp goes on a copy of the header, so it is never stored.  A caller reads it
+	// to tell a refetched document from one that is new to this server (BUG-183).
+	if seenBefore {
+		stampSeenBefore(&result)
+	}
+
 	// Return the result (streams.Document) to the caller
 	return result, nil
 }
@@ -270,24 +282,6 @@ func (client *Client) Delete(url string) error {
  * Database Methods
  ******************************************/
 
-// session opens a new database session for the common (cache) database
-func (client *Client) session(ctx context.Context) (data.Session, error) {
-
-	const location = "ascache.Client.session"
-
-	if client.commonDatabase == nil {
-		return nil, derp.Internal(location, "Common Database is not initialized")
-	}
-
-	session, err := client.commonDatabase.Session(ctx)
-
-	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to common database")
-	}
-
-	return session, nil
-}
-
 // timeoutSession opens a database session that cancels itself after the provided duration
 func (client *Client) timeoutSession(timeout time.Duration) (data.Session, context.CancelFunc, error) {
 
@@ -309,9 +303,22 @@ func (client *Client) timeoutSession(timeout time.Duration) (data.Session, conte
 	return session, cancel, nil
 }
 
-// collection returns the "Document" collection, where all cached Values are stored
-func (client *Client) collection(session data.Session) data.Collection {
-	return session.Collection("Document")
+// session opens a new database session for the common (cache) database
+func (client *Client) session(ctx context.Context) (data.Session, error) {
+
+	const location = "ascache.Client.session"
+
+	if client.commonDatabase == nil {
+		return nil, derp.Internal(location, "Common Database is not initialized")
+	}
+
+	session, err := client.commonDatabase.Session(ctx)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Connecting to common database")
+	}
+
+	return session, nil
 }
 
 // save adds/updates a document in the cache
@@ -398,6 +405,11 @@ func (client *Client) removeDuplicates(session data.Session, urls ...string) err
 	return nil
 }
 
+// collection returns the "Document" collection, where all cached Values are stored
+func (client *Client) collection(session data.Session) data.Collection {
+	return session.Collection("Document")
+}
+
 // countRelatedDocuments triggers a follow-up task to count related documents.
 func (client *Client) countRelatedDocuments(document streams.Document) {
 
@@ -431,17 +443,6 @@ func (client *Client) countRelatedDocuments(document streams.Document) {
 	*/
 }
 
-// asDocument converts a Document into a fully-populated streams.Document
-func (client *Client) asDocument(value Value) streams.Document {
-
-	return streams.NewDocument(
-		value.Object,
-		streams.WithClient(client.rootClient),
-		streams.WithMetadata(value.Metadata),
-		streams.WithHTTPHeader(value.HTTPHeader),
-	)
-}
-
 // asCachedDocument converts a Value into a streams.Document that is STAMPED as having come from the
 // cache, so that callers can tell a cached answer from a fresh one.
 func (client *Client) asCachedDocument(value Value) streams.Document {
@@ -455,9 +456,36 @@ func (client *Client) asCachedDocument(value Value) streams.Document {
 	return client.asDocument(value)
 }
 
+// asDocument converts a Document into a fully-populated streams.Document
+func (client *Client) asDocument(value Value) streams.Document {
+
+	result := streams.NewDocument(
+		value.Object,
+		streams.WithClient(client.rootClient),
+		streams.WithMetadata(value.Metadata),
+		streams.WithHTTPHeader(value.HTTPHeader),
+	)
+
+	// RULE: A row saved before BUG-383 has no hashed ID, and a page that names its elements by
+	// that ID would give every such document the same name. The ID alone decides it, so fill it in.
+	if result.Metadata.HashedID == "" {
+		if documentID := result.ID(); documentID != "" {
+			result.Metadata.HashedID = asnormalizer.HashedID(documentID)
+		}
+	}
+
+	return result
+}
+
 /******************************************
  * Other Queries
  ******************************************/
+
+// loadByURL loads a Value from the cache using its URL.
+// This value can match any of the URLs in the "urls" array.
+func (client *Client) loadByURL(session data.Session, url string, value *Value) error {
+	return client.load(session, exp.Equal("urls", url), value)
+}
 
 // load loads a Value from the cache using any criteria expression.
 func (client *Client) load(session data.Session, criteria exp.Expression, value *Value) error {
@@ -474,12 +502,6 @@ func (client *Client) load(session data.Session, criteria exp.Expression, value 
 
 	// Success.
 	return nil
-}
-
-// loadByURL loads a Value from the cache using its URL.
-// This value can match any of the URLs in the "urls" array.
-func (client *Client) loadByURL(session data.Session, url string, value *Value) error {
-	return client.load(session, exp.Equal("urls", url), value)
 }
 
 // revalidate queues a background task to refresh this Value, if its cache rules say it is stale

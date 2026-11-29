@@ -6,12 +6,13 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/steranko"
 	"github.com/benpate/uri"
 )
 
-// IndexAllStreams is a handler function that triggers the IndexAllStreams queue task.
+// IndexAllStreams is a handler function that re-saves and re-indexes every Stream within the request.
 // It can only be called by an authenticated administrator.
 func IndexAllStreams(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
@@ -22,7 +23,7 @@ func IndexAllStreams(ctx *steranko.Context, factory *service.Factory, session da
 	streamService := factory.Stream()
 
 	// Get a RangeFunc containing all Streams in the database
-	streams, err := streamService.RangePublished(session)
+	streams, err := streamService.Range(session, exp.All())
 
 	if err != nil {
 		return derp.Wrap(err, location, "Retrieving Streams")
@@ -54,7 +55,7 @@ func IndexAllStreams(ctx *steranko.Context, factory *service.Factory, session da
 	return ctx.NoContent(http.StatusOK)
 }
 
-// IndexAllUsers is a handler function that triggers the IndexAllUsers queue task.
+// IndexAllUsers is a handler function that re-saves and re-indexes every User within the request.
 // It can only be called by an authenticated administrator.
 func IndexAllUsers(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
@@ -123,7 +124,7 @@ func PostSearchLookup(ctx *steranko.Context, factory *service.Factory, session d
 		return derp.Forbidden(location, "Invalid referer", referer)
 	}
 
-	// Load the Stream from the database
+	// Load or create the SearchQuery
 	searchQueryService := factory.SearchQuery()
 	searchQuery, err := searchQueryService.LoadOrCreate(session, ctx.QueryParams())
 

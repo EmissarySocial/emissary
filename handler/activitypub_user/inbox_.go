@@ -22,7 +22,7 @@ func GetInboxCollection(ctx *steranko.Context, factory *service.Factory, session
 
 	inboxService := factory.Inbox()
 
-	return collection.Serve(ctx,
+	return collection.Serve(ctx.Response(), ctx.Request(),
 		user.ActivityPubURL()+"/pub/inbox",
 		inboxService.CollectionCount(session, user.UserID, exp.All()),
 		inboxService.CollectionIterator(session, user.UserID, exp.All()),
@@ -38,7 +38,7 @@ func GetInboxCollection_DirectMessages(ctx *steranko.Context, factory *service.F
 	inboxService := factory.Inbox()
 	criteria := exp.Equal("isPublic", false)
 
-	return collection.Serve(ctx,
+	return collection.Serve(ctx.Response(), ctx.Request(),
 		user.ActivityPubURL()+"/pub/inbox/direct-messages",
 		inboxService.CollectionCount(session, user.UserID, criteria),
 		inboxService.CollectionIteratorWithLabels(session, user.UserID, criteria, factory.Rule()),
@@ -54,7 +54,7 @@ func GetInboxCollection_DirectMessages_MLS(ctx *steranko.Context, factory *servi
 	inboxService := factory.Inbox()
 	criteria := exp.Equal("isPublic", false).AndEqual("mediaType", vocab.MediaTypeMLS)
 
-	return collection.Serve(ctx,
+	return collection.Serve(ctx.Response(), ctx.Request(),
 		user.ActivityPubURL()+"/pub/inbox/direct-messages/mls",
 		inboxService.CollectionCount(session, user.UserID, criteria),
 		inboxService.CollectionIteratorWithLabels(session, user.UserID, criteria, factory.Rule()),
@@ -106,6 +106,9 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 
 		return derp.Wrap(err, location, "Receiving ActivityPub request")
 	}
+
+	// A request that passed validation proves that its host is running again
+	factory.ReviveHost(activity.ActorID())
 
 	// Drop duplicate activities so retries and multiple deliveries are processed only once
 	if inbox_IsDuplicateActivity(context, activity) {
@@ -260,7 +263,7 @@ func inbox_SaveActivity(context Context, activity streams.Document, disposition 
 	inboxActivity.Context = activity.Context()
 	inboxActivity.ActivityType = activity.Type()
 	inboxActivity.ObjectType = object.Type()
-	inboxActivity.ObjectID = object.ID()
+	inboxActivity.ObjectID = inbox_ObjectID(activity, object)
 	inboxActivity.MediaType = object.MediaType()
 	inboxActivity.ReceivedDate = time.Now().UnixMilli()
 	inboxActivity.RawActivity = activity.Map()
@@ -282,4 +285,15 @@ func inbox_SaveActivity(context Context, activity streams.Document, disposition 
 
 	// Suxxess
 	return nil
+}
+
+// inbox_ObjectID returns the id of an activity's object, falling back to the id that the activity
+// names when the object itself could not be loaded.
+func inbox_ObjectID(activity streams.Document, object streams.Document) string {
+
+	if objectID := object.ID(); objectID != "" {
+		return objectID
+	}
+
+	return activity.Object().ID()
 }

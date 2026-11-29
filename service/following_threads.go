@@ -48,6 +48,10 @@ type primaryPostWalk struct {
 	seen        map[string]bool
 }
 
+// TaskReceiveReaction is the queue task that loads the post named by a Like, Dislike, or Announce
+// and adds it to a follower's newsfeed
+const TaskReceiveReaction = "ReceiveActivityPub-Reaction"
+
 // SaveNewsItem adds/updates a NewsItem for a followed document, after walking its provenance chain to
 // the primary post and dropping anything authored (or delivered) by a blocked or muted identity, or
 // carrying a blocked or muted hashtag (R18, D12).
@@ -99,7 +103,7 @@ func (service *Following) SaveNewsItem(session data.Session, following *model.Fo
 	// RULE: Crawl only when this save brought something new.  A poll re-reads the same outbox
 	// items every cycle, and re-crawling them repeats every request for nothing (BUG-183).
 	isReply := (newsItem.Origin.Type == model.OriginTypeReply) // nolint:scopeguard (readability)
-	isFresh := !ascache.FromCache(document)                    // nolint:scopeguard (readability)
+	isFresh := isFreshDocument(document)                       // nolint:scopeguard (readability)
 
 	if !shouldCrawl(save, stateID, isReply, isFresh) {
 		return nil
@@ -243,6 +247,21 @@ func (service *Following) saveUniqueNewsItem(session data.Session, message model
 	return save, previousNewsItem.StateID, nil
 }
 
+// isFreshDocument returns TRUE if this server has never held the document before: it was not
+// served from the cache, and it did not replace an expired copy.
+func isFreshDocument(document streams.Document) bool {
+
+	if ascache.FromCache(document) {
+		return false
+	}
+
+	if ascache.SeenBefore(document) {
+		return false
+	}
+
+	return true
+}
+
 // shouldCrawl returns TRUE if a save brought something new enough to crawl the document's thread for
 func shouldCrawl(save newsItemSaveResult, stateID string, isReply bool, isFresh bool) bool {
 
@@ -257,7 +276,7 @@ func shouldCrawl(save newsItemSaveResult, stateID string, isReply bool, isFresh 
 	}
 
 	// RULE: An unchanged item is crawled only for a reply that is new to this server.  A poll
-	// re-reading its outbox serves every reply from the cache, which is what isFresh rules out.
+	// re-reading its outbox finds every reply cached or expired, which is what isFresh rules out.
 	if !isReply {
 		return false
 	}
