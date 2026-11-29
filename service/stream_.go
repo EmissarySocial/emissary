@@ -536,29 +536,29 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 	// RULE: Remove this Stream from the search index.  Keyed by URL, never by SearchResultID:
 	// the index is a projection of the Stream, so it holds no ID that a Stream can name.
 	if err := service.searchResultService.DeleteByURL(session, stream.URL); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting search result", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting search result", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related Children
 	if err := service.DeleteByParent(session, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting child streams", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting child streams", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related Attachments
 	if err := service.attachmentService.DeleteAll(session, model.AttachmentObjectTypeStream, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting attachments", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting attachments", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related Drafts
 	if err := service.draftService.Delete(session, stream, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting drafts", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting drafts", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related StreamSources.  A StreamSource is reached only through its Stream,
 	// so one left behind can never be seen or removed again -- while its webhook token keeps
 	// queueing syncs that reach the network and then fail on the Stream that is gone.
 	if err := service.streamSourceService.DeleteByStreamID(session, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting stream sources", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting stream sources", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete the Context Collection that this Stream owns.  A reply owns none: its `context`
@@ -569,7 +569,7 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 
 	// RULE: If this Stream is a reply, remove it from its parent's Replies collection (and refresh the count).
 	if err := service.RemoveReply(session, stream.InReplyTo, stream.ActivityPubURL()); err != nil {
-		derp.Report(derp.Wrap(err, location, "Removing reply from parent collection", stream, note))
+		derp.Report(derp.Wrap(err, location, "Removing reply from parent collection", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Remove this Stream from every other Collection that lists it, such as its thread's Context
@@ -579,7 +579,7 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 
 	// RULE: Delete Outbox Messages
 	if err := service.outboxService.DeleteByParentID(session, model.FollowerTypeStream, stream.StreamID); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting outbox messages", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting outbox messages", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete this Stream's Outbox2 activities
