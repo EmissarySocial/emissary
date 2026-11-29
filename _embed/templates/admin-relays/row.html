@@ -3,9 +3,9 @@
 	<!-- A label drawn as a button; a click on it opens the editor with the rest of the row. -->
 	<td class="nowrap text-lg">
 		{{- if .IsActive -}}
-			<i class="bi bi-check-circle-fill text-green"></i>
+			<i class="bi bi-check-circle-fill text-green" aria-label="Active"></i>
 		{{- else -}}
-			<i class="bi bi-circle-fill text-light-gray"></i>
+			<i class="bi bi-circle-fill text-light-gray" aria-label="Inactive"></i>
 		{{- end -}}
 	</td>
 	<td>

@@ -1,7 +1,7 @@
 <!-- What the relay's state means while it is on, as a row of the table in view.html and edit.html. -->
 {{- if ne "OFF" .StateID -}}
 	<tr>
-		<td scope="row" class="nowrap">Status</td>
+		<td class="nowrap">Status</td>
 		<td>
 			<span class="bold">{{.StateLabel}}.</span>
 			{{- if eq "PENDING" .StateID }}
