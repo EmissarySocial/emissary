@@ -93,6 +93,17 @@ Setup routes (`setup_*.go`) are registered only in setup mode, behind `mw.Localh
 
 hannibal's `Document.Get` on a string value treats the string as an id and loads it through the document's client before reading the key; only `Get("id")` is exempt. So `activity.Object().Actor()`, `.ActorID()`, `.Type()` and the like each make an outbound request whenever the object arrived as a URL rather than embedded. A validator that only means to look at what the client sent must skip string values first (`IsString()`), as `requireUndoActorMatches` ([../service/outbox2.go](../service/outbox2.go)) does, or it fetches on behalf of whoever posted the activity. Its test proves this with a client that counts every `Load`.
 
+## An inbox handler never answers with a third party's load error
+
+A delivery's status tells the sending server whether to retry, so it can only describe the delivery. A boost or like names a post on a third server, and when that post will not load, nothing the sender does can change it. Returning the load error also rolls the transaction back, which removes the `InboxActivity` row, so the duplicate check never recognizes the redelivery. Mastodon then repeats it up to 16 times over two to three days (BUG-350).
+
+`inbox_LikeOrAnnounce` ([activitypub_user/inbox_like_any.go](activitypub_user/inbox_like_any.go)) therefore accepts the delivery and publishes `service.TaskReceiveReaction`, which loads the post on the queue's own retries and fills the newsfeed. Two limits hold:
+
+- **A post on this server still returns the error.** That failure is Emissary's own, and the response counts written by `AddResponseCollectionItem` depend on it. `inbox_CanDeferObject` draws the line.
+- **Only the newsfeed waits for the post.** A reaction from an actor who is not followed, or who is muted, queues nothing.
+
+`inbox_CreateOrUpdate` still makes the opposite call for a Create whose object is a bare URL, and relies on the sender's retry. Change both handlers together or neither.
+
 ## `/.proxy` serves anonymous visitors, but only actors
 
 CamperJS loads a visitor's actor through `/.proxy`, because a browser cannot sign a request and pixelfed.social sends no CORS header on actors. Mastodon refuses unsigned actor fetches on mastodon.social today, and from 5.0 on every server that leaves `AUTHORIZED_FETCH` unset (its new `actors` mode, mastodon/mastodon#40283). So `PostProxyURL` ([proxy.go](proxy.go)) has two paths. A signed-in User loads any document, signed with their own key, as before. An anonymous caller is signed by the application actor, refused anything that is not an actor, and forwarded as `Forwarded`, `X-Forwarded-For`, and `X-Forwarded-User-Agent`.

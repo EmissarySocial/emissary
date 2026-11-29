@@ -137,6 +137,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ReceiveActivityPub-Move":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubMove)
 
+	case service.TaskReceiveReaction:
+		return WithSession(consumer.serverFactory, args, ReceiveActivityPubReaction)
+
 	case "ReconcileStripeSubscriptions":
 		return WithFactory(consumer.serverFactory, args, ReconcileStripeSubscriptions)
 

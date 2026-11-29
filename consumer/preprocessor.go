@@ -86,6 +86,10 @@ func PreProcessor(task *queue.Task) error {
 	case "ReceiveActivityPub-Add":
 		task.Priority = 64
 
+	// A boost or like whose post could not be loaded on delivery. Signed, so it waits in storage.
+	case service.TaskReceiveReaction:
+		task.Priority = 64
+
 	case "RepairStripeConnect", "ReconcileStripeSubscriptions":
 		task.Priority = 64
 

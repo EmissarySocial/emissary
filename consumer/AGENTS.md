@@ -72,6 +72,12 @@ A missing case in `PreProcessor` is silent: the name falls through, `Priority` k
 
 It is published by `Attachment.Delete`, so it exists only once the delete has committed (see [../service/AGENTS.md](../service/AGENTS.md)). It runs through `WithFactory` and a plain session, as `SyncStreamSourceAttachment` does: it writes no record, and a storage call can outlast MongoDB's 60-second transaction limit. A storage failure is `Error`, because the handler is safe to repeat. Its priority is 512, which also keeps it in the database, where a restart cannot lose it.
 
+## `ReceiveActivityPub-Reaction` loads past the failure memo, and ends quietly
+
+The inbox publishes this task when a boost or like names a post that would not load (BUG-350, and [handler/AGENTS.md](../handler/AGENTS.md)). It runs seconds after that failed attempt, while `ascache`'s failure memo still answers a normal read with a 502 that carries no response. So the task loads with `ascache.WithWriteOnly()`, which skips the memo, and can tell a web page from an outage.
+
+`reactionLoadResult` follows the Success-not-Failure rule above: a 429 is rescheduled, a 4xx or a 2xx that is not ActivityPub ends the task as a success, and anything else is a `queue.Error` on turbine's default retries, about four hours. A boost whose post's server stays down longer than that is lost, by decision (Ben, 2026-11-28). The task loads its own Following instead of using `WithFollowing`, because a Following deleted since the delivery must end the task and not retry it.
+
 ## New tasks need a case in `PreProcessor` too
 
 [preprocessor.go](preprocessor.go) assigns a priority only when `task.Priority == -1`. `Consumer.OnPublish` runs it on every task that enters the queue, which is the only thing that applies the table: from 2026-09-19 (`7faddd0cf`) until 2026-11-26 the hook returned nil, so every task ran at the queue's default of 16 and none waited in storage. `TestConsumer_PrioritiesReachTheQueue` publishes through a real queue to pin the wiring. Priorities ≤ 32 may run immediately when the queue is idle; anything at 64 or above is always written to storage first. A delivery-style task without a case here gets no tuned priority, and a task whose name is not in the [consumer.go](consumer.go) switch returns `queue.Ignored()` silently — renaming a task name (or its argument names) strands already-queued rows unless a fallback drains them, which is exactly why the `"host"` fallback exists.

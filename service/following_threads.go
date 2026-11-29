@@ -48,6 +48,10 @@ type primaryPostWalk struct {
 	seen        map[string]bool
 }
 
+// TaskReceiveReaction is the queue task that loads the post named by a Like, Dislike, or Announce
+// and adds it to a follower's newsfeed
+const TaskReceiveReaction = "ReceiveActivityPub-Reaction"
+
 // SaveNewsItem adds/updates a NewsItem for a followed document, after walking its provenance chain to
 // the primary post and dropping anything authored (or delivered) by a blocked or muted identity, or
 // carrying a blocked or muted hashtag (R18, D12).

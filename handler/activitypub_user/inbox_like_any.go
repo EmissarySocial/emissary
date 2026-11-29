@@ -5,9 +5,13 @@ import (
 
 	"github.com/EmissarySocial/emissary/handler/activitypub"
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/turbine/queue"
 	"github.com/rs/zerolog/log"
 )
 
@@ -70,8 +74,9 @@ func inbox_LikeOrAnnounce(context Context, activity streams.Document) error {
 	// Load the original ActivityStream document being Liked/Announced (which also adds it to the cache)
 	document, err := activity.Object().Load()
 
+	// RULE: Another server's failure to serve the post is never the answer to this delivery
 	if err != nil {
-		return derp.Wrap(err, location, "Loading ActivityStream document", activity.Object().ID())
+		return inbox_ReactionWithoutObject(context, activity, following, disposition, err)
 	}
 
 	// Add the activity into the ActivityStream cache (for statistics)
@@ -100,6 +105,60 @@ func inbox_LikeOrAnnounce(context Context, activity streams.Document) error {
 
 	// Success.
 	return nil
+}
+
+// inbox_ReactionWithoutObject accepts a Like/Dislike/Announce whose object could not be loaded from
+// another server, and queues the load so that its newsfeed item can still arrive.
+func inbox_ReactionWithoutObject(context Context, activity streams.Document, following *model.Following, disposition model.RuleDisposition, loadError error) error {
+
+	const location = "handler.activitypub_user.inbox_ReactionWithoutObject"
+
+	objectID := activity.Object().ID()
+
+	// RULE: A post on this server that cannot be loaded is our own failure, and stays an error
+	if !inbox_CanDeferObject(context.factory.Host(), objectID) {
+		return derp.Wrap(loadError, location, "Loading ActivityStream document", objectID)
+	}
+
+	// Add the activity into the ActivityStream cache (for statistics)
+	if err := context.factory.ActivityStream().Save(activity); err != nil {
+		return derp.Wrap(err, location, "Saving activity", activity.ID())
+	}
+
+	// RULE: Only the newsfeed needs the post, and only a followed, unmuted actor reaches the newsfeed
+	if (following == nil) || disposition.IsMuted() {
+		return nil
+	}
+
+	// Load the post in the background. The signature collapses redeliveries of this activity.
+	postcommit.Publish(
+		context.session,
+		context.factory.Queue(),
+		service.TaskReceiveReaction,
+		mapof.Any{
+			"hostname":    context.factory.Hostname(),
+			"userId":      context.user.UserID.Hex(),
+			"followingId": following.FollowingID.Hex(),
+			"url":         objectID,
+			"originType":  getOriginType(activity.Type()),
+		},
+		queue.WithSignature(service.TaskReceiveReaction+":"+context.factory.Hostname()+":"+context.user.UserID.Hex()+":"+activity.ID()),
+	)
+
+	// Accepted. The post can catch up later.
+	return nil
+}
+
+// inbox_CanDeferObject returns TRUE if an object that failed to load is hosted by another server,
+// which makes the failure that server's and not this delivery's.
+func inbox_CanDeferObject(host string, objectID string) bool {
+
+	// RULE: An activity that names no object has nothing to load later
+	if objectID == "" {
+		return false
+	}
+
+	return !activitypub.IsSameOrigin(host, objectID)
 }
 
 // isMessageAllowed decides whether an inbound activity is allowed into this User's inbox, per D8.
