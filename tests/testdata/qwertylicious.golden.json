@@ -817,7 +817,7 @@
 				}
 			}
 		},
-		"template:admin-relays/edit/0:as-modal.SubSteps/1:if.Otherwise/1:edit": {
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Otherwise/1:edit": {
 			"fields": [
 				"isActive (toggle, schema.Boolean)"
 			],
@@ -847,7 +847,7 @@
 				}
 			}
 		},
-		"template:admin-relays/edit/0:as-modal.SubSteps/1:if.Then/1:edit": {
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Then/1:edit": {
 			"fields": [
 				"isActive (toggle, schema.Boolean)",
 				"label (text, schema.String)"
