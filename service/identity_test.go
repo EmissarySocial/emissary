@@ -7,6 +7,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/data/option"
@@ -507,6 +508,27 @@ func TestSendGuestCode_UnknownActorFails(t *testing.T) {
 	// An unrecognized identifier type never reaches the network
 	require.Error(t, service.SendGuestCode(session, nil, "BOGUS", "whatever"))
 	require.Equal(t, 1, loader.calls)
+}
+
+// TestSendGuestCode_ErrorCarriesNoCode verifies that a guest code email that fails to send names
+// neither the sign-in code nor the address it was for
+func TestSendGuestCode_ErrorCarriesNoCode(t *testing.T) {
+
+	// BUG-006014: the error carried a working sign-in code, and three callers report it to ErrorLog
+	serverEmail := testServerEmail()
+	serverEmail.emails["user-guest-code"] = loadEmbeddedEmail(t, "email-guest-code", "user-guest-code")
+
+	service, session := newIdentityTestService(&stubActorLoader{})
+	service.emailService = &DomainEmail{serverEmail: &serverEmail, domainService: &Domain{}}
+
+	// No SMTP connection is configured, so the send fails
+	err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, "sarah@connor.example")
+
+	require.Error(t, err)
+	secretcheck.RequireAbsent(t, err, "sarah@connor.example")
+
+	// The test never sees the code, but every JWT begins with eyJ, the base64 of `{"`
+	secretcheck.RequireAbsent(t, err, "eyJ")
 }
 
 /******************************************

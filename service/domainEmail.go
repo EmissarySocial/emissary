@@ -241,7 +241,7 @@ func (service *DomainEmail) SendGuestCode(identifier string, token string) error
 			"Token": token,
 		},
 	); err != nil {
-		return derp.Wrap(err, location, "Sending guest code to: "+identifier)
+		return derp.Wrap(err, location, "Sending guest code")
 	}
 
 	// Woot!

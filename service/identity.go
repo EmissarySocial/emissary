@@ -514,11 +514,12 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 		guestCode, err := service.makeGuestCode(nil, identifierType, identifierValue)
 
 		if err != nil {
-			return derp.Wrap(err, location, "Creating Guest Code", identifierValue)
+			return derp.Wrap(err, location, "Creating Guest Code", identifierType)
 		}
 
+		// RULE: Never attach the code or the address; ErrorLog stores both, and the code signs in
 		if err := service.emailService.SendGuestCode(identifierValue, guestCode); err != nil {
-			return derp.Wrap(err, location, "Sending Guest Code", identifierValue, guestCode)
+			return derp.Wrap(err, location, "Sending Guest Code", identifierType)
 		}
 
 		return nil
@@ -542,7 +543,7 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 		}
 
 		if err := service.sendGuestCode_ActivityPub(session, identifierValue, actor.ID(), guestCode); err != nil {
-			return derp.Wrap(err, location, "Sending Guest Code", identifierValue, guestCode)
+			return derp.Wrap(err, location, "Sending Guest Code", actor.ID())
 		}
 
 		return nil
