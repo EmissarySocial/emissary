@@ -118,7 +118,7 @@ func (service *Privilege) Save(session data.Session, privilege *model.Privilege,
 
 	// RULE: Validate the CircleID for this Privilege
 	if err := service.validateCircle(session, privilege); err != nil {
-		return derp.Wrap(err, location, "Validating Circle for Privilege", privilege)
+		return derp.Wrap(err, location, "Validating Circle for Privilege", "privilegeID: "+privilege.PrivilegeID.Hex())
 	}
 
 	// Save the privilege to the database
@@ -515,23 +515,21 @@ func (service *Privilege) maybeCreateIdentity(session data.Session, privilege *m
 	return nil
 }
 
-// validateCircle confirms that this Privilege names a real Circle, and copies its denormalized values
+// validateCircle confirms that this Privilege names a Circle its own User owns, and copies the
+// Circle's denormalized values
 func (service *Privilege) validateCircle(session data.Session, privilege *model.Privilege) error {
 
 	const location = "service.Privilege.validateCircle"
 
-	// If this privilege already has a CircleID, then we're done.
+	// RULE: A CircleID must name a Circle that belongs to this Privilege's User, on every save.
 	if !privilege.CircleID.IsZero() {
 
-		if privilege.Name == "" {
-
-			circle := model.NewCircle()
-			if err := service.circleService.LoadByID(session, privilege.UserID, privilege.CircleID, &circle); err != nil {
-				return derp.Wrap(err, location, "Loading Circle by ID", privilege.CircleID)
-			}
-
-			privilege.SetCircleInfo(&circle)
+		circle := model.NewCircle()
+		if err := service.circleService.LoadByID(session, privilege.UserID, privilege.CircleID, &circle); err != nil {
+			return derp.Wrap(err, location, "Loading Circle by ID", "circleID: "+privilege.CircleID.Hex())
 		}
+
+		privilege.SetCircleInfo(&circle)
 		return nil
 	}
 
