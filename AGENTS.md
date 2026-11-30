@@ -16,6 +16,12 @@ Runtime errors are reported to MongoDB by [tools/derp-mongo](tools/derp-mongo/RE
 
 **One server's restart or config reload leaves the others unchanged.** A stale template, a cached value, or an old setting can keep serving from the servers that were not restarted.
 
+## New behavior goes in the service layer, and a new pipeline step is the last resort
+
+**Add new functionality as a service method, and add a new action step only when a Template cannot reach the behavior any other way.** A service method serves every handler, queue consumer, and step, while logic inside a step serves only Template pipelines. A step also touches four places in two packages plus [STEPS.md](model/step/STEPS.md) (see [build/AGENTS.md](build/AGENTS.md)), and its `do:` name is never private: templates outside this repository use it (qwertylicious uses 63 of them), and a Template that names a removed step fails to load with "Unrecognized step type".
+
+**A step is justified only when the Template author must control something about it:** where it runs in the pipeline, arguments that differ between Templates, or a form it renders on GET. A step whose `Post` would only check the request and call one service method means the behavior belongs in the service, reached through a step that already exists, such as a service `Save` that reacts to a field written by `set-data` and stored by `save`.
+
 ## Never re-purpose an upgrade slot number
 
 [queries/upgrade.go](queries/upgrade.go) holds an ordered slice of `upgrades.VersionN` functions, and **the slice index is the `databaseVersion` written to each Domain record**. A deployed server that already recorded version N will never re-run slot N, so changing what slot N does silently skips the migration on every existing install while running it on new ones. Only ever append a new slot; to fix a bad migration, add the correction as the next slot.
