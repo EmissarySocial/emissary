@@ -394,6 +394,22 @@ func (s identityFakeSession) Context() context.Context { return s.ctx }
 // Close implements the data.Session interface. The stub holds no resources to release.
 func (s identityFakeSession) Close() {}
 
+// unreachableServerLocation is the location of every error that unreachableServer returns
+const unreachableServerLocation = "service.unreachableServer"
+
+// unreachableServer is a data.Server whose database can never be reached
+type unreachableServer struct{}
+
+// Session implements the data.Server interface, and always fails
+func (unreachableServer) Session(context.Context) (data.Session, error) {
+	return nil, derp.Internal(unreachableServerLocation, "Database is unreachable")
+}
+
+// WithTransaction implements the data.Server interface, and always fails
+func (unreachableServer) WithTransaction(context.Context, data.TransactionCallbackFunc) (any, error) {
+	return nil, derp.Internal(unreachableServerLocation, "Database is unreachable")
+}
+
 // newIdentityTestService returns an Identity service backed by in-memory fakes and the given actors
 func newIdentityTestService(loader *stubActorLoader) (*Identity, identityFakeSession) {
 
@@ -510,25 +526,48 @@ func TestSendGuestCode_UnknownActorFails(t *testing.T) {
 	require.Equal(t, 1, loader.calls)
 }
 
-// TestSendGuestCode_ErrorCarriesNoCode verifies that a guest code email that fails to send names
-// neither the sign-in code nor the address it was for
+// TestSendGuestCode_ErrorCarriesNoCode verifies that a guest code that cannot be created or sent
+// names neither the sign-in code nor the address it was for
 func TestSendGuestCode_ErrorCarriesNoCode(t *testing.T) {
 
 	// BUG-006014: the error carried a working sign-in code, and three callers report it to ErrorLog
-	serverEmail := testServerEmail()
-	serverEmail.emails["user-guest-code"] = loadEmbeddedEmail(t, "email-guest-code", "user-guest-code")
+	const address = "sarah@connor.example"
 
-	service, session := newIdentityTestService(&stubActorLoader{})
-	service.emailService = &DomainEmail{serverEmail: &serverEmail, domainService: &Domain{}}
+	// requireNoCode checks one error for the address and for any sign-in code
+	requireNoCode := func(t *testing.T, err error) {
+		t.Helper()
+		require.Error(t, err)
+		secretcheck.RequireAbsent(t, err, address)
 
-	// No SMTP connection is configured, so the send fails
-	err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, "sarah@connor.example")
+		// The test never sees the code, but every JWT begins with eyJ, the base64 of `{"`
+		secretcheck.RequireAbsent(t, err, "eyJ")
+	}
 
-	require.Error(t, err)
-	secretcheck.RequireAbsent(t, err, "sarah@connor.example")
+	t.Run("an email that fails to send", func(t *testing.T) {
+		serverEmail := testServerEmail()
+		serverEmail.emails["user-guest-code"] = loadEmbeddedEmail(t, "email-guest-code", "user-guest-code")
 
-	// The test never sees the code, but every JWT begins with eyJ, the base64 of `{"`
-	secretcheck.RequireAbsent(t, err, "eyJ")
+		service, session := newIdentityTestService(&stubActorLoader{})
+		service.emailService = &DomainEmail{serverEmail: &serverEmail, domainService: &Domain{}}
+
+		// No SMTP connection is configured, so the send fails
+		err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, address)
+		requireNoCode(t, err)
+		require.Equal(t, "service.DomainEmail.Send", derp.Location(derp.RootCause(err)))
+	})
+
+	t.Run("a code that cannot be signed", func(t *testing.T) {
+		service, session := newIdentityTestService(&stubActorLoader{})
+
+		// The signing key can be neither loaded nor stored, so no code is minted
+		jwtService := NewJWT()
+		jwtService.Refresh(unreachableServer{})
+		service.jwtService = &jwtService
+
+		err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, address)
+		requireNoCode(t, err)
+		require.Equal(t, unreachableServerLocation, derp.Location(derp.RootCause(err)))
+	})
 }
 
 /******************************************

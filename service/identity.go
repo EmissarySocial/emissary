@@ -613,7 +613,7 @@ func (service *Identity) makeGuestCode(identity *model.Identity, identifierType 
 	token, err := service.jwtService.NewToken(claims)
 
 	if err != nil {
-		return "", derp.Wrap(err, location, "Creating JWT token for Guest Code", identifier)
+		return "", derp.Wrap(err, location, "Creating JWT token for Guest Code", identifierType)
 	}
 
 	// Fantastic.
