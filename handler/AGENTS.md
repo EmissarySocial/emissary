@@ -77,6 +77,12 @@ Both outbox collections and both single-activity GETs read `service.Outbox2` and
 
 Stripe does not verify customer emails, so `GetCheckoutResponse` ([checkout.go](checkout.go)) must never reach `Steranko.SetCookie` when its only identity evidence is the email Stripe reported — that would be an account takeover of any pre-existing Identity on that address. A buyer already signed in as the Privilege's Identity is redirected to `/@guest`; anyone else gets a guest-code (OTP) email and the `checkout-claim` page. The ONLY handler that sets a guest cookie is `GetIdentitySigninWithJWT` ([identity.go](identity.go)), which requires the signed OTP link. `GetCheckout` locks `customerEmail` to a signed-in guest's verified address so they cannot purchase under a different email.
 
+## The Stripe signup webhook answers a failure with an error, so Stripe sends the event again
+
+`PostSignupWebhook` ([stripe/signup.go](stripe/signup.go)) acknowledges with a 200 only an event it applied or one it ignores on purpose. A subscription event that cannot be applied returns its error, the transaction rolls back, and Stripe retries for up to three days (Ben, 2026-11-30). Until then the handler reported the failure and answered 200, so one failed Stripe API call lost a paid signup for good. Applying an event twice is safe: the User is found by the Stripe customer ID, and the group changes are sets.
+
+The filter is `isSubscriptionEvent`, tested against stripe-go's own event names. From 2025-05-05 to 2026-11-30 it read `"customer.product."`, a family Stripe does not have, so every event was acknowledged and dropped (BUG-207 item 3). A cancellation for a customer with no User is still a 200; any other failure to load that User is an error.
+
 ## The /@:userId/sse route is a deprecated alias — leave it unguarded
 
 `ServerSentEvent_Me` ([sse.go](sse.go)) never reads the `:userId` param; it streams the signed-in User's events from the auth cookie, so the alias cannot leak another user's stream. Do NOT add an ownership check that 404s on mismatch: the 404 is itself a logged error, and the alias exists precisely to stop the log flood from stale pages that reconnect forever (an old tab after switching accounts triggers it constantly). Remove the alias route in [../server.go](../server.go) only once pre-move pages and third-party skins have aged out.

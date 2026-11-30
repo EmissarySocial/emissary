@@ -17,6 +17,9 @@ import (
 	"github.com/stripe/stripe-go/v78/webhook"
 )
 
+// signupMaxBodyBytes caps the webhook body that PostSignupWebhook reads, matching handler/stripe.go
+const signupMaxBodyBytes = 65535
+
 // PostSignupWebhook receives and verifies a Stripe subscription webhook, then applies it to the signing-up User
 func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session data.Session, readOnlyDomain *model.Domain) error {
 
@@ -44,8 +47,8 @@ func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session 
 	////////////////////////////////
 	// 2. READ DATA FROM THE WEBHOOK
 
-	// Read the request body
-	payload, err := io.ReadAll(ctx.Request().Body)
+	// RULE: Read a bounded body, because this route is public and the signature is checked afterward
+	payload, err := io.ReadAll(io.LimitReader(ctx.Request().Body, signupMaxBodyBytes))
 
 	if err != nil {
 		return derp.Wrap(err, location, "Reading request body")
@@ -59,24 +62,28 @@ func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session 
 		return derp.Wrap(err, location, "Verifying webhook signature")
 	}
 
-	// Require that the event is a "product" event
-	eventType := string(event.Type)
-
-	if !strings.HasPrefix(eventType, "customer.product.") {
-		log.Trace().Str("event", eventType).Msg("Ignoring Stripe Webhook")
-		return nil
+	// Every other event is acknowledged and ignored
+	if !isSubscriptionEvent(event.Type) {
+		log.Trace().Str("event", string(event.Type)).Msg("Ignoring Stripe Webhook")
+		return ctx.NoContent(http.StatusOK)
 	}
 
-	log.Trace().Str("event", eventType).Msg("Processing Stripe Webhook")
+	log.Trace().Str("event", string(event.Type)).Msg("Processing Stripe Webhook")
 
 	////////////////////////////////
-	// 3. DRAW THE REST OF THE OWL HERE
-	// Moved to an async function so that our Webhook will respond to the server quickly.
-	// Whatever else happens, it's on us from here on out.
-	derp.Report(finishWebhook(factory, session, restrictedKey, event))
+	// 3. APPLY THE EVENT TO THE USER
 
-	// Success?
+	// RULE: A failure is returned, not reported, so that Stripe gets an error and sends the event again
+	if err := finishWebhook(factory, session, restrictedKey, event); err != nil {
+		return derp.Wrap(err, location, "Applying subscription event", event.ID, string(event.Type))
+	}
+
 	return ctx.NoContent(http.StatusOK)
+}
+
+// isSubscriptionEvent returns TRUE if the event reports a change to a customer's subscription
+func isSubscriptionEvent(eventType stripe.EventType) bool {
+	return strings.HasPrefix(string(eventType), "customer.subscription.")
 }
 
 // finishWebhook applies a verified Stripe subscription event to the matching User record
@@ -88,7 +95,7 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	subscription := stripe.Subscription{}
 
 	if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
-		return derp.Wrap(err, "handler.getProduct", "Unmarshalling event data")
+		return derp.Wrap(err, location, "Unmarshalling event data", event.ID)
 	}
 
 	// This is the price that was paid, but it doesn't include the metadata we need.
@@ -97,7 +104,7 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	price := getSubscriptionPrice(&subscription)
 
 	if price == nil {
-		return derp.BadRequest(location, "No price found in subscription", subscription)
+		return derp.BadRequest(location, "No price found in subscription", subscription.ID)
 	}
 
 	if err := loadStripeProduct(restrictedKey, price.Product); err != nil {
@@ -116,7 +123,7 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 
 		// Try to load/create the user
 		if err := loadOrCreateUser(userService, session, restrictedKey, subscription.Customer, &user); err != nil {
-			return derp.Wrap(err, location, "Creating customer", subscription.Customer)
+			return derp.Wrap(err, location, "Creating customer", subscription.ID)
 		}
 
 		// Add the user to the designated groups
@@ -131,9 +138,14 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	// Otherwise, CANCEL the user's subscription
 	default:
 
-		// If the user doesn't exists, then we don't have to cancel their access here.
+		// If the user doesn't exist, then we don't have to cancel their access here.
 		if err := loadUser(userService, session, subscription.Customer, &user); err != nil {
-			return nil
+
+			if derp.IsNotFound(err) {
+				return nil
+			}
+
+			return derp.Wrap(err, location, "Loading user to cancel", subscription.ID)
 		}
 
 		// Since this subscription is no longer active, remove the user from the designated groups
