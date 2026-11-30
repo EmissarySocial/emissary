@@ -625,6 +625,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -633,6 +636,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -675,6 +681,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -683,6 +692,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -2769,6 +2781,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2783,6 +2796,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2797,6 +2811,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2809,12 +2824,14 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
+						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2831,6 +2848,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2843,6 +2861,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2918,6 +2937,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2932,6 +2952,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2946,6 +2967,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2958,12 +2980,14 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
+						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2980,6 +3004,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2992,6 +3017,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -7979,6 +8005,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -7987,6 +8016,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8321,6 +8353,39 @@
 				"typical": {}
 			}
 		},
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
+			"fields": [
+				"status (hidden, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"status": "string "
+					},
+					"types": {
+						"status": "string"
+					}
+				},
+				"empty": {
+					"changes": {
+						"status": "string "
+					},
+					"types": {
+						"status": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"status": "string"
+					}
+				},
+				"typical": {
+					"types": {
+						"status": "string"
+					}
+				}
+			}
+		},
 		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
 			"fields": [
 				"behavior (select, schema.String)",
@@ -8529,6 +8594,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8538,6 +8606,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8586,6 +8657,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8595,6 +8669,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8643,6 +8720,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8652,6 +8732,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
