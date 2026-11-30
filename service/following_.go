@@ -611,6 +611,12 @@ func (service *Following) Move(session data.Session, following *model.Following,
 		return nil
 	}
 
+	// RULE: R11 -- a BLOCKED Following stays where it is.  Resetting it to NEW would pass Save's
+	// refusal and follow the blocked actor at its new address (BUG-157).
+	if following.Status == model.FollowingStatusBlocked {
+		return nil
+	}
+
 	// Reset this Following record to connect to the new URL
 	following.ProfileURL = targetURL
 	following.Status = model.FollowingStatusNew
