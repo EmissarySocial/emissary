@@ -120,6 +120,12 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 
 	const location = "service.Rule.Save"
 
+	// RULE: Every stored Rule has an action.  The schema cannot require it, because a form must
+	// be able to clear the action of a Rule that its pipeline is about to delete.
+	if rule.Action == "" {
+		return derp.Validation("Choose Label, Mute, or Block for this rule.")
+	}
+
 	// Validate the value before saving
 	if _, err := service.Schema().Validate(rule); err != nil {
 		return derp.Wrap(err, location, "Validating Rule", rule)
