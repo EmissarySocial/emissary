@@ -1613,6 +1613,8 @@ Re-ranks a set of records from a form POST containing a `keys` array of ObjectID
 
 With `direction: "asc"`, the posted records are numbered 1, 2, 3, and so on. With `direction: "desc"`, they are numbered down from the highest rank among them, so the first record keeps the top rank. That lets a list shown highest-rank-first post only its loaded pages, as an infinite scroll does, without moving the records below them.
 
+The step sorts only records that belong to the page it runs on. On a Stream it sorts that Stream's children, on the admin navigation page it sorts the top-level Streams, and for Folders it sorts the signed-in User's own. A posted key outside that set halts the step with a 404 before anything is saved, and any other model is refused.
+
 **Attributes**
 
 | Attribute | Description |
