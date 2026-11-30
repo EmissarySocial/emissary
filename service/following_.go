@@ -155,13 +155,6 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	const location = "service.Following.Save"
 
-	// RULE: A BLOCKED Following is read-only.  R11 makes re-following an explicit decision that
-	// goes through Follow(), never a side effect of saving a folder name.  Block() writes
-	// through the collection directly, so this gate does not touch the cleanup path.
-	if following.Status == model.FollowingStatusBlocked {
-		return derp.Validation("You have blocked this account. Remove the block rule to edit or resume this follow.")
-	}
-
 	// Default following behavior
 	if following.Behavior == "" {
 		following.Behavior = model.FollowingBehaviorPostsAndReplies
@@ -884,10 +877,8 @@ func (service *Following) SetStatusFailure(session data.Session, following *mode
 	return nil
 }
 
-// Block suspends a Following that a BLOCK rule now covers (R8): it sends the Undo/Follow
-// (enqueued, delivered post-commit), then marks the row BLOCKED so polling stops. The row is
-// kept, never auto-resumed -- the blocked Following is the one-click re-follow affordance, and
-// re-following runs the normal Connect flow.
+// Block suspends a Following that a BLOCK rule now covers (R8): it sends the Undo/Follow, then
+// marks the row BLOCKED so polling stops.  The row is kept until its owner saves it as DO-RESUME.
 func (service *Following) Block(session data.Session, following *model.Following) error {
 
 	const location = "service.Following.Block"

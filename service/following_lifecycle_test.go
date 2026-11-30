@@ -10,6 +10,7 @@ import (
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // These tests trace one Following through the status changes that
@@ -241,68 +242,40 @@ func TestFollowingLifecycle_BlockOverridesEveryHealthStatus(t *testing.T) {
 }
 
 /******************************************
- * Trace: a request that saves or resumes
+ * Trace: a request that asks to follow again
  ******************************************/
 
-// TestFollowingLifecycle_SaveRefusesBlocked traces a POST to following-edit for a BLOCKED record:
-// the service refuses before it validates, reads, or writes anything (§1.8).
-func TestFollowingLifecycle_SaveRefusesBlocked(t *testing.T) {
+// TestFollowingLifecycle_DoResumeIsRefusedWhileBlocked traces "Follow Again" on a record whose
+// block rule still exists: Save refuses before it reads a Folder or writes anything (R11).
+func TestFollowingLifecycle_DoResumeIsRefusedWhileBlocked(t *testing.T) {
 
-	// Every dependency is nil, so reaching any of them would panic
-	service, session, collection := newLifecycleService()
+	// Every other dependency is nil, so reaching one would panic
+	service, _, collection := newLifecycleService()
+	userID := primitive.NewObjectID()
+
+	ruleService, session := newRuleService(&ruleStore{records: []model.RuleSummary{
+		summaryRule(userID, model.RuleTypeActor, model.RuleActionBlock, blockedActorURL),
+	}})
+	service.ruleService = ruleService
 
 	following := model.NewFollowing()
-	following.Status = model.FollowingStatusBlocked
+	following.CreateDate = lifecycleDay
+	following.UserID = userID
+	following.FolderID.Set(primitive.NewObjectID())
+	following.URL = blockedActorURL
+	following.ProfileURL = blockedActorURL
+	following.Status = model.FollowingStatusDoResume
 
-	err := service.Save(session, &following, "Edited by the owner")
+	err := service.Save(session, &following, "Follow Again")
 
-	require.Error(t, err)
 	require.Equal(t, http.StatusUnprocessableEntity, derp.ErrorCode(err))
-	require.Equal(t, "You have blocked this account. Remove the block rule to edit or resume this follow.", derp.Message(err))
+	require.Equal(t, "You have blocked this account. Remove the block rule before following it.", derp.Message(err))
 	require.Empty(t, collection.saved)
 }
 
-// TestFollowingLifecycle_ObjectSaveRefusesBlocked confirms that the `save` step's entry point
-// reaches the same refusal (§1.8).
-func TestFollowingLifecycle_ObjectSaveRefusesBlocked(t *testing.T) {
-
-	service, session, collection := newLifecycleService()
-
-	following := model.NewFollowing()
-	following.Status = model.FollowingStatusBlocked
-
-	err := service.ObjectSave(session, &following, "Edited by the owner")
-
-	require.Equal(t, http.StatusUnprocessableEntity, derp.ErrorCode(err))
-	require.Empty(t, collection.saved)
-}
-
-// TestFollowingLifecycle_ResumeIgnoresEveryOtherStatus confirms that Resume acts on BLOCKED
-// alone, so a re-follow of a FAILURE, PAUSED, or GONE record through Follow() changes nothing.
-func TestFollowingLifecycle_ResumeIgnoresEveryOtherStatus(t *testing.T) {
-
-	for _, status := range everyFollowingStatus() {
-
-		if status == model.FollowingStatusBlocked {
-			continue
-		}
-
-		// Every dependency is nil, so reaching the rules or the network would panic
-		service, session, collection := newLifecycleService()
-
-		following := model.NewFollowing()
-		following.Method = model.FollowingMethodActivityPub
-		following.Status = status
-
-		require.NoError(t, service.Resume(session, &following), status)
-		require.Equal(t, status, following.Status)
-		require.Empty(t, collection.saved, status)
-	}
-}
-
-// TestFollowingLifecycle_SchemaRefusesBlockedFromAForm confirms that no form can write BLOCKED,
-// while every health status passes (§2.2, D6).
-func TestFollowingLifecycle_SchemaRefusesBlockedFromAForm(t *testing.T) {
+// TestFollowingLifecycle_SchemaAcceptsEveryStatus confirms that a form can write every status,
+// DO-RESUME and BLOCKED included, and nothing outside the vocabulary.
+func TestFollowingLifecycle_SchemaAcceptsEveryStatus(t *testing.T) {
 
 	service := NewFollowing()
 	schema := service.Schema()
@@ -310,14 +283,30 @@ func TestFollowingLifecycle_SchemaRefusesBlockedFromAForm(t *testing.T) {
 	for _, status := range everyFollowingStatus() {
 
 		following := model.NewFollowing()
-		err := schema.Set(&following, "status", status)
 
-		if status == model.FollowingStatusBlocked {
-			require.Error(t, err)
-			continue
-		}
-
-		require.NoError(t, err, status)
+		require.NoError(t, schema.Set(&following, "status", status), status)
 		require.Equal(t, status, following.Status)
 	}
+
+	following := model.NewFollowing()
+	require.Error(t, schema.Set(&following, "status", "WAT"))
+}
+
+// TestFollowingLifecycle_DisconnectSkipsBlocked pins that a BLOCKED Following owes no second
+// Undo: Block sent one, so deleting the record afterwards sends nothing.
+func TestFollowingLifecycle_DisconnectSkipsBlocked(t *testing.T) {
+
+	// The Outbox2 service is nil, so sending an Undo would panic
+	service := Following{}
+
+	following := model.NewFollowing()
+	following.Method = model.FollowingMethodActivityPub
+	following.Status = model.FollowingStatusBlocked
+
+	require.NotPanics(t, func() { service.Disconnect(nil, &following) })
+
+	// The same record in any other status does send one
+	following.Status = model.FollowingStatusSuccess
+
+	require.Panics(t, func() { service.Disconnect(nil, &following) })
 }

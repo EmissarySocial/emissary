@@ -44,7 +44,10 @@ func (service *Following) Follow(session data.Session, userID primitive.ObjectID
 		// RULE: a Following blocked by a (since-deleted) rule resumes only on an explicit
 		// re-follow like this one -- never automatically (R8)
 		if following.Status == model.FollowingStatusBlocked {
-			if err := service.Resume(session, &following); err != nil {
+
+			following.Status = model.FollowingStatusDoResume
+
+			if err := service.Save(session, &following, "Followed again"); err != nil {
 				return model.NewFollowing(), derp.Wrap(err, location, "Resuming blocked Following", following.FollowingID)
 			}
 		}
