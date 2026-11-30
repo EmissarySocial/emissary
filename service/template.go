@@ -979,6 +979,23 @@ func (service *Template) Load(templateID string) (model.Template, error) {
 	return model.NewTemplate(templateID, nil), derp.NotFound("sevice.Template.Load", "Template not found", templateID)
 }
 
+// DefaultOutboxTemplateID is the Template used for new objects that an outbox Template does not map
+const DefaultOutboxTemplateID = "outbox-message"
+
+// OutboxTemplateID returns the ID of the Template that an outbox Template uses for new objects of the given ActivityPub type
+func (service *Template) OutboxTemplateID(outboxTemplateID string, objectType string) string {
+
+	// Look up the type in the outbox Template's map. A missing outbox Template maps nothing.
+	if outboxTemplate, err := service.Load(outboxTemplateID); err == nil {
+		if templateID := outboxTemplate.OutboxMap[objectType]; templateID != "" {
+			return templateID
+		}
+	}
+
+	// Everything else becomes a plain short post
+	return DefaultOutboxTemplateID
+}
+
 /******************************************
  * Custom Queries
  ******************************************/
