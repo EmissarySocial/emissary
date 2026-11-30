@@ -462,7 +462,7 @@
 				{do:"as-modal", options:["class:medium"], steps:[
 					{do:"with-following", steps:[
 						{do:"view-html", file:"following-edit"}
-						// A BLOCKED Following is read-only: no form on GET, no save on POST (D6, R11)
+						// A BLOCKED Following shows no fields: its form can only ask to follow again (R11)
 						{do:"if", condition:"{{ne `BLOCKED` .Object.Status}}", then:[
 						{do:"set-data", from-url:["folderId"]}
 						{
@@ -502,6 +502,24 @@
 								]
 							}
 						},
+						{do:"save"}
+						], else:[
+						// DO-RESUME asks the save to connect again, which it refuses while a block rule remains
+						{
+							do:"edit"
+							options:[
+								"submit-label:Follow Again"
+								"saving-label:Following..."
+								"delete:/@me/settings/following-delete?followingId={{.ObjectID}}"
+								"delete-label:Stop Following"
+							]
+							form:{
+								type:"layout-vertical"
+								children:[
+									{type:"hidden", path:"status", options:{value:"DO-RESUME"}}
+								]
+							}
+						}
 						{do:"save"}
 						]}
 					]}

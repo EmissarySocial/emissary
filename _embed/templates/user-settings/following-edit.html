@@ -55,13 +55,13 @@
 
 	{{- if not $following.IsNew -}}
 		{{ if eq "BLOCKED" $following.Status -}}
-			<!-- RULE: a blocked follow is read-only; the pipeline skips the form and Save refuses it (D6, R11). -->
+			<!-- RULE: a blocked follow shows no fields; its form posts DO-RESUME, which Save refuses while a block rule remains (R11). -->
 			<div class="flex-row">
 				<div class="width-64"></div>
 				<div class="margin-top">
 					<div class="bold">{{icon "cancel"}} {{$following.StatusLabel}}</div>
 					<div class="text-sm">{{$following.StatusDescription}}</div>
-					<div class="text-sm text-light-gray">Remove the block rule to follow this account again.</div>
+					<div class="text-sm text-light-gray">To follow this account again, remove the block rule (on the Rule tab) and then choose Follow Again.</div>
 				</div>
 			</div>
 		{{- else -}}

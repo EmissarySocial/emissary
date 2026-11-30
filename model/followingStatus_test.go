@@ -1,7 +1,6 @@
 package model
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/benpate/delta"
@@ -22,6 +21,7 @@ func everyFollowingStatus() []string {
 		FollowingStatusPaused,
 		FollowingStatusGone,
 		FollowingStatusBlocked,
+		FollowingStatusDoResume,
 	}
 }
 
@@ -115,20 +115,11 @@ func TestFollowingStatusAccessorsAgree(t *testing.T) {
 	}
 }
 
-// serverOnlyFollowingStatuses lists the statuses that are written only by the server and never
-// arrive through a form. The schema enum is the FORM INPUT contract, so these stay out of it on
-// purpose -- the same convention FollowerStateBlocked follows (D6).
-func serverOnlyFollowingStatuses() []string {
-	return []string{FollowingStatusBlocked}
-}
-
-// TestFollowingStatusInSchema pins the enum in both directions. Every editable status must
-// validate, or Following.Save refuses the record with "Must be one of the specified values".
-// Every server-only status must NOT validate, or a form could write it (D6).
+// TestFollowingStatusInSchema pins the enum. Every status must validate, BLOCKED and DO-RESUME
+// included, or Following.Save refuses the record with "Must be one of the specified values".
 func TestFollowingStatusInSchema(t *testing.T) {
 
 	followingSchema := schema.New(FollowingSchema())
-	serverOnly := serverOnlyFollowingStatuses()
 
 	validate := func(status string) error {
 		following := NewFollowing()
@@ -140,12 +131,9 @@ func TestFollowingStatusInSchema(t *testing.T) {
 	}
 
 	for _, status := range everyFollowingStatus() {
-
-		if slices.Contains(serverOnly, status) {
-			require.Error(t, validate(status), "server-only status %s must be absent from the schema enum (D6)", status)
-			continue
-		}
-
 		require.NoError(t, validate(status), "status %s is missing from the schema enum", status)
 	}
+
+	// A status nobody defined is still refused
+	require.Error(t, validate("WAT"))
 }

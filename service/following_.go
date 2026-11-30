@@ -172,9 +172,9 @@ func (service *Following) Save(session data.Session, following *model.Following,
 		return derp.Wrap(err, location, "Validating Following record", following)
 	}
 
-	// RULE: R11 -- following an actor this User has blocked is refused at creation. Existing
-	// records stay editable, so block-driven pause/cleanup flows can still update them.
-	if following.IsNew() {
+	// RULE: R11 -- following an actor this User has blocked is refused at creation, and again
+	// at DO-RESUME, before anything is written.  Other records stay editable, BLOCKED included.
+	if following.IsNew() || (following.Status == model.FollowingStatusDoResume) {
 
 		keys := append(model.ActorMatchKeys(following.URL), model.ActorMatchKeys(following.ProfileURL)...)
 		disposition, err := service.ruleService.DispositionForKeys(session, following.UserID, keys, time.Now().Unix())
