@@ -431,11 +431,14 @@ func (service *ActivityStream) QueryLikesBeforeDate(ctx context.Context, relatio
 }
 
 // queryByRelation returns a channel of streams.Document values related to the specified URL,
-// cut off "before" or "after" the specified date.
+// published "before" or "after" the specified date (in Unix seconds).
 func (service *ActivityStream) queryByRelation(ctx context.Context, relationType string, relationHref string, cutType string, cutDate int64, done <-chan struct{}) <-chan streams.Document {
 
 	const location = "service.ActivityStream.QueryRelated"
-	const publishedField = "object.published"
+
+	// The cache writes this field on every document, as Unix seconds. A document's own
+	// "published" can be a date, a string, or missing, so it cannot be compared or sorted.
+	const publishedField = "published"
 
 	result := make(chan streams.Document)
 
@@ -451,10 +454,10 @@ func (service *ActivityStream) queryByRelation(ctx context.Context, relationType
 		var sortOption option.Option
 
 		if cutType == "before" {
-			criteria = criteria.AndLessThan(publishedField, time.Unix(cutDate, 0))
+			criteria = criteria.AndLessThan(publishedField, cutDate)
 			sortOption = option.SortDesc(publishedField)
 		} else {
-			criteria = criteria.AndGreaterThan(publishedField, time.Unix(cutDate, 0))
+			criteria = criteria.AndGreaterThan(publishedField, cutDate)
 			sortOption = option.SortAsc(publishedField)
 		}
 
