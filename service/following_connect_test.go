@@ -140,3 +140,63 @@ func TestConnect_AlreadyActivityPubShortCircuits(t *testing.T) {
 
 	require.Nil(t, followingService.Connect(session, &following))
 }
+
+// TestConnect_HealthyActivityPubShortCircuits proves that a healthy ActivityPub follow, in any
+// status that does not show a problem, returns before the rules query and the network.
+func TestConnect_HealthyActivityPubShortCircuits(t *testing.T) {
+
+	for _, status := range []string{model.FollowingStatusSuccess, model.FollowingStatusLoading, model.FollowingStatusImportPending} {
+
+		// Every service is nil, so reaching the rules query or the network would panic
+		followingService := Following{}
+
+		following := model.NewFollowing()
+		following.UserID = primitive.NewObjectID()
+		following.URL = blockedActorURL
+		following.Method = model.FollowingMethodActivityPub
+		following.Status = status
+
+		require.Nil(t, followingService.Connect(nil, &following), status)
+	}
+}
+
+// TestConnect_ProblemActivityPubReconnects proves that an ActivityPub follow showing a problem
+// passes the "already connected" guard and goes on to fetch the actor (D5).
+func TestConnect_ProblemActivityPubReconnects(t *testing.T) {
+
+	for _, status := range []string{model.FollowingStatusFailure, model.FollowingStatusPaused, model.FollowingStatusGone} {
+
+		ruleService, session := newRuleService(&ruleStore{})
+		followingService := Following{ruleService: ruleService}
+
+		following := model.NewFollowing()
+		following.UserID = primitive.NewObjectID()
+		following.URL = "https://friend.example/@alice"
+		following.Method = model.FollowingMethodActivityPub
+		following.Status = status
+
+		require.Panics(t, func() {
+			_ = followingService.Connect(session, &following) //nolint:errcheck // the panic IS the assertion
+		}, status)
+	}
+}
+
+// TestConnect_ProblemActivityPubStillRefusesBlock proves the R11 gate covers a retry too
+func TestConnect_ProblemActivityPubStillRefusesBlock(t *testing.T) {
+
+	userID := primitive.NewObjectID()
+	store := &ruleStore{records: []model.RuleSummary{
+		summaryRule(userID, model.RuleTypeActor, model.RuleActionBlock, blockedActorURL),
+	}}
+
+	ruleService, session := newRuleService(store)
+	followingService := Following{ruleService: ruleService}
+
+	following := model.NewFollowing()
+	following.UserID = userID
+	following.URL = blockedActorURL
+	following.Method = model.FollowingMethodActivityPub
+	following.Status = model.FollowingStatusGone
+
+	require.Equal(t, 422, derp.ErrorCode(followingService.Connect(session, &following)))
+}

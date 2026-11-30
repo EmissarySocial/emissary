@@ -121,23 +121,33 @@ func (service *Following) Load(session data.Session, criteria exp.Expression, re
 	return nil
 }
 
+// retriesOnSave returns TRUE when saving a Following in this status retries its connection:
+// one that shows its owner a problem, or one the owner has asked to resume
+func retriesOnSave(status string) bool {
+
+	switch status {
+
+	case model.FollowingStatusFailure,
+		model.FollowingStatusPaused,
+		model.FollowingStatusGone:
+		return true
+
+	// The owner of a BLOCKED Following is asking to follow it again
+	case model.FollowingStatusDoResume:
+		return true
+	}
+
+	return false
+}
+
 // reconnectsOnSave returns TRUE when saving a Following in this status should restart its
 // connection: the first connection for NEW, and a retry for every status that shows a problem
 func reconnectsOnSave(status string) bool {
 
-	switch status {
-
-	case model.FollowingStatusNew,
-		model.FollowingStatusFailure,
-		model.FollowingStatusPaused,
-		model.FollowingStatusGone:
-		return true
-	}
-
 	// RULE: SUCCESS is healthy, and reconnecting would send a fresh Follow on every folder edit.
-	// LOADING is already connecting.  IMPORT-PENDING is owned by BUG-156.  BLOCKED never
-	// reaches here, because Save refuses it first.
-	return false
+	// LOADING is already connecting.  IMPORT-PENDING is owned by BUG-156.  BLOCKED stays
+	// blocked until its owner asks for DO-RESUME (R11).
+	return (status == model.FollowingStatusNew) || retriesOnSave(status)
 }
 
 // Save adds/updates an Following in the database
