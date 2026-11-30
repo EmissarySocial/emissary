@@ -1,5 +1,5 @@
 {{- $url := .QueryParam "url" -}}
-{{- $actor := .ActivityStream $url -}}
+{{- $actor := .ActivityStreamActor $url -}}
 
 {{- $following := .AmFollowing $actor.ID -}}
 {{- $follower := .IsFollower $actor.ID -}}
@@ -58,6 +58,9 @@
 			<div>
 				<div class="text-plain text-lg bold margin-vertical-none">{{$actor.Name}}</div>
 				<div class="text-light-gray margin-vertical-none">{{$actor.UsernameOrID}}</div>
+				{{- if $actor.Metadata.Labels.IsHidden -}}
+					<div class="text-sm text-red margin-vertical-none">{{icon "cancel"}} {{$actor.Metadata.Labels.Reason}}</div>
+				{{- end -}}
 			</div>
 		</div>
 	</div>

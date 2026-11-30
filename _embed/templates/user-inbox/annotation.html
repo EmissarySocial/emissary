@@ -1,5 +1,8 @@
 {{- $url := .QueryParam "url" -}}
 {{- $document := .ActivityStream $url -}}
+{{- if eq "ACTOR" (.QueryParam "type") -}}
+	{{- $document = .ActivityStreamActor $url -}}
+{{- end -}}
 {{- $args := array . $document -}}
 
 {{- if $document.IsActor -}}

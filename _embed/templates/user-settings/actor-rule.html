@@ -1,5 +1,5 @@
 {{- $url := .QueryParam "actor" -}}
-{{- $actor := .ActivityStream $url -}}
+{{- $actor := .ActivityStreamActor $url -}}
 
 {{- $following := .AmFollowing $actor.ID -}}
 {{- $follower := .IsFollower $actor.ID -}}
