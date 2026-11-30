@@ -100,17 +100,9 @@ func (service *Stream) UndoImport(session data.Session, importItem *model.Import
 
 	const location = "service.Stream.UndoImport"
 
-	// Remove all Attachments
-	attachments, err := service.attachmentService.QueryByObjectID(session, model.AttachmentObjectTypeStream, importItem.LocalID)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Listing Attachments for Stream", importItem.LocalID)
-	}
-
-	for _, attachment := range attachments {
-		if err := service.attachmentService.UndoImport(session, importItem.UserID, attachment.AttachmentID); err != nil {
-			derp.Report(derp.Wrap(err, location, "Deleting Stream", attachment.AttachmentID))
-		}
+	// Remove all Attachments.  Their files are removed by a queued task, after the commit.
+	if err := service.attachmentService.DeleteAll(session, model.AttachmentObjectTypeStream, importItem.LocalID, "Import undone"); err != nil {
+		return derp.Wrap(err, location, "Deleting Attachments for Stream", importItem.LocalID)
 	}
 
 	// Remove the Stream

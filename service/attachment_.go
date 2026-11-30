@@ -207,20 +207,6 @@ func (service *Attachment) QueryIDOnly(session data.Session, criteria exp.Expres
 	return result, err
 }
 
-// HardDeleteByID removes a specific Attachment record, without applying any additional business rules
-func (service *Attachment) HardDeleteByID(session data.Session, userID primitive.ObjectID, attachmentID primitive.ObjectID) error {
-
-	const location = "service.Attachment.HardDeleteByID"
-
-	criteria := exp.Equal("userId", userID).AndEqual("_id", attachmentID)
-
-	if err := service.collection(session).HardDelete(criteria); err != nil {
-		return derp.Wrap(err, location, "Deleting Attachment", "userID: "+userID.Hex(), "attachmentID: "+attachmentID.Hex())
-	}
-
-	return nil
-}
-
 /******************************************
  * Generic Data Methods
  ******************************************/
