@@ -102,6 +102,12 @@ db.collection("Document").deleteMany({ "object.orderedItems.id": { $regex: "^/pu
 
 Note that the repair and its cleanup run against two different connections — the records are in the Domain database, the cache and the error log are in the common one.
 
+## A hannibal `Document` list is walked with `Range()`, never with `Next()`
+
+`Document.Next()` reads the ActivityStreams `next` property, which links a collection page to the page after it. It does not move to the next element of a list. On a list it reads `next` from the first element, so a loop built on it stops after one item. On a bare URL it fetches the document first, because every getter on a bare-URL value loads it. Three loops over `tag` and `rel` were written this way (BUG-006028). A tag whose `rel` named a document with `next` pointing at itself made signature verification fetch that document forever, before any key was checked, and a hashtag rule matched a post only when the hashtag was its first tag.
+
+Walk a list with `for item := range document.Range()`, which steps through `Head()` and `Tail()` and fetches nothing. Use `Next()` only to follow a collection's pages, and cap the number of pages, as `collections.RangePages` and `handler/mastodon/remote_accounts.go` do, because the remote server controls the chain.
+
 ## The template funcmap has helpers that emit unescaped HTML
 
 `markdown`, `highlight`, `icon`, and their siblings in [tools/templates/functions.go](tools/templates/functions.go) return `template.HTML`, which tells `html/template` the value is already safe. `markdown` earns that by sanitizing; `highlight` does **not** — it returns its input verbatim. Any new helper with an `HTML`/`CSS`/`HTMLAttr` return type is a trust boundary, so sanitize inside the helper and check every call site before pointing one at federated or user-supplied content.

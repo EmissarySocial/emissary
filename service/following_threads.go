@@ -484,7 +484,7 @@ func quoteURLs(document streams.Document) []string {
 		}
 	}
 
-	for tag := document.Tag(); tag.NotNil(); tag = tag.Next() {
+	for tag := range document.Tag().Range() {
 
 		if tag.IsString() || (tag.Type() != vocab.CoreTypeLink) {
 			continue
