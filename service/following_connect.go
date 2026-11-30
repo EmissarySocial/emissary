@@ -70,26 +70,32 @@ func (service *Following) Follow(session data.Session, userID primitive.ObjectID
 
 // Connect attempts to connect to a new URL and determines how to follow it.
 func (service *Following) Connect(session data.Session, following *model.Following) error {
+	_, err := service.connect(session, following)
+	return err
+}
+
+// connect does the work of Connect.  It also returns TRUE when the Actor could not be loaded
+// and that failure has been written to the Following record.
+func (service *Following) connect(session data.Session, following *model.Following) (bool, error) {
 
 	const location = "service.Following.Connect"
 
-	// RULE: If we're already following via ActivityPub, then do not reconnect
-	if following.Method == model.FollowingMethodActivityPub {
-		return nil
+	// RULE: A healthy ActivityPub follow is already connected.  One that shows its owner a
+	// problem, or that its owner is resuming, loads the Actor and sends a fresh Follow (D5).
+	if (following.Method == model.FollowingMethodActivityPub) && !retriesOnSave(following.Status) {
+		return false, nil
 	}
 
-	// RULE: R11 -- a Following cannot be created while a block still covers this actor. This mirrors
-	// the identical check in Resume, and it is what MAKES the reveal below safe: the refusal is now an
-	// explicit, friendly decision about BLOCK alone, instead of an opaque 403 from the rules client
-	// that also swept up mutes and labels.
+	// RULE: R11 -- a Following cannot connect while a block still covers this actor.  This is
+	// what makes the reveal below safe: BLOCK alone is refused, with a friendly message.
 	disposition, err := service.ruleService.DispositionForKeys(session, following.UserID, model.ActorMatchKeys(following.URL), time.Now().Unix())
 
 	if err != nil {
-		return derp.Wrap(err, location, "Checking rules before connecting", following.URL)
+		return false, derp.Wrap(err, location, "Checking rules before connecting", following.URL)
 	}
 
 	if disposition.IsBlocked() {
-		return derp.Validation("You have blocked this account. Remove the block rule before following it.")
+		return false, derp.Validation("You have blocked this account. Remove the block rule before following it.")
 	}
 
 	// Try to load the Actor in the cache.
@@ -104,9 +110,9 @@ func (service *Following) Connect(session data.Session, following *model.Followi
 
 	if err != nil {
 		if inner := service.SetStatusFailure(session, following, followingStatusMessage(err)); inner != nil {
-			return derp.Wrap(inner, location, "Refreshing ActivityPub Actor; Unable to mark `Following` record as `Failure`", err)
+			return false, derp.Wrap(inner, location, "Refreshing ActivityPub Actor; Unable to mark `Following` record as `Failure`", err)
 		}
-		return derp.Wrap(err, location, "Refreshing ActivityPub Actor")
+		return true, derp.Wrap(err, location, "Refreshing ActivityPub Actor")
 	}
 
 	// Set values in the Following record...
@@ -122,7 +128,7 @@ func (service *Following) Connect(session data.Session, following *model.Followi
 	if err := service.reconcileAndSave(session, following, func() error {
 		return service.SetStatusLoading(session, following)
 	}); err != nil {
-		return derp.Wrap(err, location, "Setting `Following` status to `Loading`", following)
+		return false, derp.Wrap(err, location, "Setting `Following` status to `Loading`", following)
 	}
 
 	// Prep arguments to send to queue consumers
@@ -138,7 +144,7 @@ func (service *Following) Connect(session data.Session, following *model.Followi
 	postcommit.Publish(session, service.queue, "ConnectPushService", queueArgs)
 
 	// Kool-Aid man says "ooooohhh yeah!"
-	return nil
+	return false, nil
 }
 
 // ConnectActivityPub attempts to connect to a remote user using ActivityPub.
@@ -166,46 +172,4 @@ func (service *Following) ConnectActivityPub(session data.Session, following *mo
 
 	// Success!
 	return nil
-}
-
-// Resume re-activates a BLOCKED Following on the user's explicit re-follow (R8): ActivityPub rows
-// re-send their Follow request (an Undo/Follow went out when the row was blocked), poll rows simply
-// resume polling. Never called by the restore pass -- re-following is a user decision.
-func (service *Following) Resume(session data.Session, following *model.Following) error {
-
-	const location = "service.Following.Resume"
-
-	// RULE: only BLOCKED rows can be resumed
-	if following.Status != model.FollowingStatusBlocked {
-		return nil
-	}
-
-	// RULE: R11 -- a Following cannot resume while a block still covers this actor
-	keys := append(model.ActorMatchKeys(following.URL), model.ActorMatchKeys(following.ProfileURL)...)
-	disposition, err := service.ruleService.DispositionForKeys(session, following.UserID, keys, time.Now().Unix())
-
-	if err != nil {
-		return derp.Wrap(err, location, "Checking rules before resuming", following.URL)
-	}
-
-	if disposition.IsBlocked() {
-		return derp.Validation("You have blocked this account. Remove the block rule before following it.")
-	}
-
-	// Re-send the ActivityPub Follow request (poll rows have nothing to send)
-	if following.Method == model.FollowingMethodActivityPub {
-
-		localActor, err := service.userService.ActivityPubActor(session, following.UserID)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Getting ActivityPub actor", following.UserID)
-		}
-
-		if err := service.outbox2Service.SendFollow(session, localActor.ActorID(), service.ActivityPubID(following), following.ProfileURL); err != nil {
-			return derp.Wrap(err, location, "Sending Follow", following.ProfileURL)
-		}
-	}
-
-	// Back to LOADING: the Accept handler (or the next poll) promotes it to SUCCESS from here
-	return service.SetStatusLoading(session, following)
 }

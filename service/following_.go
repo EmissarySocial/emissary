@@ -213,10 +213,13 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// RULE: If the record is showing the user a problem, saving it retries (D5).  A NEW record
 	// connects for the first time; FAILURE, PAUSED, and GONE reconnect because a save from any
-	// of them is the owner trying to fix it.  Everything else is left alone.
+	// of them is the owner trying to fix it; DO-RESUME asks outright.  The rest are left alone.
 	if !reconnectsOnSave(following.Status) {
 		return nil
 	}
+
+	// Connect overwrites the status, so the kind of connection is decided first
+	isRetry := retriesOnSave(following.Status)
 
 	// Fall through means we have to connect to external services
 	// Reset status and error counts when saving
@@ -229,7 +232,15 @@ func (service *Following) Save(session data.Session, following *model.Following,
 	}
 
 	// Run follow-on tasks asynchronously
-	if err := service.Connect(session, following); err != nil {
+	failureRecorded, err := service.connect(session, following)
+
+	// RULE: A retry that fails has already written FAILURE to the record.  Returning that error
+	// would roll back the owner's edit along with it, so the save succeeds and the status tells.
+	if isRetry && failureRecorded {
+		return nil
+	}
+
+	if err != nil {
 		return derp.Wrap(err, location, "Initiating external service connection")
 	}
 
