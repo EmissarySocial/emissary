@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -29,22 +30,10 @@ func newUpgradeTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	mongotest.Require(t, upgradeTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(upgradeTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + upgradeTestConnection)
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("Skipping: no MongoDB at " + upgradeTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(upgradeTestConnection))
+	require.NoError(t, err)
 
 	// A per-test database name keeps parallel runs (and the real demo data) well clear of this.
 	database := client.Database("emissary_upgradetest_" + primitive.NewObjectID().Hex())

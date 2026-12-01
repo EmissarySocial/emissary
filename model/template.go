@@ -435,6 +435,7 @@ var templateModelRegistry = map[string]templateModel{
 
 	"Group":    {schema: GroupSchema, newObject: newObjectPointer(NewGroup)},
 	"Identity": {schema: IdentitySchema, newObject: newObjectPointer(NewIdentity)},
+	"Relay":    {schema: RelaySchema, newObject: newObjectPointer(NewRelay)},
 	"Rule":     {schema: RuleSchema, newObject: newObjectPointer(NewRule)},
 	"Tag":      {schema: SearchTagSchema, newObject: newObjectPointer(NewSearchTag)},
 }

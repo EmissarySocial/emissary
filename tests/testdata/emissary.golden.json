@@ -508,6 +508,120 @@
 				}
 			}
 		},
+		"template:admin-relays/add/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"inboxUrl (text, schema.String)",
+				"isActive (toggle, schema.Boolean)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"inboxUrl": "string https://example.com/inboxUrl",
+						"label": "string Sample label",
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				}
+			}
+		},
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Otherwise/1:edit": {
+			"fields": [
+				"isActive (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"empty": {
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"hostile": {
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"typical": {
+					"changes": {
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"isActive": "bool"
+					}
+				}
+			}
+		},
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Then/1:edit": {
+			"fields": [
+				"isActive (toggle, schema.Boolean)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"label": "string Sample label",
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				}
+			}
+		},
 		"template:admin-rules/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"action (select, schema.String)",

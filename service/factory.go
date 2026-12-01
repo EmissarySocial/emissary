@@ -110,6 +110,7 @@ type Factory struct {
 	realtimeBroker          *realtime.Broker
 	userConnectionService   UserConnection
 	userService             User
+	relayService            Relay
 
 	// real-time watchers
 	refreshContext   context.CancelFunc
@@ -201,6 +202,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.privilegeService = NewPrivilege()
 	factory.userConnectionService = NewUserConnection()
 	factory.userService = NewUser()
+	factory.relayService = NewRelay()
 
 	// Refresh the configuration with values that (may) change during the lifetime of the factory.
 	// A factory that fails here already runs a broker, and may hold a database client.  Errors
@@ -284,6 +286,7 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.privilegeService.Refresh(factory)
 	factory.userConnectionService.Refresh(factory)
 	factory.userService.Refresh(factory)
+	factory.relayService.Refresh(factory)
 
 	// The client that a reconnect replaces, closed once the watchers using it have stopped
 	var previous mongodb.Server
@@ -750,6 +753,11 @@ func (factory *Factory) User() *User {
 // Widget returns a fully populated Widget service
 func (factory *Factory) Widget() *Widget {
 	return factory.widgetService
+}
+
+// Relay returns a fully populated Relay service
+func (factory *Factory) Relay() *Relay {
+	return &factory.relayService
 }
 
 /******************************************
@@ -1219,6 +1227,7 @@ func (factory *Factory) Collections() []string {
 		"Privilege",
 		"Product",
 		"PushSubscription",
+		"Relay",
 		"Response",
 		"Rule",
 		"SearchQuery",

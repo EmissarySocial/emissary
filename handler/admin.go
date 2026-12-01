@@ -97,6 +97,17 @@ func buildAdmin_GetBuilder(ctx *steranko.Context, factory *service.Factory, sess
 
 		return build.NewGroup(factory, session, ctx.Request(), ctx.Response(), template, &group, actionID)
 
+	case "Relay":
+		relay := model.NewRelay()
+
+		if !objectID.IsZero() {
+			if err := factory.Relay().LoadByID(session, objectID, &relay); err != nil {
+				return nil, derp.Wrap(err, location, "Loading Relay", objectID)
+			}
+		}
+
+		return build.NewRelay(factory, session, ctx.Request(), ctx.Response(), template, &relay, actionID)
+
 	case "Rule":
 
 		rule := model.NewRule()
@@ -144,6 +155,6 @@ func buildAdmin_GetBuilder(ctx *steranko.Context, factory *service.Factory, sess
 		return build.NewUser(factory, session, ctx.Request(), ctx.Response(), template, &user, actionID)
 
 	default:
-		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Rule', 'Domain', 'Syndication', 'Group', 'Stream', 'Tag', or 'User'", template.Model)
+		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Domain', 'Search', 'SSO', 'Followers', 'Following', 'Syndication', 'Group', 'Relay', 'Rule', 'Stream', 'Tag', or 'User'", template.Model)
 	}
 }

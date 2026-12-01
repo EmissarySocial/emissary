@@ -1,0 +1,19 @@
+<!-- A custom relay, which an owner added by hand; the form follows from template.hjson. -->
+<h1>{{icon "broadcast"}} {{.Label}}</h1>
+
+<table class="table">
+	{{- with .WebsiteURL }}
+		<tr>
+			<td class="nowrap">Website</td>
+			<td><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></td>
+		</tr>
+	{{- end }}
+	<tr>
+		<td class="nowrap">Inbox</td>
+		<td>
+			<div>{{.InboxURL}}</div>
+			<div class="text-sm text-gray">A custom relay. To use a different inbox, delete this relay and add the new one.</div>
+		</td>
+	</tr>
+	{{- template "state" . -}}
+</table>

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/floodgate"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -27,22 +28,13 @@ func newTestDatabase(t testing.TB) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("skipping a test that needs MongoDB")
-	}
+	mongotest.Require(t, testConnectString)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	client, err := mongo.Connect(ctx, options.Client().ApplyURI(testConnectString))
-
-	if err != nil {
-		t.Skip("MongoDB is not available:", err)
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("MongoDB is not responding:", err)
-	}
+	require.NoError(t, err)
 
 	database := client.Database("floodgatemongo_test_" + primitive.NewObjectID().Hex())
 	require.NoError(t, SyncIndexes(ctx, database))
