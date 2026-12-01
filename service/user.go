@@ -56,7 +56,6 @@ type User struct {
 	streamService         *Stream
 	userConnectionService *UserConnection
 	templateService       *Template
-	webhookService        *Webhook
 	queue                 *queue.Queue
 	sseUpdateChannel      chan<- realtime.Message
 	host                  string
@@ -94,7 +93,6 @@ func (service *User) Refresh(factory *Factory) {
 	service.streamService = factory.Stream()
 	service.userConnectionService = factory.UserConnection()
 	service.templateService = factory.Template()
-	service.webhookService = factory.Webhook()
 	service.sseUpdateChannel = factory.SSEUpdateChannel()
 	service.queue = factory.Queue()
 
@@ -252,7 +250,7 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 		return derp.Wrap(err, location, "Username is invalid", user.UserID)
 	}
 
-	// RULE: Set ProfileURL to the hostname + the username
+	// RULE: Set ProfileURL to the hostname + the UserID
 	user.ProfileURL = service.host + "/@" + user.UserID.Hex()
 
 	// RULE: If password reset has already expired, then clear the reset code
@@ -325,10 +323,6 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 		return derp.Wrap(err, location, "Recording the primary user", user.UserID)
 	}
 
-	// Send Webhooks (if configured)
-	eventName := iif(isNew, model.WebhookEventUserCreate, model.WebhookEventUserUpdate)
-	service.webhookService.Send(user, eventName)
-
 	// Notify SSE clients that this User has been updated
 	service.sseUpdateChannel <- realtime.NewMessage_Updated(user.UserID)
 
@@ -378,8 +372,8 @@ func (service *User) Delete(session data.Session, user *model.User, note string)
 		return derp.Wrap(err, location, "Deleting User's outbox messages", user.UserID, note)
 	}
 
-	// Delete related Outbox2 activities.  Like the legacy outbox, this must run before the User's
-	// Streams are deleted, or each Stream would send its own Delete to followers of a vanishing User.
+	// Delete related Outbox2 activities.  No Stream sends a Delete for a deleted User either way:
+	// the outbox task ends quietly when it cannot load the Stream's author.
 	if err := service.outbox2Service.DeleteByActor(session, model.ActorTypeUser, user.UserID); err != nil {
 		return derp.Wrap(err, location, "Deleting User's Outbox2 activities", user.UserID, note)
 	}
@@ -421,9 +415,6 @@ func (service *User) Delete(session data.Session, user *model.User, note string)
 	if err := service.recordPrimaryUser(session, user); err != nil {
 		return derp.Wrap(err, location, "Recording the primary user", user.UserID)
 	}
-
-	// Send user:delete webhooks
-	service.webhookService.Send(user, model.WebhookEventUserDelete)
 
 	// Farewell, sweet prince
 	return nil
@@ -625,17 +616,6 @@ func (service *User) QueryBlockedActors(session data.Session, userID primitive.O
  * Custom Actions
  ******************************************/
 
-// Shuffle assigns a unique random number to the "shuffle" field of each User
-func (service *User) Shuffle(session data.Session) error {
-
-	collection := service.collection(session)
-	if err := queries.Shuffle(session.Context(), collection); err != nil {
-		return derp.Wrap(err, "service.User.Shuffle", "Shuffling users")
-	}
-
-	return nil
-}
-
 // CalcNewUsername generates a unique username for a new User, derived from their
 // display name or email address, appending a random slug on collisions.
 func (service *User) CalcNewUsername(session data.Session, user *model.User) error {
@@ -658,7 +638,7 @@ func (service *User) CalcNewUsername(session data.Session, user *model.User) err
 		return nil
 	}
 
-	// Otherwise, try slug values until we find a unique username (max 32)
+	// Otherwise, try slug values until we find a unique username (31 attempts)
 	for i := 1; i < 32; i++ {
 		slug := random.GenerateInt(1000, 9999)
 

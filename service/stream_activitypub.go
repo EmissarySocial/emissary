@@ -54,9 +54,8 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 		vocab.PropertyReplies: stream.ActivityPubRepliesURL(),
 	}
 
-	// PublishDate carries two sentinels that are not real dates: 0 (unpublished)
-	// and math.MaxInt64 (not yet scheduled). FromUnixSeconds renders both as "",
-	// so omit `published` rather than federating a 1970 or 12-digit-year timestamp.
+	// A PublishDate of 0 means the Stream never entered the outbox. FromUnixSeconds
+	// renders it as "", so omit `published` rather than federating a 1970 timestamp.
 	if published := datetime.FromUnixSeconds(stream.PublishDate); published != "" {
 		result[vocab.PropertyPublished] = published
 	}
@@ -206,7 +205,7 @@ func (service *Stream) PrivateKey(session data.Session, streamID primitive.Objec
 
 	const location = "service.Stream.PrivateKey"
 
-	// Try to load the user's keys from the database
+	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
 	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading encryption key", streamID)
@@ -230,7 +229,7 @@ func (service *Stream) ActivityPubActor(session data.Session, streamID primitive
 
 	const location = "service.Stream.ActivityPubActor"
 
-	// Try to load the user's keys from the database
+	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
 	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
 		return outbox.Actor{}, derp.Wrap(err, location, "Loading encryption key", streamID)
@@ -525,7 +524,7 @@ func (service *Stream) refreshReplyCount(session data.Session, parent *model.Str
 
 	parent.ReplyCount = int(count)
 
-	if err := service.Save(session, parent, "Refreshed reply count"); err != nil {
+	if err := service.SaveWithoutOutbox(session, parent, "Refreshed reply count"); err != nil {
 		return derp.Wrap(err, location, "Saving Stream with refreshed reply count", parent.StreamID.Hex())
 	}
 
@@ -657,7 +656,7 @@ func (service *Stream) refreshResponseCount(session data.Session, target *model.
 		return derp.Internal(location, "Unexpected collection type", collectionType)
 	}
 
-	if err := service.Save(session, target, "Refreshed response count"); err != nil {
+	if err := service.SaveWithoutOutbox(session, target, "Refreshed response count"); err != nil {
 		return derp.Wrap(err, location, "Saving Stream with refreshed response count", target.StreamID.Hex())
 	}
 

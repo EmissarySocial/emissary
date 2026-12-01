@@ -1141,15 +1141,14 @@ Saves the current object to the database. The optional `on-error` pipeline runs 
 
 ## save-and-publish
 
-Saves the object, stamps its publish date, moves it into `state`, and optionally fans it out to the User's outbox and syndication targets.
+Makes the signed-in User the author, stamps the publish date, moves the Stream into `state`, and saves it. Followers and syndication targets are sent the Stream when that state carries the `outbox` flag, by a task that runs after the save commits.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | state | State to move into. Defaults to `published`, and must be defined in the Template's `states` |
-| outbox | Also send updates to this User's outbox |
-| republish | Republish this Stream to its syndication targets |
+| republish | Send this Stream to every syndication target again, even when nothing changed |
 
 <br>
 
@@ -1159,7 +1158,6 @@ Saves the object, stamps its publish date, moves it into `state`, and optionally
 {
 	do: "save-and-publish"
 	state: "published"
-	outbox: true
 }
 ```
 
@@ -1548,7 +1546,7 @@ Scans the object's attachments in rank order and writes the first image into `pa
 
 ---
 
-## setup-complete
+## startup-complete
 
 Ends the startup wizard, moving the Domain out of its `STARTUP` state and into production, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin` — ending setup opens the whole Domain to the public, so `Domain` alone would still admit a public-facing Template. A Domain that is already live is left alone, so a double submit does not fail the surrounding action.
 
@@ -1561,7 +1559,7 @@ Ends the startup wizard, moving the Domain out of its `STARTUP` state and into p
 **Example**
 
 ```hjson
-{do: "setup-complete"}
+{do: "startup-complete"}
 ```
 
 ---
@@ -1657,27 +1655,39 @@ Re-ranks a Stream's widgets and re-assigns them to the Template's widget locatio
 
 ---
 
-## startup-create-streams
+## startup-create-groups
 
-Seeds an empty Domain with the Streams its Theme declares in `startupStreams`, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin`. Every precondition failure is a silent no-op, so a Domain that is already live does not fail the surrounding action.
-
-The form POST chooses *which* Streams to create. Every value posted under the `tokens` field is matched against the `token` of each entry in the Theme's `startupStreams`, and an entry whose token was not posted is skipped. The Theme stays the authority on what can be created — a token it does not define matches nothing — so posting no tokens creates no Streams, which is a legitimate choice rather than an error.
+Seeds a Domain that has no Groups with the Groups its Theme declares in `startupGroups`, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin`. A Domain that already has Groups is left as it is, so running the step again is safe.
 
 **Attributes**
 
-*No attributes.* The selection arrives with the form POST:
-
-| Form Field | Description |
-| --- | --- |
-| tokens | Repeated field naming the `startupStreams` entries to create. Anything the Theme does not define is ignored |
+*No attributes.* The Theme is the only input.
 
 <br>
 
 **Example**
 
-```html
-<input name="tokens" value="{{.token}}" type="checkbox" checked>
+```hjson
+{do: "startup-create-groups"}
 ```
+
+---
+
+## startup-create-streams
+
+Seeds an empty Domain with every Stream its Theme declares in `startupStreams`, on `POST`, then sets the Domain's three start pages from the Theme's `startupDefaultPages`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin`. A Domain that already has Streams is left as it is: no Stream is created, and no start page is changed.
+
+An entry with `parentToken` is created as a sub-page of the entry with that token, which must come before it in the list and whose Template role must be in the sub-page's `containedBy`. Every other entry is created at the top level.
+
+A start page is stored only when it is a path on this website, such as `/home`. A page the Theme leaves out keeps the Domain's own value.
+
+**Attributes**
+
+*No attributes.* The Theme is the only input.
+
+<br>
+
+**Example**
 
 ```hjson
 {do: "startup-create-streams"}
@@ -1770,14 +1780,13 @@ Fires one named HX-Trigger event with a template-evaluated value, on `POST`. Use
 
 ## unpublish
 
-Retracts a published Stream and returns it to `state`. The inverse of [`save-and-publish`](#save-and-publish). Requires the `Stream` model.
+Moves a Stream into `state`, ends its publication, and saves it. The inverse of [`save-and-publish`](#save-and-publish). Followers and syndication targets are told the Stream is gone when that state has no `outbox` flag, by a task that runs after the save commits. Requires the `Stream` model.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | state | State to return to. Defaults to `default`, and must be defined in the Template's `states` |
-| outbox | Also send the retraction to this User's outbox |
 
 <br>
 
@@ -1786,7 +1795,7 @@ Retracts a published Stream and returns it to `state`. The inverse of [`save-and
 ```hjson
 {
 	do: "unpublish"
-	outbox: true
+	state: "default"
 }
 ```
 
@@ -1897,7 +1906,7 @@ Renders a template file and serves it as a stylesheet.
 
 ## view-feed
 
-Renders the Stream's children — or a search query — as RSS, Atom, or JSONFeed. The format comes from the `format` query parameter (`json`, `atom`, `rss`), falling back to `Accept` header negotiation. Child Streams are filtered by the *viewer's* permissions as well as the publish-date window, so gated content is never leaked through a feed.
+Renders the Stream's children — or a search query — as RSS, Atom, or JSONFeed. The format comes from the `format` query parameter (`json`, `atom`, `rss`), falling back to `Accept` header negotiation. Child Streams are filtered by the *viewer's* permissions, so gated content is never leaked through a feed.
 
 **Attributes**
 
@@ -2566,4 +2575,33 @@ delete-source: [{do: "with-stream-source", steps: [
 	{do: "delete", title: "Stop syncing this article?"}
 	{do: "refresh-page"}
 ]}]
+```
+
+---
+
+## with-user-connection
+
+Switches to one of the signed-in User's connections to an external service, such as Mailchimp, and runs `steps` against it. The connection is found by `?userConnectionId=`, or by `?type=` when the User has not connected that service yet, in which case a new one is created in memory. Every lookup is scoped to the signed-in User, and an anonymous request is refused.
+
+**Attributes**
+
+| Attribute | Description |
+| --- | --- |
+| steps | **Required.** Sub-pipeline run against the `UserConnection` Builder |
+
+<br>
+
+**Example**
+
+```hjson
+{do: "with-user-connection", steps: [
+	{do: "edit", form: {
+		type: layout-vertical
+		children: [
+			{type: text, path: "vault.apiKey", label: "API Key"}
+			{type: toggle, path: isActive}
+		]
+	}}
+	{do: "save"}
+]}
 ```

@@ -55,7 +55,7 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case service.TaskFetchLinkPreview:
 		return WithFactory(consumer.serverFactory, args, FetchLinkPreview)
 
-	case "Geocode":
+	case service.TaskGeocode:
 		return WithStream(consumer.serverFactory, args, Geocode)
 
 	case "ImportStartup":
@@ -186,13 +186,19 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 		return WithSession(consumer.serverFactory, args, SendWebPushNotification)
 
 	case "Shuffle":
-		return WithSession(consumer.serverFactory, args, Shuffle)
+		return WithFactory(consumer.serverFactory, args, Shuffle)
 
 	case service.TaskSyncStreamSource:
 		return WithSession(consumer.serverFactory, args, SyncStreamSource)
 
 	case service.TaskSyncStreamSourceAttachment:
 		return WithFactory(consumer.serverFactory, args, SyncStreamSourceAttachment)
+
+	case service.StreamFillFingerprintsTaskName:
+		return WithSession(consumer.serverFactory, args, StreamFillFingerprints)
+
+	case service.StreamOutboxTaskName:
+		return WithSession(consumer.serverFactory, args, StreamOutbox)
 
 	case "syndication.create", "syndication.update", "syndication.delete":
 		return StreamSyndicate(name, args)
@@ -204,9 +210,10 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 // OnPublish is called for every task on its way onto the queue.
 // Implements the queue.Consumer interface.
 func (consumer Consumer) OnPublish(task *queue.Task) error {
-	// No task changes itself on the way onto the queue yet.  This is where the priority table in
-	// PreProcessor belongs, once someone decides to turn it on -- see preprocessor.go.
-	return nil
+
+	// RULE: Every task takes its priority from the table in PreProcessor, unless its publisher
+	// chose one.  The queue fills in its default for a name the table does not list.
+	return PreProcessor(task)
 }
 
 // OnSuccess is called after an attempt that succeeded.

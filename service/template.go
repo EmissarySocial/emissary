@@ -430,6 +430,9 @@ func (service *Template) validateTemplates() sliceof.Object[derp.Error] {
 		// RULE: Every default child must be one that can be created, or every new User or Stream of this Template fails to save
 		errors.Append(service.invalidDefaultChildren(&template)...)
 
+		// RULE: Only a Stream can be sent to followers, so the flag on any other Template would silently do nothing
+		errors.Append(invalidOutboxStates(&template)...)
+
 		// RULE: No action may include itself, directly or through others, or its first request overflows the stack
 		errors.Append(includeCycles(&template)...)
 
@@ -750,6 +753,38 @@ func (service *Template) invalidDefaultChildren(template *model.Template) []derp
 	return result
 }
 
+// invalidOutboxStates returns one error for each State that sets "outbox" in a Template that does not
+// build a Stream, ordered by StateID.
+func invalidOutboxStates(template *model.Template) []derp.Error {
+
+	result := make([]derp.Error, 0)
+
+	// A Stream Template may send any of its States to followers
+	if _, isStream := template.NewObject().(*model.Stream); isStream {
+		return result
+	}
+
+	// Sort the States, so that the errors read the same on every load
+	stateIDs := template.States.Keys()
+	slices.Sort(stateIDs)
+
+	for _, stateID := range stateIDs {
+
+		if !template.States[stateID].IsOutbox {
+			continue
+		}
+
+		result = append(result, derp.Validation(
+			"Only a Stream Template can set 'outbox' on a State",
+			"template: "+template.TemplateID,
+			"model: "+template.Model,
+			"state: "+stateID,
+		))
+	}
+
+	return result
+}
+
 // defaultChildrenRole returns the role that a Template's default children are placed beneath, and
 // FALSE when nothing creates default children for that Template
 func defaultChildrenRole(template *model.Template) (string, bool) {
@@ -942,6 +977,23 @@ func (service *Template) Load(templateID string) (model.Template, error) {
 	}
 
 	return model.NewTemplate(templateID, nil), derp.NotFound("sevice.Template.Load", "Template not found", templateID)
+}
+
+// DefaultOutboxTemplateID is the Template used for new objects that an outbox Template does not map
+const DefaultOutboxTemplateID = "outbox-message"
+
+// OutboxTemplateID returns the ID of the Template that an outbox Template uses for new objects of the given ActivityPub type
+func (service *Template) OutboxTemplateID(outboxTemplateID string, objectType string) string {
+
+	// Look up the type in the outbox Template's map. A missing outbox Template maps nothing.
+	if outboxTemplate, err := service.Load(outboxTemplateID); err == nil {
+		if templateID := outboxTemplate.OutboxMap[objectType]; templateID != "" {
+			return templateID
+		}
+	}
+
+	// Everything else becomes a plain short post
+	return DefaultOutboxTemplateID
 }
 
 /******************************************

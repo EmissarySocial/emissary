@@ -111,7 +111,7 @@ func (step StepAddStream) newChild(builder Builder, template *model.Template) (m
 	const location = "build.StepAddStream.newChild"
 
 	child := builder.factory().Stream().New()
-	child.StateID = step.StateID
+	child.StateID.Set(step.StateID)
 
 	// Assign the current user as the author (with silent failure, but why would it do that?)
 	if user, err := builder.getUser(); err == nil {
@@ -351,7 +351,7 @@ func (step StepAddStream) Post(builder Builder, buffer io.Writer) PipelineBehavi
 	return UseResult(result).WithEvent("closeModal", "")
 }
 
-// setLocation returns the ParentIDs to use in for the new stream.
+// setLocation writes the new stream's location onto it.
 // It returns an error if the template cannot be placed in the pre-determined location.
 func (step StepAddStream) setLocation(builder Builder, template *model.Template, newStream *model.Stream) error {
 
@@ -424,7 +424,7 @@ func (step StepAddStream) getBestTemplate(templateService *service.Template, con
 	// Query all eligible Templates
 	eligible := templateService.ListByContainerLimited(containedByRole, step.TemplateRoles)
 
-	// If NO Templates are eligible, then return empty string
+	// If NO Templates are eligible, then return an error
 	if len(eligible) == 0 {
 		return []form.LookupCode{}, model.Template{}, derp.Internal(location, "No eligible Templates provided")
 	}

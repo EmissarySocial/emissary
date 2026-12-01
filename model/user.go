@@ -43,7 +43,7 @@ type User struct {
 	StateID                string                     `json:"stateId"              bson:"stateId"`                  // State ID for this user
 	InboxTemplate          string                     `json:"inboxTemplate"        bson:"inboxTemplate"`            // Template for the user's inbox
 	OutboxTemplate         string                     `json:"outboxTemplate"       bson:"outboxTemplate"`           // Template for the user's outbox
-	NoteTemplate           string                     `json:"noteTemplate"         bson:"noteTemplate"`             // Template for generically created notes
+	NoteTemplate           string                     `json:"noteTemplate"         bson:"noteTemplate"`             // Deprecated: the outbox Template's OutboxMap picks the Template for new notes
 	Hashtags               sliceof.String             `json:"hashtags"             bson:"hashtags"`                 // Slice of tags that can be used to categorize this user.
 	TagURL                 string                     `json:"tagUrl"               bson:"tagUrl"`                   // URL prefix for hashtag links, denormalized from the outbox Template ("%23" + tag is appended).
 	Links                  sliceof.Object[PersonLink] `json:"links"                bson:"links"`                    // Slice of links to profiles on other web services.
@@ -707,26 +707,6 @@ func (user User) TootSourceFields() []object.AccountField {
 // GetRank returns this User's sort rank for the Mastodon API (their create date)
 func (user User) GetRank() int64 {
 	return user.CreateDate
-}
-
-/******************************************
- * Webhook Interface
- ******************************************/
-
-// GetWebhookData returns the data for this User that will be sent to a webhook
-func (user User) GetWebhookData() mapof.Any {
-	return mapof.Any{
-		"userId":     user.UserID.Hex(),
-		"name":       user.DisplayName,
-		"email":      user.EmailAddress,
-		"username":   user.Username,
-		"url":        user.ProfileURL,
-		"iconUrl":    user.ActivityPubIconURL(),
-		"imageUrl":   user.ActivityPubImageURL(),
-		"createDate": user.CreateDate,
-		"updateDate": user.UpdateDate,
-		"deleteDate": user.DeleteDate,
-	}
 }
 
 /******************************************

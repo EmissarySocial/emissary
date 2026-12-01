@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/camper"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/html"
 	"github.com/benpate/steranko"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -83,7 +84,7 @@ func PostIntent_Create(ctx *steranko.Context, factory *service.Factory, session 
 	// Create the new Stream
 	streamService := factory.Stream()
 	stream := model.NewStream()
-	stream.TemplateID = firstOf(user.NoteTemplate, "outbox-message")
+	stream.TemplateID = factory.Template().OutboxTemplateID(user.OutboxTemplate, vocab.ObjectTypeNote)
 	stream.ParentID = user.UserID
 	stream.ParentIDs = []primitive.ObjectID{user.UserID}
 	stream.Label = transaction.Name
@@ -91,8 +92,8 @@ func PostIntent_Create(ctx *steranko.Context, factory *service.Factory, session 
 	stream.InReplyTo = transaction.InReplyTo
 	stream.Content = model.NewHTMLContent(transaction.Content)
 
-	// Save the new Stream to the database
-	if err := streamService.Publish(session, user, &stream, "published", true, false); err != nil {
+	// Save the new Stream into its published state, which is what sends it to followers
+	if err := streamService.Publish(session, user, &stream, "published", false); err != nil {
 		return derp.Wrap(err, location, "Publishing stream")
 	}
 

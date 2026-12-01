@@ -75,9 +75,7 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 
 		// Create the stream for the new mastodon "Status"
 		stream := model.NewStream()
-		// Hard-coded default Template, matching service.Stream.Import (service/stream_import.go).
-		// This will be updated when we make a registry of default templates in profiles.
-		stream.TemplateID = "outbox-message"
+		stream.TemplateID = factory.Template().OutboxTemplateID(user.OutboxTemplate, vocab.ObjectTypeNote)
 		stream.ParentID = authorization.UserID
 		stream.AttributedTo = user.PersonLink()
 		stream.SocialRole = vocab.ObjectTypeNote
@@ -92,23 +90,16 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 		contentService := factory.Content()
 		stream.Content = contentService.New(model.ContentFormatText, transaction.Status)
 
-		// RULE: Attach the media first.  Publish builds the federated Create from the attachments
-		// the Stream has at that moment, so media attached afterward never reached followers.
-		// Refused media also stops here, before anything is saved or published.
+		// RULE: Attach the media first, so that the Create which the outbox task sends carries it.
+		// Refused media also stops here, before anything is saved.
 		if len(transaction.MediaIDs) > 0 {
 			if err := setStatusMedia(factory, session, authorization, &stream, transaction.MediaIDs); err != nil {
 				return object.Status{}, derp.Wrap(err, location, "Attaching media")
 			}
 		}
 
-		// Save the stream
-		streamService := factory.Stream()
-		if err := streamService.Save(session, &stream, "Created via Mastodon API"); err != nil {
-			return object.Status{}, derp.Wrap(err, location, "Saving stream")
-		}
-
-		// Publish the Stream to the User's outbox
-		if err := streamService.Publish(session, &user, &stream, "published", true, false); err != nil {
+		// Save the Stream into its published state, which is what sends it to followers
+		if err := factory.Stream().Publish(session, &user, &stream, "published", false); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Publishing stream")
 		}
 
@@ -299,15 +290,15 @@ func DeleteStatus(serverFactory *server.Factory) func(model.Authorization, txn.D
 			return object.Status{}, derp.Wrap(err, location, "Loading stream", transaction.ID)
 		}
 
-		// Validate that this user is allowed to delete this Stream.  Deleting is an
-		// author-only operation, matching the Mastodon API contract.
+		// Validate that this user is allowed to delete this Stream.  Deleting is for
+		// the author or a domain owner (see userOwnsStream).
 		if err := userOwnsStream(&authorization, &stream); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Deleting stream")
 		}
 
 		// RULE: the real Mastodon API returns the deleted Status itself (its client uses this
 		// to offer "delete & redraft" -- restoring the text into a new compose box), not an
-		// empty object. Build it before Delete empties the Stream's own fields out from under us.
+		// empty object. Build it before Delete removes the Stream's attachments.
 		status := tootStream(factory, session, &stream)
 		streamURL := stream.URL
 
@@ -643,7 +634,7 @@ func setStatusPinned(serverFactory *server.Factory, auth model.Authorization, ho
 		return object.Status{}, derp.Wrap(err, location, "Loading stream", statusID)
 	}
 
-	// RULE: pinning is a write, so it is author-only (see userOwnsStream)
+	// RULE: pinning is a write, so it is for the author or a domain owner (see userOwnsStream)
 	if err := userOwnsStream(&auth, &stream); err != nil {
 		return object.Status{}, derp.Wrap(err, location, "Pinning stream")
 	}
@@ -706,8 +697,8 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 			return object.Status{}, derp.Wrap(err, location, "Loading stream", t.ID)
 		}
 
-		// Validate that this user is allowed to edit this Stream.  Editing is an
-		// author-only operation, matching the Mastodon API contract.
+		// Validate that this user is allowed to edit this Stream.  Editing is for
+		// the author or a domain owner (see userOwnsStream).
 		if err := userOwnsStream(&auth, &stream); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Editing stream")
 		}
@@ -773,9 +764,9 @@ func saveStatusEdit(factory *service.Factory, session data.Session, auth model.A
 		return derp.Wrap(err, location, "Loading author", authorID)
 	}
 
-	// Publish saves the Stream, so there is no separate save.  Keeping the current state
-	// keeps the publish date, which a change of state would reset.
-	if err := streamService.Publish(session, &author, stream, stream.StateID, true, false); err != nil {
+	// Publish saves the Stream, so there is no separate save.  Keeping the current state keeps
+	// the Stream in the outbox, and the outbox task sends followers an Update when the post changed.
+	if err := streamService.Publish(session, &author, stream, stream.StateID.Value(), false); err != nil {
 		return derp.Wrap(err, location, "Republishing stream", stream.StreamID)
 	}
 

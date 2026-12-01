@@ -28,13 +28,13 @@ func IteratorToJSonFeed(url string, title string, description string, it data.It
 func StreamToJsonFeed(stream model.Stream) jsonfeed.Item {
 
 	result := jsonfeed.Item{
-		ID:            stream.Token,
+		ID:            stream.Token.Value(),
 		URL:           stream.URL,
 		Title:         stream.Label,
 		ContentHTML:   first.String(stream.Content.HTML, " "),
 		Summary:       stream.Summary,
 		Image:         stream.IconURL,
-		DatePublished: time.Unix(stream.PublishDate, 0),
+		DatePublished: time.Unix(stream.DisplayDate(), 0),
 		DateModified:  time.UnixMilli(stream.UpdateDate),
 	}
 

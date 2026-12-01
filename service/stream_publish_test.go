@@ -10,7 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// newAudienceStream returns a published Stream by authorID that mentions one remote actor, with the
+// newAudienceStream returns a Stream by authorID that mentions one remote actor, with the
 // DefaultAllow that the provided Groups or Circles produce for its viewers
 func newAudienceStream(authorID primitive.ObjectID, defaultAllow model.Permissions, circles id.Slice) model.Stream {
 
@@ -111,48 +111,4 @@ func TestStream_ParentAudience(t *testing.T) {
 	audience = streamService.parentAudience(&circleOnly)
 	require.Empty(t, audience.GetSliceOfString(vocab.PropertyTo))
 	require.Empty(t, audience.GetSliceOfString(vocab.PropertyCC))
-}
-
-// TestStream_OutboxActivityType verifies that a Stream is sent as an Update only after its author's
-// outbox holds a Create or Update of it, in either outbox
-func TestStream_OutboxActivityType(t *testing.T) {
-
-	// test stores the given rows, then checks the activity type a publish would send
-	test := func(name string, setup func(*testing.T, streamDeleteTest, primitive.ObjectID, model.Stream), expected string) {
-		t.Run(name, func(t *testing.T) {
-
-			test := newStreamDeleteTest(t)
-			authorID := primitive.NewObjectID()
-			stream := test.saveStream(t, authorID, primitive.NewObjectID(), true)
-
-			setup(t, test, authorID, stream)
-
-			activityType, err := test.service.outboxActivityType(test.session, authorID, stream.URL)
-			require.NoError(t, err)
-			require.Equal(t, expected, activityType)
-		})
-	}
-
-	test("never sent", func(*testing.T, streamDeleteTest, primitive.ObjectID, model.Stream) {}, vocab.ActivityTypeCreate)
-
-	test("a Create in the legacy outbox", func(t *testing.T, test streamDeleteTest, authorID primitive.ObjectID, stream model.Stream) {
-		test.saveCreate(t, authorID, stream)
-	}, vocab.ActivityTypeUpdate)
-
-	test("a Create in Outbox2", func(t *testing.T, test streamDeleteTest, authorID primitive.ObjectID, stream model.Stream) {
-		test.saveOutbox2Activity(t, model.ActorTypeUser, authorID, stream.URL, vocab.ActivityTypeCreate)
-	}, vocab.ActivityTypeUpdate)
-
-	test("an Update in Outbox2", func(t *testing.T, test streamDeleteTest, authorID primitive.ObjectID, stream model.Stream) {
-		test.saveOutbox2Activity(t, model.ActorTypeUser, authorID, stream.URL, vocab.ActivityTypeUpdate)
-	}, vocab.ActivityTypeUpdate)
-
-	test("only a Delete, after unpublishing", func(t *testing.T, test streamDeleteTest, authorID primitive.ObjectID, stream model.Stream) {
-		test.saveActivity(t, authorID, stream, vocab.ActivityTypeDelete)
-		test.saveOutbox2Activity(t, model.ActorTypeUser, authorID, stream.URL, vocab.ActivityTypeDelete)
-	}, vocab.ActivityTypeCreate)
-
-	test("another author's Create", func(t *testing.T, test streamDeleteTest, _ primitive.ObjectID, stream model.Stream) {
-		test.saveOutbox2Activity(t, model.ActorTypeUser, primitive.NewObjectID(), stream.URL, vocab.ActivityTypeCreate)
-	}, vocab.ActivityTypeCreate)
 }
