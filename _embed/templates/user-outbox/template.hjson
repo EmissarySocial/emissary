@@ -10,6 +10,9 @@
 	containedBy: []
 	tagPaths:["statusMessage"]
 	tagUrl:"/search?q="
+	outboxMap: {
+		Note: outbox-message
+	}
 	schema: {
 		title:User Profile
 		type:object
