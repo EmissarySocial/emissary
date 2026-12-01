@@ -353,7 +353,7 @@ func TestRelay_SwitchingOnSendsOneFollow(t *testing.T) {
 
 	follow := deliveries[0]
 	require.Equal(t, vocab.ActivityTypeFollow, follow.GetString(vocab.PropertyType))
-	require.Equal(t, vocab.NamespacePublic, follow.GetString(vocab.PropertyObject))
+	require.Equal(t, vocab.NamespaceActivityStreamsPublic, follow.GetString(vocab.PropertyObject))
 	require.Equal(t, vocab.ContextTypeActivityStreams, follow.GetString(vocab.AtContext))
 	require.NotContains(t, follow, vocab.PropertyTo, "Mastodon's relay Follow carries no `to`")
 	require.True(t, strings.HasPrefix(follow.GetString(vocab.PropertyID), "https://example.com/@application/follow/"))
@@ -393,7 +393,7 @@ func TestRelay_SwitchingOffUndoesTheFollow(t *testing.T) {
 	embedded := undo.GetMap(vocab.PropertyObject)
 	require.Equal(t, followID, embedded.GetString(vocab.PropertyID), "the Undo embeds the Follow it undoes")
 	require.Equal(t, vocab.ActivityTypeFollow, embedded.GetString(vocab.PropertyType))
-	require.Equal(t, vocab.NamespacePublic, embedded.GetString(vocab.PropertyObject))
+	require.Equal(t, vocab.NamespaceActivityStreamsPublic, embedded.GetString(vocab.PropertyObject))
 
 	// The record stays, switched off, with no Follow on record
 	stored = loadRelay(t, service, session, relay.RelayID)

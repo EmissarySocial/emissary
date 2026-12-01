@@ -39,7 +39,7 @@ func (service *Relay) followActivity(relay *model.Relay) mapof.Any {
 		vocab.PropertyID:     relay.FollowActivityID,
 		vocab.PropertyType:   vocab.ActivityTypeFollow,
 		vocab.PropertyActor:  service.domainService.ActorID(),
-		vocab.PropertyObject: vocab.NamespacePublic,
+		vocab.PropertyObject: vocab.NamespaceActivityStreamsPublic,
 	}
 }
 
