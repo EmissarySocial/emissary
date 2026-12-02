@@ -62,6 +62,7 @@ func TestConsumer_OnPublish_SetsPriority(t *testing.T) {
 		"Geocode":                              64,
 		service.StreamOutboxTaskName:           16,
 		service.StreamFillFingerprintsTaskName: 256,
+		service.EncryptionKeyUpgradeTaskName:   256,
 		"RecycleDomain":                        1024,
 	} {
 		task := queue.NewTask(name, mapof.NewAny())

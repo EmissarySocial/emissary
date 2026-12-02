@@ -106,6 +106,10 @@ func PreProcessor(task *queue.Task) error {
 	case service.StreamFillFingerprintsTaskName:
 		task.Priority = 256
 
+	// Another one-time repair, which finds nothing to do once it has run
+	case service.EncryptionKeyUpgradeTaskName:
+		task.Priority = 256
+
 	case "Outbox:SendToAllRecipients":
 		task.Priority = 256
 

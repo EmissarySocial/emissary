@@ -191,6 +191,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case service.TaskSyncStreamSourceAttachment:
 		return WithFactory(consumer.serverFactory, args, SyncStreamSourceAttachment)
 
+	case service.EncryptionKeyUpgradeTaskName:
+		return WithFactory(consumer.serverFactory, args, EncryptionKeyUpgrade)
+
 	case service.StreamFillFingerprintsTaskName:
 		return WithSession(consumer.serverFactory, args, StreamFillFingerprints)
 
