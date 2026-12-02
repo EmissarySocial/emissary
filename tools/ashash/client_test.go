@@ -62,3 +62,23 @@ func TestClient_WithHash_Fail(t *testing.T) {
 	require.Equal(t, "", result.Name())
 	require.Equal(t, "", result.Summary())
 }
+
+// TestClient_WithHash_ReferenceIsNotTheObject verifies that a hash resolves to the object that
+// carries the ID, and never to a string elsewhere in the document that only refers to it
+func TestClient_WithHash_ReferenceIsNotTheObject(t *testing.T) {
+
+	client := New(testInnerClient{})
+
+	// Map keys come in random order, so one pass would prove nothing
+	for range 64 {
+		result, err := client.Load("http://example.com/actor#key")
+		require.NoError(t, err)
+		require.True(t, result.IsMap())
+		require.Equal(t, "The Key", result.Name())
+	}
+
+	// A hash that is only referred to, and never defined, is not found
+	result, err := client.Load("http://example.com/actor#missing")
+	require.Error(t, err)
+	require.True(t, result.IsNil())
+}

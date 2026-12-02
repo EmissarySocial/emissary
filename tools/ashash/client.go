@@ -52,8 +52,11 @@ func (client Client) Load(id string, options ...any) (streams.Document, error) {
 			// Search all properties at the top level of the document (not recursive)
 			// and scan through arrays (if present) looking for an ID that matches the original URL (base + hash)
 			for _, key := range result.MapKeys() {
-				for property := result.Get(key); property.NotNil(); property = property.Tail() {
-					if property.ID() == id {
+				for property := range result.Get(key).Range() {
+
+					// RULE: Only an object.  A string that equals the URL is a reference to the
+					// thing being looked for, and map keys come in random order.
+					if property.IsMap() && (property.ID() == id) {
 						return property, nil
 					}
 				}
