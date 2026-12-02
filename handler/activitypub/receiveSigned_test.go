@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/sigs"
@@ -114,6 +115,56 @@ func TestReceiveSigned_KeyOwner(t *testing.T) {
 	require.Equal(t, keyID, deliver(t, ""))
 }
 
+// countingClient is a streams.Client that finds nothing, and counts the loads it is asked for
+type countingClient struct {
+	loads int
+}
+
+// SetRootClient implements streams.Client
+func (client *countingClient) SetRootClient(streams.Client) {}
+
+// Load implements streams.Client
+func (client *countingClient) Load(uri string, _ ...any) (streams.Document, error) {
+	client.loads++
+	return streams.NilDocument(), derp.NotFound("test", "Document not found", uri)
+}
+
+// Save implements streams.Client
+func (client *countingClient) Save(streams.Document) error {
+	return nil
+}
+
+// Delete implements streams.Client
+func (client *countingClient) Delete(string) error {
+	return nil
+}
+
+// TestReceiveSigned_BodyIsNotAnObject confirms that a correctly signed body that is not a JSON
+// object is refused, and that the URL it names is never fetched
+func TestReceiveSigned_BodyIsNotAnObject(t *testing.T) {
+
+	for name, body := range map[string]string{
+		"BareURL": `"https://attacker.example/activity"`,
+		"List":    `["https://attacker.example/activity"]`,
+		"Number":  `7`,
+		"Null":    `null`,
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			request, keys := relayDelivery(t, body)
+			client := &countingClient{}
+
+			activity, senderID, err := ReceiveSigned(request, client, keys)
+
+			require.Error(t, err)
+			require.False(t, derp.IsUnauthorized(err), "the signature is good, so this is not a 401")
+			require.True(t, activity.IsNil())
+			require.Empty(t, senderID)
+			require.Zero(t, client.loads, "nothing the body names is fetched")
+		})
+	}
+}
+
 // TestReceiveSigned_Refuses confirms that nothing but a verified signature returns an activity
 func TestReceiveSigned_Refuses(t *testing.T) {
 
@@ -175,7 +226,8 @@ func FuzzReceiveSigned(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte, signatureHeader string, digestHeader string) {
 
 		request := httptest.NewRequest(http.MethodPost, "https://example.com/@application/inbox", strings.NewReader(string(body)))
-		request.Header.Set("Date", "Mon, 01 Dec 2026 00:00:00 GMT")
+		// RULE: A current date, or every request is refused for its date before its signature is read
+		request.Header.Set("Date", time.Now().UTC().Format(http.TimeFormat))
 
 		if signatureHeader != "" {
 			request.Header["Signature"] = []string{signatureHeader}

@@ -124,10 +124,13 @@ So this is the one inbox that does not use `activitypub.ReceiveRequest`, which r
 
 - **An `Accept` or `Reject` is an answer to this domain's Follow.** It is recorded only when two checks pass, the first in the two handlers (`receive_accept_any.go`, `receive_reject_any.go`) and the second in the Relay service. The handlers repeat each other on purpose: a shared helper would need the `SetStatus` method passed in as a function, which is more indirection than two short handlers are worth (Ben, 2026-12-01).
   1. **The Follow is the one on record.** Each handler loads the Relay with `Relay.LoadByFollowActivityID` and passes it to `SetStatusAccepted` or `SetStatusRejected`. An answer to any other Follow finds no Relay and changes nothing, and a Reject forgets its Follow, so a relay that refused cannot accept afterwards.
-  2. **The answer comes from that relay's own host.**
+  2. **The answer comes from that relay's own origin.** The handlers pass the verified `senderID` to the service, never the `actor` that the body names.
+  3. **An answer that names no Follow changes nothing, and returns no error.** A 400 here would differ from the 202 a blocked sender gets, and would write one error-log row per request (`TestReceiveAnswer_NamesNoFollow`).
 - **Anything else is queued by `receive_any.go`, like a forwarded post.** A relay that republishes with an `Announce` in its own name signs as that activity's actor, so its content arrives on this path.
 
 The object of an answer may be the Follow's id or the Follow itself, and `Object().ID()` reads either without a fetch. The router does fetch an object that arrives as a bare URL, to read its type, for any signed sender that is not blocked. For an answer that is one request to this server. For an `Announce` in the relay's own name it is one outbound request per post, which is the cost of routing by sender alone; Emissary subscribes the Mastodon way, where a relay forwards the original activity, so that path should be rare.
+
+**Only a JSON object is an activity.** `activitypub.ReceiveSigned` refuses any other body after the signature is verified (found 2026-12-02). A body that is a bare URL is a Document that loads that URL on the first read of any property, and again on each read after it, and the cache keeps nothing for a document with no `id`. So `activity.ActorID()` in `PostInbox` fetched before the block check, and the sender's server could answer each read differently (`TestReceiveSigned_BodyIsNotAnObject`).
 
 Three rules are not visible in the code:
 
@@ -136,7 +139,7 @@ Three rules are not visible in the code:
 - **A forwarded activity does not go through the router,** so a `Delete` or `Announce` that names its object by URL costs no fetch.
 - **Every relayed activity costs a signature check and a queue write.** A relay's key is cached, so the check is a lookup, but nothing here is free the way the old unread discard was.
 
-The consumer is a stub today ([../consumer/AGENTS.md](../consumer/AGENTS.md)), so a relayed activity is verified, queued, and dropped.
+The consumer verifies the author's integrity proof and keeps nothing yet ([../consumer/AGENTS.md](../consumer/AGENTS.md)), so a relayed activity is verified, queued, proved, and dropped.
 
 ## `/.proxy` serves anonymous visitors, but only actors
 

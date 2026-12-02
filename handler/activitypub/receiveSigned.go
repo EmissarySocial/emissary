@@ -32,6 +32,12 @@ func ReceiveSigned(request *http.Request, client streams.Client, keys PublicKeyP
 		return streams.NilDocument(), "", derp.Wrap(err, location, "Receiving ActivityPub request")
 	}
 
+	// RULE: Only a JSON object is an activity.  A bare URL would be fetched by the first read of
+	// any property, and again by each read after it, with nothing to make the answers agree.
+	if !activity.IsMap() {
+		return streams.NilDocument(), "", derp.BadRequest(location, "Activity must be a JSON object")
+	}
+
 	// RULE: reserved "emissary:" properties are server-generated only, so inbound ones are
 	// forgeries.  Strip them here, before the activity can reach storage or the queue.
 	assanitizer.Strip(activity.Value(), model.NamespaceEmissary)
