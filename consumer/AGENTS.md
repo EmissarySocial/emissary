@@ -146,7 +146,7 @@ Rejecting a quote deletes its CollectionItem at once and queues this task ([send
 
 ## `ReceiveActivityPub-SharedInbox` holds one relayed activity, and trusts only who delivered it
 
-The Application actor's inbox publishes one task for every activity a relay forwards ([../handler/AGENTS.md](../handler/AGENTS.md)). Its arguments are `hostname`, `sender`, and `activity`. The consumer is a stub that finishes every task, with three steps marked to build: confirm the Application actor follows the sender, record the content's tags, and find the local users who should get an inbox item or a newsfeed post.
+The Application actor's inbox publishes one task for every activity that a followed relay delivers ([../handler/AGENTS.md](../handler/AGENTS.md)). Its arguments are `hostname`, `sender`, and `activity`. The inbox has already verified the delivery's signature and confirmed that `sender` is a relay that accepted this domain's Follow, so the consumer does not repeat either check. The consumer is a stub that finishes every task, with three steps marked to build: apply the server-wide rules, record the content's tags, and find the local users who should get an inbox item or a newsfeed post.
 
 - **`sender` is the only verified value.** It is the actor whose key signed the delivery. The activity's own `actor` is unproven: whoever builds the consumer must verify authorship with `proof.Verify` or by fetching the post from its origin before anything is kept, and must apply the admin Block, Mute, and Label rules to that author and not only to the relay.
 - **`sender` is the key's id cut at the `#`.** A server that publishes its key at a path, as GoToSocial does, gives a `sender` that is the key's URL and not its actor's. Match it to a Relay with that in mind.

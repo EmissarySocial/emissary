@@ -14,8 +14,8 @@ func ReceiveActivityPubSharedInbox(_ *service.Factory, _ data.Session, _ mapof.A
 	// The arguments are "sender", the actor that signed the delivery, and "activity", the
 	// activity as it arrived.  Only the delivery's HTTP signature has been verified.
 
-	// TODO: Verify that the Application actor is following the relay that sent this message.
-	// This will change once we implement a real shared inbox.
+	// The inbox has already confirmed that "sender" is a relay this domain follows, before it
+	// queued the task.  This will change once we implement a real shared inbox.
 
 	// TODO: Validate server-wide rules: Blocks, Mutes, Labels should be applied here.  Relayed
 	// messages from Blocked and Muted actors can be dropped unceremoniously,

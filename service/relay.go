@@ -482,6 +482,26 @@ func (service *Relay) RangeAccepted(session data.Session) iter.Seq[model.Relay] 
 	return service.Range(session, exp.Equal("stateId", model.RelayStateAccepted))
 }
 
+// IsAccepted returns TRUE if the actor is a relay that accepted this domain's Follow, which is
+// what "a relay this domain follows" means
+func (service *Relay) IsAccepted(session data.Session, actorURL string) (bool, error) {
+
+	const location = "service.Relay.IsAccepted"
+
+	// RULE: An empty URL would match every relay that has not answered yet
+	if actorURL == "" {
+		return false, nil
+	}
+
+	count, err := service.Count(session, exp.Equal("actorUrl", actorURL).AndEqual("stateId", model.RelayStateAccepted))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Counting accepted Relays", actorURL)
+	}
+
+	return count > 0, nil
+}
+
 // RangeActive returns an iterator over every Relay that is switched on, answered or not
 func (service *Relay) RangeActive(session data.Session) iter.Seq[model.Relay] {
 	return service.Range(session, exp.NotEqual("stateId", model.RelayStateOff))

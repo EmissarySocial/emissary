@@ -41,7 +41,11 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	// RULE: A relay signs other actors' posts with its own key.  An activity whose actor is not
 	// its sender is one of those, and is queued without being routed.
 	if senderID != activity.ActorID() {
-		queueRelayed(context, activity)
+
+		if err := queueRelayed(context, activity); err != nil {
+			return derp.Wrap(err, location, "Queueing relayed activity")
+		}
+
 		return ctx.NoContent(http.StatusAccepted)
 	}
 

@@ -245,6 +245,10 @@ func relayFieldEquals(predicate exp.Predicate, relay model.Relay) (bool, bool) {
 		value, ok := predicate.Value.(string)
 		return ok && relay.StateID.Value() == value, ok
 
+	case "actorUrl":
+		value, ok := predicate.Value.(string)
+		return ok && relay.ActorURL == value, ok
+
 	case "deleteDate":
 		value, ok := predicate.Value.(int)
 		return ok && relay.DeleteDate == int64(value), ok
@@ -935,4 +939,96 @@ func TestRelay_DeleteRefusesCatalogRelays(t *testing.T) {
 	kept := loadRelay(t, service, session, relay.RelayID)
 	require.Equal(t, model.RelayStatePending, kept.StateID.Value())
 	require.Zero(t, kept.DeleteDate)
+}
+
+// TestRelay_IsAccepted confirms that only the actor of a relay that accepted this domain's
+// Follow counts as followed
+func TestRelay_IsAccepted(t *testing.T) {
+
+	const actorURL = "https://relay.example/actor"
+
+	service, session := newTestRelayService()
+
+	// newRelay saves a switched-on Relay, then writes the state and actor an answer would leave
+	newRelay := func(inboxURL string, stateID string, actor string) model.Relay {
+		relay := service.New()
+		relay.InboxURL = inboxURL
+		switchRelay(t, service, &relay, true)
+		require.NoError(t, service.Save(session, &relay, "on"))
+
+		stored := loadRelay(t, service, session, relay.RelayID)
+		stored.StateID.Set(stateID)
+		stored.ActorURL = actor
+		require.NoError(t, session.collection.Save(&stored, "answered"))
+
+		return stored
+	}
+
+	isAccepted := func(actor string) bool {
+		result, err := service.IsAccepted(session, actor)
+		require.NoError(t, err)
+		return result
+	}
+
+	// Nothing is followed until a relay accepts
+	require.False(t, isAccepted(actorURL))
+
+	pending := newRelay("https://pending.example/inbox", model.RelayStatePending, "")
+	require.Empty(t, pending.ActorURL)
+
+	// RULE: An empty sender never matches the relays that have no actor on record yet
+	require.False(t, isAccepted(""))
+
+	accepted := newRelay("https://relay.example/inbox", model.RelayStateAccepted, actorURL)
+	newRelay("https://rejected.example/inbox", model.RelayStateRejected, "https://rejected.example/actor")
+	newRelay("https://off.example/inbox", model.RelayStateOff, "https://off.example/actor")
+
+	require.True(t, isAccepted(actorURL))
+
+	// The match is on the whole actor URL, and on nothing else about the relay
+	require.False(t, isAccepted("https://relay.example/inbox"))
+	require.False(t, isAccepted("https://relay.example/actor/"))
+	require.False(t, isAccepted("https://relay.example/ACTOR"))
+	require.False(t, isAccepted("https://relay.example"))
+	require.False(t, isAccepted("https://rejected.example/actor"))
+	require.False(t, isAccepted("https://off.example/actor"))
+	require.False(t, isAccepted("https://stranger.example/actor"))
+
+	// A relay that is deleted is no longer followed
+	require.NoError(t, service.Delete(session, &accepted, "deleted"))
+	require.False(t, isAccepted(actorURL))
+}
+
+// FuzzRelay_IsAccepted confirms that no sender but the accepted relay's own actor is ever
+// reported as followed, and that no value makes the check fail
+func FuzzRelay_IsAccepted(f *testing.F) {
+
+	const actorURL = "https://relay.example/actor"
+
+	f.Add(actorURL)
+	f.Add("")
+	f.Add("https://relay.example/actor#main-key")
+	f.Add("https://relay.example/actor\x00")
+	f.Add("$ne")
+	f.Add(`{"$gt":""}`)
+
+	f.Fuzz(func(t *testing.T, sender string) {
+
+		service, session := newTestRelayService()
+
+		relay := service.New()
+		relay.InboxURL = "https://relay.example/inbox"
+		relay.StateID.Set(model.RelayStateAccepted)
+		relay.ActorURL = actorURL
+		require.NoError(t, session.collection.Save(&relay, "accepted"))
+
+		pending := service.New()
+		pending.InboxURL = "https://pending.example/inbox"
+		pending.StateID.Set(model.RelayStatePending)
+		require.NoError(t, session.collection.Save(&pending, "pending"))
+
+		result, err := service.IsAccepted(session, sender)
+		require.NoError(t, err)
+		require.Equal(t, sender == actorURL, result)
+	})
 }

@@ -12,7 +12,6 @@ func init() {
 
 		// RULE: Relayed content, as an Announce that the relay signs for itself is.  It is
 		// queued with the posts the relay forwards, so the consumer decides for both.
-		queueRelayed(context, activity)
-		return nil
+		return queueRelayed(context, activity)
 	})
 }

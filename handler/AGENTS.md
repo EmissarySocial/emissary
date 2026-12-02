@@ -132,7 +132,8 @@ The object of an answer may be the Follow's id or the Follow itself, and `Object
 
 Three rules are not visible in the code:
 
-- **The signature says who delivered the activity, never who wrote it.** The task carries the signer as `sender` and the activity as it arrived. Nothing has checked the activity's `actor`, its `id`, or its object, and no Block, Mute, or Label rule has been applied, to the relay or to the author. The consumer owns all of that.
+- **Only a relay this domain follows is queued, and everyone else gets the same 202.** `queueRelayed` asks `Relay.IsAccepted` for the sender before it writes anything (Ben, 2026-12-01). Anyone can sign a delivery, so without this check any actor on any server could store one task per request. A sender that is not followed is dropped silently, because a different answer would tell a stranger which relays this domain uses. The check costs one read of the Relay collection for every relayed activity.
+- **The signature says who delivered the activity, never who wrote it.** The task carries the signer as `sender` and the activity as it arrived. Nothing has checked the activity's `actor`, its `id`, or its object, and no Block, Mute, or Label rule has been applied to the author. The consumer owns all of that.
 - **A forwarded activity does not go through the router,** so a `Delete` or `Announce` that names its object by URL costs no fetch.
 - **Every relayed activity costs a signature check and a queue write.** A relay's key is cached, so the check is a lookup, but nothing here is free the way the old unread discard was.
 
