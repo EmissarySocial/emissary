@@ -69,11 +69,11 @@ func (store *fakeKeyStore) load(keyID string, options ...any) (streams.Document,
 // finders returns the primary/refresh pair exactly as the inbox and VerifySignature compose them.
 func (store *fakeKeyStore) finders() (sigs.PublicKeyFinder, sigs.PublicKeyFinder) {
 
-	find := func(keyID string) (string, error) {
+	find := func(keyID string) (sigs.PublicKey, error) {
 		return findPublicKey(store.load, keyID)
 	}
 
-	refresh := func(keyID string) (string, error) {
+	refresh := func(keyID string) (sigs.PublicKey, error) {
 		return refreshPublicKey(store.load, keyID)
 	}
 
@@ -100,10 +100,10 @@ func TestFindPublicKey_ReturnsPEM(t *testing.T) {
 
 	store := &fakeKeyStore{publicKeyPEM: "PEM-ORIGINAL"}
 
-	publicKeyPEM, err := findPublicKey(store.load, signatureKeyID)
+	publicKey, err := findPublicKey(store.load, signatureKeyID)
 
 	require.NoError(t, err)
-	require.Equal(t, "PEM-ORIGINAL", publicKeyPEM)
+	require.Equal(t, "PEM-ORIGINAL", publicKey.PEM)
 	require.Equal(t, 1, store.loads)
 	require.Equal(t, 0, store.forcedLoads, "the normal finder must be allowed to use the cache")
 }
@@ -114,10 +114,10 @@ func TestRefreshPublicKey_ForcesReload(t *testing.T) {
 
 	store := &fakeKeyStore{publicKeyPEM: "PEM-ROTATED"}
 
-	publicKeyPEM, err := refreshPublicKey(store.load, signatureKeyID)
+	publicKey, err := refreshPublicKey(store.load, signatureKeyID)
 
 	require.NoError(t, err)
-	require.Equal(t, "PEM-ROTATED", publicKeyPEM)
+	require.Equal(t, "PEM-ROTATED", publicKey.PEM)
 	require.Equal(t, 1, store.forcedLoads)
 }
 
@@ -182,4 +182,132 @@ func TestVerifySignature_UnloadableKeyIsNotRetried(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, 1, store.loads)
 	require.Equal(t, 0, store.forcedLoads)
+}
+
+// TestPublicKeyFrom confirms where a key and its owner are read from, for each shape of document
+// that a keyID loads
+func TestPublicKeyFrom(t *testing.T) {
+
+	const actorID = "https://gts.example/users/alice"
+	const pathKeyID = actorID + "/main-key"
+
+	// loaderFor answers each URL with its own document, and records the URLs it was asked for
+	loaderFor := func(loaded *[]string, documents map[string]mapof.Any) publicKeyLoader {
+		return func(url string, _ ...any) (streams.Document, error) {
+
+			*loaded = append(*loaded, url)
+
+			if document, exists := documents[url]; exists {
+				return streams.NewDocument(document), nil
+			}
+
+			return streams.NilDocument(), derp.NotFound("test", "Not found")
+		}
+	}
+
+	embeddedKey := mapof.Any{"id": pathKeyID, "owner": actorID, "publicKeyPem": "PEM-PATH"}
+	actor := mapof.Any{"id": actorID, "type": "Person", "publicKey": embeddedKey}
+
+	t.Run("FragmentKey", func(t *testing.T) {
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{
+			signatureKeyID: {"id": signatureKeyID, "owner": "https://remote.example/@alice", "publicKeyPem": "PEM-FRAGMENT"},
+		})
+
+		// The keyID names the actor, so the owner is never loaded
+		publicKey, err := findPublicKey(load, signatureKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-FRAGMENT"}, publicKey)
+		require.Equal(t, []string{signatureKeyID}, loaded)
+	})
+
+	t.Run("ActorDocumentAtTheKeyURL", func(t *testing.T) {
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{pathKeyID: actor, actorID: actor})
+
+		publicKey, err := findPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-PATH", Owner: actorID}, publicKey)
+		require.Equal(t, []string{pathKeyID, actorID}, loaded)
+
+		publicKey, err = refreshPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-PATH", Owner: actorID}, publicKey)
+
+		// The actor's other keys are not the one that was asked for
+		publicKey, err = findPublicKey(load, actorID+"/other-key")
+		require.Error(t, err)
+		require.Empty(t, publicKey)
+	})
+
+	t.Run("BareKeyDocument", func(t *testing.T) {
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{pathKeyID: embeddedKey, actorID: actor})
+
+		publicKey, err := findPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-PATH", Owner: actorID}, publicKey)
+	})
+
+	t.Run("MultikeyController", func(t *testing.T) {
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{
+			pathKeyID: {"id": pathKeyID, "controller": actorID, "publicKeyPem": "PEM-MULTIKEY"},
+			actorID:   {"id": actorID, "publicKey": pathKeyID},
+		})
+
+		// The owner may list the key by URL
+		publicKey, err := findPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-MULTIKEY", Owner: actorID}, publicKey)
+	})
+
+	t.Run("OwnerDoesNotListTheKey", func(t *testing.T) {
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{
+			pathKeyID: embeddedKey,
+			actorID:   {"id": actorID, "publicKey": mapof.Any{"id": actorID + "/other-key", "publicKeyPem": "PEM-OTHER"}},
+		})
+
+		// The key verifies signatures, and signs for nobody
+		publicKey, err := findPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-PATH"}, publicKey)
+	})
+
+	t.Run("OwnerCannotBeLoaded", func(t *testing.T) {
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{pathKeyID: embeddedKey})
+
+		publicKey, err := findPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-PATH"}, publicKey)
+	})
+
+	t.Run("OwnerOnAnotherOrigin", func(t *testing.T) {
+		const victimID = "https://victim.example/users/bob"
+
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{
+			pathKeyID: {"id": pathKeyID, "owner": victimID, "publicKeyPem": "PEM-PATH"},
+			victimID:  {"id": victimID, "publicKey": pathKeyID},
+		})
+
+		// The owner is never loaded, so a key cannot aim a request at another server
+		publicKey, err := findPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Equal(t, sigs.PublicKey{PEM: "PEM-PATH"}, publicKey)
+		require.Equal(t, []string{pathKeyID}, loaded)
+	})
+
+	t.Run("KeyListedByURL", func(t *testing.T) {
+		loaded := make([]string, 0)
+		load := loaderFor(&loaded, map[string]mapof.Any{pathKeyID: {"id": actorID, "publicKey": pathKeyID}})
+
+		// A key listed by URL is never loaded to look inside it
+		publicKey, err := findPublicKey(load, pathKeyID)
+		require.NoError(t, err)
+		require.Empty(t, publicKey)
+		require.Equal(t, []string{pathKeyID}, loaded)
+	})
 }

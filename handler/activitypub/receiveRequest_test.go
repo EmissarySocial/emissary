@@ -12,6 +12,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/router"
+	"github.com/benpate/hannibal/sigs"
 	"github.com/benpate/hannibal/validator"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -25,16 +26,16 @@ type fakeKeyFinder struct {
 }
 
 // PublicKeyFinder records the keyID it was asked for, then fails -- no test here needs a key that resolves.
-func (f *fakeKeyFinder) PublicKeyFinder(keyID string) (string, error) {
+func (f *fakeKeyFinder) PublicKeyFinder(keyID string) (sigs.PublicKey, error) {
 	f.called = true
 	f.gotKeyID = keyID
-	return "", derp.NotFound("test", "no key for this test")
+	return sigs.PublicKey{}, derp.NotFound("test", "no key for this test")
 }
 
 // RefreshPublicKey records that the refresh path ran.
-func (f *fakeKeyFinder) RefreshPublicKey(keyID string) (string, error) {
+func (f *fakeKeyFinder) RefreshPublicKey(keyID string) (sigs.PublicKey, error) {
 	f.refreshed = true
-	return "", derp.NotFound("test", "no key for this test")
+	return sigs.PublicKey{}, derp.NotFound("test", "no key for this test")
 }
 
 // RequestHostname names no host, so the verifier reads the request's own

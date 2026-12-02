@@ -25,23 +25,24 @@ const relayedCreate = `{"id":"https://remote.example/activities/1","type":"Creat
 type oneKey struct {
 	keyID     string
 	publicPEM string
+	owner     string
 	lookups   int
 }
 
 // PublicKeyFinder implements PublicKeyProvider
-func (keys *oneKey) PublicKeyFinder(keyID string) (string, error) {
+func (keys *oneKey) PublicKeyFinder(keyID string) (sigs.PublicKey, error) {
 
 	keys.lookups++
 
 	if keyID != keys.keyID {
-		return "", derp.NotFound("test", "Key not found")
+		return sigs.PublicKey{}, derp.NotFound("test", "Key not found")
 	}
 
-	return keys.publicPEM, nil
+	return sigs.PublicKey{PEM: keys.publicPEM, Owner: keys.owner}, nil
 }
 
 // RefreshPublicKey implements PublicKeyProvider
-func (keys *oneKey) RefreshPublicKey(keyID string) (string, error) {
+func (keys *oneKey) RefreshPublicKey(keyID string) (sigs.PublicKey, error) {
 	return keys.PublicKeyFinder(keyID)
 }
 
@@ -78,6 +79,39 @@ func TestReceiveSigned_ForwardedPost(t *testing.T) {
 	require.Equal(t, "Hello", activity.Object().Content())
 	require.NotContains(t, activity.Map(), "emissary:trusted")
 	require.NotContains(t, activity.Object().Map(), "emissary:labels")
+}
+
+// TestReceiveSigned_KeyOwner confirms that a key whose ID has no fragment is signed for by the
+// owner its key finder returns, and only when that owner is on the key's own origin
+func TestReceiveSigned_KeyOwner(t *testing.T) {
+
+	const actorID = "https://gts.example/users/relay"
+	const keyID = actorID + "/main-key"
+
+	deliver := func(t *testing.T, owner string) string {
+
+		t.Helper()
+
+		privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
+
+		request := httptest.NewRequest(http.MethodPost, "https://example.com/@application/inbox", strings.NewReader(relayedCreate))
+		require.NoError(t, sigs.Sign(request, keyID, privateKey))
+
+		keys := &oneKey{keyID: keyID, publicPEM: sigs.EncodePublicPEM(privateKey), owner: owner}
+
+		_, senderID, err := ReceiveSigned(request, streams.NewNilClient(), keys)
+		require.NoError(t, err)
+
+		return senderID
+	}
+
+	// The owner on the key's origin is the sender
+	require.Equal(t, actorID, deliver(t, actorID))
+
+	// An owner elsewhere, or none, leaves the key's own ID, which is no actor
+	require.Equal(t, keyID, deliver(t, "https://relay.example/actor"))
+	require.Equal(t, keyID, deliver(t, ""))
 }
 
 // TestReceiveSigned_Refuses confirms that nothing but a verified signature returns an activity

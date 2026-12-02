@@ -222,6 +222,17 @@ A relation is stamped on a reaction (`Like`, `Dislike`, `Announce`) and on an ob
 
 **The refusal message is fixed, and `err` never reaches the caller.** `errorHandler` writes `derp.Message(err)` into the response body, so anything the verifier said about *why* it failed would tell an unauthenticated prober which forgery attempt got closest. A local hostname gets the same message.
 
+## A key ID with no fragment is signed for by an owner that lists the key
+
+hannibal names a signer by cutting the key ID at `#`. That gives the actor for Mastodon's `actor#main-key`, and gives the key's own URL for GoToSocial's `/users/name/main-key`, which matches no actor, so every inbox refused such a sender. `ActivityStream.PublicKeyFinder` and `RefreshPublicKey` now return hannibal's `sigs.PublicKey`, the PEM with its owner, at all three verification sites: `activitypub.InboxValidators`, `activitypub.ReceiveSigned`, and `ActivityStream.VerifySignature` (Ben, 2026-12-02; this replaced a separate `PublicKeyOwner` lookup that loaded the key's document a second time).
+
+- **A key ID with no fragment loads an actor document, not a key.** `publicKeyFrom` reads the key from the loaded document itself when it carries `publicKeyPem`, and otherwise from the embedded `publicKey` whose `id` is the key ID. It never reads a key listed by URL, because a getter on a bare URL loads it.
+- **The owner is the key's `owner`, or its `controller`, and only once the owner's own document lists the key.** A key document that names its owner proves one direction, and on a host where a user can publish JSON beside other actors, that user could name anyone. So `publicKeyWithOwner` loads the owner and looks for the key ID in its `publicKey`, embedded or by URL. An owner that fails that check, or cannot be loaded, is left empty, and hannibal then reads the key ID as the signer, which matches no actor.
+- **A key ID with a fragment costs no second load.** Its document is the actor's own, so the check above runs only for a key at a path. That load is usually a cache read, because the inbox loads the same actor next.
+- **The owner is loaded only when it is on the key's origin.** The finder runs before the signature is checked, so anything else would let an unsigned request aim a fetch at a server of the sender's choosing.
+- **The inbox could skip the key's URL entirely.** hannibal's `HTTPSig.WithClient` makes its default finder read the key from the activity's actor, which proves ownership with one load. `InboxValidators` does not use it yet.
+- **This has not been run against a live GoToSocial server.** The tests build the documents by hand.
+
 ## A StreamSource's Status is written by the queue's hooks, never inside the sync
 
 `consumer.WithSession` runs a task inside `factory.WithTransaction`, and a handler that returns an error **aborts that transaction** — so a `FAILURE` status written by `StreamSource.Sync` would be rolled back along with the attempt that produced it, and the record would keep reading `SUCCESS` from last week. The three status writes therefore live in `Consumer.OnSuccess`/`OnError`/`OnFailure` ([consumer/syncStreamSource.go](../consumer/syncStreamSource.go)), which run after the transaction has already settled and open their own session.
