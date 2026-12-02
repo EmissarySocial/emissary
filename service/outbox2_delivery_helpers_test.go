@@ -87,6 +87,8 @@ func newPipelineTest(t *testing.T, host string) pipelineTest {
 		privilegeService: &Privilege{},
 		identityService:  &Identity{},
 		ruleService:      &ruleService,
+		keyService:       &EncryptionKey{host: host, masterKey: ed25519TestMasterKey},
+		relayService:     &Relay{},
 		domainEmail:      &switchableEmailer{configured: true},
 		locator:          locator,
 		queue:            queue.New(queue.WithPreProcessor(recorder.preProcessor), queue.WithBufferSize(64)),

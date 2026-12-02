@@ -21,6 +21,8 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/floodgate/remotegate"
 	"github.com/benpate/hannibal/delivery"
+	"github.com/benpate/hannibal/proof"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
@@ -71,6 +73,12 @@ func (service *Outbox2) Pipeline(session data.Session, actorURL string, allowPri
 			return service.deliveryAllowed(session, rulesUserID, recipientURL)
 		}),
 		delivery.WithEmail(service.emailPublisher(actorURL)),
+		delivery.WithRelays(func(activity map[string]any) iter.Seq[string] {
+			return service.relayRecipients(session, actorType, activity)
+		}),
+		delivery.WithProof(func(actorURL string, activity map[string]any) (map[string]any, error) {
+			return service.prove(session, actorURL, activity)
+		}),
 		delivery.WithAllowPrivateIPs(allowPrivateIPs),
 	)
 }
@@ -199,6 +207,89 @@ func (service *Outbox2) emailPublisher(actorURL string) func(string, string, map
 
 		return nil
 	}
+}
+
+// relayRecipients returns the relays that receive one public activity: the actor of every relay
+// that has accepted this domain. The pipeline asks only when the activity's `to` names Public.
+func (service *Outbox2) relayRecipients(session data.Session, actorType string, activity map[string]any) iter.Seq[string] {
+
+	// RULE: Only a User or a Stream publishes posts.  Every other actor sends relays nothing.
+	if encryptionKeyType(actorType) == "" {
+		return noRecipients
+	}
+
+	// RULE: Only posts go to relays.  A relay would otherwise carry every boost and like.
+	switch mapof.Any(activity).GetString(vocab.PropertyType) {
+	case vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate, vocab.ActivityTypeDelete:
+	default:
+		return noRecipients
+	}
+
+	return func(yield func(string) bool) {
+		for relay := range service.relayService.RangeAccepted(session) {
+
+			// The relay's actor is recorded with its Accept, so an accepted relay has one
+			if relay.ActorURL == "" {
+				continue
+			}
+
+			if !yield(relay.ActorURL) {
+				return
+			}
+		}
+	}
+}
+
+// prove returns a copy of an activity that carries its actor's integrity proof (FEP-8b32), so
+// that a server which receives it through a relay can verify who wrote it
+func (service *Outbox2) prove(session data.Session, actorURL string, activity map[string]any) (map[string]any, error) {
+
+	const location = "service.Outbox2.prove"
+
+	// RULE: Only Users and Streams have an Ed25519 key.  Any other actor's activity is sent as it is.
+	actorType, actorID := service.localActor(actorURL)
+	keyType := encryptionKeyType(actorType)
+
+	if keyType == "" {
+		return activity, nil
+	}
+
+	encryptionKey := model.NewEncryptionKey()
+
+	if err := service.keyService.LoadEd25519(session, keyType, actorID, &encryptionKey); err != nil {
+		return nil, derp.Wrap(err, location, "Loading Ed25519 key", actorURL)
+	}
+
+	privateKey, err := service.keyService.GetEd25519PrivateKey(&encryptionKey)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Opening Ed25519 key", actorURL)
+	}
+
+	// RULE: The key is named by the URL the actor publishes it at, or no one can verify the proof
+	proven, err := proof.Sign(activity, Ed25519KeyID(actorURL), privateKey, time.Now())
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Signing activity", actorURL)
+	}
+
+	return proven, nil
+}
+
+// encryptionKeyType returns the kind of EncryptionKey that an actor type signs with, and an empty
+// string for an actor that has no key of its own
+func encryptionKeyType(actorType string) string {
+
+	switch actorType {
+
+	case model.ActorTypeUser:
+		return model.EncryptionKeyTypeUser
+
+	case model.ActorTypeStream:
+		return model.EncryptionKeyTypeStream
+	}
+
+	return ""
 }
 
 // SendEmail emails one activity to one address, on behalf of the local actor that sent it.

@@ -33,6 +33,8 @@ type Outbox2 struct {
 	privilegeService *Privilege
 	identityService  *Identity
 	ruleService      *Rule
+	keyService       *EncryptionKey
+	relayService     *Relay
 	domainEmail      followerEmailer
 	legacyOutbox     legacyOutboxRemover
 	importedObjects  importedObjectFinder
@@ -63,6 +65,8 @@ func (service *Outbox2) Refresh(factory *Factory) {
 	service.floodgate = factory.Floodgate
 	service.identityService = factory.Identity()
 	service.ruleService = factory.Rule()
+	service.keyService = factory.EncryptionKey()
+	service.relayService = factory.Relay()
 	service.domainEmail = factory.Email()
 	service.legacyOutbox = factory.Outbox()
 	service.importedObjects = importedStreamFinder{importItemService: factory.ImportItem(), streamService: factory.Stream()}
