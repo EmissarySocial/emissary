@@ -2,24 +2,20 @@ package model
 
 import (
 	"github.com/benpate/data/journal"
-	"github.com/benpate/rosetta/schema"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// EncryptionKeyEncodingPlaintext marks a key whose PEM values are stored unencrypted
-const EncryptionKeyEncodingPlaintext = "plaintext"
-
-// EncryptionKey is a public/private key pair belonging to a User or a Stream
+// EncryptionKey is one public/private key pair belonging to a User or a Stream.  An actor has
+// one EncryptionKey for each algorithm it signs with.
 type EncryptionKey struct {
 	EncryptionKeyID primitive.ObjectID `json:"encryptionKeyId" bson:"_id"`
 	ParentType      string             `json:"parentType"      bson:"parentType"`
 	ParentID        primitive.ObjectID `json:"parentId"        bson:"parentId"`
-	Encoding        string             `json:"encoding"        bson:"encoding"`
-	PublicPEM       string             `json:"publicPEM"       bson:"publicPEM"`
-	PrivatePEM      string             `json:"privatePEM"      bson:"privatePEM"`
-
-	Ed25519PublicKey string `json:"ed25519PublicKey" bson:"ed25519PublicKey"` // Public half of the key that signs integrity proofs (PKIX PEM)
-	Vault            Vault  `json:"-"                bson:"vault"`            // Sealed secrets: the Ed25519 private key
+	Algorithm       string             `json:"algorithm"       bson:"algorithm"`            // One of the EncryptionKeyAlgorithm* constants
+	Encoding        string             `json:"encoding"        bson:"encoding"`             // Where the private half is: one of the EncryptionKeyEncoding* constants
+	PublicPEM       string             `json:"publicPEM"       bson:"publicPEM"`            // Public half, as PEM
+	PrivatePEM      string             `json:"privatePEM"      bson:"privatePEM,omitempty"` // DEPRECATED. Private half in plaintext, read only until the row is sealed
+	Vault           Vault              `json:"-"               bson:"vault"`                // Sealed secrets: the private half
 
 	journal.Journal `json:"-" bson:",inline"`
 }
@@ -29,20 +25,6 @@ func NewEncryptionKey() EncryptionKey {
 	return EncryptionKey{
 		EncryptionKeyID: primitive.NewObjectID(),
 		Vault:           NewVault(),
-	}
-}
-
-// EncryptionKeySchema returns the rosetta schema that describes a EncryptionKey
-func EncryptionKeySchema() schema.Element {
-	return schema.Object{
-		Properties: schema.ElementMap{
-			"encryptionKeyId": schema.String{Format: "objectId", Required: true},
-			"parentId":        schema.String{Format: "objectId", Required: true},
-			"parentType":      schema.String{Required: true},
-			"encoding":        schema.String{Required: true},
-			"publicPEM":       schema.String{Required: true},
-			"privatePEM":      schema.String{Required: true},
-		},
 	}
 }
 
@@ -59,12 +41,7 @@ func (encryptionKey *EncryptionKey) ID() string {
  * Other Methods
  ******************************/
 
-// HasEd25519 returns TRUE if this EncryptionKey holds an Ed25519 key, public and sealed private halves both
-func (encryptionKey *EncryptionKey) HasEd25519() bool {
-
-	if encryptionKey.Ed25519PublicKey == "" {
-		return false
-	}
-
-	return encryptionKey.Vault.HasString(EncryptionKeyVaultEd25519PrivateKey)
+// IsSealed returns TRUE if this EncryptionKey's private half is in its Vault
+func (encryptionKey *EncryptionKey) IsSealed() bool {
+	return encryptionKey.Encoding == EncryptionKeyEncodingVault
 }

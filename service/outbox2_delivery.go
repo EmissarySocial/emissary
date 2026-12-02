@@ -256,7 +256,7 @@ func (service *Outbox2) prove(session data.Session, actorURL string, activity ma
 
 	encryptionKey := model.NewEncryptionKey()
 
-	if err := service.keyService.LoadEd25519(session, keyType, actorID, &encryptionKey); err != nil {
+	if err := service.keyService.LoadByParentID(session, keyType, actorID, model.EncryptionKeyAlgorithmEd25519, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading Ed25519 key", actorURL)
 	}
 

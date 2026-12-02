@@ -42,7 +42,7 @@ func newStreamDeleteTest(t *testing.T) streamDeleteTest {
 	keyLoads := &atomic.Int32{}
 	tasks := postcommit.NewTasks()
 
-	keyService := &EncryptionKey{}
+	keyService := &EncryptionKey{masterKey: ed25519TestMasterKey}
 	locator := &Locator{host: "https://example.test"}
 
 	// Outbox2's removals from the legacy outbox and the object cache are recorded, not made

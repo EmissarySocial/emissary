@@ -1,12 +1,14 @@
 package service
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
 	"iter"
 
+	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
@@ -22,7 +24,7 @@ const encryptionKeyBits = 2048
 // EncryptionKey defines a service that tracks the (possibly external) accounts an internal User is encryptionKey.
 type EncryptionKey struct {
 	host      string
-	masterKey string // The Domain's master key (hex), which seals each Ed25519 private key
+	masterKey string // The Domain's master key (hex), which seals every private key
 }
 
 // NewEncryptionKey returns a fully initialized EncryptionKey service
@@ -117,32 +119,45 @@ func (service *EncryptionKey) RangeByParentID(session data.Session, parentID pri
 	return service.Range(session, exp.Equal("parentId", parentID))
 }
 
-// LoadByParentID tries to load the EncryptionKey from the database.  If no key
-// exists for the designated parent, then a new one is generated.
-func (service *EncryptionKey) LoadByParentID(session data.Session, parentType string, parentID primitive.ObjectID, encryptionKey *model.EncryptionKey) error {
+// LoadByParentID loads the key that an actor signs with under one algorithm, and makes that key
+// if the actor has none
+func (service *EncryptionKey) LoadByParentID(session data.Session, parentType string, parentID primitive.ObjectID, algorithm string, encryptionKey *model.EncryptionKey) error {
 
 	const location = "service.EncryptionKey.LoadByParentID"
 
+	criteria := encryptionKeyCriteria(parentType, parentID, algorithm)
+
 	// Try to load the encryption key from the database
-	if err := service.Load(session, exp.Equal("parentType", parentType).AndEqual("parentId", parentID), encryptionKey); err != nil {
+	if err := service.Load(session, criteria, encryptionKey); err != nil {
 
 		// Anything other than NotFound is a real failure; a NotFound falls through to make a key
 		if !derp.IsNotFound(err) {
-			return derp.Wrap(err, location, "Loading EncryptionKey", parentID)
+			return derp.Wrap(err, location, "Loading EncryptionKey", parentID, algorithm)
 		}
 	} else {
 		return nil
 	}
 
 	// Fall through means "Not Found", so create a new key
-	newKey, err := service.Create(session, parentType, parentID)
+	newKey, err := service.Create(session, parentType, parentID, algorithm)
 
-	if err != nil {
-		return derp.Wrap(err, location, "Creating new EncryptionKey", parentID)
+	if err == nil {
+		*encryptionKey = newKey
+		return nil
 	}
 
-	// Return the key if successful
-	*encryptionKey = newKey
+	if !derp.IsConflict(err) {
+		return derp.Wrap(err, location, "Creating new EncryptionKey", parentID, algorithm)
+	}
+
+	// RULE: When another server made this key first, the unique index refuses this one, and
+	// the key that won is the one to use
+	*encryptionKey = model.NewEncryptionKey()
+
+	if err := service.Load(session, criteria, encryptionKey); err != nil {
+		return derp.Wrap(err, location, "Loading the EncryptionKey another server created", parentID, algorithm)
+	}
+
 	return nil
 }
 
@@ -150,27 +165,32 @@ func (service *EncryptionKey) LoadByParentID(session data.Session, parentType st
  * Custom Actions
  ******************************************/
 
-// Create generates a new RSA key pair for the provided parent, and saves it
-func (service *EncryptionKey) Create(session data.Session, parentType string, parentID primitive.ObjectID) (model.EncryptionKey, error) {
+// Create makes a new key pair of the named algorithm for the provided parent, seals its private
+// half, and saves it
+func (service *EncryptionKey) Create(session data.Session, parentType string, parentID primitive.ObjectID, algorithm string) (model.EncryptionKey, error) {
 
-	// Create new model object
+	const location = "service.EncryptionKey.Create"
+
 	encryptionKey := model.NewEncryptionKey()
 	encryptionKey.ParentType = parentType
 	encryptionKey.ParentID = parentID
-	encryptionKey.Encoding = model.EncryptionKeyEncodingPlaintext // TODO: MEDIUM: add key encryption encoding
+	encryptionKey.Algorithm = algorithm
 
-	// Create an actual encryption key
-	privateKey, err := rsa.GenerateKey(rand.Reader, encryptionKeyBits)
+	publicPEM, privatePEM, err := newKeyPairPEM(algorithm)
 
 	if err != nil {
-		return model.EncryptionKey{}, derp.Wrap(err, "model.CreateEncryptionKey", "Generating RSA key", parentType, parentID)
+		return model.EncryptionKey{}, derp.Wrap(err, location, "Generating key pair", parentType, parentID, algorithm)
 	}
 
-	encryptionKey.PrivatePEM = sigs.EncodePrivatePEM(privateKey)
-	encryptionKey.PublicPEM = sigs.EncodePublicPEM(privateKey)
+	encryptionKey.PublicPEM = publicPEM
+
+	// Seal the private half before it goes anywhere
+	if err := service.seal(&encryptionKey, privatePEM); err != nil {
+		return model.EncryptionKey{}, derp.Wrap(err, location, "Sealing private key", parentType, parentID, algorithm)
+	}
 
 	if err := service.Save(session, &encryptionKey, "Created"); err != nil {
-		return model.EncryptionKey{}, derp.Wrap(err, "model.CreateEncryptionKey", "Saving new EncryptionKey", parentType, parentID)
+		return model.EncryptionKey{}, derp.Wrap(err, location, "Saving new EncryptionKey", parentType, parentID, algorithm)
 	}
 
 	return encryptionKey, nil
@@ -223,22 +243,28 @@ func (service *EncryptionKey) GetPrivateKey(encryptionKey *model.EncryptionKey) 
 
 	const location = "service.EncryptionKey.GetPrivateKey"
 
+	privatePEM, err := service.privatePEM(encryptionKey)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Opening private key", encryptionKey.EncryptionKeyID)
+	}
+
 	// Decode PEM block
-	block, _ := pem.Decode([]byte(encryptionKey.PrivatePEM))
+	block, _ := pem.Decode([]byte(privatePEM))
 
 	if block == nil {
 		return nil, derp.Internal(location, "Unable to decode private key PEM", encryptionKey.EncryptionKeyID)
 	}
 
-	// Parse the key
+	// The parse error is dropped, because it can quote the bytes it failed on
 	privateKey, err := x509.ParsePKCS1PrivateKey(block.Bytes)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Parsing private key", encryptionKey.EncryptionKeyID)
+		return nil, derp.Internal(location, "Unable to parse private key", encryptionKey.EncryptionKeyID)
 	}
 
 	if privateKey == nil {
-		return nil, derp.Wrap(err, location, "Private key cannot be nil")
+		return nil, derp.Internal(location, "Private key cannot be nil", encryptionKey.EncryptionKeyID)
 	}
 
 	return privateKey, nil
@@ -285,4 +311,97 @@ func (service *EncryptionKey) OwnerID(encryptionKey *model.EncryptionKey) string
 // KeyID returns the publicly accessible URL of this EncryptionKey
 func (service *EncryptionKey) KeyID(encryptionKey *model.EncryptionKey) string {
 	return service.OwnerID(encryptionKey) + "#main-key"
+}
+
+/******************************************
+ * Helpers
+ ******************************************/
+
+// encryptionKeyCriteria returns the criteria that find the key an actor signs with under one algorithm
+func encryptionKeyCriteria(parentType string, parentID primitive.ObjectID, algorithm string) exp.Expression {
+
+	return exp.Equal("parentType", parentType).
+		AndEqual("parentId", parentID).
+		AndEqual("algorithm", algorithm)
+}
+
+// seal puts a private key into the EncryptionKey's Vault, encrypted with the Domain's master
+// key, and removes any plaintext copy
+func (service *EncryptionKey) seal(encryptionKey *model.EncryptionKey, privatePEM string) error {
+
+	const location = "service.EncryptionKey.seal"
+
+	// RULE: No usable master key means no key at all.  There is no plaintext fallback.
+	masterKey, err := config.DecodeMasterKey(service.masterKey)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Reading master key")
+	}
+
+	encryptionKey.Vault.SetString(model.EncryptionKeyVaultPrivateKey, privatePEM)
+
+	if err := encryptionKey.Vault.Encrypt(masterKey); err != nil {
+		return derp.Wrap(err, location, "Encrypting private key", encryptionKey.EncryptionKeyID)
+	}
+
+	encryptionKey.Encoding = model.EncryptionKeyEncodingVault
+	encryptionKey.PrivatePEM = ""
+	return nil
+}
+
+// privatePEM returns the private half of an EncryptionKey as PEM, opened from its Vault, or read
+// from the plaintext copy of a row that has not been sealed yet
+func (service *EncryptionKey) privatePEM(encryptionKey *model.EncryptionKey) (string, error) {
+
+	const location = "service.EncryptionKey.privatePEM"
+
+	if !encryptionKey.IsSealed() {
+		return encryptionKey.PrivatePEM, nil
+	}
+
+	masterKey, err := config.DecodeMasterKey(service.masterKey)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Reading master key")
+	}
+
+	// RULE: Read only through Decrypt.  The Vault's getters return a mask, which parses as nothing.
+	values, err := encryptionKey.Vault.Decrypt(masterKey, model.EncryptionKeyVaultPrivateKey)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Opening private key", encryptionKey.EncryptionKeyID)
+	}
+
+	return values[model.EncryptionKeyVaultPrivateKey], nil
+}
+
+// newKeyPairPEM makes a new key pair of the named algorithm, and returns its public and private halves as PEM
+func newKeyPairPEM(algorithm string) (string, string, error) {
+
+	const location = "service.newKeyPairPEM"
+
+	switch algorithm {
+
+	case model.EncryptionKeyAlgorithmRSA:
+
+		privateKey, err := rsa.GenerateKey(rand.Reader, encryptionKeyBits)
+
+		if err != nil {
+			return "", "", derp.Wrap(err, location, "Generating RSA key")
+		}
+
+		return sigs.EncodePublicPEM(privateKey), sigs.EncodePrivatePEM(privateKey), nil
+
+	case model.EncryptionKeyAlgorithmEd25519:
+
+		publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+
+		if err != nil {
+			return "", "", derp.Wrap(err, location, "Generating Ed25519 key")
+		}
+
+		return encodeEd25519PEM(publicKey, privateKey)
+	}
+
+	return "", "", derp.Internal(location, "Unrecognized key algorithm", algorithm)
 }

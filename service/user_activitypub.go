@@ -84,7 +84,7 @@ func (service *User) PrivateKey(session data.Session, userID primitive.ObjectID)
 	// NOTE: the error returns are `nil`, not `outbox.Actor{}` -- crypto.PrivateKey is an alias
 	// for `any`, so an Actor compiles here and is not a key.
 	encryptionKey := model.NewEncryptionKey()
-	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeUser, userID, &encryptionKey); err != nil {
+	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeUser, userID, model.EncryptionKeyAlgorithmRSA, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading encryption key", userID)
 	}
 
@@ -147,7 +147,7 @@ func (service *User) ActivityPubProfile(session data.Session, user *model.User) 
 	// Load the User's encryption key
 	encryptionKey := model.NewEncryptionKey()
 
-	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeUser, user.UserID, &encryptionKey); err != nil {
+	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeUser, user.UserID, model.EncryptionKeyAlgorithmRSA, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading encryption key", user.UserID)
 	}
 
@@ -163,7 +163,7 @@ func (service *User) ActivityPubProfile(session data.Session, user *model.User) 
 	}
 
 	// RULE: The Ed25519 key is added here too, so that it stays out of the profile fingerprint
-	service.keyService.PublishEd25519(session, result, user.ActivityPubURL(), &encryptionKey)
+	service.keyService.PublishEd25519(session, result, user.ActivityPubURL(), model.EncryptionKeyTypeUser, user.UserID)
 
 	// RULE: The export collections describe this server, not the User, so they stay out of the
 	// profile fingerprint. A change to the list must not send an Update to every follower.

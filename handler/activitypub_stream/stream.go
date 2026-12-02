@@ -45,7 +45,7 @@ func GetJSONLD(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	// Load the Encryption Key that this Actor signs with
 	keyService := factory.EncryptionKey()
 	key := model.NewEncryptionKey()
-	if err := keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, stream.StreamID, &key); err != nil {
+	if err := keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, stream.StreamID, model.EncryptionKeyAlgorithmRSA, &key); err != nil {
 		return derp.Wrap(err, location, "Loading Public Key", stream.StreamID)
 	}
 
@@ -61,7 +61,7 @@ func GetJSONLD(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	}
 
 	// The Ed25519 key proves the activities this Actor sends, wherever they are forwarded
-	keyService.PublishEd25519(session, result, actorID, &key)
+	keyService.PublishEd25519(session, result, actorID, model.EncryptionKeyTypeStream, stream.StreamID)
 
 	// Return an ActivityPub response
 	headers.SetAll(ctx.Response().Header(), headers.VariantActivityPub, stream)

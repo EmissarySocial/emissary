@@ -87,7 +87,7 @@ func (test pipelineTest) requireProofBy(t *testing.T, document mapof.Any) {
 
 	// The key is the one stored for this User, which is also the one their actor document publishes
 	encryptionKey := model.NewEncryptionKey()
-	require.NoError(t, test.service.keyService.LoadEd25519(test.session, model.EncryptionKeyTypeUser, test.userID, &encryptionKey))
+	require.NoError(t, test.service.keyService.LoadByParentID(test.session, model.EncryptionKeyTypeUser, test.userID, model.EncryptionKeyAlgorithmEd25519, &encryptionKey))
 
 	privateKey, err := test.service.keyService.GetEd25519PrivateKey(&encryptionKey)
 	require.NoError(t, err)
@@ -315,11 +315,11 @@ func TestOutbox2_prove_Stream(t *testing.T) {
 
 	// The Stream now has a key of its own, apart from the User's
 	streamKey := model.NewEncryptionKey()
-	require.NoError(t, test.service.keyService.LoadEd25519(test.session, model.EncryptionKeyTypeStream, streamID, &streamKey))
+	require.NoError(t, test.service.keyService.LoadByParentID(test.session, model.EncryptionKeyTypeStream, streamID, model.EncryptionKeyAlgorithmEd25519, &streamKey))
 
 	userKey := model.NewEncryptionKey()
-	require.NoError(t, test.service.keyService.LoadEd25519(test.session, model.EncryptionKeyTypeUser, test.userID, &userKey))
-	require.NotEqual(t, userKey.Ed25519PublicKey, streamKey.Ed25519PublicKey)
+	require.NoError(t, test.service.keyService.LoadByParentID(test.session, model.EncryptionKeyTypeUser, test.userID, model.EncryptionKeyAlgorithmEd25519, &userKey))
+	require.NotEqual(t, userKey.PublicPEM, streamKey.PublicPEM)
 }
 
 // TestEncryptionKeyType confirms which actors have a key of their own

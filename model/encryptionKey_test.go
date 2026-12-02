@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -18,54 +19,32 @@ func TestNewEncryptionKey(t *testing.T) {
 	require.Equal(t, first.EncryptionKeyID.Hex(), first.ID())
 
 	// The Vault takes a value without a nil-map panic
-	require.NotPanics(t, func() { first.Vault.SetString(EncryptionKeyVaultEd25519PrivateKey, "value") })
-	require.False(t, first.HasEd25519())
+	require.NotPanics(t, func() { first.Vault.SetString(EncryptionKeyVaultPrivateKey, "value") })
 }
 
-// TestEncryptionKey_HasEd25519 confirms that the key counts as present only when the public half
-// and the sealed private half are both there
-func TestEncryptionKey_HasEd25519(t *testing.T) {
+// TestEncryptionKey_IsSealed confirms that only a row marked for the vault reads its private key from there
+func TestEncryptionKey_IsSealed(t *testing.T) {
 
-	masterKey := make([]byte, 32)
+	encryptionKey := NewEncryptionKey()
+	require.False(t, encryptionKey.IsSealed(), "a row that names no encoding is not sealed")
 
-	// sealed returns an EncryptionKey whose Vault holds an encrypted value under the given name
-	sealed := func(name string) EncryptionKey {
-		result := NewEncryptionKey()
-		result.Vault.SetString(name, "private")
-		require.NoError(t, result.Vault.Encrypt(masterKey))
-		return result
-	}
+	encryptionKey.Encoding = EncryptionKeyEncodingPlaintext
+	require.False(t, encryptionKey.IsSealed())
 
-	t.Run("Neither", func(t *testing.T) {
-		encryptionKey := NewEncryptionKey()
-		require.False(t, encryptionKey.HasEd25519())
-	})
+	encryptionKey.Encoding = EncryptionKeyEncodingVault
+	require.True(t, encryptionKey.IsSealed())
+}
 
-	t.Run("ZeroValue", func(t *testing.T) {
-		encryptionKey := EncryptionKey{}
-		require.False(t, encryptionKey.HasEd25519())
-	})
+// TestEncryptionKey_VaultStaysOutOfJSON confirms that a sealed key's Vault is never marshalled
+func TestEncryptionKey_VaultStaysOutOfJSON(t *testing.T) {
 
-	t.Run("PublicOnly", func(t *testing.T) {
-		encryptionKey := NewEncryptionKey()
-		encryptionKey.Ed25519PublicKey = "public"
-		require.False(t, encryptionKey.HasEd25519())
-	})
+	encryptionKey := NewEncryptionKey()
+	encryptionKey.Encoding = EncryptionKeyEncodingVault
+	encryptionKey.Vault.SetString(EncryptionKeyVaultPrivateKey, "secret-value")
 
-	t.Run("PrivateOnly", func(t *testing.T) {
-		encryptionKey := sealed(EncryptionKeyVaultEd25519PrivateKey)
-		require.False(t, encryptionKey.HasEd25519())
-	})
-
-	t.Run("AnotherSealedValue", func(t *testing.T) {
-		encryptionKey := sealed("somethingElse")
-		encryptionKey.Ed25519PublicKey = "public"
-		require.False(t, encryptionKey.HasEd25519())
-	})
-
-	t.Run("Both", func(t *testing.T) {
-		encryptionKey := sealed(EncryptionKeyVaultEd25519PrivateKey)
-		encryptionKey.Ed25519PublicKey = "public"
-		require.True(t, encryptionKey.HasEd25519())
-	})
+	data, err := json.Marshal(encryptionKey)
+	require.NoError(t, err)
+	require.NotContains(t, string(data), "secret-value")
+	require.NotContains(t, string(data), "encrypted")
+	require.NotContains(t, string(data), "nonces")
 }

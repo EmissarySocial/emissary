@@ -287,7 +287,7 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 	if isNew {
 
 		// RULE: Create a new encryption key for this user
-		if _, err := service.keyService.Create(session, model.EncryptionKeyTypeUser, user.UserID); err != nil {
+		if _, err := service.keyService.Create(session, model.EncryptionKeyTypeUser, user.UserID, model.EncryptionKeyAlgorithmRSA); err != nil {
 			return derp.Wrap(err, location, "Creating encryption key for User", user.UserID, note)
 		}
 

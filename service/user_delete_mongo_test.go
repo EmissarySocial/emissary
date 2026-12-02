@@ -19,7 +19,7 @@ func newUserDeleteTestService() User {
 		folderService:         &Folder{},
 		followerService:       &Follower{},
 		followingService:      &Following{},
-		keyService:            &EncryptionKey{},
+		keyService:            &EncryptionKey{masterKey: ed25519TestMasterKey},
 		newsFeedService:       &NewsFeed{},
 		outboxService:         &Outbox{},
 		outbox2Service:        &Outbox2{},

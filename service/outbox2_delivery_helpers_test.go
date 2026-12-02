@@ -97,7 +97,7 @@ func newPipelineTest(t *testing.T, host string) pipelineTest {
 		getSendLocator: func(session data.Session) SendLocator {
 			return SendLocator{
 				userService:          &User{},
-				encryptionKeyService: &EncryptionKey{},
+				encryptionKeyService: &EncryptionKey{masterKey: ed25519TestMasterKey},
 				locatorService:       locator,
 				host:                 host,
 				session:              session,
