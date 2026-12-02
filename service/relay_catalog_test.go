@@ -6,6 +6,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/dataset"
 	"github.com/benpate/delta"
+	"github.com/benpate/exp"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -252,24 +253,30 @@ func TestCalcRelayCatalogChanges_ShippedCatalog(t *testing.T) {
 	}
 }
 
-// TestRelay_SyncCatalog_ReportsWriteFailures returns the first failed write, which only MongoDB can run, rather than passing it over
-func TestRelay_SyncCatalog_ReportsWriteFailures(t *testing.T) {
+// TestRelay_SyncCatalog_RefreshesAndRemoves confirms that a sync saves a catalog relay's new details, and
+// removes a relay the catalog dropped, through the same collection that every other save uses
+func TestRelay_SyncCatalog_RefreshesAndRemoves(t *testing.T) {
 
-	// A catalog relay with new details needs a raw update, which the test collection refuses
+	// A catalog relay with new details is saved with them
 	service, session := newTestRelayService()
 	storeCatalogRelay(t, session, "https://listed.example/inbox")
 
-	err := service.SyncCatalog(session, []model.Relay{{InboxURL: "https://listed.example/inbox", Sites: 99}})
-	require.Error(t, err)
+	require.NoError(t, service.SyncCatalog(session, []model.Relay{{InboxURL: "https://listed.example/inbox", Sites: 99}}))
 
-	// So does a catalog relay the catalog dropped
+	relays, err := service.Query(session, exp.All())
+	require.NoError(t, err)
+	require.Len(t, relays, 1)
+	require.Equal(t, 99, relays[0].Sites)
+	require.False(t, relays[0].IsCustom)
+
+	// A catalog relay the catalog dropped is removed, and the one it lists is added
 	service, session = newTestRelayService()
 	storeCatalogRelay(t, session, "https://dropped.example/inbox")
 
-	err = service.SyncCatalog(session, []model.Relay{{InboxURL: "https://other.example/inbox"}})
-	require.Error(t, err)
+	require.NoError(t, service.SyncCatalog(session, []model.Relay{{InboxURL: "https://other.example/inbox"}}))
 
-	// Adding needs no raw update, so it works on the test collection too
-	service, session = newTestRelayService()
-	require.NoError(t, service.SyncCatalog(session, []model.Relay{{InboxURL: "https://new.example/inbox"}}))
+	relays, err = service.Query(session, exp.All())
+	require.NoError(t, err)
+	require.Len(t, relays, 1)
+	require.Equal(t, "https://other.example/inbox", relays[0].InboxURL)
 }

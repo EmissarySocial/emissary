@@ -4,6 +4,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -39,7 +40,20 @@ func (step StepMarkNotificationsRead) Post(builder Builder, _ io.Writer) Pipelin
 			return Halt().WithError(derp.BadRequest(location, "NotificationID must be a valid hex string"))
 		}
 
-		if err := notificationService.MarkRead(builder.session(), builder.AuthenticatedID(), notificationID, readDate); err != nil {
+		// RULE: Loaded for the signed-in User, so that nobody can mark another User's Notification
+		notification := model.NewNotification()
+
+		if err := notificationService.LoadByID(builder.session(), builder.AuthenticatedID(), notificationID, &notification); err != nil {
+
+			// A Notification that is gone, or is someone else's, is left alone
+			if derp.IsNotFound(err) {
+				return Continue()
+			}
+
+			return Halt().WithError(derp.Wrap(err, location, "Loading notification"))
+		}
+
+		if err := notificationService.MarkRead(builder.session(), &notification, readDate); err != nil {
 			return Halt().WithError(derp.Wrap(err, location, "Marking notification read"))
 		}
 

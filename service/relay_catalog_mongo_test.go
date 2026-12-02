@@ -13,7 +13,6 @@ import (
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -146,8 +145,8 @@ func TestRelay_SyncCatalog_ReplicaSet(t *testing.T) {
 	require.Len(t, liveRelaysByInbox(t, service, session), 3)
 }
 
-// TestRelay_SyncCatalog_ConditionalWrites_ReplicaSet confirms that each write re-checks what the sync read, so a change
-// made since the read survives
+// TestRelay_SyncCatalog_ConditionalWrites_ReplicaSet confirms that a removal loads the relay again, so a
+// relay switched on since the sync read it survives, and that a custom relay is never refreshed
 func TestRelay_SyncCatalog_ConditionalWrites_ReplicaSet(t *testing.T) {
 
 	database, service := newRelayCatalogTestDatabase(t)
@@ -161,7 +160,7 @@ func TestRelay_SyncCatalog_ConditionalWrites_ReplicaSet(t *testing.T) {
 	require.NoError(t, service.Schema().Set(&switched, "isActive", true))
 	require.NoError(t, service.Save(session, &switched, "on"))
 
-	require.NoError(t, service.removeCatalogRelays(session, []primitive.ObjectID{stored.RelayID}))
+	require.NoError(t, service.removeCatalogRelay(session, stored.RelayID))
 	require.Contains(t, liveRelaysByInbox(t, service, session), "https://relay.example/inbox", "a relay switched on is never removed")
 
 	// A custom relay never takes the catalog's details
@@ -170,7 +169,7 @@ func TestRelay_SyncCatalog_ConditionalWrites_ReplicaSet(t *testing.T) {
 	require.NoError(t, service.Save(session, &custom, "added by hand"))
 
 	custom.Sites = 99
-	require.NoError(t, service.refreshCatalogRelay(session, custom))
+	require.NoError(t, service.refreshCatalogRelay(session, &custom))
 	require.Zero(t, liveRelaysByInbox(t, service, session)["https://custom.example/inbox"].Sites)
 }
 

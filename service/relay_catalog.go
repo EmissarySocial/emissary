@@ -2,14 +2,11 @@ package service
 
 import (
 	"strings"
-	"time"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/EmissarySocial/emissary/queries"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -48,21 +45,23 @@ func (service *Relay) SyncCatalog(session data.Session, catalog []model.Relay) e
 		return derp.Wrap(err, location, "Comparing relays with the catalog")
 	}
 
-	// Write only the differences, each with its own condition, so a change made since the read survives
+	// Write only the differences
 	for index := range changes.inserts {
 		if err := service.insertCatalogRelay(session, &changes.inserts[index]); err != nil {
 			return derp.Wrap(err, location, "Adding a catalog relay", changes.inserts[index].InboxURL)
 		}
 	}
 
-	for _, relay := range changes.updates {
-		if err := service.refreshCatalogRelay(session, relay); err != nil {
-			return derp.Wrap(err, location, "Refreshing a catalog relay", relay.RelayID)
+	for index := range changes.updates {
+		if err := service.refreshCatalogRelay(session, &changes.updates[index]); err != nil {
+			return derp.Wrap(err, location, "Refreshing a catalog relay", changes.updates[index].RelayID)
 		}
 	}
 
-	if err := service.removeCatalogRelays(session, changes.removes); err != nil {
-		return derp.Wrap(err, location, "Removing relays the catalog dropped")
+	for _, relayID := range changes.removes {
+		if err := service.removeCatalogRelay(session, relayID); err != nil {
+			return derp.Wrap(err, location, "Removing a relay the catalog dropped", relayID)
+		}
 	}
 
 	// In sync, for now.
@@ -155,59 +154,54 @@ func (service *Relay) insertCatalogRelay(session data.Session, relay *model.Rela
 	return nil
 }
 
-// refreshCatalogRelay writes a catalog relay's new details, and leaves its state and label alone
-func (service *Relay) refreshCatalogRelay(session data.Session, relay model.Relay) error {
+// refreshCatalogRelay saves a catalog relay that carries new details from the catalog.  Save
+// keeps its label, and any answer the relay sent since the record was loaded.
+func (service *Relay) refreshCatalogRelay(session data.Session, relay *model.Relay) error {
 
-	criteria := exp.Equal("_id", relay.RelayID).
-		AndEqual("isCustom", false).
-		AndEqual("deleteDate", 0)
-
-	update := bson.M{
-		"$set": bson.M{
-			"software":   relay.Software,
-			"sites":      relay.Sites,
-			"policy":     relay.Policy,
-			"location":   relay.Location,
-			"focus":      relay.Focus,
-			"updateDate": time.Now().UnixMilli(),
-			"note":       "Refreshed from the relay catalog",
-		},
-		"$inc": bson.M{"signature": 1},
+	// RULE: A custom relay never takes the catalog's details
+	if relay.IsCustom {
+		return nil
 	}
 
-	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
-		return derp.Wrap(err, "service.Relay.refreshCatalogRelay", "Updating Relay", relay.RelayID)
+	if err := service.Save(session, relay, "Refreshed from the relay catalog"); err != nil {
+		return derp.Wrap(err, "service.Relay.refreshCatalogRelay", "Saving Relay", relay.RelayID)
 	}
 
 	return nil
 }
 
-// removeCatalogRelays removes the catalog relays with the provided IDs (virtual delete), if they are still switched off
-func (service *Relay) removeCatalogRelays(session data.Session, relayIDs []primitive.ObjectID) error {
+// removeCatalogRelay removes the catalog relay with the provided ID (virtual delete), if it is
+// still switched off
+func (service *Relay) removeCatalogRelay(session data.Session, relayID primitive.ObjectID) error {
 
-	if len(relayIDs) == 0 {
+	const location = "service.Relay.removeCatalogRelay"
+
+	// Load the relay again, so a relay its owner switched on since the sync read it is kept
+	relay := model.NewRelay()
+
+	if err := service.LoadByID(session, relayID, &relay); err != nil {
+
+		// Another server already removed it
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Loading Relay", relayID)
+	}
+
+	// RULE: A custom relay is never removed by a sync
+	if relay.IsCustom {
 		return nil
 	}
 
-	// RULE: One conditional write, so a relay its owner switched on since the read is kept
-	criteria := exp.In("_id", relayIDs).
-		AndEqual("isCustom", false).
-		AndEqual("stateId", model.RelayStateOff).
-		AndEqual("deleteDate", 0)
-
-	now := time.Now().UnixMilli()
-
-	update := bson.M{
-		"$set": bson.M{
-			"deleteDate": now,
-			"updateDate": now,
-			"note":       "Removed from the relay catalog",
-		},
-		"$inc": bson.M{"signature": 1},
+	// RULE: A relay that is switched on stays until its owner switches it off
+	if relay.IsActive() {
+		return nil
 	}
 
-	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
-		return derp.Wrap(err, "service.Relay.removeCatalogRelays", "Removing Relays", relayIDs)
+	// The collection, and not Delete, which refuses every catalog relay
+	if err := service.collection(session).Delete(&relay, "Removed from the relay catalog"); err != nil {
+		return derp.Wrap(err, location, "Removing Relay", relayID)
 	}
 
 	return nil
