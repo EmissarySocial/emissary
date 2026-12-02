@@ -782,17 +782,90 @@ func TestRelay_UnsubscribeAll(t *testing.T) {
 	require.Empty(t, session.tasks.Drain())
 }
 
-// TestIsSameHostname pins which actor URLs may answer for a relay
-func TestIsSameHostname(t *testing.T) {
+// TestRelay_AnswerMustComeFromTheRelaysOrigin confirms that an answer is taken only from an actor
+// on the same scheme, host, and port as the relay's inbox
+func TestRelay_AnswerMustComeFromTheRelaysOrigin(t *testing.T) {
 
-	require.True(t, isSameHostname("https://relay.example/actor", "https://relay.example/inbox"))
-	require.True(t, isSameHostname("https://RELAY.example/actor", "https://relay.example:443/inbox"))
-	require.False(t, isSameHostname("https://other.example/actor", "https://relay.example/inbox"))
-	require.False(t, isSameHostname("https://sub.relay.example/actor", "https://relay.example/inbox"))
-	require.False(t, isSameHostname("", "https://relay.example/inbox"))
-	require.False(t, isSameHostname("/actor", ""))
-	require.False(t, isSameHostname("https://relay.example/actor", "://bad"))
-	require.False(t, isSameHostname("://bad", "https://relay.example/inbox"))
+	// answer switches a new relay on, and returns the error from an Accept signed by the actor
+	answer := func(t *testing.T, actorURL string) error {
+
+		t.Helper()
+
+		service, session := newTestRelayService()
+
+		relay := service.New()
+		relay.InboxURL = "https://relay.example/inbox"
+		switchRelay(t, service, &relay, true)
+		require.NoError(t, service.Save(session, &relay, "on"))
+
+		stored := loadRelay(t, service, session, relay.RelayID)
+		return answerRelay(service, session, model.RelayStateAccepted, stored.FollowActivityID, actorURL)
+	}
+
+	// The same origin, however it is spelled
+	require.NoError(t, answer(t, "https://relay.example/actor"))
+	require.NoError(t, answer(t, "https://RELAY.example/actor"))
+	require.NoError(t, answer(t, "https://relay.example:443/actor"))
+
+	// RULE: Another scheme or another port is another origin, even on the relay's own host
+	for _, actorURL := range []string{
+		"http://relay.example/actor",
+		"https://relay.example:8443/actor",
+		"http://relay.example:8080/actor",
+		"https://other.example/actor",
+		"https://sub.relay.example/actor",
+		"/actor",
+		"://bad",
+		"",
+	} {
+		require.True(t, derp.IsForbidden(answer(t, actorURL)), actorURL)
+	}
+}
+
+// TestRelay_SecondSaveSendsNothing confirms that saving the same copy twice sends one Follow, and
+// keeps the ID of the Follow that was sent
+func TestRelay_SecondSaveSendsNothing(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+
+	require.NoError(t, service.Save(session, &relay, "on"))
+	followID := relay.FollowActivityID
+	require.NotEmpty(t, followID)
+	require.Len(t, drainRelayDeliveries(t, session, "https://relay.example/inbox"), 1)
+
+	// RULE: The saved state is the baseline, so the same copy has no move left to make
+	require.True(t, relay.StateID.NotChanged())
+	require.NoError(t, service.Save(session, &relay, "again"))
+	require.Empty(t, drainRelayDeliveries(t, session, "https://relay.example/inbox"))
+	require.Equal(t, followID, relay.FollowActivityID)
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	require.Equal(t, model.RelayStatePending, stored.StateID.Value())
+	require.Equal(t, followID, stored.FollowActivityID)
+}
+
+// TestRelay_SaveThenDeleteUndoesTheFollow confirms that deleting the copy that was just switched
+// on still sends the Undo of its Follow
+func TestRelay_SaveThenDeleteUndoesTheFollow(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+
+	require.NoError(t, service.Save(session, &relay, "on"))
+	require.Len(t, drainRelayDeliveries(t, session, "https://relay.example/inbox"), 1)
+
+	require.NoError(t, service.Delete(session, &relay, "removed"))
+
+	deliveries := drainRelayDeliveries(t, session, "https://relay.example/inbox")
+	require.Len(t, deliveries, 1)
+	require.Equal(t, vocab.ActivityTypeUndo, deliveries[0].GetString(vocab.PropertyType))
 }
 
 // TestRelay_ObjectMethods confirms the generic methods that builders reach the service through

@@ -15,6 +15,7 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/turbine/queue"
+	"github.com/benpate/uri"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -167,6 +168,10 @@ func (service *Relay) Save(session data.Session, relay *model.Relay, note string
 	if err := service.collection(session).Save(relay, note); err != nil {
 		return derp.Wrap(err, location, "Saving Relay", relay.RelayID)
 	}
+
+	// RULE: The stored state is the new baseline, so a second save of this copy is not read as
+	// the same move again, which would send the relay a second Follow
+	relay.StateID.Reset()
 
 	// Queued only once the record is written, and delivered only once the transaction commits
 	if activity.NotEmpty() {
@@ -378,9 +383,9 @@ func (service *Relay) setStatus(session data.Session, relay *model.Relay, actorU
 
 	const location = "service.Relay.setStatus"
 
-	// RULE: Only the relay's own host may answer for it
-	if !isSameHostname(actorURL, relay.InboxURL) {
-		return derp.Forbidden(location, "Answer must come from the relay's own host", actorURL, relay.InboxURL)
+	// RULE: Only an actor on the relay's own origin (scheme, host, and port) may answer for it
+	if !uri.IsSameOrigin(actorURL, relay.InboxURL) {
+		return derp.Forbidden(location, "Answer must come from the relay's own origin", actorURL, relay.InboxURL)
 	}
 
 	relay.StateID.Set(stateID)
@@ -437,7 +442,7 @@ func (service *Relay) ObjectSave(session data.Session, object data.Object, note 
 		return service.Save(session, relay, note)
 	}
 
-	return derp.Internal("service.Relay.ObjectSave", "Invalid object type", object)
+	return derp.Internal("service.Relay.ObjectSave", "Invalid object type")
 }
 
 // ObjectDelete marks a Relay as deleted. Implements the ModelService interface.
@@ -447,7 +452,7 @@ func (service *Relay) ObjectDelete(session data.Session, object data.Object, not
 		return service.Delete(session, relay, note)
 	}
 
-	return derp.Internal("service.Relay.ObjectDelete", "Invalid object type", object)
+	return derp.Internal("service.Relay.ObjectDelete", "Invalid object type")
 }
 
 // ObjectUserCan reports whether the provided Authorization may run an action on a Relay. Implements the ModelService interface.

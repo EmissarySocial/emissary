@@ -2,8 +2,6 @@ package service
 
 import (
 	"encoding/json"
-	"net/url"
-	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
@@ -143,26 +141,4 @@ func (service *Relay) unsubscribeAll(session data.Session, deliver func(mapof.An
 
 		derp.Report(derp.Wrap(err, location, "Sending Undo to relay", relay.RelayID, relay.InboxURL))
 	}
-}
-
-// isSameHostname returns TRUE if both URLs parse and name the same host
-func isSameHostname(first string, second string) bool {
-
-	firstURL, err := url.Parse(first)
-
-	if err != nil {
-		return false
-	}
-
-	secondURL, err := url.Parse(second)
-
-	if err != nil {
-		return false
-	}
-
-	if firstURL.Hostname() == "" {
-		return false
-	}
-
-	return strings.EqualFold(firstURL.Hostname(), secondURL.Hostname())
 }
