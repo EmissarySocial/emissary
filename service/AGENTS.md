@@ -6,14 +6,20 @@ See [README.md](README.md) for what this package is. These are the non-obvious r
 
 **The caller loads the object and passes a pointer, and the service method mutates it and calls `Save`** (Ben, 2026-12-02). A service file holds no MongoDB document: no `bson.M`, no `$set`, and no other operator.
 
-**The fallback is a named function in [queries](../queries/AGENTS.md), used only where load-and-save is impossible or grossly inefficient.** The service keeps the decision: the guards, the authorization, and which record. The queries function holds only the MongoDB document, behind typed arguments. Two cases count as impossible, and a comment at the call says which one applies:
+**The fallback is a named function in [queries](../queries/AGENTS.md), used only where load-and-save is impossible or grossly inefficient.** The service keeps the decision: the guards, the authorization, and which record. The queries function holds only the MongoDB document, behind typed arguments. Two cases count, and a comment at the call says which one applies:
 
 - **The write must depend on what the record holds at the moment it is written.** `Collection.Save` replaces the whole document by `_id`, so a load followed by a save writes back the copy it loaded and loses whatever another server wrote in between. A conditional update is the only way the database can arbitrate (see the several-servers rule in the root [AGENTS.md](../AGENTS.md)).
-- **The write must not run what `Save` runs.** A `Save` that validates, sends, or queues cannot be used for a write that must do none of those.
+- **One statement must change many records.** Loading and saving each one would cost two round trips per record.
+
+**"`Save` does something this write must not do" is not a case** (Ben, 2026-12-02; this section allowed it until then). It means `Save` is doing work that belongs elsewhere, so fix `Save`. Three rules keep a service from needing that way out:
+
+- **`Save` never calls a remote service.** It validates and writes. An API call, a webhook registration, or an email goes to a queue task published with `postcommit.Publish`, and the task records its outcome by loading the record, changing it, and saving.
+- **A record's state is a `delta.String` named `StateID`, and only `Save` judges its changes,** with a switch over `StateID.Transition()`. `Relay.Save` and its `calcTransition` are the pattern; see [../model/AGENTS.md](../model/AGENTS.md).
+- **Before writing a fallback, answer "what would have to change for load-and-save to work?"** When the answer is a change to this package, make that change.
 
 **Two writes use the fallback today, and each says why at its call** (reviewed 2026-12-02, when four other raw updates in the service layer were rewritten as load-and-save, and a third fallback, for the Ed25519 key, was removed by giving each key a row of its own):
 
-- **`queries.UserConnectionSetStatus`** flags a refused Mailchimp credential. `UserConnection.Save` calls `connect()`, which would call Mailchimp again with that credential, and a whole-record save would write the refused key back over one the User has entered since.
+- **`queries.UserConnectionSetStatus`** flags a refused Mailchimp credential. It breaks the rules above and is allowed for now (Ben, 2026-12-02): `UserConnection.Save` calls `connect()`, which would call Mailchimp again with that credential, and `Status` is a plain string. BUG-006079 moves the Mailchimp calls to a post-commit task, makes the state a `delta.String` named `StateID`, and removes this query. Do not copy it.
 - **`queries.NotificationsMarkRead`** marks a whole tab of Notifications read in one update. Loading and saving each row would cost two round trips per unread Notification.
 
 `linkPreview.go` also builds its own filter, against a cache collection that has no model. It was not part of that review.

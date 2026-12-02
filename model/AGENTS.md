@@ -142,6 +142,10 @@ Rosetta bounds a list's length only through the schema, never in its accessors (
 
 The actor uses no `mls:` terms, so dropping the context costs nothing. Restore it once upstream fixes 0.4.0, and verify first by expanding a live actor with pyld 2.0.4. `service/keyPackage.go` still carries the context, so KeyPackage documents are equally unexpandable until then. `CalcProfileFingerprint` hashes the whole actor including `@context`, so either change federates one `Update` per User on their next profile save.
 
+## A field that says what state a record is in is a `delta.String` named `StateID`
+
+**A record's state is tracked, so that its service's `Save` can see the change it is asked to make** (Ben, 2026-12-02). The model holds the field and the constants, and names no rule about which moves are legal: the service's `Save` decides that, with a switch over `StateID.Transition()`. `Relay.StateID` is the pattern. The schema marks the field `Required` with an `Enum`, because an enum alone admits the empty string. `UserConnection.Status` is the one state field still stored as a plain string, and BUG-006079 renames it, with an upgrade slot for the stored `status` field.
+
 ## A `Relay` built without `NewRelay` reads as switched on
 
 `Relay.IsActive` means "the state is not `OFF`", and a `delta.String` that was never set reads as `""`, so a `Relay{}` literal counts as switched on. `NewRelay` sets `OFF`. The relay catalog in [../tools/dataset/relays.go](../tools/dataset/relays.go) is a list of `Relay` literals, so it sets `OFF` on every row in one loop, and `TestRelays_EveryEntryIsUsable` pins it. The sync does not rely on that: `newCatalogRelay` in [../service/relay_catalog.go](../service/relay_catalog.go) builds each domain's copy with `NewRelay` and copies only the inbox and the five catalog details (`SetCatalogDetails`). `HasCatalogDetails` compares those five and nothing else, so a new catalog field goes into both methods and into `RelayFields()` together.
