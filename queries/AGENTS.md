@@ -54,6 +54,7 @@ Dev branches gave slot 38 to several migrations and released none of them: the s
 
 - **A lookup can run before the slot does.** Upgrades run in the background after the Domain starts serving, and an RSA lookup no longer matches an unnamed row. For the seconds the earlier slots take, a request for an older actor's key finds none and makes a new RSA key, which is served and signed with until the slot runs.
 - **The older key wins.** Before it names anything, the slot soft-deletes every live `RSA` row whose actor also has a live unnamed row. Without that step the unique index would refuse the rename with E11000, and the upgrade would fail on every boot. `TestVersion42_OlderKeyWins` pins it.
+- **A key made between the slot's two steps is handled by trying again.** The rename is one `UpdateMany`, which stops part way when the index refuses a row. The slot reads that duplicate-key error, removes the new key, and names the rest, up to eight times (`TestVersion42_KeyMadeBetweenSteps`). This was added in place on 2026-12-02 after the slot first shipped: it changes nothing on a database where the slot already succeeded, and one where it failed never recorded version 42.
 - **Two unnamed rows for one actor both become `RSA`.** That can happen only where the unique index has never built, and the `EncryptionKey-Upgrade` task then keeps the older one.
 
 ## Version39 copies the legacy outbox, and its objects stay URLs

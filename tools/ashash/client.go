@@ -63,7 +63,7 @@ func (client Client) Load(id string, options ...any) (streams.Document, error) {
 			}
 
 			// Inner hashed ID not found.
-			return streams.NilDocument(), derp.NotFound(location, "Hash value not found in document", baseURL, hash, result.Value())
+			return streams.NilDocument(), derp.NotFound(location, "Hash value not found in document", baseURL, hash)
 		}
 	}
 

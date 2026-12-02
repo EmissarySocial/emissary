@@ -103,12 +103,12 @@ func (service *Notification) Save(session data.Session, notification *model.Noti
 
 	// Validate the value before saving
 	if _, err := service.Schema().Validate(notification); err != nil {
-		return derp.Wrap(err, location, "Validating Notification", notification)
+		return derp.Wrap(err, location, "Validating Notification", notification.NotificationID)
 	}
 
 	// Save the value to the database
 	if err := service.collection(session).Save(notification, note); err != nil {
-		return derp.Wrap(err, location, "Saving Notification", notification, note)
+		return derp.Wrap(err, location, "Saving Notification", notification.NotificationID, note)
 	}
 
 	return nil
@@ -121,7 +121,7 @@ func (service *Notification) Delete(session data.Session, notification *model.No
 
 	// Delete this Notification
 	if err := service.collection(session).Delete(notification, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Notification", notification)
+		return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 	}
 
 	return nil
@@ -402,7 +402,7 @@ func (service *Notification) DeleteByUserID(session data.Session, userID primiti
 
 	for notification := range rangeFunc {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Notification", notification)
+			return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 		}
 	}
 
@@ -422,7 +422,7 @@ func (service *Notification) DeleteByStreamID(session data.Session, streamID pri
 
 	for _, notification := range notifications {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Notification", notification)
+			return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 		}
 	}
 
@@ -452,7 +452,7 @@ func (service *Notification) DeleteByActivityID(session data.Session, userID pri
 	}
 
 	if err := service.Delete(session, &notification, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Notification", notification)
+		return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 	}
 
 	return nil
@@ -485,7 +485,7 @@ func (service *Notification) DeleteFollowByActor(session data.Session, userID pr
 	// duplicates through under a varying/synthetic activityId).
 	for notification := range rangeFunc {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting FOLLOW notification", notification)
+			return derp.Wrap(err, location, "Deleting FOLLOW notification", notification.NotificationID)
 		}
 	}
 
@@ -512,7 +512,7 @@ func (service *Notification) DeleteByObjectURL(session data.Session, userID prim
 
 	for notification := range rangeFunc {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Notification", notification)
+			return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 		}
 	}
 

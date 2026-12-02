@@ -3,6 +3,8 @@ package ashash
 import (
 	"testing"
 
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,4 +83,7 @@ func TestClient_WithHash_ReferenceIsNotTheObject(t *testing.T) {
 	result, err := client.Load("http://example.com/actor#missing")
 	require.Error(t, err)
 	require.True(t, result.IsNil())
+
+	// RULE: The error names the URL, and never carries the remote document
+	secretcheck.RequireAbsent(t, err, "The Key")
 }

@@ -124,7 +124,7 @@ func (service *UserConnection) Save(session data.Session, userConnection *model.
 
 	// Save the UserConnection to the database
 	if err := service.collection(session).Save(userConnection, note); err != nil {
-		return derp.Wrap(err, location, "Saving UserConnection", userConnection, note)
+		return derp.Wrap(err, location, "Saving UserConnection", userConnection.UserConnectionID, note)
 	}
 
 	return nil
@@ -146,7 +146,7 @@ func (service *UserConnection) Delete(session data.Session, userConnection *mode
 	criteria := exp.Equal("_id", userConnection.UserConnectionID).AndEqual("userId", userConnection.UserID)
 
 	if err := service.collection(session).HardDelete(criteria); err != nil {
-		return derp.Wrap(err, location, "Deleting UserConnection", userConnection, note)
+		return derp.Wrap(err, location, "Deleting UserConnection", userConnection.UserConnectionID, note)
 	}
 
 	return nil
