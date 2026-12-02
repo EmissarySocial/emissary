@@ -8,6 +8,7 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/steranko"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // PostInbox receives an inbound ActivityPub activity in the application-level inbox, and
@@ -46,6 +47,19 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 			return derp.Wrap(err, location, "Queueing relayed activity")
 		}
 
+		return ctx.NoContent(http.StatusAccepted)
+	}
+
+	// RULE: A blocked actor's activity is dropped before the router runs, because the router
+	// loads the activity's object.
+	blocked, err := factory.Rule().IsActorBlocked(session, primitive.NilObjectID, activity)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Checking server rules", senderID)
+	}
+
+	// RULE: The answer is the same 202 that everyone gets, so the block is not revealed
+	if blocked {
 		return ctx.NoContent(http.StatusAccepted)
 	}
 
