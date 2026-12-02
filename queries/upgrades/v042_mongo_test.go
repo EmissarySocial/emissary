@@ -118,3 +118,48 @@ func TestVersion42_OlderKeyWins(t *testing.T) {
 	row = loadVersion42Key(t, database, edKey)
 	require.EqualValues(t, 0, row["deleteDate"])
 }
+
+// TestVersion42_KeyMadeBetweenSteps confirms that a key made after the slot removed the
+// replacements stops the rename with a duplicate key, and that the slot then finishes the work
+func TestVersion42_KeyMadeBetweenSteps(t *testing.T) {
+
+	database := newUpgradeTestDatabase(t)
+	ctx := context.Background()
+	collection := database.Collection("EncryptionKey")
+
+	require.NoError(t, sync.EncryptionKey(ctx, database))
+
+	actorID := primitive.NewObjectID()
+	original := insertVersion42Key(t, database, actorID, nil, 0)
+	other := insertVersion42Key(t, database, primitive.NewObjectID(), nil, 0)
+
+	// The slot's first step finds nothing to remove
+	removed, err := version42RemoveReplacements(ctx, collection)
+	require.NoError(t, err)
+	require.Zero(t, removed)
+
+	// A server then looks for the actor's RSA key, finds none, and makes one
+	replacement := insertVersion42Key(t, database, actorID, "RSA", 0)
+
+	// RULE: The index refuses the rename, and the error says so in a form the slot can read
+	_, err = version42NameAlgorithms(ctx, collection)
+	require.Error(t, err)
+	require.True(t, mongo.IsDuplicateKeyError(err))
+
+	// The whole slot removes the new key, and names every key that was left
+	require.NoError(t, Version42(ctx, database))
+
+	row := loadVersion42Key(t, database, original)
+	require.Equal(t, "RSA", row["algorithm"])
+	require.EqualValues(t, 0, row["deleteDate"])
+
+	row = loadVersion42Key(t, database, replacement)
+	require.NotEqualValues(t, 0, row["deleteDate"])
+
+	row = loadVersion42Key(t, database, other)
+	require.Equal(t, "RSA", row["algorithm"])
+
+	unnamed, err := collection.CountDocuments(ctx, bson.M{"algorithm": bson.M{"$in": bson.A{nil, ""}}})
+	require.NoError(t, err)
+	require.Zero(t, unnamed)
+}

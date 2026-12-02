@@ -19,6 +19,10 @@ const version42Algorithm = "RSA"
 // version42BatchSize is the number of actors that one update covers
 const version42BatchSize = 500
 
+// version42Attempts is the number of times the slot tries before it gives up.  Each attempt
+// after the first means a server made a new key between the slot's two steps.
+const version42Attempts = 8
+
 // Version42 names the algorithm, RSA, on every EncryptionKey that has none.  It is safe to run
 // more than once.
 func Version42(ctx context.Context, session *mongo.Database) error {
@@ -28,14 +32,43 @@ func Version42(ctx context.Context, session *mongo.Database) error {
 	fmt.Println("... Version 42")
 
 	collection := session.Collection("EncryptionKey")
+	removed := int64(0)
+	named := int64(0)
 
-	// RULE: The older key wins.  A server that looked for an actor's RSA key before this slot ran
-	// found none and made another, which no other server has ever seen.
-	removed, err := version42RemoveReplacements(ctx, collection)
+	for range version42Attempts {
 
-	if err != nil {
-		return derp.Wrap(err, location, "Removing keys made beside an unnamed one")
+		// RULE: The older key wins.  A server that looked for an actor's RSA key before this slot
+		// ran found none and made another, which no other server has ever seen.
+		count, err := version42RemoveReplacements(ctx, collection)
+		removed += count
+
+		if err != nil {
+			return derp.Wrap(err, location, "Removing keys made beside an unnamed one")
+		}
+
+		count, err = version42NameAlgorithms(ctx, collection)
+		named += count
+
+		if err == nil {
+			fmt.Println("...... named " + fmt.Sprint(named) + " keys, and removed " + fmt.Sprint(removed))
+
+			// A key by any other name
+			return nil
+		}
+
+		// RULE: The unique index refuses the rename when a server made a key between the two
+		// steps.  The rename stops part way, so remove that key and name the rest.
+		if !mongo.IsDuplicateKeyError(err) {
+			return derp.Wrap(err, location, "Naming the algorithm of EncryptionKeys")
+		}
 	}
+
+	return derp.Internal(location, "New keys kept arriving beside unnamed ones", session.Name())
+}
+
+// version42NameAlgorithms names RSA on every EncryptionKey that has no algorithm, and returns the
+// number of keys it changed.  The error is returned bare, so the caller can tell a duplicate key.
+func version42NameAlgorithms(ctx context.Context, collection *mongo.Collection) (int64, error) {
 
 	// A missing property matches nil, and deleted rows are named too
 	unnamed := bson.M{"algorithm": bson.M{"$in": bson.A{nil, ""}}}
@@ -43,14 +76,11 @@ func Version42(ctx context.Context, session *mongo.Database) error {
 
 	result, err := collection.UpdateMany(ctx, unnamed, update)
 
-	if err != nil {
-		return derp.Wrap(err, location, "Naming the algorithm of EncryptionKeys")
+	if result == nil {
+		return 0, err
 	}
 
-	fmt.Println("...... named " + fmt.Sprint(result.ModifiedCount) + " keys, and removed " + fmt.Sprint(removed))
-
-	// A key by any other name
-	return nil
+	return result.ModifiedCount, err
 }
 
 // version42RemoveReplacements soft-deletes every live RSA key whose actor also has a live key
