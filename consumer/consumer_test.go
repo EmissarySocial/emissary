@@ -142,3 +142,12 @@ func (storage *recordingStorage) priorities() []int {
 
 	return result
 }
+
+// TestEncryptionKeyUpgradeMustWait confirms that the upgrade task waits until the database has
+// named every key's algorithm, and runs from that version on
+func TestEncryptionKeyUpgradeMustWait(t *testing.T) {
+	require.True(t, encryptionKeyUpgradeMustWait(0))
+	require.True(t, encryptionKeyUpgradeMustWait(service.EncryptionKeyUpgradeDatabaseVersion-1))
+	require.False(t, encryptionKeyUpgradeMustWait(service.EncryptionKeyUpgradeDatabaseVersion))
+	require.False(t, encryptionKeyUpgradeMustWait(service.EncryptionKeyUpgradeDatabaseVersion+1))
+}

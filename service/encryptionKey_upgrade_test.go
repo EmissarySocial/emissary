@@ -219,3 +219,112 @@ func TestEncryptionKey_TwoServers_ReplicaSet(t *testing.T) {
 
 	require.Equal(t, int64(2), countEncryptionKeys(t, database, userID))
 }
+
+// TestEncryptionKey_SealPrivateKeys_UnnamedKey_ReplicaSet confirms that a key the database upgrade
+// has not named yet is left exactly as it was, and is sealed once it has its algorithm
+func TestEncryptionKey_SealPrivateKeys_UnnamedKey_ReplicaSet(t *testing.T) {
+
+	service, database, session := newEd25519TestService(t, ed25519TestMasterKey)
+	collection := database.Collection("EncryptionKey")
+	userID := primitive.NewObjectID()
+
+	// A row as an older server wrote it: no algorithm at all
+	unnamedID, original := storeLegacyEncryptionKey(t, database, model.EncryptionKeyTypeUser, userID)
+	_, err := collection.UpdateOne(context.Background(), bson.M{"_id": unnamedID}, bson.M{"$unset": bson.M{"algorithm": ""}})
+	require.NoError(t, err)
+	_, stored := rawEncryptionKey(t, database, unnamedID)
+
+	// RULE: Sealing never touches it, so no save can write an empty algorithm over a named one
+	count, err := service.SealPrivateKeys(session)
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	_, after := rawEncryptionKey(t, database, unnamedID)
+	require.Equal(t, stored, after, "nothing was written")
+
+	// The same holds for a key whose algorithm is stored as an empty string
+	_, err = collection.UpdateOne(context.Background(), bson.M{"_id": unnamedID}, bson.M{"$set": bson.M{"algorithm": ""}})
+	require.NoError(t, err)
+
+	count, err = service.SealPrivateKeys(session)
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	// Once the database upgrade names it, the next run seals it
+	_, err = collection.UpdateOne(context.Background(), bson.M{"_id": unnamedID}, bson.M{"$set": bson.M{"algorithm": "RSA"}})
+	require.NoError(t, err)
+
+	count, err = service.SealPrivateKeys(session)
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+
+	loaded := model.NewEncryptionKey()
+	require.NoError(t, service.LoadByParentID(session, model.EncryptionKeyTypeUser, userID, model.EncryptionKeyAlgorithmRSA, &loaded))
+	require.Equal(t, unnamedID, loaded.EncryptionKeyID)
+	require.True(t, loaded.IsSealed())
+
+	opened, err := service.GetPrivateKey(&loaded)
+	require.NoError(t, err)
+	require.True(t, original.Equal(opened))
+}
+
+// TestEncryptionKey_SealStored_StaleCopy_ReplicaSet confirms that a copy loaded before the database
+// upgrade named its key is refused, and does not write its empty algorithm over the stored one
+func TestEncryptionKey_SealStored_StaleCopy_ReplicaSet(t *testing.T) {
+
+	service, database, session := newEd25519TestService(t, ed25519TestMasterKey)
+	collection := database.Collection("EncryptionKey")
+	userID := primitive.NewObjectID()
+
+	// One server loads the key while it still has no algorithm
+	keyID, _ := storeLegacyEncryptionKey(t, database, model.EncryptionKeyTypeUser, userID)
+	_, err := collection.UpdateOne(context.Background(), bson.M{"_id": keyID}, bson.M{"$unset": bson.M{"algorithm": ""}})
+	require.NoError(t, err)
+
+	stale := model.NewEncryptionKey()
+	require.NoError(t, service.Load(session, exp.Equal("_id", keyID), &stale))
+	require.Empty(t, stale.Algorithm)
+
+	// The database upgrade names the key in the meantime
+	_, err = collection.UpdateOne(context.Background(), bson.M{"_id": keyID}, bson.M{"$set": bson.M{"algorithm": "RSA"}})
+	require.NoError(t, err)
+	_, named := rawEncryptionKey(t, database, keyID)
+
+	// RULE: The stale copy is refused by the sealing helper, and by Save itself
+	require.Error(t, service.sealStored(session, &stale))
+	require.Error(t, service.Save(session, &stale, "stale"))
+
+	raw, after := rawEncryptionKey(t, database, keyID)
+	require.Equal(t, named, after, "nothing was written")
+	require.Equal(t, "RSA", raw["algorithm"])
+
+	// The actor still has its one RSA key, and no second one is made
+	loaded := model.NewEncryptionKey()
+	require.NoError(t, service.LoadByParentID(session, model.EncryptionKeyTypeUser, userID, model.EncryptionKeyAlgorithmRSA, &loaded))
+	require.Equal(t, keyID, loaded.EncryptionKeyID)
+	require.Equal(t, int64(1), countEncryptionKeys(t, database, userID))
+}
+
+// TestEncryptionKey_SealPrivateKeys_OutOfTime_ReplicaSet confirms that a run whose time is up
+// returns an error, so that the task is run again, and does not report success
+func TestEncryptionKey_SealPrivateKeys_OutOfTime_ReplicaSet(t *testing.T) {
+
+	service, database, _ := newEd25519TestService(t, ed25519TestMasterKey)
+	keyID, _ := storeLegacyEncryptionKey(t, database, model.EncryptionKeyTypeUser, primitive.NewObjectID())
+	_, stored := rawEncryptionKey(t, database, keyID)
+
+	// A session whose context is already cancelled
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	session, err := mongodb.NewServer(database).Session(ctx)
+	require.NoError(t, err)
+	t.Cleanup(session.Close)
+
+	count, err := service.SealPrivateKeys(session)
+	require.Error(t, err)
+	require.Zero(t, count)
+
+	_, after := rawEncryptionKey(t, database, keyID)
+	require.Equal(t, stored, after, "nothing was written")
+}

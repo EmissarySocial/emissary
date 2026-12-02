@@ -21,9 +21,12 @@ import (
 // each algorithm, and seals every private key that is still stored in plaintext
 const EncryptionKeyUpgradeTaskName = "EncryptionKey-Upgrade"
 
+// EncryptionKeyUpgradeDatabaseVersion is the database version that names the algorithm of every
+// stored key.  The upgrade task waits for it, because a key with no algorithm is not sealed.
+const EncryptionKeyUpgradeDatabaseVersion uint = 42
+
 // RemoveDuplicates leaves each actor one live EncryptionKey for each algorithm, the oldest, and
-// builds the unique index that keeps it so.  It returns the number of keys removed, and needs a
-// session with no transaction.
+// builds the unique index that keeps it so.  It needs a session with no transaction.
 func (service *EncryptionKey) RemoveDuplicates(session data.Session) (int, error) {
 
 	const location = "service.EncryptionKey.RemoveDuplicates"
@@ -48,15 +51,27 @@ func (service *EncryptionKey) SealPrivateKeys(session data.Session) (int, error)
 		return 0, derp.Wrap(err, location, "Reading master key")
 	}
 
-	encryptionKeys, err := service.Range(session, exp.NotEqual("encoding", model.EncryptionKeyEncodingVault))
+	// RULE: Only a key that names its algorithm.  The database upgrade names the rest, and a save
+	// of a copy loaded before that would write the empty algorithm back over it.
+	criteria := exp.NotEqual("encoding", model.EncryptionKeyEncodingVault).
+		And(exp.Equal("algorithm", model.EncryptionKeyAlgorithmRSA).OrEqual("algorithm", model.EncryptionKeyAlgorithmEd25519))
+
+	iterator, err := service.List(session, criteria)
 
 	if err != nil {
 		return 0, derp.Wrap(err, location, "Loading EncryptionKeys that are not sealed")
 	}
 
+	defer derp.ReportFunc(iterator.Close)
+
 	count := 0
 
-	for encryptionKey := range encryptionKeys {
+	for encryptionKey := model.NewEncryptionKey(); iterator.Next(&encryptionKey); encryptionKey = model.NewEncryptionKey() {
+
+		// RULE: A run that is out of time stops, and says so, so that the task is run again
+		if err := session.Context().Err(); err != nil {
+			return count, derp.Wrap(err, location, "Stopping before every key was sealed")
+		}
 
 		if err := service.sealStored(session, &encryptionKey); err != nil {
 			derp.Report(derp.Wrap(err, location, "Sealing private key", encryptionKey.EncryptionKeyID))
@@ -64,6 +79,11 @@ func (service *EncryptionKey) SealPrivateKeys(session data.Session) (int, error)
 		}
 
 		count++
+	}
+
+	// A cursor that failed ends the loop just as an empty one does
+	if err := iterator.Error(); err != nil {
+		return count, derp.Wrap(err, location, "Reading EncryptionKeys that are not sealed")
 	}
 
 	return count, nil
@@ -78,6 +98,11 @@ func (service *EncryptionKey) sealStored(session data.Session, encryptionKey *mo
 
 	if privatePEM == "" {
 		return derp.Internal(location, "EncryptionKey has no private key to seal", encryptionKey.EncryptionKeyID)
+	}
+
+	// RULE: Never save a key that names no algorithm, because no lookup would find it again
+	if encryptionKey.Algorithm == "" {
+		return derp.Internal(location, "EncryptionKey names no algorithm", encryptionKey.EncryptionKeyID)
 	}
 
 	if err := service.seal(encryptionKey, privatePEM); err != nil {
