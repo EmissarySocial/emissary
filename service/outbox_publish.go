@@ -221,9 +221,8 @@ func (service *Outbox) Publish(session data.Session, actorType string, actorID p
 
 	// Stamp the canonical `id` (the stored ActivityURL, else a minted outbox URL) and the actor
 	// URL, so the delivery tasks can resolve the signing key through SendLocator.Actor.
-	activityMap := activity.Map()
-	activityMap[vocab.PropertyID] = outboxMessage.ActivityPubURL()
-	activityMap[vocab.PropertyActor] = actor.ActorID()
+	activity.SetProperty(vocab.PropertyID, outboxMessage.ActivityPubURL())
+	activity.SetProperty(vocab.PropertyActor, actor.ActorID())
 
 	// Hand the fan-out to a post-commit task, which Outbox.Deliver runs after this transaction
 	// commits. Permissions travel as hex strings, which survive task storage round-trips.
@@ -231,7 +230,7 @@ func (service *Outbox) Publish(session data.Session, actorType string, actorID p
 		"hostname":      uri.Hostname(service.host),
 		"actorType":     actorType,
 		"actorId":       actorID.Hex(),
-		"activity":      activityMap,
+		"activity":      activity.Map(),
 		"permissions":   permissionsToHex(permissions),
 		"recipients":    config.recipients,
 		"hasRecipients": config.hasRecipients,

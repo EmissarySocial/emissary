@@ -112,6 +112,10 @@ Note that the repair and its cleanup run against two different connections — t
 
 Walk a list with `for item := range document.Range()`, which steps through `Head()` and `Tail()` and fetches nothing. Use `Next()` only to follow a collection's pages, and cap the number of pages, as `collections.RangePages` and `handler/mastodon/remote_accounts.go` do, because the remote server controls the chain.
 
+## A hannibal `Document` is read through its accessors, never through its map
+
+**`document.PublicKeyPEM()`, `document.ID()`, and `document.Get(name)` are always preferred to `document.Map()[name]` or a type assertion on `Value()`** (Ben, 2026-12-02). A map lookup sees one spelling and one shape, so it misses `@id`, a string that stands for an object, and a list whose first item is the value. Where a load must not happen, check `IsMap()` before the accessor, and do not drop to the map to avoid it. Taking the whole map to store or hash a document is not a lookup. The full rule and its one exception are in hannibal's own `AGENTS.md`.
+
 ## The template funcmap has helpers that emit unescaped HTML
 
 `markdown`, `highlight`, `icon`, and their siblings in [tools/templates/functions.go](tools/templates/functions.go) return `template.HTML`, which tells `html/template` the value is already safe. `markdown` earns that by sanitizing; `highlight` does **not** — it returns its input verbatim. Any new helper with an `HTML`/`CSS`/`HTMLAttr` return type is a trust boundary, so sanitize inside the helper and check every call site before pointing one at federated or user-supplied content.
