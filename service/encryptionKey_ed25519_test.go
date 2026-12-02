@@ -381,3 +381,83 @@ func TestEncryptionKey_Ed25519_AfterWholeRowSave_ReplicaSet(t *testing.T) {
 	_, err := service.GetEd25519PrivateKey(&encryptionKey)
 	require.NoError(t, err)
 }
+
+// TestEncodeEd25519PEM confirms that a key pair written as PEM reads back as the same pair,
+// through the same readers that the service uses
+func TestEncodeEd25519PEM(t *testing.T) {
+
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+
+	publicPEM, privatePEM, err := encodeEd25519PEM(publicKey, privateKey)
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(publicPEM, "-----BEGIN PUBLIC KEY-----"))
+	require.True(t, strings.HasPrefix(privatePEM, "-----BEGIN PRIVATE KEY-----"))
+
+	service := NewEncryptionKey()
+	encryptionKey := model.NewEncryptionKey()
+	encryptionKey.Ed25519PublicKey = publicPEM
+
+	readBack, err := service.GetEd25519PublicKey(&encryptionKey)
+	require.NoError(t, err)
+	require.Equal(t, publicKey, readBack)
+
+	// A short key can be written, because the encoder does not measure it, but it never reads back
+	shortPEM, _, err := encodeEd25519PEM(publicKey[:16], privateKey)
+	require.NoError(t, err)
+
+	encryptionKey.Ed25519PublicKey = shortPEM
+	readBack, err = service.GetEd25519PublicKey(&encryptionKey)
+	require.Error(t, err)
+	require.Nil(t, readBack)
+}
+
+// FuzzEncryptionKey_GetEd25519PublicKey confirms that no stored value makes the public-key
+// reader or the actor-document builder panic, and that whatever they return is a whole key
+func FuzzEncryptionKey_GetEd25519PublicKey(f *testing.F) {
+
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(f, err)
+	publicPEM, privatePEM, err := encodeEd25519PEM(publicKey, privateKey)
+	require.NoError(f, err)
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(f, err)
+
+	f.Add(publicPEM)
+	f.Add(privatePEM)
+	f.Add(sigs.EncodePublicPEM(rsaKey))
+	f.Add("")
+	f.Add("-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n")
+	f.Add("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n")
+	f.Add(strings.Replace(publicPEM, "PUBLIC KEY", "CERTIFICATE", 2))
+
+	service := NewEncryptionKey()
+
+	f.Fuzz(func(t *testing.T, stored string) {
+
+		encryptionKey := model.NewEncryptionKey()
+		encryptionKey.Ed25519PublicKey = stored
+
+		readBack, err := service.GetEd25519PublicKey(&encryptionKey)
+		assertionMethod, assertionErr := service.AssertionMethod("https://example.com/@alice", &encryptionKey)
+
+		// RULE: The two agree, and a value that is not a whole Ed25519 key publishes nothing
+		if err != nil {
+			require.Nil(t, readBack)
+			require.Error(t, assertionErr)
+			require.Nil(t, assertionMethod)
+			return
+		}
+
+		require.Len(t, readBack, ed25519.PublicKeySize)
+		require.NoError(t, assertionErr)
+		require.Len(t, assertionMethod, 1)
+
+		multikey, isMap := assertionMethod[0].(mapof.Any)
+		require.True(t, isMap)
+		require.Equal(t, "https://example.com/@alice#ed25519-key", multikey[vocab.PropertyID])
+		require.Equal(t, "https://example.com/@alice", multikey[vocab.PropertyController])
+		require.NotEmpty(t, multikey[vocab.PropertyPublicKeyMultibase])
+	})
+}
