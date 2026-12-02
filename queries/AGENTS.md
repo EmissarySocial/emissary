@@ -64,6 +64,8 @@ The `OutboxItem` collection has no recycle index and is not in `factory.Collecti
 
 `service.Outbox2` wrote to a collection named `Outbox2` until 2026-11-17, and `origin/main` still does. `sync.OutboxItem` moves any rows left there on every start, before it syncs the indexes. It copies each row with `$setOnInsert`, so a row already in `OutboxItem` wins, and it deletes each old copy by `_id`, never by dropping the collection, so a row that an older server writes during a rolling deploy moves on the next start. It is a sync step, not an upgrade slot, because slot 38 was already claimed twice (I18N and BUG-304) and a slot runs once, which misses those late rows. The empty `Outbox2` collection stays until OUTBOX2-OMNIBUS §1.30 drops the legacy collections.
 
+`idx_EncryptionKey_OnePerAlgorithm` is the one unique index whose reconcile is a queue task (Ben, 2026-12-01; widened from the actor alone to the actor and `algorithm` on 2026-12-02). `sync.EncryptionKey` lists the index and removes nothing, so over duplicate rows its build fails and `indexer.Sync` reports it, once per boot. `sync.DeduplicateEncryptionKeys`, run by the `EncryptionKey-Upgrade` task that every boot queues, keeps the oldest row for each actor and algorithm, builds the index, and returns an error when the index still did not build, so the task is retried. A row that names no algorithm is grouped as `RSA`, because it was written before keys named theirs. `TestDeduplicateEncryptionKeys` pins both halves. The older `idx_EncryptionKey_Parent` stays, because the new index does not serve a lookup by `parentId` alone.
+
 `idx_Stream_Token` deliberately became unique with no reconcile (Ben, 2026-11-03). A Domain where two live Streams share a token, or more than one has none, has no token index until those Streams are fixed by hand.
 
 ## `parentId` never means "owner", and on Follower it is shared across types
@@ -72,7 +74,7 @@ Follower's `parentId` holds a User, Stream, or Search ID depending on `type`, so
 
 ## Everything here bypasses the service layer, so keep business writes out
 
-This package holds what the `data` package cannot express: aggregation pipelines, raw multi-document updates, index sync, and migrations. Its writes skip schema validation, service side effects, and postcommit tasks, so use it for denormalized counters, reconciliation, and migrations, never CRUD. `mongoCollection` ([utils.go](utils.go)) unwraps only data-mongo collections and returns nil for anything else, and [queries.go](queries.go) names this package as the seam to rewrite if the database ever changes.
+This package holds what the `data` package cannot express: aggregation pipelines, raw multi-document updates, index sync, and migrations. Its writes skip schema validation, service side effects, and postcommit tasks, so use it for denormalized counters, reconciliation, and migrations, never CRUD. The one business write that belongs here is a service's conditional update that load-and-save cannot express: the MongoDB document is a named function in this package, and the service that calls it keeps every rule (see [../service/AGENTS.md](../service/AGENTS.md)). `mongoCollection` ([utils.go](utils.go)) unwraps only data-mongo collections and returns nil for anything else, and [queries.go](queries.go) names this package as the seam to rewrite if the database ever changes.
 
 ## v027 keys ACTOR rules by the RAW trigger, so both MatchKey shapes live on disk
 
