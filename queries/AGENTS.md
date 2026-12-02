@@ -48,6 +48,14 @@ Dev branches gave slot 38 to several migrations and released none of them: the s
 - **The fill task can run before this slot does.** `ScheduleStartup` queues `Stream-FillFingerprints` while the upgrade runs in the background, so on the boot that runs this slot the placeholders may wait for the next start. The outbox task reads a placeholder as an older copy, so a Stream saved meanwhile sends one Update.
 - **A Stream that changes State between the boot and this slot can be flagged wrongly.** One unpublished in that window sends no Delete, keeps its rows, and is then flagged as held. The window is the few seconds the earlier slots take.
 
+## Version42 names `RSA` on every EncryptionKey that has no algorithm
+
+[upgrades/v042.go](upgrades/v042.go) sets `algorithm` to `RSA` on every `EncryptionKey` row where it is missing or empty, deleted rows included, so that the service can require the property and match it exactly (Ben, 2026-12-02). A second run finds nothing.
+
+- **A lookup can run before the slot does.** Upgrades run in the background after the Domain starts serving, and an RSA lookup no longer matches an unnamed row. For the seconds the earlier slots take, a request for an older actor's key finds none and makes a new RSA key, which is served and signed with until the slot runs.
+- **The older key wins.** Before it names anything, the slot soft-deletes every live `RSA` row whose actor also has a live unnamed row. Without that step the unique index would refuse the rename with E11000, and the upgrade would fail on every boot. `TestVersion42_OlderKeyWins` pins it.
+- **Two unnamed rows for one actor both become `RSA`.** That can happen only where the unique index has never built, and the `EncryptionKey-Upgrade` task then keeps the older one.
+
 ## Version39 copies the legacy outbox, and its objects stay URLs
 
 [upgrades/v039.go](upgrades/v039.go) copies the legacy `Outbox` collection into `OutboxItem` (OUTBOX2-OMNIBUS §1.21). It reads three shapes of row: the current one, v0.7.0's (`parentId`, `parentType`, and `url` for the object), and rows with an empty `actorUrl` (BUG-146), whose URL it looks up from the User or Stream. BUG-304's repair will take a later slot, so this one cannot rely on it. A row with no permissions was public, as slot 19 recorded, but a null list was served to no one and stays private. The object stays a URL, as the legacy outbox served it (Ben, 2026-11-19), so Funkwhale cannot import an older song from these rows.
