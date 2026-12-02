@@ -110,6 +110,34 @@ A delivery's status tells the sending server whether to retry, so it can only de
 
 `inbox_CreateOrUpdate` still makes the opposite call for a Create whose object is a bare URL, and relies on the sender's retry. Change both handlers together or neither.
 
+## The Application actor's inbox verifies who delivered an activity, and never assumes that is who wrote it
+
+[activitypub_application](activitypub_application/) serves the `@application` actor, which follows relays for the domain. Its inbox is also its `sharedInbox`, so a relay that accepts this domain sends every post it carries there, signed with the relay's key and naming the post's own actor.
+
+So this is the one inbox that does not use `activitypub.ReceiveRequest`, which requires the signer to be the activity's actor. `PostInbox` calls `activitypub.ReceiveSigned` ([activitypub/receiveSigned.go](activitypub/receiveSigned.go)), a wrapper around hannibal's `router.ReceiveSigned`. It verifies the HTTP signature through the same key finders as every other inbox, strips reserved `emissary:` properties, and returns the activity with the ID of the actor that signed the delivery. It runs no block gate and no id-origin check: a 401 for a blocked author's post would count against this server at the relay.
+
+`PostInbox` then asks one question, of the verified sender and not of the body: is the sender the activity's own actor?
+
+**No: a relay forwarded another actor's activity.** `queueRelayed` publishes a `ReceiveActivityPub-SharedInbox` task and the handler answers 202, without going through the router (Ben, 2026-12-01). That includes an `Accept` that a relay forwards from someone else.
+
+**Yes: the sender speaks for itself, and the activity goes to the hannibal router.** The test is the sender alone and never the activity's type (Ben, 2026-12-01): the router is what tells an answer from anything else.
+
+- **An `Accept` or `Reject` is an answer to this domain's Follow.** It is recorded only when three checks pass, in the two handlers (`receive_accept_any.go`, `receive_reject_any.go`) and the Relay service. The handlers repeat each other on purpose: a shared helper would need the `Mark` method passed in as a function, which is more indirection than two short handlers are worth (Ben, 2026-12-01).
+  1. **The relay is not blocked.** `Rule.IsActorBlocked` is the only block check this inbox makes.
+  2. **The Follow is the one on record.** `Relay.MarkAccepted` and `MarkRejected` look the Relay up by the Follow's id. An answer to any other Follow changes nothing.
+  3. **The answer comes from that relay's own host.**
+- **Anything else is queued by `receive_any.go`, like a forwarded post.** A relay that republishes with an `Announce` in its own name signs as that activity's actor, so its content arrives on this path.
+
+The object of an answer may be the Follow's id or the Follow itself, and `Object().ID()` reads either without a fetch. The router does fetch an object that arrives as a bare URL, to read its type. For an answer that is one request to this server. For an `Announce` in the relay's own name it is one outbound request per post, which is the cost of routing by sender alone; Emissary subscribes the Mastodon way, where a relay forwards the original activity, so that path should be rare.
+
+Three rules are not visible in the code:
+
+- **The signature says who delivered the activity, never who wrote it.** The task carries the signer as `sender` and the activity as it arrived. Nothing has checked the activity's `actor`, its `id`, or its object, and no Block, Mute, or Label rule has been applied, to the relay or to the author. The consumer owns all of that.
+- **A forwarded activity does not go through the router,** so a `Delete` or `Announce` that names its object by URL costs no fetch.
+- **Every relayed activity costs a signature check and a queue write.** A relay's key is cached, so the check is a lookup, but nothing here is free the way the old unread discard was.
+
+The consumer is a stub today ([../consumer/AGENTS.md](../consumer/AGENTS.md)), so a relayed activity is verified, queued, and dropped.
+
 ## `/.proxy` serves anonymous visitors, but only actors
 
 CamperJS loads a visitor's actor through `/.proxy`, because a browser cannot sign a request and pixelfed.social sends no CORS header on actors. Mastodon refuses unsigned actor fetches on mastodon.social today, and from 5.0 on every server that leaves `AUTHORIZED_FETCH` unset (its new `actors` mode, mastodon/mastodon#40283). So `PostProxyURL` ([proxy.go](proxy.go)) has two paths. A signed-in User loads any document, signed with their own key, as before. An anonymous caller is signed by the application actor, refused anything that is not an actor, and forwarded as `Forwarded`, `X-Forwarded-For`, and `X-Forwarded-User-Agent`.

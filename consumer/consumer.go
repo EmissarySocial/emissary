@@ -140,6 +140,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case service.TaskReceiveReaction:
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubReaction)
 
+	case service.TaskReceiveSharedInbox:
+		return WithSession(consumer.serverFactory, args, ReceiveActivityPubSharedInbox)
+
 	case "ReconcileStripeSubscriptions":
 		return WithFactory(consumer.serverFactory, args, ReconcileStripeSubscriptions)
 

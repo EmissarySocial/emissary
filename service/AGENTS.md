@@ -440,7 +440,29 @@ What it does not cover. A User or Stream created before its Template listed chil
 
 A relay's Accept or Reject is written by `markAnswered` as one `$set` matched on `_id` and `followActivityId`, never through `Save`, so an answer to an earlier Follow matches nothing. Two guards matter. An empty Follow ID is refused, because it would match every relay that is switched off. And the answering actor must be on the inbox's own host. The mirror-image hazard is an owner saving a copy loaded before the answer arrived, which would write `PENDING` back over `ACCEPTED`; `keepStoredAnswer` copies the stored answer into any save whose switch did not move. The `$set` needs a real database, so `TestRelay_MarkAnswered_ReplicaSet` runs against the local replica set; the other Relay tests use a fake that stores BSON, because `data-mock` hands back the saved struct, and a `delta.String` learns its original value only from a decode.
 
+The Accept and Reject arrive at the Application actor's inbox, which is the only caller of `MarkAccepted` and `MarkRejected` (see [../handler/AGENTS.md](../handler/AGENTS.md)). The Follow's `object` is Public as the full IRI, like every other Public this server writes.
+
 `UnsubscribeAll` is the one path that does not queue: the setup console calls it through `Domain.UnsubscribeRelays` just before deleting a domain, after which no queued task could find the domain's key.
+
+## A public post reaches a relay as an ordinary recipient, named by the actor that accepted
+
+`Outbox2.relayRecipients` ([outbox2_delivery.go](outbox2_delivery.go)) is the relay list that hannibal's fan-out asks for when an activity's `to` names Public. It yields the `ActorURL` of every `ACCEPTED` relay, which `markAnswered` records from the relay's Accept, because the send task resolves a recipient as an actor and reads its inbox; a relay's `InboxURL` is only where the Follow and Undo go. From there a relay passes deduplication, Floodgate, the author's block rules, and the network boundary like any follower, so a development server on a local hostname sends relays nothing, and a User who blocks a relay's domain skips it.
+
+Two rules live in the adapter and nowhere else (OUTBOX2-OMNIBUS §1.27). Only a User or a Stream sends to relays, and only a `Create`, `Update`, or `Delete`: without that, every boost and like addressed to Public would go to every relay. "Public" means only that `to` names it, because Outbox2 copies a Delete's addressing from its Create. `Relay.Range` reports a database error and yields no one, so a failed read costs that one post its relays and nothing else. `TestOutbox2_Pipeline_FanOut_Relays` and `TestOutbox2_Pipeline_FanOut_RelayedTypes` pin all of it.
+
+## Every activity a User or Stream pushes carries an integrity proof, signed with a sealed Ed25519 key
+
+Mastodon accepts a relayed post only with a FEP-8b32 proof from its author, so `Outbox2.prove` signs every copy the pipeline pushes, for followers and relays alike, with hannibal's `proof.Sign` (OUTBOX2-OMNIBUS §1.26). The stored `OutboxItem` and every served copy carry none. When the proof cannot be made, hannibal reports once for the fan-out and sends the activity without it. The signed copy's `@context` becomes a list that begins with the ActivityStreams and data-integrity contexts, which Mastodon requires; that adds one remote context to every pushed activity, and has not been tested against a server that expands JSON-LD, such as Funkwhale.
+
+The key lives on the actor's existing `EncryptionKey` row ([encryptionKey_ed25519.go](encryptionKey_ed25519.go)): the public half as `ed25519PublicKey`, and the private half sealed in the row's `Vault` with the Domain's master key (OUTBOX2-OMNIBUS §1.25, Ben 2026-11-25). Five rules hold:
+
+- **A key is made on first use and never replaced.** `createEd25519` writes it with one `$set` that matches only while `vault.encrypted.ed25519PrivateKey` is absent, and `EnsureEd25519` then reloads the row, so servers that make one together all return the key stored first. A second key would break every proof the first already signed. `TestEncryptionKey_Ed25519_TwoServers_ReplicaSet` pins it.
+- **A key that will not open is an error, never a reason to make a new one.** `HasEd25519` asks only whether the sealed value is present, so a wrong master key leaves the stored key alone and fails at `GetEd25519PrivateKey`.
+- **No usable master key means no key.** There is no plaintext fallback.
+- **The `$set` writes nested paths under `vault`, so it adds to the vault and replaces nothing in it.** A row from before this change has no `vault` at all, and it takes the key whether or not it has since been loaded and saved whole; `TestEncryptionKey_Ed25519_AfterWholeRowSave_ReplicaSet` pins it. BUG-13 can seal the RSA key into the same vault without changing this write.
+- **The actor document publishes the key outside the profile fingerprint.** `PublishEd25519` adds `assertionMethod` after `GetJSONLD`, as `publicKey` is, in `User.ActivityPubProfile` and the Stream actor handler. Its id is the actor's id plus `#ed25519-key` and its `controller` is the actor's id, the only inline shape Mastodon reads. It adds no `@context` to the actor, because one bad context once broke every Funkwhale follow (see [../model/AGENTS.md](../model/AGENTS.md)). A key that cannot be made is reported and the actor is served without it, because its RSA key still signs every request.
+
+The Application and search actors publish no posts and get no key. A server that cached an actor in the last day cannot see a new key until its copy is stale, so the first proofs after a deploy may not verify there.
 
 ## Catalog relays are synced into each domain at startup, and only the sync writes them
 

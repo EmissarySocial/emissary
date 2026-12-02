@@ -17,6 +17,10 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// TaskReceiveSharedInbox is the queue task that holds one activity a relay delivered to the
+// Application actor's inbox, for the consumer to read later
+const TaskReceiveSharedInbox = "ReceiveActivityPub-SharedInbox"
+
 /******************************************
  * Relay Activities
  *

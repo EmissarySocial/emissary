@@ -155,6 +155,11 @@ func PreProcessor(task *queue.Task) error {
 	case "ReceiveActivityPub-Delete":
 		task.Priority = 512
 
+	// A relay sends every post it carries, and nobody is waiting on any one of them, so they
+	// run behind deliveries.  The priority also keeps each one in the database.
+	case service.TaskReceiveSharedInbox:
+		task.Priority = 512
+
 	// 1024: Daily/Hourly Tasks that can happen whenever it's convenient
 	case "DeleteEmptySearchQuery":
 		task.Priority = 1024

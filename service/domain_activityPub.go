@@ -62,6 +62,11 @@ func (service *Domain) GetJSONLD(session data.Session) (mapof.Any, error) {
 		vocab.PropertyTootDiscoverable:  false,
 		vocab.PropertyTootIndexable:     false,
 
+		// Relays deliver to the shared inbox, which for this actor is its own inbox
+		vocab.PropertyEndpoints: mapof.Any{
+			vocab.EndpointSharedInbox: actorID + "/inbox",
+		},
+
 		vocab.PropertyPublicKey: mapof.Any{
 			vocab.PropertyID:           service.PublicKeyID(),
 			vocab.PropertyOwner:        actorID,

@@ -143,3 +143,13 @@ turbine recovers a panicking task in `consumeSafely`, which has no `Consumer` va
 ## `SendDeleteQuoteAuthorization` sends even when it cannot find the quoting actor
 
 Rejecting a quote deletes its CollectionItem at once and queues this task ([sendDeleteQuoteAuthorization.go](sendDeleteQuoteAuthorization.go)) to tell the quoting server. Nothing stores who quoted, so the task loads the quote post and reads its `attributedTo`. `retryQuoteLookup` sorts the failures: a 429 requeues, any other 4xx sends the `Delete` to Public and the author's followers alone, and everything else returns `queue.Error` before anything is sent. The 4xx branch must not become a `Failure`: a deleted quote post is the ordinary case, and the followers still need the `Delete`. The task carries the whole QuoteAuthorization as strings, because the item is gone when it runs and the Stream may be gone too.
+
+## `ReceiveActivityPub-SharedInbox` holds one relayed activity, and trusts only who delivered it
+
+The Application actor's inbox publishes one task for every activity a relay forwards ([../handler/AGENTS.md](../handler/AGENTS.md)). Its arguments are `hostname`, `sender`, and `activity`. The consumer is a stub that finishes every task, with three steps marked to build: confirm the Application actor follows the sender, record the content's tags, and find the local users who should get an inbox item or a newsfeed post.
+
+- **`sender` is the only verified value.** It is the actor whose key signed the delivery. The activity's own `actor` is unproven: whoever builds the consumer must verify authorship with `proof.Verify` or by fetching the post from its origin before anything is kept, and must apply the admin Block, Mute, and Label rules to that author and not only to the relay.
+- **`sender` is the key's id cut at the `#`.** A server that publishes its key at a path, as GoToSocial does, gives a `sender` that is the key's URL and not its actor's. Match it to a Relay with that in mind.
+- **N subscribed relays deliver each post N times,** and several domains on one installation each receive their own copy. Nothing dedupes them yet (RELAYS §3.1).
+- **The priority is 512,** behind deliveries and emails at 256, so a busy relay cannot delay a User's own posts. It also keeps every task in the database, where a restart cannot lose it and where a full relay's traffic accumulates if the consumers fall behind.
+
