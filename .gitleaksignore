@@ -98,3 +98,7 @@ d3b90abc239a7705a9e679dd6a760ca912f7f824:integration-tests/replycontrols/run.sh:
 # model/encryptionKey_constants.go
 # The name of a Vault field ("ed25519PrivateKey"), not a key.  The key itself is sealed in the database.
 f43045e64782d30ba633ccf22dfc7c61f54685c7:model/encryptionKey_constants.go:generic-api-key:10
+
+# service/encryptionKey_ed25519_test.go
+# The PEM header that a test expects a generated key to begin with, not a key.
+5d8db561ac56ad30d19a6bf56501c4a97891bb4f:service/encryptionKey_ed25519_test.go:private-key:395
