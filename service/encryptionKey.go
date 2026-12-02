@@ -21,7 +21,8 @@ const encryptionKeyBits = 2048
 
 // EncryptionKey defines a service that tracks the (possibly external) accounts an internal User is encryptionKey.
 type EncryptionKey struct {
-	host string
+	host      string
+	masterKey string // The Domain's master key (hex), which seals each Ed25519 private key
 }
 
 // NewEncryptionKey returns a fully initialized EncryptionKey service
@@ -36,6 +37,7 @@ func NewEncryptionKey() EncryptionKey {
 // Refresh updates any stateful data that is cached inside this service.
 func (service *EncryptionKey) Refresh(factory *Factory) {
 	service.host = factory.Host()
+	service.masterKey = factory.MasterKey()
 }
 
 // Close stops any background processes controlled by this service

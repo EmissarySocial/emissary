@@ -60,6 +60,9 @@ func GetJSONLD(ctx *steranko.Context, factory *service.Factory, session data.Ses
 		vocab.PropertyPublicKeyPEM: key.PublicPEM,
 	}
 
+	// The Ed25519 key proves the activities this Actor sends, wherever they are forwarded
+	keyService.PublishEd25519(session, result, actorID, &key)
+
 	// Return an ActivityPub response
 	headers.SetAll(ctx.Response().Header(), headers.VariantActivityPub, stream)
 	return ctx.JSON(http.StatusOK, result)

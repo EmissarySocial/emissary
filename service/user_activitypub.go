@@ -162,6 +162,9 @@ func (service *User) ActivityPubProfile(session data.Session, user *model.User) 
 		vocab.PropertyPublicKeyPEM: encryptionKey.PublicPEM,
 	}
 
+	// RULE: The Ed25519 key is added here too, so that it stays out of the profile fingerprint
+	service.keyService.PublishEd25519(session, result, user.ActivityPubURL(), &encryptionKey)
+
 	// RULE: The export collections describe this server, not the User, so they stay out of the
 	// profile fingerprint. A change to the list must not send an Update to every follower.
 	result[vocab.PropertyMigration] = user.MigrationJSONLD()

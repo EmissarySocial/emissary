@@ -18,6 +18,9 @@ type EncryptionKey struct {
 	PublicPEM       string             `json:"publicPEM"       bson:"publicPEM"`
 	PrivatePEM      string             `json:"privatePEM"      bson:"privatePEM"`
 
+	Ed25519PublicKey string `json:"ed25519PublicKey" bson:"ed25519PublicKey"` // Public half of the key that signs integrity proofs (PKIX PEM)
+	Vault            Vault  `json:"-"                bson:"vault"`            // Sealed secrets: the Ed25519 private key
+
 	journal.Journal `json:"-" bson:",inline"`
 }
 
@@ -25,6 +28,7 @@ type EncryptionKey struct {
 func NewEncryptionKey() EncryptionKey {
 	return EncryptionKey{
 		EncryptionKeyID: primitive.NewObjectID(),
+		Vault:           NewVault(),
 	}
 }
 
@@ -49,4 +53,18 @@ func EncryptionKeySchema() schema.Element {
 // ID returns the primary key of this EncryptionKey, as a string
 func (encryptionKey *EncryptionKey) ID() string {
 	return encryptionKey.EncryptionKeyID.Hex()
+}
+
+/******************************
+ * Other Methods
+ ******************************/
+
+// HasEd25519 returns TRUE if this EncryptionKey holds an Ed25519 key, public and sealed private halves both
+func (encryptionKey *EncryptionKey) HasEd25519() bool {
+
+	if encryptionKey.Ed25519PublicKey == "" {
+		return false
+	}
+
+	return encryptionKey.Vault.HasString(EncryptionKeyVaultEd25519PrivateKey)
 }
