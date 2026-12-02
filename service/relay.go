@@ -7,15 +7,14 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/EmissarySocial/emissary/queries"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/delta"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/turbine/queue"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -157,18 +156,53 @@ func (service *Relay) Save(session data.Session, relay *model.Relay, note string
 		return derp.Wrap(err, location, "Reading the relay's latest answer", relay.RelayID)
 	}
 
-	// Prepare the Follow or Undo that the switch asks for.  It sets the Follow's ID, so it runs before the write.
-	send := service.calcTransition(relay) // nolint:scopeguard - must run before the record is saved
+	// RULE: Only a move the state may make.  This also builds the Follow or Undo that the move
+	// asks for, and sets the Follow's ID, so it runs before the write.
+	activity, err := service.calcTransition(relay)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Checking the Relay's change of state", relay.RelayID)
+	}
 
 	if err := service.collection(session).Save(relay, note); err != nil {
 		return derp.Wrap(err, location, "Saving Relay", relay.RelayID)
 	}
 
 	// Queued only once the record is written, and delivered only once the transaction commits
-	if send != nil {
-		send(session)
+	if activity.NotEmpty() {
+		service.send(session, relay.InboxURL, activity)
 	}
 
+	return nil
+}
+
+// Delete switches a custom Relay off, which undoes its Follow, and then removes it (virtual delete)
+func (service *Relay) Delete(session data.Session, relay *model.Relay, note string) error {
+
+	const location = "service.Relay.Delete"
+
+	// RULE: A catalog relay can be switched off, but not deleted
+	if !relay.IsCustom {
+		return derp.BadRequest(location, "A relay from the catalog can be switched off, but not deleted", relay.RelayID)
+	}
+
+	// RULE: Unsubscribe before deleting, so the relay drops this domain from its subscribers
+	relay.StateID.Set(model.RelayStateOff)
+	activity, err := service.calcTransition(relay)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Switching the Relay off", relay.RelayID)
+	}
+
+	if err := service.collection(session).Delete(relay, note); err != nil {
+		return derp.Wrap(err, location, "Deleting Relay", relay.RelayID)
+	}
+
+	if activity.NotEmpty() {
+		service.send(session, relay.InboxURL, activity)
+	}
+
+	// Gone, but not forgotten (for 30 days, at least).
 	return nil
 }
 
@@ -252,11 +286,16 @@ func (service *Relay) keepStoredAnswer(session data.Session, relay *model.Relay)
 		return derp.Wrap(err, location, "Loading stored Relay", relay.RelayID)
 	}
 
-	// RULE: Only an answer to the Follow this copy knows about, which is the only kind markAnswered writes
-	if stored.FollowActivityID != relay.FollowActivityID {
+	// RULE: A Reject clears the Follow's ID, so a copy that still holds one was loaded before
+	// the Reject, and saving it as it is would bring the rejected Follow back
+	isRejected := (stored.StateID.Value() == model.RelayStateRejected) && (stored.FollowActivityID == "")
+
+	// RULE: Otherwise only an answer to the Follow this copy knows about
+	if !isRejected && (stored.FollowActivityID != relay.FollowActivityID) {
 		return nil
 	}
 
+	relay.FollowActivityID = stored.FollowActivityID
 	relay.StateID = delta.NewString(stored.StateID.Value())
 	relay.StateDate = stored.StateDate
 	relay.ActorURL = stored.ActorURL
@@ -264,132 +303,90 @@ func (service *Relay) keepStoredAnswer(session data.Session, relay *model.Relay)
 	return nil
 }
 
-// calcTransition updates the Relay for the move its switch has made since it was loaded, and
-// returns the delivery that the move needs, or nil if it needs none
-func (service *Relay) calcTransition(relay *model.Relay) func(data.Session) {
+// calcTransition checks the move that the Relay's state has made since it was loaded, updates
+// the Relay for it, and returns the activity to send the relay, which is empty if the move sends none
+func (service *Relay) calcTransition(relay *model.Relay) (mapof.Any, error) {
+
+	const location = "service.Relay.calcTransition"
 
 	if relay.StateID.NotChanged() {
-		return nil
+		return nil, nil
 	}
 
 	relay.StateDate = time.Now().Unix()
 
-	switch relay.StateID.Value() {
+	switch relay.StateID.Transition() {
 
-	// Switched on: a new Follow, with a new ID, so an answer to any earlier Follow matches nothing
-	case model.RelayStatePending:
+	// Switched on: a new Follow, with a new ID, so an answer to any earlier Follow finds nothing
+	case delta.NewTransition(model.RelayStateOff, model.RelayStatePending):
+
 		relay.FollowActivityID = service.newFollowActivityID()
-		follow := service.followActivity(relay)
-
-		return func(session data.Session) {
-			service.send(session, relay.InboxURL, follow)
-		}
+		return service.followActivity(relay), nil
 
 	// Switched off: undo the Follow that was sent, if any
-	case model.RelayStateOff:
+	case delta.NewTransition(model.RelayStatePending, model.RelayStateOff),
+		delta.NewTransition(model.RelayStateAccepted, model.RelayStateOff),
+		delta.NewTransition(model.RelayStateRejected, model.RelayStateOff):
 
 		if relay.FollowActivityID == "" {
-			return nil
+			return nil, nil
 		}
 
+		// The Undo embeds the Follow, so it is built before the Follow's ID is cleared
 		undo := service.undoActivity(relay)
 		relay.FollowActivityID = ""
 
-		return func(session data.Session) {
-			service.send(session, relay.InboxURL, undo)
-		}
+		return undo, nil
+
+	// The relay accepted the Follow
+	case delta.NewTransition(model.RelayStatePending, model.RelayStateAccepted):
+		return nil, nil
+
+	// The relay refused the Follow, or ended one that it had accepted.  With the ID gone, no later
+	// Accept of that Follow can find this Relay, and switching the relay off sends no Undo.
+	case delta.NewTransition(model.RelayStatePending, model.RelayStateRejected),
+		delta.NewTransition(model.RelayStateAccepted, model.RelayStateRejected):
+
+		relay.FollowActivityID = ""
+		return nil, nil
 	}
 
-	return nil
-}
-
-// Delete switches a custom Relay off, which undoes its Follow, and then removes it (virtual delete)
-func (service *Relay) Delete(session data.Session, relay *model.Relay, note string) error {
-
-	const location = "service.Relay.Delete"
-
-	// RULE: A catalog relay can be switched off, but not deleted
-	if !relay.IsCustom {
-		return derp.BadRequest(location, "A relay from the catalog can be switched off, but not deleted", relay.RelayID)
-	}
-
-	// RULE: Unsubscribe before deleting, so the relay drops this domain from its subscribers
-	relay.StateID.Set(model.RelayStateOff)
-	send := service.calcTransition(relay) // nolint:scopeguard - must run before the record is deleted
-
-	if err := service.collection(session).Delete(relay, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Relay", relay.RelayID)
-	}
-
-	if send != nil {
-		send(session)
-	}
-
-	// Gone, but not forgotten (for 30 days, at least).
-	return nil
+	// RULE: Every other move is refused, such as an Accept from a relay that refused, or any
+	// answer from a relay that is switched off and so was never asked
+	transition := relay.StateID.Transition()
+	return nil, derp.BadRequest(location, "A Relay's state cannot change this way", relay.RelayID, transition.From, transition.To)
 }
 
 /******************************************
  * Answers From the Relay
  ******************************************/
 
-// MarkAccepted records a relay's Accept of the Follow with the provided ID, sent by the relay
-// actor at actorURL.  An Accept of any other Follow changes nothing.
-func (service *Relay) MarkAccepted(session data.Session, followActivityID string, actorURL string) error {
-	return service.markAnswered(session, followActivityID, actorURL, model.RelayStateAccepted)
+// SetStatusAccepted records that the relay actor at actorURL accepted this domain's Follow, and saves
+// the Relay.  Save refuses an Accept that the Relay's state does not allow.
+func (service *Relay) SetStatusAccepted(session data.Session, relay *model.Relay, actorURL string) error {
+	return service.setStatus(session, relay, actorURL, model.RelayStateAccepted)
 }
 
-// MarkRejected records a relay's Reject of the Follow with the provided ID, sent by the relay
-// actor at actorURL.  A Reject of any other Follow changes nothing.
-func (service *Relay) MarkRejected(session data.Session, followActivityID string, actorURL string) error {
-	return service.markAnswered(session, followActivityID, actorURL, model.RelayStateRejected)
+// SetStatusRejected records that the relay actor at actorURL refused this domain's Follow, and saves
+// the Relay, which forgets that Follow.  Save refuses a Reject that the Relay's state does not allow.
+func (service *Relay) SetStatusRejected(session data.Session, relay *model.Relay, actorURL string) error {
+	return service.setStatus(session, relay, actorURL, model.RelayStateRejected)
 }
 
-// markAnswered writes a relay's answer to the Follow with the provided ID
-func (service *Relay) markAnswered(session data.Session, followActivityID string, actorURL string, stateID string) error {
+// setStatus writes a relay's answer into a Relay that its caller loaded by the Follow's ID, and saves it
+func (service *Relay) setStatus(session data.Session, relay *model.Relay, actorURL string, stateID string) error {
 
-	const location = "service.Relay.markAnswered"
-
-	// RULE: An empty ID would match every relay that is switched off
-	if followActivityID == "" {
-		return derp.BadRequest(location, "Follow ID is required")
-	}
-
-	// Find the Relay that sent this Follow.  None means the answer is to an old Follow.
-	relay := model.NewRelay()
-
-	if err := service.Load(session, exp.Equal("followActivityId", followActivityID), &relay); err != nil {
-
-		if derp.IsNotFound(err) {
-			return nil
-		}
-
-		return derp.Wrap(err, location, "Loading Relay", followActivityID)
-	}
+	const location = "service.Relay.setStatus"
 
 	// RULE: Only the relay's own host may answer for it
 	if !isSameHostname(actorURL, relay.InboxURL) {
 		return derp.Forbidden(location, "Answer must come from the relay's own host", actorURL, relay.InboxURL)
 	}
 
-	// RULE: One $set matched on the Follow's ID, never Save, so an answer that arrives after the
-	// switch moved matches nothing, and an edit made at the same moment on another server survives
-	criteria := exp.Equal("_id", relay.RelayID).
-		AndEqual("followActivityId", followActivityID).
-		AndEqual("deleteDate", 0)
+	relay.StateID.Set(stateID)
+	relay.ActorURL = actorURL
 
-	update := bson.M{
-		"$set": bson.M{
-			"stateId":    stateID,
-			"actorUrl":   actorURL,
-			"stateDate":  time.Now().Unix(),
-			"updateDate": time.Now().UnixMilli(),
-			"note":       "Relay answered " + stateID,
-		},
-		"$inc": bson.M{"signature": 1},
-	}
-
-	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
+	if err := service.Save(session, relay, "Relay answered "+stateID); err != nil {
 		return derp.Wrap(err, location, "Recording relay answer", relay.RelayID)
 	}
 
@@ -470,6 +467,18 @@ func (service *Relay) Schema() schema.Schema {
 // LoadByID retrieves a single Relay using its unique ID
 func (service *Relay) LoadByID(session data.Session, relayID primitive.ObjectID, result *model.Relay) error {
 	return service.Load(session, exp.Equal("_id", relayID), result)
+}
+
+// LoadByFollowActivityID loads the Relay that sent the Follow with the provided ID.  An answer
+// to an earlier Follow finds nothing, because each switch-on mints a new ID and a Reject clears it.
+func (service *Relay) LoadByFollowActivityID(session data.Session, followActivityID string, result *model.Relay) error {
+
+	// RULE: An empty ID would match every relay that is switched off
+	if followActivityID == "" {
+		return derp.BadRequest("service.Relay.LoadByFollowActivityID", "Follow ID is required")
+	}
+
+	return service.Load(session, exp.Equal("followActivityId", followActivityID), result)
 }
 
 // QueryAll returns every Relay on this domain, sorted by label

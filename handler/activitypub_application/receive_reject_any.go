@@ -1,6 +1,7 @@
 package activitypub_application
 
 import (
+	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
@@ -12,10 +13,23 @@ func init() {
 
 		const location = "handler.activitypub_application.ReceiveReject"
 
-		// RULE: Only a relay this domain follows.  The Relay service matches the Follow's ID
-		// against the one on record, and requires the answer to come from that relay's own host.
-		// The object is the Follow, as an ID or embedded, and reading its ID loads nothing.
-		if err := context.factory.Relay().MarkRejected(context.session, activity.Object().ID(), activity.ActorID()); err != nil {
+		// RULE: Only an answer to the Follow on record.  The object is the Follow, as an ID or
+		// embedded, and reading its ID loads nothing.
+		relayService := context.factory.Relay()
+		relay := model.NewRelay()
+
+		if err := relayService.LoadByFollowActivityID(context.session, activity.Object().ID(), &relay); err != nil {
+
+			// An answer to a Follow this domain no longer has on record changes nothing
+			if derp.IsNotFound(err) {
+				return nil
+			}
+
+			return derp.Wrap(err, location, "Loading Relay", activity.ActorID())
+		}
+
+		// The Relay service requires the answer to come from that relay's own host
+		if err := relayService.SetStatusRejected(context.session, &relay, activity.ActorID()); err != nil {
 			return derp.Wrap(err, location, "Recording relay rejection", activity.ActorID())
 		}
 

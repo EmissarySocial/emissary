@@ -13,6 +13,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
+	"github.com/benpate/delta"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/hannibal/sender"
@@ -463,15 +464,21 @@ func TestRelay_SwitchingOffWithNoFollowSendsNothing(t *testing.T) {
 
 	service, session := newTestRelayService()
 
-	// A record whose Follow ID is missing, as a hand-repaired row might be
+	// An accepted relay whose Follow ID is missing, as a hand-repaired row might be
 	relay := service.New()
 	relay.InboxURL = "https://relay.example/inbox"
-	require.NoError(t, service.Save(session, &relay, "added"))
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
 
 	stored := loadRelay(t, service, session, relay.RelayID)
-	stored.StateID.Set(model.RelayStateAccepted)
-	require.NoError(t, service.Save(session, &stored, "state written by hand"))
-	require.Empty(t, drainRelayDeliveries(t, session, relay.InboxURL))
+	require.NoError(t, service.SetStatusAccepted(session, &stored, "https://relay.example/actor"))
+
+	stored = loadRelay(t, service, session, relay.RelayID)
+	stored.FollowActivityID = ""
+	require.NoError(t, service.Save(session, &stored, "Follow ID removed by hand"))
+
+	// Only the Follow has been sent so far
+	require.Len(t, drainRelayDeliveries(t, session, relay.InboxURL), 1)
 
 	stored = loadRelay(t, service, session, relay.RelayID)
 	switchRelay(t, service, &stored, false)
@@ -641,8 +648,8 @@ func TestRelay_DeleteWhileOffSendsNothing(t *testing.T) {
 	require.Empty(t, session.tasks.Drain())
 }
 
-// TestRelay_MarkAnsweredGuards pins the three answers that change nothing without reaching the database
-func TestRelay_MarkAnsweredGuards(t *testing.T) {
+// TestRelay_SetStatusGuards pins the three answers that change nothing without reaching the database
+func TestRelay_SetStatusGuards(t *testing.T) {
 
 	service, session := newTestRelayService()
 
@@ -653,18 +660,18 @@ func TestRelay_MarkAnsweredGuards(t *testing.T) {
 	stored := loadRelay(t, service, session, relay.RelayID)
 
 	// RULE: An empty ID would otherwise match every relay that is switched off
-	err := service.MarkAccepted(session, "", "https://relay.example/actor")
+	err := answerRelay(service, session, model.RelayStateAccepted, "", "https://relay.example/actor")
 	require.True(t, derp.IsBadRequest(err))
 
 	// An answer to a Follow this domain no longer has on record changes nothing
-	require.NoError(t, service.MarkAccepted(session, "https://example.com/@application/follow/old", "https://relay.example/actor"))
-	require.NoError(t, service.MarkRejected(session, "https://example.com/@application/follow/old", "https://relay.example/actor"))
+	require.NoError(t, answerRelay(service, session, model.RelayStateAccepted, "https://example.com/@application/follow/old", "https://relay.example/actor"))
+	require.NoError(t, answerRelay(service, session, model.RelayStateRejected, "https://example.com/@application/follow/old", "https://relay.example/actor"))
 
 	// An answer signed by another host is refused
-	err = service.MarkAccepted(session, stored.FollowActivityID, "https://elsewhere.example/actor")
+	err = answerRelay(service, session, model.RelayStateAccepted, stored.FollowActivityID, "https://elsewhere.example/actor")
 	require.True(t, derp.IsForbidden(err))
 
-	err = service.MarkRejected(session, stored.FollowActivityID, "not a url")
+	err = answerRelay(service, session, model.RelayStateRejected, stored.FollowActivityID, "not a url")
 	require.True(t, derp.IsForbidden(err))
 
 	require.Equal(t, model.RelayStatePending, loadRelay(t, service, session, relay.RelayID).StateID.Value())
@@ -681,10 +688,19 @@ func TestRelay_QueriesByState(t *testing.T) {
 		relay.InboxURL = inbox
 		require.NoError(t, service.Save(session, &relay, "added"))
 
-		// The answer is written by hand here; MarkAccepted needs a real database
+		if state == model.RelayStateOff {
+			return
+		}
+
+		// Every other state is reached the way a domain reaches it: switched on, then answered
 		stored := loadRelay(t, service, session, relay.RelayID)
-		stored.StateID.Set(state)
-		require.NoError(t, service.Save(session, &stored, "state"))
+		switchRelay(t, service, &stored, true)
+		require.NoError(t, service.Save(session, &stored, "on"))
+
+		if state == model.RelayStateAccepted {
+			stored = loadRelay(t, service, session, relay.RelayID)
+			require.NoError(t, service.SetStatusAccepted(session, &stored, inbox))
+		}
 	}
 
 	save("Charlie", "https://c.example/inbox", model.RelayStateAccepted)
@@ -825,7 +841,7 @@ func TestRelay_StaleCopyKeepsTheRelaysAnswer(t *testing.T) {
 	// The owner opens the edit form while the relay is still answering
 	stale := loadRelay(t, service, session, relay.RelayID)
 
-	// The relay accepts, written here by hand because MarkAccepted needs a real database
+	// The relay accepts, written here by hand because SetStatusAccepted needs a real database
 	answered := loadRelay(t, service, session, relay.RelayID)
 	answered.StateID.Set(model.RelayStateAccepted)
 	answered.ActorURL = "https://relay.example/actor"
@@ -847,6 +863,46 @@ func TestRelay_StaleCopyKeepsTheRelaysAnswer(t *testing.T) {
 	switchRelay(t, service, &stale, false)
 	require.NoError(t, service.Save(session, &stale, "off"))
 	require.Equal(t, model.RelayStateOff, loadRelay(t, service, session, relay.RelayID).StateID.Value())
+}
+
+// TestRelay_StaleCopyKeepsTheRelaysReject confirms that saving a copy loaded before the relay
+// refused does not bring the rejected Follow back, and that switching off then sends no Undo
+func TestRelay_StaleCopyKeepsTheRelaysReject(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
+
+	// The owner opens the edit form while the relay is still answering
+	stale := loadRelay(t, service, session, relay.RelayID)
+	require.NotEmpty(t, stale.FollowActivityID)
+
+	// The relay refuses, written here by hand because SetStatusRejected needs a real database
+	answered := loadRelay(t, service, session, relay.RelayID)
+	answered.StateID.Set(model.RelayStateRejected)
+	answered.ActorURL = "https://relay.example/actor"
+	answered.FollowActivityID = ""
+	require.NoError(t, service.Save(session, &answered, "rejected"))
+	_ = session.tasks.Drain() // Only the saves below are under test
+
+	// The owner saves a new label from the stale copy
+	stale.Label = "Renamed"
+	require.NoError(t, service.Save(session, &stale, "renamed"))
+
+	stored := loadRelay(t, service, session, relay.RelayID)
+	require.Equal(t, "Renamed", stored.Label)
+	require.Equal(t, model.RelayStateRejected, stored.StateID.Value())
+	require.Empty(t, stored.FollowActivityID)
+	require.Empty(t, session.tasks.Drain())
+
+	// Switching a rejected relay off has no Follow to undo
+	switchRelay(t, service, &stored, false)
+	require.NoError(t, service.Save(session, &stored, "off"))
+	require.Equal(t, model.RelayStateOff, loadRelay(t, service, session, relay.RelayID).StateID.Value())
+	require.Empty(t, session.tasks.Drain())
 }
 
 // TestRelay_IsAModelService confirms that builders can reach the Relay service through the generic interface
@@ -1031,4 +1087,133 @@ func FuzzRelay_IsAccepted(f *testing.F) {
 		require.NoError(t, err)
 		require.Equal(t, sender == actorURL, result)
 	})
+}
+
+// answerRelay records a relay's answer the way the Application inbox does: it loads the Relay by
+// the Follow's ID, and an answer to a Follow that is not on record changes nothing
+func answerRelay(service *Relay, session data.Session, stateID string, followActivityID string, actorURL string) error {
+
+	relay := model.NewRelay()
+
+	if err := service.LoadByFollowActivityID(session, followActivityID, &relay); err != nil {
+
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return err
+	}
+
+	if stateID == model.RelayStateRejected {
+		return service.SetStatusRejected(session, &relay, actorURL)
+	}
+
+	return service.SetStatusAccepted(session, &relay, actorURL)
+}
+
+// TestRelay_CalcTransition walks every move a Relay's state could make, and confirms which are
+// allowed, what each sends, and what each does to the Follow on record
+func TestRelay_CalcTransition(t *testing.T) {
+
+	const followID = "https://example.com/@application/follow/1"
+
+	states := []string{model.RelayStateOff, model.RelayStatePending, model.RelayStateAccepted, model.RelayStateRejected}
+
+	// Every move that is not listed here must be refused
+	allowed := map[delta.Transition[string]]struct {
+		sends      string // Type of the activity that the move sends the relay, if any
+		keepsID    bool   // TRUE if the Follow's ID is the same afterwards
+		mintsNewID bool   // TRUE if the move makes a new Follow
+	}{
+		delta.NewTransition(model.RelayStateOff, model.RelayStatePending):       {sends: vocab.ActivityTypeFollow, mintsNewID: true},
+		delta.NewTransition(model.RelayStatePending, model.RelayStateOff):       {sends: vocab.ActivityTypeUndo},
+		delta.NewTransition(model.RelayStateAccepted, model.RelayStateOff):      {sends: vocab.ActivityTypeUndo},
+		delta.NewTransition(model.RelayStateRejected, model.RelayStateOff):      {sends: vocab.ActivityTypeUndo},
+		delta.NewTransition(model.RelayStatePending, model.RelayStateAccepted):  {keepsID: true},
+		delta.NewTransition(model.RelayStatePending, model.RelayStateRejected):  {},
+		delta.NewTransition(model.RelayStateAccepted, model.RelayStateRejected): {},
+	}
+
+	for _, from := range states {
+		for _, to := range states {
+			t.Run(from+" to "+to, func(t *testing.T) {
+
+				service, _ := newTestRelayService()
+
+				relay := service.New()
+				relay.InboxURL = "https://relay.example/inbox"
+				relay.StateID = delta.NewString(from)
+				relay.FollowActivityID = followID
+				relay.StateID.Set(to)
+
+				activity, err := service.calcTransition(&relay)
+
+				// A state that has not moved is always allowed, and does nothing
+				if from == to {
+					require.NoError(t, err)
+					require.Empty(t, activity)
+					require.Equal(t, followID, relay.FollowActivityID)
+					return
+				}
+
+				want, isAllowed := allowed[delta.NewTransition(from, to)]
+
+				if !isAllowed {
+					require.True(t, derp.IsBadRequest(err), "this move must be refused")
+					require.Empty(t, activity)
+					require.Equal(t, followID, relay.FollowActivityID, "a refused move changes nothing")
+					return
+				}
+
+				require.NoError(t, err)
+				require.Equal(t, want.sends, activity.GetString(vocab.PropertyType))
+				require.NotZero(t, relay.StateDate)
+
+				switch {
+				case want.keepsID:
+					require.Equal(t, followID, relay.FollowActivityID)
+				case want.mintsNewID:
+					require.NotEmpty(t, relay.FollowActivityID)
+					require.NotEqual(t, followID, relay.FollowActivityID)
+				default:
+					require.Empty(t, relay.FollowActivityID)
+				}
+			})
+		}
+	}
+}
+
+// TestRelay_SaveRefusesAMoveItsStateCannotMake confirms that the rule reaches the record through
+// Save, so an Accept cannot follow a Reject whoever asks for it
+func TestRelay_SaveRefusesAMoveItsStateCannotMake(t *testing.T) {
+
+	service, session := newTestRelayService()
+
+	relay := service.New()
+	relay.InboxURL = "https://relay.example/inbox"
+	switchRelay(t, service, &relay, true)
+	require.NoError(t, service.Save(session, &relay, "on"))
+
+	pending := loadRelay(t, service, session, relay.RelayID)
+	require.NoError(t, service.SetStatusRejected(session, &pending, "https://relay.example/actor"))
+
+	// A copy loaded after the Reject cannot be accepted, even by a caller that holds it
+	rejected := loadRelay(t, service, session, relay.RelayID)
+	require.Empty(t, rejected.FollowActivityID)
+
+	err := service.SetStatusAccepted(session, &rejected, "https://relay.example/actor")
+	require.True(t, derp.IsBadRequest(err))
+	require.Equal(t, model.RelayStateRejected, loadRelay(t, service, session, relay.RelayID).StateID.Value())
+
+	// A second Reject changes nothing, and is not an error
+	again := loadRelay(t, service, session, relay.RelayID)
+	require.NoError(t, service.SetStatusRejected(session, &again, "https://relay.example/actor"))
+
+	// A relay that is switched off was never asked, so it cannot answer
+	off := service.New()
+	off.InboxURL = "https://off.example/inbox"
+	require.NoError(t, service.Save(session, &off, "added"))
+
+	stored := loadRelay(t, service, session, off.RelayID)
+	require.True(t, derp.IsBadRequest(service.SetStatusAccepted(session, &stored, "https://off.example/actor")))
 }

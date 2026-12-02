@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestRelay_MarkAnswered_ReplicaSet records a relay's answers with the real $set, which only MongoDB can run
-func TestRelay_MarkAnswered_ReplicaSet(t *testing.T) {
+// TestRelay_SetStatus_ReplicaSet records a relay's answers with the real $set, which only MongoDB can run
+func TestRelay_SetStatus_ReplicaSet(t *testing.T) {
 
 	database := newDomainTestDatabase(t)
 	require.NoError(t, sync.Relay(context.Background(), database))
@@ -41,7 +41,7 @@ func TestRelay_MarkAnswered_ReplicaSet(t *testing.T) {
 	require.NotEmpty(t, firstFollowID)
 
 	// The relay accepts
-	require.NoError(t, service.MarkAccepted(session, firstFollowID, "https://relay.example/actor"))
+	require.NoError(t, answerRelay(&service, session, model.RelayStateAccepted, firstFollowID, "https://relay.example/actor"))
 
 	accepted := load(relay)
 	require.Equal(t, model.RelayStateAccepted, accepted.StateID.Value())
@@ -58,16 +58,37 @@ func TestRelay_MarkAnswered_ReplicaSet(t *testing.T) {
 	require.NoError(t, service.Schema().Set(&off, "isActive", true))
 	require.NoError(t, service.Save(session, &off, "on again"))
 
-	require.NoError(t, service.MarkAccepted(session, firstFollowID, "https://relay.example/actor"))
+	require.NoError(t, answerRelay(&service, session, model.RelayStateAccepted, firstFollowID, "https://relay.example/actor"))
 	require.Equal(t, model.RelayStatePending, load(relay).StateID.Value())
 
-	// The relay refuses the new Follow
-	require.NoError(t, service.MarkRejected(session, load(relay).FollowActivityID, "https://relay.example/actor"))
+	// The relay refuses the new Follow, which forgets it
+	secondFollowID := load(relay).FollowActivityID
+	require.NoError(t, answerRelay(&service, session, model.RelayStateRejected, secondFollowID, "https://relay.example/actor"))
+
+	rejected := load(relay)
+	require.Equal(t, model.RelayStateRejected, rejected.StateID.Value())
+	require.Empty(t, rejected.FollowActivityID)
+
+	// RULE: A relay that refused cannot accept the same Follow afterwards
+	require.NoError(t, answerRelay(&service, session, model.RelayStateAccepted, secondFollowID, "https://relay.example/actor"))
 	require.Equal(t, model.RelayStateRejected, load(relay).StateID.Value())
+
+	// Off and on again asks once more, and that Follow can be accepted
+	require.NoError(t, service.Schema().Set(&rejected, "isActive", false))
+	require.NoError(t, service.Save(session, &rejected, "off"))
+
+	off = load(relay)
+	require.NoError(t, service.Schema().Set(&off, "isActive", true))
+	require.NoError(t, service.Save(session, &off, "on a third time"))
+
+	thirdFollowID := load(relay).FollowActivityID
+	require.NotEmpty(t, thirdFollowID)
+	require.NotEqual(t, secondFollowID, thirdFollowID)
+	require.NoError(t, answerRelay(&service, session, model.RelayStateAccepted, thirdFollowID, "https://relay.example/actor"))
+	require.Equal(t, model.RelayStateAccepted, load(relay).StateID.Value())
 
 	// A deleted relay takes no answers
 	deleted := load(relay)
-	followID := deleted.FollowActivityID
 	require.NoError(t, service.Delete(session, &deleted, "removed"))
-	require.NoError(t, service.MarkAccepted(session, followID, "https://relay.example/actor"))
+	require.NoError(t, answerRelay(&service, session, model.RelayStateRejected, thirdFollowID, "https://relay.example/actor"))
 }
