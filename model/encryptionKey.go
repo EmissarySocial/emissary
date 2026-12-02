@@ -14,7 +14,7 @@ type EncryptionKey struct {
 	Algorithm       string             `json:"algorithm"       bson:"algorithm"`            // One of the EncryptionKeyAlgorithm* constants
 	Encoding        string             `json:"encoding"        bson:"encoding"`             // Where the private half is: one of the EncryptionKeyEncoding* constants
 	PublicPEM       string             `json:"publicPEM"       bson:"publicPEM"`            // Public half, as PEM
-	PrivatePEM      string             `json:"privatePEM"      bson:"privatePEM,omitempty"` // DEPRECATED. Private half in plaintext, read only until the row is sealed
+	PrivatePEM      string             `json:"-"               bson:"privatePEM,omitempty"` // DEPRECATED. Private half in plaintext, read only until the row is sealed
 	Vault           Vault              `json:"-"               bson:"vault"`                // Sealed secrets: the private half
 
 	journal.Journal `json:"-" bson:",inline"`

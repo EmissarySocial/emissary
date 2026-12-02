@@ -35,16 +35,28 @@ func TestEncryptionKey_IsSealed(t *testing.T) {
 	require.True(t, encryptionKey.IsSealed())
 }
 
-// TestEncryptionKey_VaultStaysOutOfJSON confirms that a sealed key's Vault is never marshalled
-func TestEncryptionKey_VaultStaysOutOfJSON(t *testing.T) {
+// TestEncryptionKey_PrivateKeyStaysOutOfJSON confirms that neither form of the private half,
+// the plaintext copy or the sealed one, is ever marshalled
+func TestEncryptionKey_PrivateKeyStaysOutOfJSON(t *testing.T) {
 
 	encryptionKey := NewEncryptionKey()
-	encryptionKey.Encoding = EncryptionKeyEncodingVault
-	encryptionKey.Vault.SetString(EncryptionKeyVaultPrivateKey, "secret-value")
+	encryptionKey.PublicPEM = "public-value"
+	encryptionKey.PrivatePEM = "plaintext-secret"
+	encryptionKey.Vault.SetString(EncryptionKeyVaultPrivateKey, "sealed-secret")
+	require.NoError(t, encryptionKey.Vault.Encrypt(make([]byte, 32)))
+
+	// The sealed form is really there, so its absence below means something
+	ciphertext := encryptionKey.Vault.Encrypted.GetString(EncryptionKeyVaultPrivateKey)
+	require.NotEmpty(t, ciphertext)
 
 	data, err := json.Marshal(encryptionKey)
 	require.NoError(t, err)
-	require.NotContains(t, string(data), "secret-value")
-	require.NotContains(t, string(data), "encrypted")
-	require.NotContains(t, string(data), "nonces")
+
+	text := string(data)
+	require.Contains(t, text, "public-value")
+	require.NotContains(t, text, "plaintext-secret")
+	require.NotContains(t, text, "privatePEM")
+	require.NotContains(t, text, "sealed-secret")
+	require.NotContains(t, text, ciphertext)
+	require.NotContains(t, text, "vault")
 }

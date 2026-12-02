@@ -15,6 +15,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/hannibal/sigs"
+	"github.com/benpate/rosetta/schema"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -91,9 +92,17 @@ func (service *EncryptionKey) Load(session data.Session, criteria exp.Expression
 // Save adds/updates an EncryptionKey in the database
 func (service *EncryptionKey) Save(session data.Session, encryptionKey *model.EncryptionKey, note string) error {
 
+	const location = "service.EncryptionKey.Save"
+
+	// RULE: A key must name its owner and its algorithm, or no lookup finds it again.  The
+	// validation error names the property that failed, and never the key.
+	if _, err := schema.New(model.EncryptionKeySchema()).Validate(encryptionKey); err != nil {
+		return derp.Wrap(err, location, "Validating EncryptionKey", encryptionKey.EncryptionKeyID)
+	}
+
 	// Save this EncryptionKey.  Errors name its ID, because the key carries the private key.
 	if err := service.collection(session).Save(encryptionKey, note); err != nil {
-		return derp.Wrap(err, "service.EncryptionKey.Save", "Saving EncryptionKey", encryptionKey.EncryptionKeyID, note)
+		return derp.Wrap(err, location, "Saving EncryptionKey", encryptionKey.EncryptionKeyID, note)
 	}
 
 	return nil
@@ -170,6 +179,11 @@ func (service *EncryptionKey) LoadByParentID(session data.Session, parentType st
 func (service *EncryptionKey) Create(session data.Session, parentType string, parentID primitive.ObjectID, algorithm string) (model.EncryptionKey, error) {
 
 	const location = "service.EncryptionKey.Create"
+
+	// RULE: No usable master key means no key, checked before the cost of making one
+	if _, err := config.DecodeMasterKey(service.masterKey); err != nil {
+		return model.EncryptionKey{}, derp.Wrap(err, location, "Reading master key")
+	}
 
 	encryptionKey := model.NewEncryptionKey()
 	encryptionKey.ParentType = parentType
