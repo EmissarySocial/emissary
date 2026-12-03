@@ -919,6 +919,7 @@ func (factory *Factory) Steranko(session data.Session) *steranko.Steranko {
 
 	// RULE: This is the ONLY place the password hashing policy is set: BCrypt cost 12 for every
 	// new hash, and a Plaintext fallback that steranko re-hashes on first use (see AGENTS.md).
+	// Plaintext must stay last, or it accepts a stored hash typed in as the password.
 	return steranko.New(
 		factory.SterankoUserService(session),
 		factory.JWT(),

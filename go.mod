@@ -31,7 +31,7 @@ require (
 	github.com/benpate/rosetta v0.51.0
 	github.com/benpate/sherlock v0.24.0
 	github.com/benpate/sniff v0.4.0
-	github.com/benpate/steranko v0.33.0
+	github.com/benpate/steranko v0.34.0
 	github.com/benpate/table v0.11.0
 	github.com/benpate/toot v0.12.1
 	github.com/benpate/toot-echo v0.8.0
