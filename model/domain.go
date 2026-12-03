@@ -50,6 +50,7 @@ func NewDomain() Domain {
 		ThemeData:        mapof.NewAny(),
 		RegistrationData: mapof.NewString(),
 		ColorMode:        DomainColorModeAuto,
+		MLSMode:          DomainMLSModeNone,
 		MLSGroupIDs:      sliceof.NewString(),
 		Data:             mapof.NewString(),
 		Syndication:      sliceof.NewObject[form.LookupCode](),

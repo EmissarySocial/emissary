@@ -190,6 +190,15 @@ func TestNewDomain_InitializesEveryMapAndSlice(t *testing.T) {
 	}
 }
 
+// TestNewDomain_Defaults verifies the defaults that no upgrade slot supplies for a new database
+func TestNewDomain_Defaults(t *testing.T) {
+
+	readOnlyDomain := NewDomain()
+
+	require.Equal(t, DomainMLSModeNone, readOnlyDomain.MLSMode)
+	require.Zero(t, readOnlyDomain.DatabaseVersion, "the version is stamped at bootstrap, never by the constructor")
+}
+
 // newDomainCloneFixture returns a Domain with a value in every map and slice.  Each call returns a
 // new record, so one can be cloned and edited while another is kept to compare against.
 func newDomainCloneFixture() Domain {
