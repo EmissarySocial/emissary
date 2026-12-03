@@ -9,6 +9,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
+	"github.com/EmissarySocial/emissary/tools/asattribution"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/EmissarySocial/emissary/tools/ascacherules"
 	"github.com/EmissarySocial/emissary/tools/ashash"
@@ -152,11 +153,17 @@ func (service *ActivityStream) Client(actorType string, actorID primitive.Object
 	// including the cache at rest -- only ever sees server-generated values in this namespace
 	sanitizerClient := assanitizer.New(tagspubClient, model.NamespaceEmissary)
 
-	// Enforce opinionated data formats
-	normalizerClient := asnormalizer.New(sanitizerClient)
+	// EXPERIMENT (staging only, BUG-006029): the normalizer is out of the stack, to learn
+	// whether the cache can hold documents as they are served. Restore these two lines, and
+	// purge the Document cache, to end the experiment.
+	// // Enforce opinionated data formats
+	// normalizerClient := asnormalizer.New(sanitizerClient)
+
+	// RULE: A host attributes a post only to its own actors
+	attributionClient := asattribution.New(sanitizerClient)
 
 	// Apply custom caching rules to documents
-	cacheRulesClient := ascacherules.New(normalizerClient)
+	cacheRulesClient := ascacherules.New(attributionClient)
 
 	// Cache data in UWU DB
 	cacheClient := ascache.New(
