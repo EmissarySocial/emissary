@@ -178,6 +178,9 @@ func (service *Domain) bootstrap(session data.Session, writableDomain *model.Wri
 	writableDomain.Hostname = service.hostname
 	writableDomain.Label = service.configuration.Label
 
+	// RULE: A new database starts at the current version, so no upgrade slot runs against it
+	writableDomain.DatabaseVersion = queries.CurrentDatabaseVersion()
+
 	var owner *model.User
 
 	if _, err := service.withTransaction(ctx, func(txn data.Session) (any, error) {

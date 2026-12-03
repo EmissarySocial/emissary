@@ -619,6 +619,11 @@ func TestDomain_Start(t *testing.T) {
 		require.Equal(t, "Test Domain", stored.Label)
 		require.NotZero(t, stored.CreateDate)
 
+		// A new database starts at the current version, with the defaults that slots once supplied
+		require.Equal(t, queries.CurrentDatabaseVersion(), stored.DatabaseVersion)
+		require.Equal(t, queries.CurrentDatabaseVersion(), service.Cached().DatabaseVersion)
+		require.Equal(t, model.DomainMLSModeNone, stored.MLSMode)
+
 		require.Equal(t, "example.com", service.Cached().Hostname)
 		require.Equal(t, "Test Domain", service.Cached().Label)
 		require.Equal(t, stored.CreateDate, service.cache.Load().CreateDate)

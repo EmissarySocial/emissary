@@ -18,7 +18,14 @@ The Domain is a singleton stored with `_id: ObjectId("000000000000000000000000")
 
 ## Upgrade slots are append-only, and every new migration must be idempotent
 
-In [upgrade.go](upgrade.go) the slice index is the stored `databaseVersion` (slot 0 is nil); [../AGENTS.md](../AGENTS.md) has the never-reuse rule. A retired migration becomes a no-op stub in place (v001–v019), never deleted or renumbered. Slot numbers were reused on dev branches in the past, so version tracking is an optimization, not the safety mechanism: make every migration idempotent (plan then write, delete only true duplicates, backfill only nulls) so a later slot can re-run it on a database whose version lies. `reconcileRules`, written for v027 and re-run by v028, is the pattern.
+In [upgrade.go](upgrade.go) the slice index is the stored `databaseVersion` (slot 0 is nil); [../AGENTS.md](../AGENTS.md) has the never-reuse rule. A retired migration becomes a no-op stub in place, never deleted or renumbered: v001–v019 since 2026-07-22, and v020–v030 since 2026-12-03 (Ben), with their original code and tests left commented out in the files. A database below version 30 therefore skips those migrations without a warning. Slot numbers were reused on dev branches in the past, so version tracking is an optimization, not the safety mechanism: make every migration idempotent (plan then write, delete only true duplicates, backfill only nulls) so a later slot can re-run it on a database whose version lies. `reconcileRules`, written for v027 and re-run by v028, is the pattern; both are retired, and the code is commented out in [upgrades/v027.go](upgrades/v027.go).
+
+## A new database starts at the current version, and runs no slot
+
+`CurrentDatabaseVersion()` in [upgrade.go](upgrade.go) is the index of the last entry in `upgradeFns`, so appending a slot is the only step that moves it. `service.Domain.bootstrap` stamps that number on the Domain record it creates (Ben, 2026-12-03). Until then a new database started at 0 and ran every slot against the records bootstrap had just written, and slot 26 replaced the published half of the owner's sealed key, so no other server accepted a new site's signatures (BUG-006100).
+
+- **A slot never supplies a default for new records.** New databases never run it. A default goes in the model's constructor, as `mlsMode` did when slot 24 was retired.
+- **The stamp is never in `model.NewDomain`.** Every `Load` decodes into a constructor value, and a decode leaves alone a field the stored document lacks, so a record with no `databaseVersion` would read as current and skip every slot.
 
 ## Uncommitted is not unrun
 
