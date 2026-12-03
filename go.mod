@@ -12,7 +12,7 @@ require (
 	github.com/benpate/data-mock v0.34.0
 	github.com/benpate/data-mongo v0.36.0
 	github.com/benpate/data-slice v0.3.0
-	github.com/benpate/delta v0.4.0
+	github.com/benpate/delta v0.6.0
 	github.com/benpate/derp v0.50.0
 	github.com/benpate/digit v0.17.0
 	github.com/benpate/digital-dome v0.11.0
@@ -21,19 +21,19 @@ require (
 	github.com/benpate/floodgate v0.1.0
 	github.com/benpate/form v0.35.0
 	github.com/benpate/geo v0.5.0
-	github.com/benpate/hannibal v0.48.0
+	github.com/benpate/hannibal v0.49.0
 	github.com/benpate/html v0.19.0
 	github.com/benpate/icon v0.6.0
 	github.com/benpate/mediaserver v0.22.0
 	github.com/benpate/oembed v0.5.0
 	github.com/benpate/re v0.7.0
-	github.com/benpate/remote v0.30.0
-	github.com/benpate/rosetta v0.50.0
+	github.com/benpate/remote v0.31.0
+	github.com/benpate/rosetta v0.51.0
 	github.com/benpate/sherlock v0.24.0
 	github.com/benpate/sniff v0.4.0
 	github.com/benpate/steranko v0.33.0
 	github.com/benpate/table v0.11.0
-	github.com/benpate/toot v0.12.0
+	github.com/benpate/toot v0.12.1
 	github.com/benpate/toot-echo v0.8.0
 	github.com/benpate/turbine v0.15.0
 	github.com/benpate/uri v0.10.0
@@ -57,10 +57,10 @@ require (
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/mmcdole/gofeed v1.5.0
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
-	github.com/puzpuzpuz/xsync/v4 v4.5.0
+	github.com/puzpuzpuz/xsync/v4 v4.5.1
 	github.com/realclientip/realclientip-go v1.0.0
 	github.com/rs/zerolog v1.35.1
-	github.com/spf13/afero v1.15.0
+	github.com/spf13/afero v1.16.1
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	github.com/stripe/stripe-go/v78 v78.12.0
@@ -85,7 +85,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.33 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.34 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15 // indirect
