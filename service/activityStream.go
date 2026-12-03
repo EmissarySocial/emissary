@@ -377,29 +377,6 @@ func (service *ActivityStream) QueryReplies(ctx context.Context, inReplyTo strin
 	return service.queryByRelation(ctx, "Reply", inReplyTo, "after", 0, done)
 }
 
-// QueryRepliesAfterDate returns a slice of streams.Document values that are replies to the specified document, and were published after the specified date.
-func (service *ActivityStream) QueryRepliesAfterDate(ctx context.Context, inReplyTo string, minDate int64, maxRows int64) sliceof.Object[ascache.Value] {
-
-	criteria := exp.Equal("metadata.relationType", vocab.RelationTypeReply).
-		AndEqual("metadata.relationHref", inReplyTo).
-		AndGreaterThan("published", minDate)
-
-	result := sliceof.NewObject[ascache.Value]()
-
-	values := service.Range(
-		ctx,
-		criteria,
-		option.SortAsc("published"),
-		option.MaxRows(maxRows),
-	)
-
-	for value := range values {
-		result = append(result, value)
-	}
-
-	return result
-}
-
 // Range iterates over the cached ActivityStream documents that match the provided criteria
 func (service *ActivityStream) Range(ctx context.Context, criteria exp.Expression, options ...option.Option) iter.Seq[ascache.Value] {
 
