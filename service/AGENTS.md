@@ -164,6 +164,8 @@ The reconciliation deliberately runs outside a transaction. It makes one Stripe 
 
 `Domain.Start()` delegates to `bootstrap(session, &domain)`, which fills the record `Start` built, and wraps its write and `createOwner` in a single transaction; `Start` publishes that record only once `bootstrap` has returned, through the same `publish` a loaded record goes through. That establishes **domain record exists if and only if an owner exists** (when `CreateOwner` is set), so a failed first boot writes nothing and the next boot retries cleanly. Before this, the owner was a separate non-transactional write gated on "domain record not found": any failure stranded a domain record with no owner and the gate never re-ran, which locked every demo and fresh instance out. `persist()` is the write-only path used inside the transaction; the in-memory domain cache is published only **after** commit. Do not collapse `persist` back into `Save`.
 
+`bootstrap` also stamps `queries.CurrentDatabaseVersion()` on the new record, so a new database runs no upgrade slot ([../queries/AGENTS.md](../queries/AGENTS.md)); `TestDomain_Start` pins it without naming a number.
+
 Three decisions here look like defects and are not. The `demo` default password is set **only** under `IsLocalhost()`; that gate is the thing keeping a known credential off public hosts. `config.Owner` has no password field by design — a non-localhost owner signs in first through an emailed reset link, or the operator gets a loud warning pointing at the setup console. And `newOwnerFromConfig` falls back from a blank email to `demo@<hostname>` because `User.Save` requires a non-empty address.
 
 ## The server configuration owns the hostname, and the Domain record keeps a stamped copy

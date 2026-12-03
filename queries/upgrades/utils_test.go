@@ -4,13 +4,16 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	derpconsole "github.com/EmissarySocial/emissary/tools/derp-console"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -64,4 +67,33 @@ func TestForEachRecord_FailedSaveOmitsTheRecord(t *testing.T) {
 	// The driver's write error cannot be encoded as BSON, so each layer is checked on its own
 	secretcheck.RequireAbsent(t, reports.errors[0], "fake-key-one")
 	secretcheck.RequireAbsent(t, reports.errors[0], "fake-key-two")
+}
+
+// directConnection bypasses replica-set discovery. The local demo's replica set advertises its
+// member as "host.docker.internal", which does not resolve from outside the container, so a
+// discovering client would hang on server selection instead of talking to the port in front of it.
+const upgradeTestConnection = "mongodb://localhost:27017/?directConnection=true"
+
+// newUpgradeTestDatabase connects to a local MongoDB and returns a throwaway database that is dropped
+// when the test ends. The test is skipped when no database is reachable.
+func newUpgradeTestDatabase(t *testing.T) *mongo.Database {
+
+	t.Helper()
+
+	mongotest.Require(t, upgradeTestConnection)
+
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(upgradeTestConnection))
+	require.NoError(t, err)
+
+	// A per-test database name keeps parallel runs (and the real demo data) well clear of this.
+	database := client.Database("emissary_upgradetest_" + primitive.NewObjectID().Hex())
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = database.Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+
+	return database
 }
