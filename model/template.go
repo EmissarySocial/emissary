@@ -39,6 +39,7 @@ type Template struct {
 	ShareWithChildren  bool                 `json:"shareWithChildren"  bson:"shareWithChildren"`  // TRUE if Streams using this Template stamp their sharing (Groups, Circles, Products, and ReplyPolicy) on every child Stream
 	ChildSortDirection string               `json:"childSortDirection" bson:"childSortDirection"` // Sort direction "asc" or "desc" (Default is ascending)
 	DefaultChildren    []mapof.Any          `json:"defaultChildren"    bson:"defaultChildren"`    // Dataset of Streams to create beneath each new User (in an outbox Template) or each added Stream that uses this Template.
+	OutboxMap          mapof.String         `json:"outboxMap"          bson:"outboxMap"`          // Map of ActivityPub object types to the Template IDs that an outbox Template uses for new objects
 	WidgetLocations    sliceof.String       `json:"widget-locations"   bson:"widgetLocations"`    // List of locations where widgets can be placed.  Common values are: "TOP", "BOTTOM", "LEFT", "RIGHT"
 	Schema             schema.Schema        `json:"schema"             bson:"schema"`             // JSON Schema that describes the data required to populate this Template.
 	States             mapof.Object[State]  `json:"states"             bson:"states"`             // Map of States (by state.ID) that Streams of this Template can be in.
@@ -70,6 +71,7 @@ func NewTemplate(templateID string, funcMap template.FuncMap) Template {
 		ChildSortType:      "rank",
 		ChildSortDirection: option.SortDirectionAscending,
 		DefaultChildren:    make([]mapof.Any, 0),
+		OutboxMap:          mapof.NewString(),
 		WidgetLocations:    make(sliceof.String, 0),
 		States:             make(map[string]State),
 		AccessRoles:        make(map[string]Role),
@@ -288,6 +290,11 @@ func (template *Template) Inherit(parent *Template) {
 	// Inherit DefaultChildren.
 	if len(template.DefaultChildren) == 0 {
 		template.DefaultChildren = parent.DefaultChildren
+	}
+
+	// Inherit OutboxMap.
+	if len(template.OutboxMap) == 0 {
+		template.OutboxMap = parent.OutboxMap
 	}
 
 	// Apply SocialRules

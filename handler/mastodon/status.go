@@ -75,9 +75,7 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 
 		// Create the stream for the new mastodon "Status"
 		stream := model.NewStream()
-		// Hard-coded default Template, matching service.Stream.Import (service/stream_import.go).
-		// This will be updated when we make a registry of default templates in profiles.
-		stream.TemplateID = "outbox-message"
+		stream.TemplateID = factory.Template().OutboxTemplateID(user.OutboxTemplate, vocab.ObjectTypeNote)
 		stream.ParentID = authorization.UserID
 		stream.AttributedTo = user.PersonLink()
 		stream.SocialRole = vocab.ObjectTypeNote

@@ -34,10 +34,9 @@ func (service *Stream) Import(session data.Session, importRecord *model.Import, 
 	stream.CreateDate = 0                   // Reset the createDate so that we will INSERT the record
 
 	// RULE: Every Stream must have a Template, but imported documents may not name one.
-	// Default to "outbox-message", matching the Mastodon API (handler/mastodon/status.go).
-	// This will be updated when we make a registry of default templates in profiles.
+	// The User's outbox Template picks one from the document's type, so an imported Article stays an Article.
 	if stream.TemplateID == "" {
-		stream.TemplateID = "outbox-message"
+		stream.TemplateID = service.templateService.OutboxTemplateID(user.OutboxTemplate, stream.SocialRole)
 	}
 
 	// Map the ParentID
