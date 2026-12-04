@@ -1681,6 +1681,8 @@ Seeds an empty Domain with every Stream its Theme declares in `startupStreams`, 
 
 An entry with `parentToken` is created as a sub-page of the entry with that token, which must come before it in the list and whose Template role must be in the sub-page's `containedBy`. Every other entry is created at the top level.
 
+An entry starts in its Template's `default` State with no sharing, so an article it creates is a draft that only an owner can open. To make the page public, name its State with `stateId` and the role that anonymous visitors hold with `anonymous`, which takes one role or a list: `{templateId:"article-editorjs", token:"home", label:"Home", stateId:"published", anonymous:"viewer"}`. `anonymous` grants whatever role it names, so `anonymous:"editor"` makes the page publicly editable. A `stateId` or an `anonymous` role that the Template does not define, including a built-in role such as `owner`, fails the step.
+
 A start page is stored only when it is a path on this website, such as `/home`. A page the Theme leaves out keeps the Domain's own value.
 
 **Attributes**

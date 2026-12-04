@@ -464,10 +464,23 @@ A Template can list the Streams that every new object built from it starts with.
 - **An entry is a map of Stream schema paths,** set through the named Template's own schema, the way `set-data` writes them. That schema is what refuses a `data.*` value that the base Stream schema would accept, such as a layout outside its enum.
 - **The entry does not choose the location or the author.** The Stream is placed after the entry is applied, with `SetLocationOutbox` or `SetLocationChild`, and `AttributedTo` is assigned outright: the User for an outbox, and the parent's author for a Stream. `SetAttributedTo` would keep an author that the entry had set.
 - **A Stream's children take its sharing** when its Template sets `shareWithChildren`, through the pull in `Stream.Save` (above), because the parent is saved first.
-- **The Streams are not published,** unlike `startupStreams`. They start the way a Stream added through `add-stream` does.
+- **The Streams are not published.** They start the way a Stream added through `add-stream` does. A theme's `startupStreams` are published only when each entry says so (next section).
 - **A bad entry stops the template load, not a save.** `validateTemplates` sets each entry through its Template's schema on a scratch Stream (`invalidDefaultChildren`), and checks that the child's `containedBy` names the role it will sit beneath: `outbox` for an outbox, and the Template's own role for a Stream (`defaultChildrenRole`). A typo therefore publishes no Templates, and the ones already live keep serving. It also refuses `defaultChildren` on a Template that builds neither an outbox nor a Stream, where nothing would create them.
 
 What it does not cover. A User or Stream created before its Template listed children, or switched to that Template later, gets none. An account import adds the old server's Streams beside the new ones, so a profile moved from another qwertylicious server has two of each tab: `Stream.Import` saves every Stream as new, where `Folder.Import` merges a folder into the one with the same label.
+
+## A theme's startup Streams are public only when each entry says so
+
+`Stream.Startup` creates a theme's `startupStreams` in the `default` State with no sharing, and no article lets an anonymous visitor view that. So an entry that should be public names both halves: `stateId`, which the Stream schema applies like any other field, and `anonymous`, one role or a list, which `newStartupStream` grants to the anonymous group, as "Everyone" does in the sharing modal. Until both existed, every new site sent its visitors from `/home` to `/signin` (BUG-006085). Every page the shipped themes seed is written as `stateId:"published", anonymous:"viewer"`, and all of them must be public (Ben, 2026-12-03).
+
+- **`anonymous` grants whatever role it names.** `anonymous:"editor"` makes a page publicly editable. Themes are trusted configuration, so nothing refuses a real role.
+- **`validateStartupStream` refuses an entry whose page would stay hidden, and `Startup` stops there.** A named State must be one the Template defines, because an action's `AccessList` is built only for those, so a Stream in any other State grants no action to anyone. Atlas's Home sat in `published` on a Template that defines only `default`. An anonymous role must be a key of the Template's `AccessRoles`. Do not use `IsValidRole`, which accepts the five magic roles: `Stream.RolesToGroupIDs` never reads `anonymous` or `author` from `Groups`, and `Permission.UserHasRole` answers `owner` and `self` before it reads them.
+- **An unnamed State is not checked,** so a theme written before this rule still loads.
+- **A server without this code refuses the key.** `newStartupStream` passes every other key to the schema, which refuses one it does not know, and one bad entry fails the whole step. Deploy Emissary to every server before a theme that uses `anonymous`; production loads qwertylicious from its `dev` branch at runtime.
+- **A child entry loses its grant when its parent's Template sets `shareWithChildren`,** because `Stream.Save` replaces a child's `Groups` with its parent's. No theme seeds a child today.
+- **`TestStartupStreams_AnonymousCanView` in [tests/startup_test.go](../tests/startup_test.go) checks every theme in every sibling package:** the State, the roles, and that the default action lets an anonymous visitor in.
+
+A site set up before this rule keeps its hidden Home page, and nothing migrates it (Ben, 2026-12-03).
 
 ## A Relay's switch sends the Follow, and only the relay's answer may write its state directly
 

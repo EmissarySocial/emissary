@@ -110,6 +110,10 @@ func TestStream_Startup_DefaultThemeStreams(t *testing.T) {
 		// A startup Stream has no publish date until its save puts it in the outbox
 		require.Zero(t, stream.PublishDate, "startup stream %q must have no publish date", token)
 
+		// RULE: Every page the default theme seeds is published, and anonymous visitors can view it
+		require.Equal(t, "published", stream.StateID.Value(), "startup stream %q must be published", token)
+		require.True(t, stream.RolesToGroupIDs("viewer").IsAnonymous(), "startup stream %q must grant viewer to anonymous visitors", token)
+
 		// The whole-object content must survive as well
 		if content, ok := data["content"].(model.Content); ok {
 			require.Equal(t, content.Format, stream.Content.Format, "content must survive for %q", token)

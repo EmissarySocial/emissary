@@ -7,6 +7,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/model/step"
 	"github.com/EmissarySocial/emissary/tools/dataset"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -91,6 +92,66 @@ func TestStartupStreams_UseLoadedTemplates(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestStartupStreams_AnonymousCanView verifies that every Stream a Theme seeds names only a State and
+// anonymous roles that its Template defines, and that a visitor who is not signed in can view it
+func TestStartupStreams_AnonymousCanView(t *testing.T) {
+
+	for _, group := range templateGroups {
+		t.Run(group.Name, func(t *testing.T) {
+
+			loaded := loadGroup(t, group)
+
+			for _, theme := range loaded.themes() {
+				for _, stream := range theme.StartupStreams {
+					assertStartupStreamIsPublic(t, loaded, theme.ThemeID+" startup stream "+stream.GetString("token"), stream)
+				}
+			}
+		})
+	}
+}
+
+// assertStartupStreamIsPublic checks one startup entry's State and anonymous roles against its
+// Template, and that its Template's default action lets anonymous visitors view it
+func assertStartupStreamIsPublic(t *testing.T, loaded *loadedGroup, where string, stream mapof.Any) {
+
+	t.Helper()
+
+	template, err := loaded.Templates.Load(stream.GetString("templateId"))
+	if !assert.NoError(t, err, "%s names a template that does not load", where) {
+		return
+	}
+
+	// RULE: A named State must be one the Template defines
+	stateID := stream.GetString("stateId")
+
+	if stateID == "" {
+		stateID = "default"
+	} else {
+		assert.True(t, template.IsValidState(stateID), "%s names the state %q, which its template does not define", where, stateID)
+	}
+
+	// RULE: An anonymous role must be one the Template defines, never a magic role
+	anonymousRoles := stream.GetSliceOfString("anonymous")
+
+	for _, role := range anonymousRoles {
+		_, exists := template.AccessRoles[role]
+		assert.True(t, exists, "%s grants anonymous visitors the role %q, which its template does not define", where, role)
+	}
+
+	// RULE: The default action must let anonymous visitors in, directly or through a granted role
+	defaultAction := template.Default()
+	allowedRoles := defaultAction.AllowedRoles(stateID)
+	viewable := allowedRoles.Contains(model.MagicRoleAnonymous)
+
+	for _, role := range anonymousRoles {
+		if allowedRoles.Contains(role) {
+			viewable = true
+		}
+	}
+
+	assert.True(t, viewable, "%s cannot be viewed by anonymous visitors in the state %q", where, stateID)
 }
 
 // TestStartupDefaultPages_PointAtSeededPages verifies that each landing page a Theme sets is stored whole,

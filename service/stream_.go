@@ -115,6 +115,12 @@ func (service *Stream) Refresh(factory *Factory) {
 // startupParentToken is the key of a startupStreams entry that names the token of its parent Stream
 const startupParentToken = "parentToken"
 
+// startupAnonymous is the key of a startupStreams entry that names the role, or roles, that anonymous visitors hold
+const startupAnonymous = "anonymous"
+
+// startupStateID is the key of a startupStreams entry that names the State that its Stream starts in
+const startupStateID = "stateId"
+
 // Startup seeds an empty database with the Streams that a new Theme provides.  The Theme is the
 // sole authority on what gets created: callers create all of a Theme's "startupStreams" or none
 // of them, and cannot ask for a subset.
@@ -152,6 +158,11 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 
 		if err != nil {
 			return derp.Wrap(err, location, "Building startup stream", data)
+		}
+
+		// RULE: An entry names only a State and anonymous roles that its Template defines
+		if err := service.validateStartupStream(&stream, data); err != nil {
+			return derp.Wrap(err, location, "Validating startup stream", stream.Token.Value())
 		}
 
 		// Place the Stream beneath its parent, when the theme names one
@@ -192,7 +203,8 @@ func (service *Stream) newStartupStream(data mapof.Any) (model.Stream, error) {
 	// shared across requests.
 	values := make(mapof.Any, len(data))
 	for key, value := range data {
-		if (key == "content") || (key == startupParentToken) {
+		switch key {
+		case "content", startupParentToken, startupAnonymous:
 			continue
 		}
 		values[key] = value
@@ -207,7 +219,58 @@ func (service *Stream) newStartupStream(data mapof.Any) (model.Stream, error) {
 		stream.Content = content
 	}
 
+	// Grant each anonymous role to every visitor, as "Everyone" does in the sharing modal
+	for _, role := range startupAnonymousRoles(data) {
+		stream.Groups[role] = id.Slice{model.MagicGroupIDAnonymous}
+	}
+
 	return stream, nil
+}
+
+// validateStartupStream returns an error if a startup entry names a State, or grants anonymous
+// visitors a role, that the Stream's Template does not define
+func (service *Stream) validateStartupStream(stream *model.Stream, data mapof.Any) error {
+
+	const location = "service.Stream.validateStartupStream"
+
+	// Load the Template that defines the Stream's States and roles
+	template, err := service.templateService.Load(stream.TemplateID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading template", stream.TemplateID)
+	}
+
+	// RULE: A named State must exist, because an undefined State grants no action to anyone
+	if stateID := data.GetString(startupStateID); stateID != "" {
+		if !template.IsValidState(stateID) {
+			return derp.Internal(location, "Startup stream names a state that its template does not define", stream.TemplateID, stateID)
+		}
+	}
+
+	// RULE: Only the Template's own roles are read from Groups, so a magic role here would grant nothing
+	for _, role := range startupAnonymousRoles(data) {
+		if _, exists := template.AccessRoles[role]; !exists {
+			return derp.Internal(location, "Startup stream grants anonymous visitors a role that its template does not define", stream.TemplateID, role)
+		}
+	}
+
+	// Come on in, the door's open
+	return nil
+}
+
+// startupAnonymousRoles returns the non-empty roles that a startup entry's "anonymous" key names,
+// which may be a single string or a list of strings
+func startupAnonymousRoles(data mapof.Any) []string {
+
+	result := make([]string, 0, 1)
+
+	for _, role := range data.GetSliceOfString(startupAnonymous) {
+		if role != "" {
+			result = append(result, role)
+		}
+	}
+
+	return result
 }
 
 // setStartupParent makes a startup Stream the child of the Stream already created under parentToken.
