@@ -17,4 +17,5 @@ type Translator interface {
 type Result struct {
 	Texts            []string // the translations, in the same order as the texts sent
 	DetectedLanguage string   // the lowercase base code of the source language, or "" if unknown
+	Provider         string   // the name of the vendor that translated them
 }

@@ -100,6 +100,7 @@ func (deepl DeepL) Translate(texts []string, source string, target string) (Resu
 	result := Result{
 		Texts:            make([]string, len(texts)),
 		DetectedLanguage: baseLanguage(response.Translations[0].DetectedSourceLanguage),
+		Provider:         deepl.Name(),
 	}
 
 	for index, translation := range response.Translations {

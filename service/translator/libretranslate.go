@@ -91,7 +91,8 @@ func (libre LibreTranslate) Translate(texts []string, source string, target stri
 
 	// Report the language it detected, else the one we told it
 	result := Result{
-		Texts: response.TranslatedText,
+		Texts:    response.TranslatedText,
+		Provider: libre.Name(),
 	}
 
 	if source != "auto" {

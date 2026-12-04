@@ -66,6 +66,7 @@ func TestDeepL_Translate(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"<p>Hello</p>", "Warning"}, result.Texts)
 	require.Equal(t, "de", result.DetectedLanguage)
+	require.Equal(t, "DeepL.com", result.Provider)
 
 	// Confirm what was sent: the key in a header, HTML handling, a regional English, and no source
 	request := (*received)[0]
@@ -144,6 +145,7 @@ func TestLibreTranslate_Translate(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"<p>Hello</p>", "Warning"}, result.Texts)
 	require.Equal(t, "es", result.DetectedLanguage)
+	require.Equal(t, "LibreTranslate", result.Provider)
 
 	// Confirm what was sent
 	request := (*received)[0]
