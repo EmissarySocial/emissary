@@ -231,9 +231,9 @@
 				{do: "set-query-param", folderId: "new"}
 				{do: "with-folder", steps: [
 					{do: "as-modal", steps: [
+						{do: "view-html", file:"folder"}
 						{do: "edit", form: {
 							type: layout-vertical
-							label: New Folder
 							children: [
 								{type: "text", path: "label", label: "Name", options:{autocomplete:"off", validator:"/.validate/folder/name?folderId={{.ID}}"}}
 								{type: "select-icons", path: "icon", label: "Icon", options: {provider: "navigation-icons"}}
