@@ -673,6 +673,11 @@ func documentToStatus(document streams.Document, account object.Account) object.
 		Filtered:         labelFilterResults(document.Metadata.Labels),
 	}
 
+	// RULE: An article shows as a title, teaser and card, and its summary is never a content warning
+	if isRemoteArticle(document) {
+		applyRemoteArticle(&status, document)
+	}
+
 	applyDocumentCounts(&status, document)
 	return status
 }
