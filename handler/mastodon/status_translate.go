@@ -1,6 +1,7 @@
 package mastodon
 
 import (
+	"html"
 	"strings"
 
 	"github.com/EmissarySocial/emissary/service/translator"
@@ -25,13 +26,32 @@ func translateStatus(status object.Status, target string, translate translateFun
 		status = *status.Reblog
 	}
 
+	// Gather the post and its content warning into one request
+	texts := translateTexts{}
+	content := texts.add(status.Content, false)
+	spoiler := texts.add(status.SpoilerText, true)
+
+	// Add each poll option, if there is a poll
+	var pollOptions []int
+	if status.Poll != nil {
+		for _, option := range status.Poll.Options {
+			pollOptions = append(pollOptions, texts.add(option.Title, true))
+		}
+	}
+
+	// Add each image description
+	descriptions := make([]int, len(status.MediaAttachments))
+	for index, attachment := range status.MediaAttachments {
+		descriptions[index] = texts.add(attachment.Description, true)
+	}
+
 	// RULE: A post with no text has nothing to translate
-	if strings.TrimSpace(status.Content) == "" {
+	if len(texts.texts) == 0 {
 		return object.Translation{}, derp.Forbidden(location, "This post has no text to translate")
 	}
 
 	// Ask for the translation
-	result, err := translate([]string{status.Content}, status.Language, first.String(target, translateStatusDefaultTarget))
+	result, err := translate(texts.texts, status.Language, first.String(target, translateStatusDefaultTarget))
 
 	if err != nil {
 
@@ -43,18 +63,70 @@ func translateStatus(status object.Status, target string, translate translateFun
 		return object.Translation{}, derp.Wrap(err, location, "Translating status")
 	}
 
-	// RULE: The vendor must send back the one text it was given
-	if len(result.Texts) != 1 {
-		return object.Translation{}, derp.Internal(location, "Translator returned the wrong number of texts", len(result.Texts))
+	// RULE: The vendor must send back every text it was given
+	if len(result.Texts) != len(texts.texts) {
+		return object.Translation{}, derp.Internal(location, "Translator returned the wrong number of texts", len(texts.texts), len(result.Texts))
 	}
 
-	// Report the language the vendor found, else the one the post claims
+	// Put each translated text back where it came from
 	translation := object.Translation{
-		Content:                result.Texts[0],
+		Content:                translatedText(result, content, false),
+		SpoilerText:            translatedText(result, spoiler, true),
 		DetectedSourceLanguage: first.String(result.DetectedLanguage, status.Language),
 		Provider:               result.Provider,
 	}
 
+	// Put back the poll options
+	if status.Poll != nil {
+		translation.Poll = &object.TranslationPoll{ID: status.Poll.ID}
+		for _, index := range pollOptions {
+			translation.Poll.Options = append(translation.Poll.Options, object.TranslationPollOption{Title: translatedText(result, index, true)})
+		}
+	}
+
+	// Put back the image descriptions, keeping blank ones blank
+	for index, attachment := range status.MediaAttachments {
+		translation.MediaAttachments = append(translation.MediaAttachments, object.TranslationAttachment{
+			ID:          attachment.ID,
+			Description: translatedText(result, descriptions[index], true),
+		})
+	}
+
 	// Lost in translation? Found, actually.
 	return translation, nil
+}
+
+// translateTexts collects the texts of one translation request
+type translateTexts struct {
+	texts []string
+}
+
+// add queues a text for translation and returns its position, or -1 if it is blank
+func (t *translateTexts) add(text string, plain bool) int {
+
+	if strings.TrimSpace(text) == "" {
+		return -1
+	}
+
+	// Vendors translate HTML, so plain text is escaped to keep "<" and "&" as written
+	if plain {
+		text = html.EscapeString(text)
+	}
+
+	t.texts = append(t.texts, text)
+	return len(t.texts) - 1
+}
+
+// translatedText returns the translated text at a position from add, or "" for a blank one
+func translatedText(result translator.Result, index int, plain bool) string {
+
+	if index < 0 {
+		return ""
+	}
+
+	if plain {
+		return html.UnescapeString(result.Texts[index])
+	}
+
+	return result.Texts[index]
 }

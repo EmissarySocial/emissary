@@ -105,3 +105,64 @@ func TestTranslateStatus_WrongCount(t *testing.T) {
 	_, err := translateStatus(object.Status{Content: "Hallo"}, "en", translate)
 	require.Error(t, err)
 }
+
+// TestTranslateStatus_AllFields confirms the warning, poll options and image descriptions are translated with the post
+func TestTranslateStatus_AllFields(t *testing.T) {
+
+	var request []string
+	status := object.Status{
+		Content:     "<p>Hallo</p>",
+		SpoilerText: "Politik & mehr",
+		Language:    "de",
+		Poll:        &object.Poll{ID: "p1", Options: []object.PollOption{{Title: "Ja"}, {Title: "Nein"}}},
+		MediaAttachments: []object.MediaAttachment{
+			{ID: "m1", Description: "Ein <Hund>"},
+			{ID: "m2"},
+		},
+	}
+	answer := translator.Result{Texts: []string{"<p>Hello</p>", "Politics &amp; more", "Yes", "No", "A &lt;dog&gt;"}, Provider: "DeepL.com"}
+
+	translation, err := translateStatus(status, "en", fakeTranslate(&request, answer, nil))
+	require.NoError(t, err)
+	require.Equal(t, []string{"de", "en", "<p>Hallo</p>", "Politik &amp; mehr", "Ja", "Nein", "Ein &lt;Hund&gt;"}, request, "plain text is escaped, and blank descriptions are skipped")
+	require.Equal(t, "Politics & more", translation.SpoilerText)
+	require.Equal(t, &object.TranslationPoll{ID: "p1", Options: []object.TranslationPollOption{{Title: "Yes"}, {Title: "No"}}}, translation.Poll)
+	require.Equal(t, []object.TranslationAttachment{{ID: "m1", Description: "A <dog>"}, {ID: "m2"}}, []object.TranslationAttachment(translation.MediaAttachments))
+}
+
+// TestTranslateStatus_OnlyWarning confirms a post with only a content warning can still be translated
+func TestTranslateStatus_OnlyWarning(t *testing.T) {
+
+	var request []string
+	translate := fakeTranslate(&request, translator.Result{Texts: []string{"Spoilers"}}, nil)
+
+	translation, err := translateStatus(object.Status{SpoilerText: "Spoiler"}, "en", translate)
+	require.NoError(t, err)
+	require.Equal(t, []string{"", "en", "Spoiler"}, request)
+	require.Equal(t, object.Translation{SpoilerText: "Spoilers"}, translation)
+}
+
+// TestTranslateStatus_MissingFieldText confirms a vendor that drops one of several texts is an error
+func TestTranslateStatus_MissingFieldText(t *testing.T) {
+
+	var request []string
+	translate := fakeTranslate(&request, translator.Result{Texts: []string{"Hello"}}, nil)
+
+	_, err := translateStatus(object.Status{Content: "Hallo", SpoilerText: "Achtung"}, "en", translate)
+	require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+}
+
+// TestTranslationLanguages confirms the endpoint passes languages through and lists none when translation is off
+func TestTranslationLanguages(t *testing.T) {
+
+	languages, err := translationLanguages(translator.Languages{"de": {"en"}}, nil)
+	require.NoError(t, err)
+	require.Equal(t, map[string][]string{"de": {"en"}}, languages)
+
+	languages, err = translationLanguages(nil, derp.NotFound("test", "no connection"))
+	require.NoError(t, err)
+	require.Equal(t, map[string][]string{}, languages, "Mastodon answers {} when translation is off")
+
+	_, err = translationLanguages(nil, derp.Internal("test", "vendor down"))
+	require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+}
