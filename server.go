@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"time"
 
@@ -1004,7 +1006,7 @@ func errorHandler(err error, ctx echo.Context) {
 	// Log quietly and move on.
 	if request.Context().Err() != nil {
 		// The cause and the handler's own error tell a dropped connection from a server-side cancel
-		log.Debug().Err(err).AnErr("cause", context.Cause(request.Context())).Str("url", request.URL.String()).Msg("Request canceled by client")
+		log.Debug().Err(err).AnErr("cause", context.Cause(request.Context())).Str("url", reportedURL(ctx)).Msg("Request canceled by client")
 		return
 	}
 
@@ -1067,7 +1069,7 @@ func errorHandler(err error, ctx echo.Context) {
 				err,
 				location,
 				"Generating web page",
-				"url: "+uri.PrependProtocol(request.Host)+request.URL.String(),
+				"url: "+reportedURL(ctx),
 				"method: "+request.Method,
 
 				// RULE: redact before reporting. derp stores details verbatim, and this
@@ -1099,6 +1101,12 @@ func errorHandler(err error, ctx echo.Context) {
 
 	// Fall through to general error handler that only returns the error code and message
 	_ = ctx.String(derp.ErrorCode(err), derp.Message(err))
+}
+
+// reportedURL returns the request URL for an error report or log line, with every query
+// value and every credential in the path redacted
+func reportedURL(ctx echo.Context) string {
+	return uri.PrependProtocol(ctx.Request().Host) + reportedPath(ctx) + reportedQuery(ctx.Request().URL.Query())
 }
 
 // apiErrorMessage returns the text an API client is shown for an error: the original message for a
@@ -1134,4 +1142,45 @@ func handleActivityPubError(ctx echo.Context, err error) bool {
 // the path, or the route does not serve the request's method.
 func isRoutingError(err error) bool {
 	return errors.Is(err, echo.ErrNotFound) || errors.Is(err, echo.ErrMethodNotAllowed)
+}
+
+// reportedPath returns the request path, or the route's pattern when a path parameter carries a credential
+func reportedPath(ctx echo.Context) string {
+
+	// RULE: A link that signs someone in or authorizes a webhook is never stored in a log (BUG-006027)
+	for _, name := range ctx.ParamNames() {
+		if isCredentialParam(name) {
+			return ctx.Path()
+		}
+	}
+
+	return ctx.Request().URL.Path
+}
+
+// reportedQuery returns the names of the query parameters, each with its value redacted
+func reportedQuery(query url.Values) string {
+
+	if len(query) == 0 {
+		return ""
+	}
+
+	// RULE: Report which parameters arrived, never what they held, because any of them can be a token
+	names := slices.Sorted(maps.Keys(query))
+
+	for index, name := range names {
+		names[index] = url.QueryEscape(name) + "=" + derp.RedactedValue
+	}
+
+	return "?" + strings.Join(names, "&")
+}
+
+// isCredentialParam returns TRUE if a route's path parameter carries a credential
+func isCredentialParam(name string) bool {
+
+	switch name {
+	case "jwt", "token":
+		return true
+	}
+
+	return false
 }
