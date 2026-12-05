@@ -217,6 +217,9 @@ func GetInstance(serverFactory *server.Factory) func(model.Authorization, txn.Ge
 			},
 		}
 
+		// Offer the translate button only when this Domain has a translation service set up
+		result.Configuration.Translation.Enabled = factory.Translate().IsEnabled(session)
+
 		return result, nil
 	}
 }
