@@ -1,14 +1,18 @@
 package activitypub_user
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
+	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 // unaddressedActivity returns an activity of the provided type, carrying the provided properties
@@ -125,4 +129,113 @@ func FuzzRequireRecipients(f *testing.F) {
 
 		require.NoError(t, err)
 	})
+}
+
+// TestOutboxWildcard_Publishes confirms that an addressed activity is stored and its address is named in the response
+func TestOutboxWildcard_Publishes(t *testing.T) {
+
+	fixture := hndNewOutboxFixture(t)
+
+	activity := streams.NewDocument(mapof.Any{
+		vocab.PropertyID:     "urn:uuid:client-chosen",
+		vocab.PropertyType:   vocab.ActivityTypeLike,
+		vocab.PropertyActor:  fixture.actorURL(),
+		vocab.PropertyObject: mapof.Any{vocab.PropertyID: "https://remote.example/notes/1"},
+		vocab.PropertyTo:     "https://remote.example/@bob",
+	})
+
+	require.NoError(t, outbox_Wildcard(fixture.context, activity))
+	require.Equal(t, http.StatusCreated, fixture.recorder.Code)
+	require.Empty(t, fixture.recorder.Body.String())
+
+	activityURL := fixture.recorder.Header().Get("X-Activity-Id")
+	require.Regexp(t, `^`+fixture.actorURL()+`/pub/outbox/[0-9a-f]{24}$`, activityURL)
+	require.Empty(t, fixture.recorder.Header().Get("Location"), "no object was created, so none is named")
+	require.Empty(t, fixture.recorder.Header().Get("X-Object-Id"))
+
+	item := model.NewOutboxItem()
+	require.NoError(t, fixture.database.Collection("OutboxItem").FindOne(context.Background(), bson.M{}).Decode(&item))
+	require.Equal(t, activityURL, item.URL)
+	require.Equal(t, fixture.user.UserID, item.ActorID)
+	require.Equal(t, vocab.ActivityTypeLike, item.ActivityType)
+	require.Equal(t, "https://remote.example/notes/1", item.ObjectID)
+	require.Equal(t, activityURL, item.Activity[vocab.PropertyID], "the server's id replaces the client's")
+	require.Zero(t, fixture.count(t, "Object"))
+}
+
+// TestOutboxWildcard_Failures pins each addressed activity that the outbox refuses
+func TestOutboxWildcard_Failures(t *testing.T) {
+
+	// check sends one activity and compares the refusal
+	check := func(name string, properties mapof.Any, expectedCode int) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			fixture := hndNewOutboxFixture(t)
+
+			value := mapof.Any{
+				vocab.PropertyType:   vocab.ActivityTypeLike,
+				vocab.PropertyActor:  fixture.actorURL(),
+				vocab.PropertyObject: mapof.Any{vocab.PropertyID: "https://remote.example/notes/1"},
+				vocab.PropertyTo:     "https://remote.example/@bob",
+			}
+
+			for key, property := range properties {
+				value[key] = property
+			}
+
+			err := outbox_Wildcard(fixture.context, streams.NewDocument(value))
+
+			require.Equal(t, expectedCode, derp.ErrorCode(err))
+			require.Equal(t, "Processing activity", derp.Message(err))
+			require.False(t, fixture.context.context.Response().Committed)
+			require.Empty(t, fixture.recorder.Header().Get("X-Activity-Id"))
+			require.Zero(t, fixture.count(t, "OutboxItem"))
+		})
+	}
+
+	check("a public activity is not implemented", mapof.Any{vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic}, http.StatusNotImplemented)
+	check("another local User's actor is forbidden", mapof.Any{vocab.PropertyActor: "https://example.com/@" + model.NewUser().UserID.Hex()}, http.StatusForbidden)
+}
+
+// TestOutboxWildcard_SaveFails confirms that a database failure is returned and nothing is written to the response
+func TestOutboxWildcard_SaveFails(t *testing.T) {
+
+	session, database := hndNewSession(t)
+	failing := hndFailingSession{Session: session, failures: map[string]bool{"OutboxItem.Save": true}}
+	fixture := hndNewOutboxFixtureOn(t, failing, database)
+
+	activity := streams.NewDocument(mapof.Any{
+		vocab.PropertyType:   vocab.ActivityTypeLike,
+		vocab.PropertyActor:  fixture.actorURL(),
+		vocab.PropertyObject: mapof.Any{vocab.PropertyID: "https://remote.example/notes/1"},
+		vocab.PropertyTo:     "https://remote.example/@bob",
+	})
+
+	err := outbox_Wildcard(fixture.context, activity)
+	require.ErrorIs(t, err, errHndForced)
+	require.Equal(t, "Processing activity", derp.Message(err))
+	require.False(t, fixture.context.context.Response().Committed)
+
+	// putActivityIntoOutbox wraps the same failure under its own message
+	err = putActivityIntoOutbox(fixture.context, activity)
+	require.ErrorIs(t, err, errHndForced)
+	require.Equal(t, "Putting activity into outbox", derp.Message(err))
+	require.Empty(t, fixture.recorder.Header().Get("X-Activity-Id"))
+}
+
+// TestOutboxWildcard_IsRegistered confirms that the router sends an activity with no handler of its own here
+func TestOutboxWildcard_IsRegistered(t *testing.T) {
+
+	fixture := hndNewOutboxFixture(t)
+
+	activity := streams.NewDocument(mapof.Any{
+		vocab.PropertyType:   "SomethingNew",
+		vocab.PropertyActor:  fixture.actorURL(),
+		vocab.PropertyObject: mapof.Any{vocab.PropertyID: "https://remote.example/notes/1"},
+		vocab.PropertyTo:     "https://remote.example/@bob",
+	})
+
+	require.NoError(t, outboxRouter.Handle(fixture.context, activity))
+	require.Equal(t, http.StatusCreated, fixture.recorder.Code)
+	require.Equal(t, int64(1), fixture.count(t, "OutboxItem"))
 }

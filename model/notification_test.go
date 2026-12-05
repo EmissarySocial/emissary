@@ -1,13 +1,16 @@
 package model
 
 import (
+	"math"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // TestNotification verifies that every Notification property round-trips through the schema
@@ -259,4 +262,229 @@ func TestNotificationChannels_DefaultsAreASubset(t *testing.T) {
 	for _, channel := range DefaultNotificationChannels() {
 		require.Contains(t, all, channel, "default channel %q is not a valid channel", channel)
 	}
+}
+
+// TestNewNotification confirms a new Notification is unread, with a fresh ID and an empty actor.
+func TestNewNotification(t *testing.T) {
+
+	first := NewNotification()
+	second := NewNotification()
+
+	require.False(t, first.NotificationID.IsZero())
+	require.NotEqual(t, first.NotificationID, second.NotificationID)
+	require.Equal(t, int64(math.MaxInt64), first.ReadDate)
+	require.True(t, first.NotRead())
+	require.True(t, first.Actor.IsEmpty())
+	require.Empty(t, first.Type)
+	require.True(t, first.StreamID.IsZero())
+}
+
+// TestNotification_Fields pins the projection used when notifications are listed.
+func TestNotification_Fields(t *testing.T) {
+
+	expected := []string{"_id", "userId", "type", "subtype", "actor", "activityId", "objectUrl", "objectSummary", "streamId", "inReplyTo", "readDate", "createDate"}
+
+	require.Equal(t, expected, NotificationFields())
+	require.Equal(t, expected, Notification{}.Fields())
+}
+
+// TestNotification_ID confirms ID returns the hex form of the NotificationID.
+func TestNotification_ID(t *testing.T) {
+	require.Equal(t, "0123456789abcdef01234567", Notification{NotificationID: objectID("0123456789abcdef01234567")}.ID())
+	require.Equal(t, "000000000000000000000000", Notification{}.ID())
+}
+
+// TestNotification_AccessLister confirms a Notification has one state, no author, and belongs only to its recipient.
+func TestNotification_AccessLister(t *testing.T) {
+
+	ownerID := objectID("0123456789abcdef01234567")
+	notification := Notification{UserID: ownerID, Actor: PersonLink{UserID: primitive.NewObjectID()}}
+
+	require.Equal(t, "default", notification.State())
+
+	// The actor who caused the notification is not its author
+	require.False(t, notification.IsAuthor(ownerID))
+	require.False(t, notification.IsAuthor(notification.Actor.UserID))
+	require.False(t, notification.IsAuthor(primitive.NilObjectID))
+
+	require.True(t, notification.IsMyself(ownerID))
+	require.False(t, notification.IsMyself(notification.Actor.UserID))
+	require.False(t, notification.IsMyself(primitive.NilObjectID))
+	require.False(t, (&Notification{}).IsMyself(primitive.NilObjectID), "a zero ID never matches, even a zero owner")
+
+	require.Equal(t, Permissions{}, notification.RolesToGroupIDs())
+	require.Equal(t, Permissions{MagicGroupIDAnonymous, MagicGroupIDAuthenticated}, notification.RolesToGroupIDs(MagicRoleAnonymous, MagicRoleAuthenticated))
+	require.Equal(t, Permissions{ownerID, ownerID}, notification.RolesToGroupIDs(MagicRoleMyself, MagicRoleAuthor))
+	require.Equal(t, Permissions{}, notification.RolesToGroupIDs(MagicRoleOwner, "editor"))
+	require.Equal(t, Permissions{}, (&Notification{}).RolesToGroupIDs(MagicRoleMyself))
+
+	require.Empty(t, notification.RolesToPrivilegeIDs())
+	require.Empty(t, notification.RolesToPrivilegeIDs(MagicRoleMyself, "editor"))
+}
+
+// TestNotification_IsRead confirms read status follows ReadDate alone, with MaxInt64 as "unread".
+func TestNotification_IsRead(t *testing.T) {
+
+	// check defines one ReadDate and the read status it yields
+	check := func(name string, readDate int64, wantRead bool) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			notification := Notification{ReadDate: readDate}
+			require.Equal(t, wantRead, notification.IsRead())
+			require.Equal(t, !wantRead, notification.NotRead())
+		})
+	}
+
+	check("MaxInt64 is unread", math.MaxInt64, false)
+	check("one second short of MaxInt64 is read", math.MaxInt64-1, true)
+	check("a real timestamp is read", 1_700_000_000, true)
+	check("a negative timestamp is read", -1, true)
+
+	// A struct built without the constructor has ReadDate 0, which reads as "read"
+	check("the zero value is read", 0, true)
+}
+
+// TestNotification_MarkRead confirms an unread Notification is stamped once and a read one is left alone.
+func TestNotification_MarkRead(t *testing.T) {
+
+	notification := NewNotification()
+
+	before := time.Now().Unix()
+	require.True(t, notification.MarkRead())
+	after := time.Now().Unix()
+
+	require.GreaterOrEqual(t, notification.ReadDate, before)
+	require.LessOrEqual(t, notification.ReadDate, after)
+	require.True(t, notification.IsRead())
+
+	// A second call changes nothing and keeps the original date
+	notification.ReadDate = 1_600_000_000
+	require.False(t, notification.MarkRead())
+	require.Equal(t, int64(1_600_000_000), notification.ReadDate)
+
+	// The zero value already counts as read
+	zero := Notification{}
+	require.False(t, zero.MarkRead())
+	require.Zero(t, zero.ReadDate)
+}
+
+// TestNotification_MarkUnread confirms a read Notification returns to the MaxInt64 sentinel.
+func TestNotification_MarkUnread(t *testing.T) {
+
+	notification := Notification{ReadDate: 1_600_000_000}
+
+	require.True(t, notification.MarkUnread())
+	require.Equal(t, int64(math.MaxInt64), notification.ReadDate)
+	require.True(t, notification.NotRead())
+
+	// A second call changes nothing
+	require.False(t, notification.MarkUnread())
+	require.Equal(t, int64(math.MaxInt64), notification.ReadDate)
+
+	// The zero value counts as read, so it can be marked unread
+	zero := Notification{}
+	require.True(t, zero.MarkUnread())
+	require.Equal(t, int64(math.MaxInt64), zero.ReadDate)
+}
+
+// TestNotification_SetState confirms READ and UNREAD run their Mark methods and other names change nothing.
+func TestNotification_SetState(t *testing.T) {
+
+	notification := NewNotification()
+
+	notification.SetState("READ")
+	require.True(t, notification.IsRead())
+
+	notification.SetState("UNREAD")
+	require.True(t, notification.NotRead())
+
+	// Unknown, empty, and differently-cased names are ignored in either direction
+	for _, stateID := range []string{"", "read", "Read", "MUTED", "NEW-REPLIES", " READ"} {
+		notification.SetState(stateID)
+		require.True(t, notification.NotRead(), "state %q", stateID)
+	}
+
+	notification.SetState("READ")
+
+	for _, stateID := range []string{"", "unread", "Unread", "BOGUS"} {
+		notification.SetState(stateID)
+		require.True(t, notification.IsRead(), "state %q", stateID)
+	}
+}
+
+// TestNotification_GetRank confirms the rank is the create date, in milliseconds.
+func TestNotification_GetRank(t *testing.T) {
+	notification := Notification{}
+	notification.CreateDate = 1_700_000_000_123
+	require.Equal(t, int64(1_700_000_000_123), notification.GetRank())
+	require.Zero(t, Notification{}.GetRank())
+}
+
+// TestNotification_MastodonType confirms every Notification type maps to its Mastodon name, or to "" when it has none.
+func TestNotification_MastodonType(t *testing.T) {
+
+	expected := map[string]string{
+		NotificationTypeDirect:   "mention",
+		NotificationTypeMention:  "mention",
+		NotificationTypeReply:    "mention",
+		NotificationTypeLike:     "favourite",
+		NotificationTypeAnnounce: "reblog",
+		NotificationTypeQuote:    "quote",
+		NotificationTypeFollow:   "follow",
+
+		// These have no Mastodon equivalent, so the API omits them
+		NotificationTypeDislike: "",
+		"":                      "",
+		"BOGUS":                 "",
+		"like":                  "",
+	}
+
+	for notificationType, want := range expected {
+		require.Equal(t, want, Notification{Type: notificationType}.MastodonType(), "type %q", notificationType)
+	}
+}
+
+// TestNotification_Channels_UnknownType confirms an unmapped type yields an empty, non-nil list.
+func TestNotification_Channels_UnknownType(t *testing.T) {
+
+	for _, notificationType := range []string{"", "BOGUS", "like"} {
+		channels := Notification{Type: notificationType}.Channels()
+		require.NotNil(t, channels, "type %q", notificationType)
+		require.Empty(t, channels, "type %q", notificationType)
+	}
+}
+
+// TestNotification_Toot confirms the Mastodon notification is built from the ID, type, create date and actor.
+func TestNotification_Toot(t *testing.T) {
+
+	notification := Notification{
+		NotificationID: objectID("0123456789abcdef01234567"),
+		Type:           NotificationTypeLike,
+		Actor: PersonLink{
+			Name:       "Alice",
+			Username:   "@alice@remote.example",
+			ProfileURL: "https://remote.example/@alice",
+			IconURL:    "https://remote.example/alice.png",
+		},
+	}
+	notification.CreateDate = 1_700_000_000_123
+
+	result := notification.Toot("https://local.example")
+
+	require.Equal(t, "0123456789abcdef01234567", result.ID)
+	require.Equal(t, "favourite", result.Type)
+	require.Equal(t, "2023-11-14T22:13:20.123Z", result.CreatedAt)
+	require.Equal(t, EncodeRemoteAccountID("https://remote.example/@alice"), result.Account.ID)
+	require.Equal(t, "alice", result.Account.Username)
+	require.Equal(t, "alice@remote.example", result.Account.Acct)
+	require.Equal(t, "Alice", result.Account.DisplayName)
+	require.Equal(t, "https://remote.example/alice.png", result.Account.Avatar)
+	require.Equal(t, "https://local.example"+MastodonDefaultHeaderPath, result.Account.Header)
+
+	// The zero value has no Mastodon type and dates from the Unix epoch
+	result = Notification{}.Toot("")
+	require.Equal(t, "000000000000000000000000", result.ID)
+	require.Empty(t, result.Type)
+	require.Equal(t, "1970-01-01T00:00:00.000Z", result.CreatedAt)
+	require.Equal(t, "u_", result.Account.ID)
 }

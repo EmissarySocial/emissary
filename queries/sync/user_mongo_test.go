@@ -155,3 +155,121 @@ func setPrimary(collection *mongo.Collection, userID primitive.ObjectID, isPrima
 	_, err := collection.UpdateOne(context.Background(), bson.M{"_id": userID}, bson.M{"$set": bson.M{"isPrimary": isPrimary}})
 	return err
 }
+
+// TestUser_Indexes pins every index that User declares
+func TestUser_Indexes(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+
+	require.NoError(t, User(context.Background(), database))
+
+	require.Equal(t, map[string]toolsIndex{
+		"idx_User_Recycle": toolsRecycleIndex(),
+		"idx_User_Username": {
+			Key:                     bson.D{{Key: "username", Value: int32(1)}},
+			Unique:                  true,
+			PartialFilterExpression: toolsLive(),
+		},
+		"idx_User_Email": {
+			Key:                     bson.D{{Key: "emailAddress", Value: int32(1)}},
+			PartialFilterExpression: toolsLive(),
+		},
+		"idx_User_Profile": {
+			Key:                     bson.D{{Key: "profileUrl", Value: int32(1)}},
+			Unique:                  true,
+			PartialFilterExpression: toolsLive(),
+		},
+		"idx_User_FollowerCount": {
+			Key:                     bson.D{{Key: "followerCount", Value: int32(-1)}},
+			PartialFilterExpression: toolsLive(),
+		},
+		"idx_User_Primary": {
+			Key:                     bson.D{{Key: "isPrimary", Value: int32(1)}},
+			Unique:                  true,
+			PartialFilterExpression: bson.M{"isPrimary": true, "deleteDate": int32(0)},
+		},
+	}, toolsIndexes(t, database.Collection("User")))
+
+	toolsRequireSyncIsStable(t, database, "User", User)
+}
+
+// TestUser_UniqueFields pins which User fields must be unique among live Users, and which need not be
+func TestUser_UniqueFields(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	collection := database.Collection("User")
+	ctx := context.Background()
+
+	require.NoError(t, User(ctx, database))
+
+	// insert writes one User with the given username, profile URL, email, and deleteDate
+	insert := func(username any, profileURL any, email string, deleteDate int64) error {
+		_, err := collection.InsertOne(ctx, bson.M{
+			"_id": primitive.NewObjectID(), "username": username, "profileUrl": profileURL,
+			"emailAddress": email, "isPrimary": false, "deleteDate": deleteDate,
+		})
+		return err
+	}
+
+	require.NoError(t, insert("alice", "https://example.com/@alice", "shared@example.com", 0))
+
+	// RULE: A live username and a live profile URL each belong to one User
+	require.True(t, mongo.IsDuplicateKeyError(insert("alice", "https://example.com/@alice2", "a2@example.com", 0)))
+	require.True(t, mongo.IsDuplicateKeyError(insert("alice2", "https://example.com/@alice", "a2@example.com", 0)))
+
+	// An email address may be shared, and so may a follower count
+	require.NoError(t, insert("bob", "https://example.com/@bob", "shared@example.com", 0))
+
+	// A deleted User releases both unique values
+	require.NoError(t, insert("alice", "https://example.com/@alice", "shared@example.com", 999))
+	require.NoError(t, insert("alice", "https://example.com/@alice", "shared@example.com", 1000))
+
+	// Usernames are compared byte for byte: no case folding, no trimming
+	require.NoError(t, insert("Alice", "https://example.com/@Alice", "", 0))
+	require.NoError(t, insert(" alice", "https://example.com/@%20alice", "", 0))
+
+	// The empty string is one value, so only one live User may have an empty username
+	require.NoError(t, insert("", "https://example.com/@", "", 0))
+	require.True(t, mongo.IsDuplicateKeyError(insert("", "https://example.com/@empty2", "", 0)))
+	require.True(t, mongo.IsDuplicateKeyError(insert("empty3", "https://example.com/@", "", 0)))
+}
+
+// TestUser_PrimaryFlagTypes pins that only a boolean TRUE on a live User enters the primary index
+func TestUser_PrimaryFlagTypes(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	collection := database.Collection("User")
+	ctx := context.Background()
+
+	require.NoError(t, User(ctx, database))
+
+	// insert writes one live User with the given isPrimary value, or none when the value is nil
+	insert := func(isPrimary any) error {
+		userID := primitive.NewObjectID()
+		document := bson.M{"_id": userID, "username": userID.Hex(), "profileUrl": userID.Hex(), "deleteDate": 0}
+
+		if isPrimary != nil {
+			document["isPrimary"] = isPrimary
+		}
+
+		_, err := collection.InsertOne(ctx, document)
+		return err
+	}
+
+	// Values that are not the boolean TRUE never collide
+	for _, value := range []any{nil, false, 1, "true", nil, false, 1, "true"} {
+		require.NoError(t, insert(value))
+	}
+
+	require.NoError(t, insert(true))
+	require.True(t, mongo.IsDuplicateKeyError(insert(true)))
+}
+
+// TestUser_CanceledContext pins that a sync that cannot list the indexes returns the error and builds nothing
+func TestUser_CanceledContext(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+
+	require.ErrorIs(t, User(toolsCanceled(), database), context.Canceled)
+	require.Empty(t, toolsIndexes(t, database.Collection("User")))
+}

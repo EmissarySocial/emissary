@@ -383,3 +383,150 @@ func FuzzVerifyRedirectURI(f *testing.F) {
 		}
 	})
 }
+
+// TestNewOAuthUserToken confirms a new token has a fresh ID and empty, non-nil scopes and data.
+func TestNewOAuthUserToken(t *testing.T) {
+
+	first := NewOAuthUserToken()
+	second := NewOAuthUserToken()
+
+	require.False(t, first.OAuthUserTokenID.IsZero())
+	require.NotEqual(t, first.OAuthUserTokenID, second.OAuthUserTokenID)
+	require.NotNil(t, first.Scopes)
+	require.Empty(t, first.Scopes)
+	require.NotNil(t, first.Data)
+	require.Empty(t, first.Data)
+	require.False(t, first.IssuesAccessToken())
+	require.Empty(t, first.RedirectURI())
+}
+
+// TestOAuthUserToken_ID confirms ID and Code both return the hex form of the token's ID.
+func TestOAuthUserToken_ID(t *testing.T) {
+
+	token := OAuthUserToken{OAuthUserTokenID: objectID("0123456789abcdef01234567")}
+	require.Equal(t, "0123456789abcdef01234567", token.ID())
+	require.Equal(t, "0123456789abcdef01234567", token.Code())
+
+	require.Equal(t, "000000000000000000000000", OAuthUserToken{}.ID())
+	require.Equal(t, "000000000000000000000000", OAuthUserToken{}.Code())
+}
+
+// TestOAuthUserToken_AccessLister confirms a token has one state, no author, and belongs to its User.
+func TestOAuthUserToken_AccessLister(t *testing.T) {
+
+	userID := objectID("0123456789abcdef01234567")
+	token := OAuthUserToken{UserID: userID}
+
+	require.Equal(t, "default", token.State())
+
+	require.False(t, token.IsAuthor(userID))
+	require.False(t, token.IsAuthor(primitive.NilObjectID))
+
+	require.True(t, token.IsMyself(userID))
+	require.False(t, token.IsMyself(primitive.NewObjectID()))
+	require.False(t, token.IsMyself(primitive.NilObjectID))
+
+	// Looks wrong: unlike the other models, a zero ID matches a token whose UserID is also zero.
+	require.True(t, OAuthUserToken{}.IsMyself(primitive.NilObjectID))
+}
+
+// TestOAuthUserToken_RolesToGroupIDs confirms magic roles map to their groups and the User stands in for "self".
+func TestOAuthUserToken_RolesToGroupIDs(t *testing.T) {
+
+	userID := objectID("0123456789abcdef01234567")
+	token := OAuthUserToken{UserID: userID}
+
+	require.Equal(t, Permissions{}, token.RolesToGroupIDs())
+	require.Equal(t, Permissions{MagicGroupIDAnonymous}, token.RolesToGroupIDs(MagicRoleAnonymous))
+	require.Equal(t, Permissions{MagicGroupIDAuthenticated}, token.RolesToGroupIDs(MagicRoleAuthenticated))
+	require.Equal(t, Permissions{userID, userID}, token.RolesToGroupIDs(MagicRoleMyself, MagicRoleAuthor))
+	require.Equal(t, Permissions{}, token.RolesToGroupIDs(MagicRoleOwner, "editor", ""))
+	require.Equal(t, Permissions{}, OAuthUserToken{}.RolesToGroupIDs(MagicRoleMyself, MagicRoleAuthor))
+}
+
+// TestOAuthUserToken_RolesToPrivilegeIDs confirms a token never grants access through privileges.
+func TestOAuthUserToken_RolesToPrivilegeIDs(t *testing.T) {
+	token := OAuthUserToken{UserID: primitive.NewObjectID()}
+	require.Empty(t, token.RolesToPrivilegeIDs())
+	require.Empty(t, token.RolesToPrivilegeIDs(MagicRoleAnonymous, MagicRoleMyself, "editor"))
+}
+
+// TestOAuthUserToken_SetRedirectURI_NilData confirms a token decoded without a data map can still record its address.
+func TestOAuthUserToken_SetRedirectURI_NilData(t *testing.T) {
+
+	// An empty address is ignored, and does not create the map
+	token := OAuthUserToken{}
+	token.SetRedirectURI("")
+	require.Nil(t, token.Data)
+	require.Empty(t, token.RedirectURI())
+
+	// A real address creates the map on demand
+	token.SetRedirectURI("https://app.example.com/callback")
+	require.Equal(t, "https://app.example.com/callback", token.RedirectURI())
+
+	// A second call replaces the first
+	token.SetRedirectURI("https://app.example.com/other")
+	require.Equal(t, "https://app.example.com/other", token.RedirectURI())
+
+	// An empty address does not clear what is stored
+	token.SetRedirectURI("")
+	require.Equal(t, "https://app.example.com/other", token.RedirectURI())
+}
+
+// TestOAuthUserToken_RedirectURI_WrongType confirms a non-string stored value reads back without panic.
+func TestOAuthUserToken_RedirectURI_WrongType(t *testing.T) {
+
+	token := OAuthUserToken{Data: map[string]any{oauthUserTokenDataRedirectURI: nil}}
+	require.Empty(t, token.RedirectURI())
+
+	token.Data[oauthUserTokenDataRedirectURI] = []string{"a", "b"}
+	require.NotPanics(t, func() { _ = token.RedirectURI() })
+}
+
+// TestOAuthUserToken_IssuesAccessToken_EmptyScopes confirms blank scopes do not count as a grant of access.
+func TestOAuthUserToken_IssuesAccessToken_EmptyScopes(t *testing.T) {
+
+	require.False(t, OAuthUserToken{}.IssuesAccessToken())
+	require.False(t, OAuthUserToken{Scopes: []string{}}.IssuesAccessToken())
+	require.False(t, OAuthUserToken{Scopes: []string{"", ""}}.IssuesAccessToken())
+	require.True(t, OAuthUserToken{Scopes: []string{"", "read"}}.IssuesAccessToken())
+
+	// A scope of whitespace is not empty, so it counts
+	require.True(t, OAuthUserToken{Scopes: []string{" "}}.IssuesAccessToken())
+}
+
+// TestOAuthUserToken_HasScope_ExactMatch confirms scopes match whole and case-sensitively.
+func TestOAuthUserToken_HasScope_ExactMatch(t *testing.T) {
+
+	token := OAuthUserToken{Scopes: []string{"read", "write:statuses", ""}}
+
+	require.True(t, token.HasScope("read"))
+	require.True(t, token.HasScope("write:statuses"))
+	require.True(t, token.HasScope(""), "an empty scope in the list matches an empty query")
+	require.False(t, token.HasScope("write"))
+	require.False(t, token.HasScope("READ"))
+	require.False(t, token.HasScope("read "))
+	require.False(t, OAuthUserToken{}.HasScope(""))
+}
+
+// TestOAuthUserToken_AccessTokenLifetime confirms a Mastodon app's token never expires and others last an hour.
+func TestOAuthUserToken_AccessTokenLifetime(t *testing.T) {
+	require.Equal(t, time.Hour, OAuthUserToken{}.AccessTokenLifetime())
+	require.Equal(t, time.Duration(0), OAuthUserToken{MastodonApp: true}.AccessTokenLifetime())
+}
+
+// TestOAuthUserToken_IsCodeExpired_Boundaries confirms a code expires only after its lifetime has fully passed.
+func TestOAuthUserToken_IsCodeExpired_Boundaries(t *testing.T) {
+
+	created := time.UnixMilli(1_700_000_000_000)
+	token := OAuthUserToken{}
+	token.CreateDate = created.UnixMilli()
+
+	require.False(t, token.IsCodeExpired(created))
+	require.False(t, token.IsCodeExpired(created.Add(OAuthCodeLifetime)), "the last instant of the lifetime is still valid")
+	require.True(t, token.IsCodeExpired(created.Add(OAuthCodeLifetime+time.Millisecond)))
+	require.False(t, token.IsCodeExpired(created.Add(-time.Hour)), "a clock behind the create date")
+
+	// A token that was never saved has a zero create date, so it is long expired
+	require.True(t, OAuthUserToken{}.IsCodeExpired(created))
+}

@@ -3,10 +3,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"iter"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/id"
@@ -930,4 +933,773 @@ func TestOutbox2_ErrorsCarryNoActivity(t *testing.T) {
 		require.Len(t, reports, 1)
 		requireNoActivity(t, reports[0])
 	})
+}
+
+/******************************************
+ * Untested Paths
+ *
+ * Send and Publish cannot fail at queueDelivery,
+ * because each has already refused an activity with
+ * no actor, which is queueDelivery's only error.
+ ******************************************/
+
+// svcaOutbox2 returns an Outbox2 on example.com, with an Inbox service, on a real MongoDB
+func svcaOutbox2(t *testing.T) (*Outbox2, svcaSession) {
+
+	t.Helper()
+
+	locator := Locator{host: "https://example.com"}
+	service := Outbox2{locator: &locator, host: "https://example.com", inboxService: &Inbox{}}
+
+	return &service, svcaMongo(t)
+}
+
+// svcaSaveOutboxItem stores one OutboxItem for an actor, and returns it
+func svcaSaveOutboxItem(t *testing.T, session data.Session, actorType string, actorID primitive.ObjectID, mutate func(*model.OutboxItem)) model.OutboxItem {
+
+	t.Helper()
+
+	item := model.NewOutboxItem()
+	item.ActorType = actorType
+	item.ActorID = actorID
+	item.URL = "https://example.com/pub/outbox/" + item.ActivityID.Hex()
+	item.Permissions = model.NewAnonymousPermissions()
+
+	if mutate != nil {
+		mutate(&item)
+	}
+
+	require.NoError(t, session.Collection("OutboxItem").Save(&item, "test setup"))
+	return item
+}
+
+// TestOutbox2_Lifecycle verifies that Refresh takes every dependency from the Factory
+func TestOutbox2_Lifecycle(t *testing.T) {
+
+	factory := svcaFactory("social.example")
+	service := NewOutbox2()
+	require.Equal(t, "", service.host)
+
+	service.Refresh(factory)
+	service.Close()
+
+	require.Same(t, factory.Inbox(), service.inboxService)
+	require.Same(t, factory.ActivityStream(), service.activityService)
+	require.Same(t, factory.Follower(), service.followerService)
+	require.Same(t, factory.Circle(), service.circleService)
+	require.Same(t, factory.Privilege(), service.privilegeService)
+	require.Same(t, factory.Identity(), service.identityService)
+	require.Same(t, factory.Rule(), service.ruleService)
+	require.Same(t, factory.EncryptionKey(), service.keyService)
+	require.Same(t, factory.Relay(), service.relayService)
+	require.Same(t, factory.Locator(), service.locator)
+	require.Equal(t, factory.Email(), service.domainEmail)
+	require.Equal(t, factory.Outbox(), service.legacyOutbox)
+	require.Equal(t, factory.ActivityStream(), service.objectCache)
+	require.Equal(t, importedStreamFinder{importItemService: factory.ImportItem(), streamService: factory.Stream()}, service.importedObjects)
+	require.Nil(t, service.queue)
+	require.NotNil(t, service.floodgate)
+	require.NotNil(t, service.getSendLocator)
+	require.Equal(t, "https://social.example", service.host)
+}
+
+// TestOutbox2_NewAndSchema verifies the empty item and the schema that the service hands out
+func TestOutbox2_NewAndSchema(t *testing.T) {
+
+	service := NewOutbox2()
+
+	first := service.New()
+	second := service.New()
+	require.False(t, first.ActivityID.IsZero())
+	require.NotEqual(t, first.ActivityID, second.ActivityID)
+	require.Zero(t, first.CreateDate)
+
+	// The schema reads the fields of an OutboxItem
+	first.ActivityType = vocab.ActivityTypeCreate
+	value, err := service.Schema().Get(&first, "activityType")
+	require.NoError(t, err)
+	require.Equal(t, vocab.ActivityTypeCreate, value)
+}
+
+// TestOutbox2_RangeByActorType verifies that each named range reads only its own actor's outbox
+func TestOutbox2_RangeByActorType(t *testing.T) {
+
+	service, session := svcaOutbox2(t)
+
+	userID := primitive.NewObjectID()
+	streamID := primitive.NewObjectID()
+	searchQueryID := primitive.NewObjectID()
+
+	user := svcaSaveOutboxItem(t, session, model.ActorTypeUser, userID, nil)
+	stream := svcaSaveOutboxItem(t, session, model.ActorTypeStream, streamID, nil)
+	searchQuery := svcaSaveOutboxItem(t, session, model.ActorTypeSearchQuery, searchQueryID, nil)
+	searchDomain := svcaSaveOutboxItem(t, session, model.ActorTypeSearchDomain, primitive.NilObjectID, nil)
+	application := svcaSaveOutboxItem(t, session, model.ActorTypeApplication, primitive.NilObjectID, nil)
+
+	// The same ID under another actor type, and a deleted row, are never returned
+	svcaSaveOutboxItem(t, session, model.ActorTypeStream, userID, nil)
+	svcaSaveOutboxItem(t, session, model.ActorTypeUser, userID, func(item *model.OutboxItem) { item.DeleteDate = 1 })
+
+	// check defines one range, and the single item it must yield
+	check := func(name string, want model.OutboxItem, load func() (iter.Seq[model.OutboxItem], error)) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			items, err := load()
+			require.NoError(t, err)
+			require.Equal(t, []primitive.ObjectID{want.ActivityID}, activityIDs(slices.Collect(items)))
+		})
+	}
+
+	check("RangeByUser", user, func() (iter.Seq[model.OutboxItem], error) { return service.RangeByUser(session, userID) })
+	check("RangeByStream", stream, func() (iter.Seq[model.OutboxItem], error) { return service.RangeByStream(session, streamID) })
+	check("RangeBySearchQuery", searchQuery, func() (iter.Seq[model.OutboxItem], error) {
+		return service.RangeBySearchQuery(session, searchQueryID)
+	})
+	check("RangeBySearchDomain", searchDomain, func() (iter.Seq[model.OutboxItem], error) { return service.RangeBySearchDomain(session) })
+	check("RangeByApplication", application, func() (iter.Seq[model.OutboxItem], error) { return service.RangeByApplication(session) })
+
+	t.Run("options reach the query", func(t *testing.T) {
+		svcaSaveOutboxItem(t, session, model.ActorTypeUser, userID, nil)
+		items, err := service.RangeByUser(session, userID, option.MaxRows(1))
+		require.NoError(t, err)
+		require.Len(t, slices.Collect(items), 1)
+	})
+
+	t.Run("LoadByID needs the actor type and the actor ID to match", func(t *testing.T) {
+		loaded := model.NewOutboxItem()
+		require.NoError(t, service.LoadByID(session, model.ActorTypeStream, streamID, stream.ActivityID, &loaded))
+		require.Equal(t, stream.URL, loaded.URL)
+
+		require.True(t, derp.IsNotFound(service.LoadByID(session, model.ActorTypeUser, streamID, stream.ActivityID, &loaded)))
+		require.True(t, derp.IsNotFound(service.LoadByID(session, model.ActorTypeStream, userID, stream.ActivityID, &loaded)))
+		require.True(t, derp.IsNotFound(service.LoadByID(session, model.ActorTypeStream, streamID, primitive.NilObjectID, &loaded)))
+	})
+
+	t.Run("HasObject is TRUE only for a Create or an Update", func(t *testing.T) {
+		const objectID = "https://example.com/notes/1"
+		actorID := primitive.NewObjectID()
+
+		has, err := service.HasObject(session, model.ActorTypeUser, actorID, objectID)
+		require.NoError(t, err)
+		require.False(t, has)
+
+		svcaSaveOutboxItem(t, session, model.ActorTypeUser, actorID, func(item *model.OutboxItem) {
+			item.ObjectID = objectID
+			item.ActivityType = vocab.ActivityTypeDelete
+		})
+
+		has, err = service.HasObject(session, model.ActorTypeUser, actorID, objectID)
+		require.NoError(t, err)
+		require.False(t, has, "a Delete names the object, and withdraws it")
+
+		svcaSaveOutboxItem(t, session, model.ActorTypeUser, actorID, func(item *model.OutboxItem) {
+			item.ObjectID = objectID
+			item.ActivityType = vocab.ActivityTypeUpdate
+		})
+
+		has, err = service.HasObject(session, model.ActorTypeUser, actorID, objectID)
+		require.NoError(t, err)
+		require.True(t, has)
+
+		has, err = service.HasObject(session, model.ActorTypeStream, actorID, objectID)
+		require.NoError(t, err)
+		require.False(t, has)
+	})
+
+	t.Run("DeleteByActor removes every row of one actor", func(t *testing.T) {
+		require.NoError(t, service.DeleteByActor(session, model.ActorTypeUser, userID))
+
+		items, err := service.RangeByUser(session, userID)
+		require.NoError(t, err)
+		require.Empty(t, slices.Collect(items))
+
+		// The delete is physical, and leaves the other actors alone
+		count, err := session.Collection("OutboxItem").Count(exp.Equal("actorId", userID).AndEqual("actorType", model.ActorTypeUser).AndEqual("deleteDate", 0))
+		require.NoError(t, err)
+		require.Zero(t, count)
+
+		remaining, err := service.RangeByStream(session, streamID)
+		require.NoError(t, err)
+		require.Len(t, slices.Collect(remaining), 1)
+
+		// An actor with no rows is not an error
+		require.NoError(t, service.DeleteByActor(session, model.ActorTypeUser, primitive.NewObjectID()))
+	})
+}
+
+// TestOutbox2_PutUserActivity_Refusals verifies each activity that a User may not publish
+func TestOutbox2_PutUserActivity_Refusals(t *testing.T) {
+
+	outbox2, session, spool := newOutbox2PublishTest(t)
+	userID := primitive.NewObjectID()
+	actorURL := "https://example.com/@" + userID.Hex()
+
+	// checkErr defines one activity that is refused with the given status
+	checkErr := func(name string, activity mapof.Any, wantCode int) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			activityURL, err := outbox2.PutUserActivity(session, userID, svcaDocument(activity))
+			require.Equal(t, wantCode, derp.ErrorCode(err))
+			require.Empty(t, activityURL)
+			require.Empty(t, spool.Drain())
+			require.Zero(t, countOutbox2(t, session))
+		})
+	}
+
+	note := mapof.Any{vocab.PropertyType: vocab.ObjectTypeNote, vocab.PropertyContent: "hello"}
+	to := []any{"https://remote.example/@bob"}
+
+	checkErr("a public activity is not implemented", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeCreate, vocab.PropertyActor: actorURL, vocab.PropertyObject: note,
+		vocab.PropertyTo: []any{vocab.NamespaceActivityStreamsPublic},
+	}, http.StatusNotImplemented)
+
+	checkErr("an activity that is public only in cc is not implemented", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeCreate, vocab.PropertyActor: actorURL, vocab.PropertyObject: note,
+		vocab.PropertyTo: to, vocab.PropertyCC: []any{"as:Public"},
+	}, http.StatusNotImplemented)
+
+	checkErr("an activity with no actor is a bad request", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeCreate, vocab.PropertyObject: note, vocab.PropertyTo: to,
+	}, http.StatusBadRequest)
+
+	checkErr("an actor on another host is a bad request", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeCreate, vocab.PropertyActor: "https://evil.example/@" + userID.Hex(), vocab.PropertyObject: note, vocab.PropertyTo: to,
+	}, http.StatusBadRequest)
+
+	checkErr("an actor named by username is refused", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeCreate, vocab.PropertyActor: "https://example.com/@alice", vocab.PropertyObject: note, vocab.PropertyTo: to,
+	}, http.StatusInternalServerError)
+
+	checkErr("an actor URL with a path after the ID is refused", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeCreate, vocab.PropertyActor: actorURL + "/pub/followers", vocab.PropertyObject: note, vocab.PropertyTo: to,
+	}, http.StatusInternalServerError)
+
+	checkErr("another User on this host is forbidden", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeCreate, vocab.PropertyActor: "https://example.com/@" + primitive.NewObjectID().Hex(), vocab.PropertyObject: note, vocab.PropertyTo: to,
+	}, http.StatusForbidden)
+
+	checkErr("an Undo of another actor's activity is forbidden", mapof.Any{
+		vocab.PropertyType: vocab.ActivityTypeUndo, vocab.PropertyActor: actorURL, vocab.PropertyTo: to,
+		vocab.PropertyObject: mapof.Any{vocab.PropertyType: vocab.ActivityTypeLike, vocab.PropertyActor: "https://remote.example/@bob"},
+	}, http.StatusForbidden)
+}
+
+// TestOutbox2_PutUserActivity_Loopback verifies what is written to the actor's own inbox, and when
+func TestOutbox2_PutUserActivity_Loopback(t *testing.T) {
+
+	service, session := svcaOutbox2(t)
+	userID := primitive.NewObjectID()
+	actorURL := "https://example.com/@" + userID.Hex()
+
+	// selfAddressed returns a private activity that names its own actor as a recipient
+	selfAddressed := func() streams.Document {
+		return svcaDocument(mapof.Any{
+			vocab.AtContext:         vocab.ContextTypeActivityStreams,
+			vocab.PropertyType:      vocab.ActivityTypeCreate,
+			vocab.PropertyActor:     actorURL,
+			vocab.PropertyTo:        []any{actorURL},
+			vocab.PropertyContext:   "https://example.com/contexts/1",
+			vocab.PropertyPublished: "2026-11-01T09:00:00Z",
+			vocab.PropertyObject: mapof.Any{
+				vocab.PropertyID:        "https://example.com/objects/1",
+				vocab.PropertyType:      "KeyPackage",
+				vocab.PropertyMediaType: "message/mls",
+			},
+		})
+	}
+
+	countInbox := func() int64 {
+		count, err := session.Collection("Inbox").Count(exp.Equal("userId", userID))
+		require.NoError(t, err)
+		return count
+	}
+
+	t.Run("an activity addressed to its own actor is stored in that actor's inbox", func(t *testing.T) {
+
+		activityURL, err := service.PutUserActivity(session, userID, selfAddressed())
+		require.NoError(t, err)
+		require.Equal(t, []string{"Delivery:FanOut"}, session.taskNames())
+
+		inboxActivity := model.NewInboxActivity()
+		require.NoError(t, session.Collection("Inbox").Load(exp.Equal("userId", userID), &inboxActivity))
+		require.Equal(t, activityURL, inboxActivity.ActivityID)
+		require.Equal(t, actorURL, inboxActivity.ActorID)
+		require.Equal(t, "https://example.com/contexts/1", inboxActivity.Context)
+		require.Equal(t, vocab.ActivityTypeCreate, inboxActivity.ActivityType)
+		require.Equal(t, "KeyPackage", inboxActivity.ObjectType)
+		require.Equal(t, "https://example.com/objects/1", inboxActivity.ObjectID)
+		require.Equal(t, "message/mls", inboxActivity.MediaType)
+		require.False(t, inboxActivity.IsPublic)
+		require.Equal(t, time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC).UnixMilli(), inboxActivity.PublishedDate)
+		require.InDelta(t, time.Now().UnixMilli(), inboxActivity.ReceivedDate, 60000)
+		require.Equal(t, activityURL, inboxActivity.RawActivity[vocab.PropertyID])
+	})
+
+	t.Run("an activity addressed to someone else is not", func(t *testing.T) {
+		before := countInbox()
+		activity := selfAddressed()
+		activity.SetProperty(vocab.PropertyTo, []any{"https://remote.example/@bob"})
+
+		_, err := service.PutUserActivity(session, userID, activity)
+		require.NoError(t, err)
+		require.Equal(t, before, countInbox())
+	})
+
+	t.Run("a failed inbox write fails the request, after the outbox row is stored", func(t *testing.T) {
+		before := countOutbox2(t, session)
+		session.drainTasks()
+		session.fail("Inbox.Save")
+		defer session.heal()
+
+		activityURL, err := service.PutUserActivity(session, userID, selfAddressed())
+		svcaRequireFault(t, err)
+		require.Equal(t, "service.Outbox2.PutUserActivity", derp.Location(err))
+		require.Empty(t, activityURL)
+
+		// Only the transaction around the request removes the row and its queued delivery
+		require.Equal(t, before+1, countOutbox2(t, session))
+		require.Equal(t, []string{"Delivery:FanOut"}, session.taskNames())
+	})
+
+	t.Run("a failed outbox write stores and queues nothing", func(t *testing.T) {
+		before := countOutbox2(t, session)
+		session.drainTasks()
+		session.fail("OutboxItem.Save")
+		defer session.heal()
+
+		_, err := service.PutUserActivity(session, userID, selfAddressed())
+		svcaRequireFault(t, err)
+		require.Equal(t, "Publishing activity", derp.Message(err))
+		require.Empty(t, session.taskNames())
+
+		session.heal()
+		require.Equal(t, before, countOutbox2(t, session))
+	})
+}
+
+// TestOutbox2_Publish_OnceByURL verifies against a real MongoDB that a carried-in id is published once
+func TestOutbox2_Publish_OnceByURL(t *testing.T) {
+
+	service, session := svcaOutbox2(t)
+	userID := primitive.NewObjectID()
+	actorURL := "https://example.com/@" + userID.Hex()
+	const likeURL = "https://example.com/likes/1"
+
+	like := func() streams.Document {
+		return svcaDocument(mapof.Any{
+			vocab.PropertyID:     likeURL,
+			vocab.PropertyType:   vocab.ActivityTypeLike,
+			vocab.PropertyActor:  actorURL,
+			vocab.PropertyTo:     []any{"https://remote.example/@bob"},
+			vocab.PropertyObject: "https://remote.example/notes/1",
+		})
+	}
+
+	first, err := service.Publish(session, model.ActorTypeUser, userID, like(), model.NewPermissions())
+	require.NoError(t, err)
+	require.Equal(t, likeURL, first)
+	require.Equal(t, []string{"Delivery:FanOut"}, session.taskNames())
+
+	// The stored row describes the Like
+	item := model.NewOutboxItem()
+	require.NoError(t, service.Load(session, exp.Equal("url", likeURL), &item))
+	require.Equal(t, vocab.ActivityTypeLike, item.ActivityType)
+	require.Equal(t, "https://remote.example/notes/1", item.ObjectID)
+	require.Equal(t, []string{"https://remote.example/@bob"}, []string(item.Recipients))
+	require.Empty(t, item.Permissions)
+
+	// A second publish of the same id returns it, and stores and sends nothing
+	second, err := service.Publish(session, model.ActorTypeStream, primitive.NewObjectID(), like(), model.NewAnonymousPermissions())
+	require.NoError(t, err)
+	require.Equal(t, likeURL, second)
+	require.Empty(t, session.taskNames())
+	require.Equal(t, int64(1), countOutbox2(t, session))
+
+	// This looks wrong: a deleted row with the same URL also counts as published, because the lookup skips notDeleted
+	deletedURL := "https://example.com/likes/deleted"
+	svcaSaveOutboxItem(t, session, model.ActorTypeUser, userID, func(item *model.OutboxItem) {
+		item.URL = deletedURL
+		item.DeleteDate = 1
+	})
+
+	again := like()
+	again.SetProperty(vocab.PropertyID, deletedURL)
+	third, err := service.Publish(session, model.ActorTypeUser, userID, again, model.NewPermissions())
+	require.NoError(t, err)
+	require.Equal(t, deletedURL, third)
+	require.Empty(t, session.taskNames())
+
+	t.Run("a failed lookup stores nothing", func(t *testing.T) {
+		session.fail("OutboxItem.Count")
+		defer session.heal()
+		activityURL, err := service.Publish(session, model.ActorTypeUser, userID, like(), model.NewPermissions())
+		svcaRequireFault(t, err)
+		require.Equal(t, "Checking for a published activity", derp.Message(err))
+		require.Empty(t, activityURL)
+		require.Empty(t, session.taskNames())
+	})
+
+	t.Run("a failed save queues nothing", func(t *testing.T) {
+		session.fail("OutboxItem.Save")
+		defer session.heal()
+		activity := like()
+		activity.SetProperty(vocab.PropertyID, "")
+		activityURL, err := service.Publish(session, model.ActorTypeUser, userID, activity, model.NewPermissions())
+		svcaRequireFault(t, err)
+		require.Equal(t, "Saving Outbox2 activity", derp.Message(err))
+		require.Empty(t, activityURL)
+		require.Empty(t, session.taskNames())
+	})
+}
+
+// TestOutbox2_Send_QueuesTheActivityAsGiven verifies the task that a record-less send queues
+func TestOutbox2_Send_QueuesTheActivityAsGiven(t *testing.T) {
+
+	session := svcaMemory(t)
+	service := Outbox2{host: "https://example.com:8443"}
+
+	activity := mapof.Any{
+		vocab.PropertyID:     "https://example.com/@alice#updates/1",
+		vocab.PropertyType:   vocab.ActivityTypeUpdate,
+		vocab.PropertyActor:  mapof.Any{vocab.PropertyID: "https://example.com/@alice", vocab.PropertyType: vocab.ActorTypePerson},
+		vocab.PropertyBCC:    []any{"https://remote.example/@carol"},
+		vocab.PropertyObject: mapof.Any{vocab.PropertyID: "https://example.com/@alice"},
+	}
+
+	require.NoError(t, service.Send(session, activity))
+
+	tasks := session.drainTasks()
+	require.Len(t, tasks, 1)
+	require.Equal(t, delivery.TaskFanOut, tasks[0].Name)
+	require.Equal(t, "example.com", tasks[0].Arguments["hostname"], "the port is dropped from the routing hostname")
+	require.Equal(t, "https://example.com/@alice", tasks[0].Arguments["actor"], "an embedded actor is named by its id")
+	require.EqualValues(t, activity, tasks[0].Arguments["activity"], "blind recipients travel with the task")
+
+	// Nothing is stored
+	require.Zero(t, countOutbox2(t, session))
+
+	// checkErr defines one activity that Send refuses
+	checkErr := func(name string, activity mapof.Any) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			err := service.Send(session, activity)
+			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+			require.Equal(t, "service.Outbox2.Send", derp.Location(err))
+			require.Empty(t, session.drainTasks())
+		})
+	}
+
+	checkErr("a nil activity", nil)
+	checkErr("an empty activity", mapof.Any{})
+	checkErr("an empty actor", mapof.Any{vocab.PropertyActor: ""})
+	checkErr("an embedded actor with no id", mapof.Any{vocab.PropertyActor: mapof.Any{vocab.PropertyType: vocab.ActorTypePerson}})
+	checkErr("an actor that is a number", mapof.Any{vocab.PropertyActor: 42})
+}
+
+// TestOutbox2_PagingSummary_ShrinkingOutbox verifies that an outbox that shrank after it was counted pages from the start
+func TestOutbox2_PagingSummary_ShrinkingOutbox(t *testing.T) {
+
+	service, session := svcaOutbox2(t)
+	userID := primitive.NewObjectID()
+	anonymous := model.NewAnonymousPermissions()
+
+	for range 2 {
+		svcaSaveOutboxItem(t, session, model.ActorTypeUser, userID, nil)
+	}
+
+	// The count says ten, which leaves two on the last page, and only two rows are left to read
+	session.countAs("OutboxItem", 10)
+
+	totalItems, lastPageDate, err := service.PagingSummary(session, model.ActorTypeUser, userID, anonymous, "", 4)
+	require.NoError(t, err)
+	require.Equal(t, int64(10), totalItems, "the stale count is still reported")
+	require.Equal(t, int64(math.MaxInt64), lastPageDate)
+
+	// A huge count with a tiny page never overflows the last page's size
+	session.countAs("OutboxItem", math.MaxInt64)
+	totalItems, lastPageDate, err = service.PagingSummary(session, model.ActorTypeUser, userID, anonymous, "https://remote.example/@bob", 1)
+	require.NoError(t, err)
+	require.Equal(t, int64(math.MaxInt64), totalItems)
+	require.NotEqual(t, int64(math.MaxInt64), lastPageDate)
+}
+
+// TestOutbox2_DatabaseErrors verifies that each database failure is wrapped and returned
+func TestOutbox2_DatabaseErrors(t *testing.T) {
+
+	service := Outbox2{}
+	actorID := primitive.NewObjectID()
+	anonymous := model.NewAnonymousPermissions()
+
+	// checkErr defines one call that must report the failed method, from the named location
+	checkErr := func(name string, fault string, wantLocation string, call func(session svcaSession) error) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			err := call(svcaMemory(t).fail(fault))
+			svcaRequireFault(t, err)
+			require.Equal(t, wantLocation, derp.Location(err))
+		})
+	}
+
+	checkErr("Count returns a failed count", "OutboxItem.Count", "service.svcaSession", func(session svcaSession) error {
+		_, err := service.Count(session, exp.All())
+		return err
+	})
+
+	checkErr("Query returns a failed query", "OutboxItem.Query", "service.svcaSession", func(session svcaSession) error {
+		result, err := service.Query(session, exp.All())
+		require.Empty(t, result)
+		return err
+	})
+
+	checkErr("Range wraps a failed iterator", "OutboxItem.Iterator", "service.Outbox2.Range", func(session svcaSession) error {
+		result, err := service.RangeByUser(session, actorID)
+		require.Nil(t, result)
+		return err
+	})
+
+	checkErr("Load wraps a failed load", "OutboxItem.Load", "service.Outbox2.Load", func(session svcaSession) error {
+		item := model.NewOutboxItem()
+		return service.LoadByID(session, model.ActorTypeUser, actorID, item.ActivityID, &item)
+	})
+
+	checkErr("Save wraps a failed save", "OutboxItem.Save", "service.Outbox2.Save", func(session svcaSession) error {
+		item := model.NewOutboxItem()
+		return service.Save(session, &item, "test")
+	})
+
+	checkErr("Delete wraps a failed delete", "OutboxItem.HardDelete", "service.Outbox2.Delete", func(session svcaSession) error {
+		item := model.NewOutboxItem()
+		return service.Delete(session, &item, "test")
+	})
+
+	checkErr("QueryByParentAndDate wraps a failed query", "OutboxItem.Query", "service.Outbox2.QueryByParentAndDate", func(session svcaSession) error {
+		result, err := service.QueryByParentAndDate(session, model.ActorTypeUser, actorID, anonymous, "", math.MaxInt64, 10)
+		require.Nil(t, result)
+		return err
+	})
+
+	checkErr("CountByParent wraps a failed count", "OutboxItem.Count", "service.Outbox2.CountByParent", func(session svcaSession) error {
+		count, err := service.CountByParent(session, model.ActorTypeUser, actorID, anonymous, "")
+		require.Zero(t, count)
+		return err
+	})
+
+	checkErr("PagingSummary wraps a failed count", "OutboxItem.Count", "service.Outbox2.PagingSummary", func(session svcaSession) error {
+		_, _, err := service.PagingSummary(session, model.ActorTypeUser, actorID, anonymous, "", 10)
+		return err
+	})
+
+	checkErr("PagingSummary wraps a failed query for the oldest items", "OutboxItem.Query", "service.Outbox2.PagingSummary", func(session svcaSession) error {
+		totalItems, lastPageDate, err := service.PagingSummary(session.countAs("OutboxItem", 25), model.ActorTypeUser, actorID, anonymous, "", 10)
+		require.Zero(t, totalItems)
+		require.Zero(t, lastPageDate)
+		return err
+	})
+
+	checkErr("HasObject wraps a failed count", "OutboxItem.Count", "service.Outbox2.HasObject", func(session svcaSession) error {
+		has, err := service.HasObject(session, model.ActorTypeUser, actorID, "https://example.com/notes/1")
+		require.False(t, has)
+		return err
+	})
+
+	checkErr("RemoveByObjectID wraps a failed iterator", "OutboxItem.Iterator", "service.Outbox2.RemoveByObjectID", func(session svcaSession) error {
+		return service.RemoveByObjectID(session, model.ActorTypeUser, actorID, "https://example.com/notes/1")
+	})
+
+	checkErr("removeByActivityURL wraps a failed iterator", "OutboxItem.Iterator", "service.Outbox2.removeByActivityURL", func(session svcaSession) error {
+		return service.removeByActivityURL(session, model.ActorTypeUser, actorID, "https://example.com/activities/1")
+	})
+
+	checkErr("DeleteByActor wraps a failed iterator", "OutboxItem.Iterator", "service.Outbox2.DeleteByActor", func(session svcaSession) error {
+		return service.DeleteByActor(session, model.ActorTypeUser, actorID)
+	})
+
+	t.Run("an empty object or URL removes nothing, and reads nothing", func(t *testing.T) {
+		session := svcaMemory(t).fail("OutboxItem.Iterator")
+		require.NoError(t, service.RemoveByObjectID(session, model.ActorTypeUser, actorID, ""))
+		require.NoError(t, service.removeByActivityURL(session, model.ActorTypeUser, actorID, ""))
+	})
+
+	t.Run("a caller with no permissions reads nothing", func(t *testing.T) {
+		session := svcaMemory(t).fail("OutboxItem.Query", "OutboxItem.Count")
+
+		result, err := service.QueryByParentAndDate(session, model.ActorTypeUser, actorID, nil, "https://remote.example/@bob", math.MaxInt64, 10)
+		require.NoError(t, err)
+		require.Empty(t, result)
+		require.NotNil(t, result)
+
+		count, err := service.CountByParent(session, model.ActorTypeUser, actorID, model.NewPermissions(), "https://remote.example/@bob")
+		require.NoError(t, err)
+		require.Zero(t, count)
+	})
+
+	t.Run("a failed delete stops removeAll", func(t *testing.T) {
+		session := svcaMongo(t)
+		const objectID = "https://example.com/notes/1"
+		svcaSaveOutboxItem(t, session, model.ActorTypeUser, actorID, func(item *model.OutboxItem) { item.ObjectID = objectID })
+
+		err := service.RemoveByObjectID(session.fail("OutboxItem.HardDelete"), model.ActorTypeUser, actorID, objectID)
+		svcaRequireFault(t, err)
+		require.Equal(t, "service.Outbox2.removeAll", derp.Location(err))
+	})
+
+	t.Run("DeleteByActor reports a failed delete, and still succeeds", func(t *testing.T) {
+		session := svcaMongo(t)
+		svcaSaveOutboxItem(t, session, model.ActorTypeUser, actorID, nil)
+		svcaSaveOutboxItem(t, session, model.ActorTypeUser, actorID, nil)
+
+		// This looks wrong: the caller is told the outbox is empty while both rows remain
+		require.NoError(t, service.DeleteByActor(session.fail("OutboxItem.HardDelete"), model.ActorTypeUser, actorID))
+
+		session.heal()
+		count, err := service.Count(session, exp.Equal("actorId", actorID))
+		require.NoError(t, err)
+		require.Equal(t, int64(2), count)
+	})
+}
+
+// TestVisibleCriteria verifies which rows an unsigned and a signed caller may read
+func TestVisibleCriteria(t *testing.T) {
+
+	actorID := primitive.NewObjectID()
+	groupID := primitive.NewObjectID()
+	const signer = "https://remote.example/@bob"
+
+	// match reports whether a row with the given values satisfies the criteria
+	match := func(criteria exp.Expression, row map[string]any) bool {
+		return criteria.Match(func(predicate exp.Predicate) bool {
+
+			value, exists := row[predicate.Field]
+
+			if !exists {
+				return false
+			}
+
+			if predicate.Operator == exp.OperatorIn {
+				return slices.Contains(predicate.Value.(model.Permissions), value.(primitive.ObjectID))
+			}
+
+			return value == predicate.Value
+		})
+	}
+
+	row := func(extra map[string]any) map[string]any {
+		result := map[string]any{"actorType": model.ActorTypeUser, "actorId": actorID}
+		for key, value := range extra {
+			result[key] = value
+		}
+		return result
+	}
+
+	unsigned := visibleCriteria(model.ActorTypeUser, actorID, model.Permissions{groupID}, "")
+	signed := visibleCriteria(model.ActorTypeUser, actorID, model.Permissions{groupID}, signer)
+
+	require.True(t, match(unsigned, row(map[string]any{"permissions": groupID})))
+	require.False(t, match(unsigned, row(map[string]any{"permissions": primitive.NewObjectID()})))
+	require.False(t, match(unsigned, row(map[string]any{"recipients": signer})), "an unsigned caller is no recipient")
+	require.False(t, match(unsigned, map[string]any{"actorType": model.ActorTypeStream, "actorId": actorID, "permissions": groupID}))
+
+	require.True(t, match(signed, row(map[string]any{"permissions": groupID})))
+	require.True(t, match(signed, row(map[string]any{"recipients": signer})))
+	require.True(t, match(signed, row(map[string]any{"activity.actor": signer})))
+	require.False(t, match(signed, row(map[string]any{"recipients": signer + "/followers"})), "only an exact match counts")
+	require.False(t, match(signed, map[string]any{"actorType": model.ActorTypeUser, "actorId": primitive.NewObjectID(), "recipients": signer}))
+}
+
+// FuzzLastPageSize verifies that the last page is never empty, and never larger than a page
+func FuzzLastPageSize(f *testing.F) {
+
+	f.Add(int64(0), 10)
+	f.Add(int64(7), 3)
+	f.Add(int64(9), 3)
+	f.Add(int64(math.MaxInt64), 1)
+	f.Add(int64(math.MinInt64), math.MinInt)
+	f.Add(int64(1), math.MaxInt)
+	f.Add(int64(-1), 0)
+
+	f.Fuzz(func(t *testing.T, totalItems int64, pageSize int) {
+
+		result := lastPageSize(totalItems, pageSize)
+
+		if totalItems < 1 || pageSize < 1 {
+			require.Zero(t, result)
+			return
+		}
+
+		require.GreaterOrEqual(t, result, int64(1))
+		require.LessOrEqual(t, result, int64(pageSize))
+		require.LessOrEqual(t, result, totalItems)
+		require.Zero(t, (totalItems-result)%int64(pageSize), "the pages before the last are all full")
+	})
+}
+
+// FuzzRequireUndoActorMatches verifies that only an Undo is ever refused, and never with a panic
+func FuzzRequireUndoActorMatches(f *testing.F) {
+
+	f.Add("Undo", "https://example.com/@alice", "https://example.com/@alice")
+	f.Add("Undo", "https://example.com/@alice", "https://remote.example/@bob")
+	f.Add("Undo", "", "")
+	f.Add("Create", "", "https://remote.example/@bob")
+	f.Add("undo", "a", "b")
+	f.Add("\xff", "\x00", "")
+
+	f.Fuzz(func(t *testing.T, activityType string, actor string, objectActor string) {
+
+		activity := svcaDocument(map[string]any{
+			vocab.PropertyType:   activityType,
+			vocab.PropertyActor:  actor,
+			vocab.PropertyObject: map[string]any{vocab.PropertyType: vocab.ActivityTypeLike, vocab.PropertyActor: objectActor},
+		})
+
+		err := requireUndoActorMatches(activity)
+
+		if activityType != vocab.ActivityTypeUndo {
+			require.NoError(t, err)
+			return
+		}
+
+		// An Undo passes only when both actors are the same, and not empty
+		if (actor != "") && (actor == objectActor) {
+			require.NoError(t, err)
+			return
+		}
+
+		require.True(t, derp.IsForbidden(err))
+	})
+}
+
+// TestOutbox2_Publish_NoURLForActorType verifies that an actor type with no outbox route stores and sends nothing
+func TestOutbox2_Publish_NoURLForActorType(t *testing.T) {
+
+	// TestOutbox2_Publish_UnknownActorType sends no actor, so it is refused before a URL is minted
+	outbox2, session, spool := newOutbox2PublishTest(t)
+
+	for _, actorType := range []string{"Unknown", "", "user", model.ActorTypeUser + " "} {
+
+		activity := svcaDocument(mapof.Any{
+			vocab.PropertyType:  vocab.ActivityTypeCreate,
+			vocab.PropertyActor: "https://example.com/@someone",
+		})
+
+		activityURL, err := outbox2.Publish(session, actorType, primitive.NewObjectID(), activity, model.NewPermissions())
+		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err), "actor type %q", actorType)
+		require.Equal(t, "Cannot mint an activity URL for this actor type", derp.Message(err))
+		require.Empty(t, activityURL)
+		require.Empty(t, activity.ID(), "the activity is not stamped")
+	}
+
+	require.Zero(t, countOutbox2(t, session))
+	require.Empty(t, spool.Drain())
+
+	// The server's own actors mint a URL with no actor ID in it
+	for actorType, prefix := range map[string]string{
+		model.ActorTypeApplication:  "https://example.com/@application/pub/outbox/",
+		model.ActorTypeSearchDomain: "https://example.com/@search/pub/outbox/",
+	} {
+		activity := svcaDocument(mapof.Any{vocab.PropertyType: vocab.ActivityTypeFollow, vocab.PropertyActor: "https://example.com/@application"})
+		activityURL, err := outbox2.Publish(session, actorType, primitive.NilObjectID, activity, model.NewPermissions())
+		require.NoError(t, err)
+		require.True(t, strings.HasPrefix(activityURL, prefix), activityURL)
+	}
 }

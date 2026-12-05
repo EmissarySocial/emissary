@@ -67,3 +67,46 @@ func TestGetEmptyList(t *testing.T) {
 		require.JSONEq(t, `[]`, recorder.Body.String(), path)
 	}
 }
+
+// TestAPINotFound_Bytes pins the exact response for every method, with no router in front
+func TestAPINotFound_Bytes(t *testing.T) {
+
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		recorder := httptest.NewRecorder()
+		ctx := echo.New().NewContext(httptest.NewRequest(method, "/api/v9/nothing?x=%ff", nil), recorder)
+
+		// The handler writes the 404 itself and returns nil, so errorHandler never reports it
+		require.NoError(t, APINotFound(ctx), method)
+		require.Equal(t, http.StatusNotFound, recorder.Code, method)
+		require.Equal(t, "application/json", recorder.Header().Get(echo.HeaderContentType), method)
+		require.Equal(t, "{\"error\":\"Not found\"}\n", recorder.Body.String(), method)
+	}
+}
+
+// TestAPINotFound_WildcardDepth pins which paths the "/api/**" route claims
+func TestAPINotFound_WildcardDepth(t *testing.T) {
+
+	e := echo.New()
+	e.GET("/api/**", APINotFound)
+
+	// check requests one path and compares the status
+	check := func(path string, expected int) {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, expected, recorder.Code, path)
+	}
+
+	check("/api/v1", http.StatusNotFound)
+	check("/api/v1/a/b/c/d/e/f", http.StatusNotFound)
+	check("/api/", http.StatusNotFound)
+	check("/api/%00", http.StatusNotFound)
+
+	// Each of these is echo's own 404, with echo's body, because the route does not match
+	for _, path := range []string{"/api", "/apix", "/API/v1"} {
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, http.StatusNotFound, recorder.Code, path)
+		require.JSONEq(t, `{"message":"Not Found"}`, recorder.Body.String(), path)
+	}
+}

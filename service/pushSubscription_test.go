@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -408,4 +410,389 @@ func TestPushSubscription_GrantScoping_RefusesEmptyGrant(t *testing.T) {
 	require.NotNil(t, service.LoadByOAuthUserToken(session, userID, primitive.NilObjectID, &sub))
 
 	require.Len(t, store.records, 1, "the browser subscription must be untouched")
+}
+
+/******************************************
+ * Against a real MongoDB
+ *
+ * The tests above run on a fake whose "race" seeds
+ * the winner before Upsert loads, so they never
+ * reach upsertOntoRaceWinner.  These lose the race
+ * for real: the first load misses the winner, and
+ * the first save answers with a duplicate key.
+ ******************************************/
+
+// svcaSaveSub stores a PushSubscription for a User straight into the collection
+func svcaSaveSub(t *testing.T, session data.Session, userID primitive.ObjectID, endpoint string, grantID primitive.ObjectID) model.PushSubscription {
+
+	t.Helper()
+
+	sub := model.NewPushSubscription()
+	sub.UserID = userID
+	sub.Endpoint = endpoint
+	sub.P256DH = "stored-p256dh"
+	sub.Auth = "stored-auth"
+	sub.OAuthUserTokenID = grantID
+	require.NoError(t, session.Collection("PushSubscription").Save(&sub, "test setup"))
+
+	return sub
+}
+
+// svcaSubEndpoints returns the endpoint of each PushSubscription, in the order given
+func svcaSubEndpoints(subs []model.PushSubscription) []string {
+
+	result := make([]string, 0, len(subs))
+
+	for _, sub := range subs {
+		result = append(result, sub.Endpoint)
+	}
+
+	return result
+}
+
+// TestPushSubscription_Lifecycle verifies that the lifecycle methods do nothing
+func TestPushSubscription_Lifecycle(t *testing.T) {
+
+	service := NewPushSubscription()
+	service.Refresh(nil)
+	service.Close()
+
+	require.Equal(t, PushSubscription{}, service)
+}
+
+// TestPushSubscription_Mongo_Queries runs every read and delete against a real MongoDB
+func TestPushSubscription_Mongo_Queries(t *testing.T) {
+
+	session := svcaMongo(t)
+	service := NewPushSubscription()
+
+	alice := primitive.NewObjectID()
+	bob := primitive.NewObjectID()
+	grant := primitive.NewObjectID()
+
+	const browser = "https://push.example.test/alice-browser"
+	const phone = "https://push.example.test/alice-phone"
+	const other = "https://push.example.test/bob"
+
+	// Upsert stores every field it is given
+	require.NoError(t, service.Upsert(session, alice, browser, "p256dh", "auth", "agent/1.0", model.PushSubscriptionFormatWeb, primitive.NilObjectID))
+	require.NoError(t, service.ReplaceForOAuthUserToken(session, alice, grant, phone, "phone-p256dh", "phone-auth"))
+	require.NoError(t, service.Upsert(session, bob, other, "p256dh", "auth", "", "", primitive.NilObjectID))
+
+	loaded := model.NewPushSubscription()
+	require.NoError(t, service.LoadByEndpoint(session, browser, &loaded))
+	require.Equal(t, alice, loaded.UserID)
+	require.Equal(t, "p256dh", loaded.P256DH)
+	require.Equal(t, "auth", loaded.Auth)
+	require.Equal(t, "agent/1.0", loaded.UserAgent)
+	require.Equal(t, model.PushSubscriptionFormatWeb, loaded.Format)
+	require.True(t, loaded.OAuthUserTokenID.IsZero())
+
+	// A grant's subscription is mobile, and has no user agent
+	byGrant := model.NewPushSubscription()
+	require.NoError(t, service.LoadByOAuthUserToken(session, alice, grant, &byGrant))
+	require.Equal(t, phone, byGrant.Endpoint)
+	require.Equal(t, model.PushSubscriptionFormatMobile, byGrant.Format)
+	require.Empty(t, byGrant.UserAgent)
+
+	// Another User cannot load it through the same grant
+	err := service.LoadByOAuthUserToken(session, bob, grant, &byGrant)
+	require.True(t, derp.IsNotFound(err))
+
+	// Count, Query, List and Range agree
+	count, err := service.Count(session, exp.Equal("userId", alice))
+	require.NoError(t, err)
+	require.Equal(t, int64(2), count)
+
+	queried, err := service.Query(session, exp.Equal("userId", alice), option.SortAsc("endpoint"))
+	require.NoError(t, err)
+	require.Equal(t, []string{browser, phone}, svcaSubEndpoints(queried))
+
+	iterator, err := service.List(session, exp.All())
+	require.NoError(t, err)
+	require.Equal(t, 3, iterator.Count())
+	require.NoError(t, iterator.Close())
+
+	ranged, err := service.Range(session, exp.Equal("userId", bob))
+	require.NoError(t, err)
+	require.Equal(t, []string{other}, svcaSubEndpoints(slices.Collect(ranged)))
+
+	mine, err := service.RangeByUserID(session, alice)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{browser, phone}, svcaSubEndpoints(slices.Collect(mine)))
+
+	// A range that stops early yields only what was asked for
+	early, err := service.RangeByUserID(session, alice)
+	require.NoError(t, err)
+	seen := 0
+	for range early {
+		seen++
+		break
+	}
+	require.Equal(t, 1, seen)
+
+	// Replacing a grant's endpoint removes its old one, and leaves the browser
+	const newPhone = "https://push.example.test/alice-new-phone"
+	require.NoError(t, service.ReplaceForOAuthUserToken(session, alice, grant, newPhone, "p", "a"))
+	err = service.LoadByEndpoint(session, phone, &loaded)
+	require.True(t, derp.IsNotFound(err))
+	require.NoError(t, service.LoadByEndpoint(session, browser, &loaded))
+
+	// DeleteByOAuthUserToken removes only the grant's subscription
+	require.NoError(t, service.DeleteByOAuthUserToken(session, alice, grant, "test"))
+	err = service.LoadByEndpoint(session, newPhone, &loaded)
+	require.True(t, derp.IsNotFound(err))
+
+	// Delete removes one record for good
+	require.NoError(t, service.LoadByEndpoint(session, browser, &loaded))
+	require.NoError(t, service.Delete(session, &loaded, "test"))
+	raw, err := session.Collection("PushSubscription").Count(exp.Equal("_id", loaded.PushSubscriptionID))
+	require.NoError(t, err)
+	require.Zero(t, raw, "the delete is physical")
+
+	// DeleteByEndpoint is idempotent
+	require.NoError(t, service.DeleteByEndpoint(session, other, "gone"))
+	require.NoError(t, service.DeleteByEndpoint(session, other, "gone"))
+	require.NoError(t, service.DeleteByEndpoint(session, "", "gone"))
+
+	// DeleteByUserID removes all of one User's subscriptions
+	svcaSaveSub(t, session, alice, "https://push.example.test/a1", primitive.NilObjectID)
+	svcaSaveSub(t, session, alice, "https://push.example.test/a2", primitive.NilObjectID)
+	keep := svcaSaveSub(t, session, bob, "https://push.example.test/b1", primitive.NilObjectID)
+	require.NoError(t, service.DeleteByUserID(session, alice, "account closed"))
+
+	remaining, err := service.Query(session, exp.All())
+	require.NoError(t, err)
+	require.Equal(t, []string{keep.Endpoint}, svcaSubEndpoints(remaining))
+}
+
+// TestPushSubscription_Mongo_OwnershipRule verifies against a real MongoDB that an endpoint never changes owner
+func TestPushSubscription_Mongo_OwnershipRule(t *testing.T) {
+
+	session := svcaMongo(t)
+	service := NewPushSubscription()
+
+	victim := primitive.NewObjectID()
+	attacker := primitive.NewObjectID()
+	const endpoint = "https://push.example.test/victim"
+
+	stored := svcaSaveSub(t, session, victim, endpoint, primitive.NilObjectID)
+
+	err := service.Upsert(session, attacker, endpoint, "attacker", "attacker", "", model.PushSubscriptionFormatWeb, primitive.NilObjectID)
+	require.Equal(t, http.StatusConflict, derp.ErrorCode(err))
+	require.Equal(t, "service.PushSubscription.Upsert", derp.Location(err))
+
+	// The mobile path wraps the same refusal
+	err = service.ReplaceForOAuthUserToken(session, attacker, primitive.NewObjectID(), endpoint, "attacker", "attacker")
+	require.Error(t, err)
+	require.True(t, derp.IsConflict(err))
+
+	loaded := model.NewPushSubscription()
+	require.NoError(t, service.LoadByEndpoint(session, endpoint, &loaded))
+	require.Equal(t, victim, loaded.UserID)
+	require.Equal(t, stored.PushSubscriptionID, loaded.PushSubscriptionID)
+	require.Equal(t, "stored-p256dh", loaded.P256DH)
+
+	// The owner refreshes the same record in place
+	require.NoError(t, service.Upsert(session, victim, endpoint, "fresh", "fresh", "agent", model.PushSubscriptionFormatWeb, primitive.NilObjectID))
+	require.NoError(t, service.LoadByEndpoint(session, endpoint, &loaded))
+	require.Equal(t, stored.PushSubscriptionID, loaded.PushSubscriptionID)
+	require.Equal(t, "fresh", loaded.P256DH)
+}
+
+// TestPushSubscription_Upsert_LostRace verifies what Upsert does when another server inserts the endpoint first
+func TestPushSubscription_Upsert_LostRace(t *testing.T) {
+
+	service := NewPushSubscription()
+	const endpoint = "https://push.example.test/raced"
+
+	// lostRace returns a session in which the first load misses the winner, and the first save is refused as a duplicate
+	lostRace := func(t *testing.T, winner primitive.ObjectID) (svcaSession, model.PushSubscription) {
+		t.Helper()
+		session := svcaMongo(t)
+		stored := svcaSaveSub(t, session, winner, endpoint, primitive.NilObjectID)
+		session.failWith("PushSubscription.Load", derp.NotFound("test", "Not inserted yet"), 0, 1)
+		session.failWith("PushSubscription.Save", duplicateKeyError(), 0, 1)
+		return session, stored
+	}
+
+	t.Run("the same User folds onto the winner's record", func(t *testing.T) {
+
+		userID := primitive.NewObjectID()
+		session, winner := lostRace(t, userID)
+
+		require.NoError(t, service.Upsert(session, userID, endpoint, "fresh-p256dh", "fresh-auth", "agent", model.PushSubscriptionFormatWeb, primitive.NilObjectID))
+
+		all, err := service.Query(session, exp.All())
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+		require.Equal(t, winner.PushSubscriptionID, all[0].PushSubscriptionID)
+		require.Equal(t, "fresh-p256dh", all[0].P256DH)
+		require.Equal(t, "fresh-auth", all[0].Auth)
+		require.Equal(t, winner.CreateDate, all[0].CreateDate, "the winner's journal is kept")
+	})
+
+	t.Run("a different User is refused, and the winner keeps the endpoint", func(t *testing.T) {
+
+		victim := primitive.NewObjectID()
+		session, winner := lostRace(t, victim)
+
+		err := service.Upsert(session, primitive.NewObjectID(), endpoint, "attacker", "attacker", "agent", model.PushSubscriptionFormatWeb, primitive.NilObjectID)
+		require.Equal(t, http.StatusConflict, derp.ErrorCode(err))
+		require.Equal(t, "service.PushSubscription.upsertOntoRaceWinner", derp.Location(err))
+
+		all, err := service.Query(session, exp.All())
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+		require.Equal(t, victim, all[0].UserID)
+		require.Equal(t, winner.PushSubscriptionID, all[0].PushSubscriptionID)
+		require.Equal(t, "stored-p256dh", all[0].P256DH)
+	})
+
+	t.Run("a winner that cannot be loaded is an error", func(t *testing.T) {
+
+		userID := primitive.NewObjectID()
+		session, _ := lostRace(t, userID)
+		session.failWith("PushSubscription.Load", derp.NotFound("test", "Still not there"), 0, 0)
+
+		err := service.Upsert(session, userID, endpoint, "p", "a", "", model.PushSubscriptionFormatWeb, primitive.NilObjectID)
+		require.Error(t, err)
+		require.Equal(t, "service.PushSubscription.upsertOntoRaceWinner", derp.Location(err))
+		require.Equal(t, "Re-loading PushSubscription after duplicate-key conflict", derp.Message(err))
+	})
+
+	t.Run("a second failed save is an error", func(t *testing.T) {
+
+		userID := primitive.NewObjectID()
+		session, _ := lostRace(t, userID)
+		session.failWith("PushSubscription.Save", duplicateKeyError(), 0, 0)
+
+		err := service.Upsert(session, userID, endpoint, "p", "a", "", model.PushSubscriptionFormatWeb, primitive.NilObjectID)
+		require.Error(t, err)
+		require.Equal(t, "service.PushSubscription.upsertOntoRaceWinner", derp.Location(err))
+		require.Equal(t, "Saving PushSubscription after duplicate-key conflict", derp.Message(err))
+	})
+}
+
+// TestPushSubscription_Save_Validation verifies that Save and Upsert refuse a record that the schema refuses
+func TestPushSubscription_Save_Validation(t *testing.T) {
+
+	session := svcaMemory(t)
+	service := NewPushSubscription()
+	userID := primitive.NewObjectID()
+
+	// checkErr defines one Upsert that the schema refuses
+	checkErr := func(name string, endpoint string, p256dh string, auth string, userAgent string, format string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			err := service.Upsert(session, userID, endpoint, p256dh, auth, userAgent, format, primitive.NilObjectID)
+			require.Error(t, err)
+			require.Equal(t, "service.PushSubscription.Upsert", derp.Location(err))
+			require.False(t, derp.IsConflict(err))
+		})
+	}
+
+	const endpoint = "https://push.example.test/x"
+
+	checkErr("an empty endpoint is refused", "", "p", "a", "", model.PushSubscriptionFormatWeb)
+	checkErr("an endpoint over 2048 characters is refused", endpoint+strings.Repeat("x", 2048), "p", "a", "", model.PushSubscriptionFormatWeb)
+	checkErr("an empty key is refused", endpoint, "", "a", "", model.PushSubscriptionFormatWeb)
+	checkErr("a key over 256 characters is refused", endpoint, strings.Repeat("p", 257), "a", "", model.PushSubscriptionFormatWeb)
+	checkErr("an empty auth secret is refused", endpoint, "p", "", "", model.PushSubscriptionFormatWeb)
+	checkErr("an unknown format is refused", endpoint, "p", "a", "", "CARRIER-PIGEON")
+	checkErr("a user agent over 512 characters is refused", endpoint, "p", "a", strings.Repeat("u", 513), model.PushSubscriptionFormatWeb)
+
+	// Save itself names the same refusal
+	sub := model.NewPushSubscription()
+	err := service.Save(session, &sub, "test")
+	require.Error(t, err)
+	require.Equal(t, "service.PushSubscription.Save", derp.Location(err))
+}
+
+// TestPushSubscription_DatabaseErrors verifies that each database failure is wrapped and returned
+func TestPushSubscription_DatabaseErrors(t *testing.T) {
+
+	service := NewPushSubscription()
+	userID := primitive.NewObjectID()
+	grantID := primitive.NewObjectID()
+	const endpoint = "https://push.example.test/x"
+
+	// checkErr defines one call that must report the failed method, from the named location
+	checkErr := func(name string, fault string, wantLocation string, call func(session svcaSession) error) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			err := call(svcaMemory(t).fail(fault))
+			svcaRequireFault(t, err)
+			require.Equal(t, wantLocation, derp.Location(err))
+		})
+	}
+
+	checkErr("Count returns a failed count", "PushSubscription.Count", "service.svcaSession", func(session svcaSession) error {
+		_, err := service.Count(session, exp.All())
+		return err
+	})
+
+	checkErr("Query returns a failed query", "PushSubscription.Query", "service.svcaSession", func(session svcaSession) error {
+		result, err := service.Query(session, exp.All())
+		require.Empty(t, result)
+		return err
+	})
+
+	checkErr("Range wraps a failed iterator", "PushSubscription.Iterator", "service.PushSubscription.Range", func(session svcaSession) error {
+		result, err := service.RangeByUserID(session, userID)
+		require.Nil(t, result)
+		return err
+	})
+
+	checkErr("Load wraps a failed load", "PushSubscription.Load", "service.PushSubscription.Load", func(session svcaSession) error {
+		sub := model.NewPushSubscription()
+		return service.LoadByEndpoint(session, endpoint, &sub)
+	})
+
+	checkErr("Upsert reports a failed lookup", "PushSubscription.Load", "service.PushSubscription.Upsert", func(session svcaSession) error {
+		return service.Upsert(session, userID, endpoint, "p", "a", "", model.PushSubscriptionFormatWeb, primitive.NilObjectID)
+	})
+
+	checkErr("Upsert reports a failed save", "PushSubscription.Save", "service.PushSubscription.Upsert", func(session svcaSession) error {
+		return service.Upsert(session, userID, endpoint, "p", "a", "", model.PushSubscriptionFormatWeb, primitive.NilObjectID)
+	})
+
+	checkErr("Delete wraps a failed delete", "PushSubscription.HardDelete", "service.PushSubscription.Delete", func(session svcaSession) error {
+		sub := model.NewPushSubscription()
+		return service.Delete(session, &sub, "test")
+	})
+
+	checkErr("DeleteByEndpoint wraps a failed delete", "PushSubscription.HardDelete", "service.PushSubscription.DeleteByEndpoint", func(session svcaSession) error {
+		return service.DeleteByEndpoint(session, endpoint, "test")
+	})
+
+	checkErr("DeleteByUserID wraps a failed delete", "PushSubscription.HardDelete", "service.PushSubscription.DeleteByUserID", func(session svcaSession) error {
+		return service.DeleteByUserID(session, userID, "test")
+	})
+
+	checkErr("DeleteByOAuthUserToken wraps a failed delete", "PushSubscription.HardDelete", "service.PushSubscription.DeleteByOAuthUserToken", func(session svcaSession) error {
+		return service.DeleteByOAuthUserToken(session, userID, grantID, "test")
+	})
+
+	checkErr("ReplaceForOAuthUserToken wraps a failed delete", "PushSubscription.HardDelete", "service.PushSubscription.ReplaceForOAuthUserToken", func(session svcaSession) error {
+		return service.ReplaceForOAuthUserToken(session, userID, grantID, endpoint, "p", "a")
+	})
+
+	t.Run("ReplaceForOAuthUserToken wraps a failed save", func(t *testing.T) {
+		err := service.ReplaceForOAuthUserToken(svcaMongo(t).fail("PushSubscription.Save"), userID, grantID, endpoint, "p", "a")
+		svcaRequireFault(t, err)
+		require.Equal(t, "service.PushSubscription.ReplaceForOAuthUserToken", derp.Location(err))
+	})
+}
+
+// TestErrEndpointConflict verifies that the refusal is a 409 that names the caller's location
+func TestErrEndpointConflict(t *testing.T) {
+
+	err := errEndpointConflict("service.Somewhere", "https://push.example.test/x")
+
+	require.Equal(t, http.StatusConflict, derp.ErrorCode(err))
+	require.Equal(t, "service.Somewhere", derp.Location(err))
+	require.Equal(t, "This push endpoint is already registered to a different User", derp.Message(err))
+	require.True(t, derp.IsConflict(err))
+	require.False(t, derp.IsForbidden(err))
 }

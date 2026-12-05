@@ -2,6 +2,7 @@ package queries
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -155,4 +156,150 @@ func TestSyncDomainIndexes_Idempotent(t *testing.T) {
 	second := indexNames(t, database.Collection("Stream"))
 
 	require.ElementsMatch(t, first, second)
+}
+
+// toolsCollectionNames returns the sorted name of every collection in a database
+func toolsCollectionNames(t *testing.T, database *mongo.Database) []string {
+
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	names, err := database.ListCollectionNames(ctx, bson.M{})
+	require.NoError(t, err)
+
+	slices.Sort(names)
+	return names
+}
+
+// TestSyncSharedIndexes_Collections pins every collection the shared sync builds indexes on
+func TestSyncSharedIndexes_Collections(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	SyncSharedIndexes(ctx, database)
+
+	require.Equal(t, []string{"DigitalDome", "Document", "ErrorLog", "Host", "LinkPreview", "Log", "Queue"}, toolsCollectionNames(t, database))
+
+	// The link preview cache expires through its TTL index
+	require.Equal(t, []string{"_id_", "idx_LinkPreview_Expires"}, indexNames(t, database.Collection("LinkPreview")))
+}
+
+// TestSyncSharedIndexes_KeepsData pins that syncing over existing records removes none of them
+func TestSyncSharedIndexes_KeepsData(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	_, err := database.Collection("LinkPreview").InsertOne(ctx, bson.M{"url": "https://example.com/1", "expiresAt": time.Now().Add(time.Hour)})
+	require.NoError(t, err)
+
+	SyncSharedIndexes(ctx, database)
+	SyncSharedIndexes(ctx, database)
+
+	count, err := database.Collection("LinkPreview").CountDocuments(ctx, bson.M{})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), count)
+}
+
+// TestSyncSharedIndexes_CanceledContextBuildsNothing pins that every failed collection is skipped, not half built
+func TestSyncSharedIndexes_CanceledContextBuildsNothing(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	requireReturns(t, func() { SyncSharedIndexes(ctx, database) })
+
+	require.Empty(t, toolsCollectionNames(t, database))
+}
+
+// TestSyncDomainIndexes_Collections pins every collection the domain sync builds indexes on
+func TestSyncDomainIndexes_Collections(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	SyncDomainIndexes(ctx, database)
+
+	require.Equal(t, []string{
+		"Annotation", "Attachment", "Bookmark", "Circle", "Collection", "CollectionItem", "Connection",
+		"Conversation", "Domain", "EncryptionKey", "Folder", "Follower", "Following", "Group", "Identity",
+		"Inbox", "JWT", "KeyPackage", "MerchantAccount", "NewsFeed", "Notification", "OAuthClient",
+		"OAuthUserToken", "Outbox", "OutboxItem", "Privilege", "Product", "PushSubscription", "Relay",
+		"Response", "Rule", "RuleSuppression", "SearchQuery", "SearchResult", "SearchTag", "Stream",
+		"StreamDraft", "StreamSource", "User", "UserConnection",
+	}, toolsCollectionNames(t, database))
+
+	// The shared collections are not touched by a domain sync
+	require.NotContains(t, toolsCollectionNames(t, database), "LinkPreview")
+	require.NotContains(t, toolsCollectionNames(t, database), "Document")
+}
+
+// TestSyncDomainIndexes_PinnedIndexSets pins the full index list of the Bookmark, Stream, and User collections
+func TestSyncDomainIndexes_PinnedIndexSets(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	SyncDomainIndexes(ctx, database)
+
+	require.ElementsMatch(t, []string{"_id_", "idx_Bookmark_Recycle", "idx_Bookmark_UserURL"}, indexNames(t, database.Collection("Bookmark")))
+
+	require.ElementsMatch(t, []string{
+		"_id_", "idx_Stream_Recycle", "idx_Stream_Parent", "idx_Stream_Token", "idx_Stream_PublishDate",
+		"idx_Stream_InReplyTo", "idx_Stream_AttributedTo", "idx_Stream_OutboxByAuthor", "idx_Stream_OutboxByDate",
+		"idx_Stream_Privileges",
+	}, indexNames(t, database.Collection("Stream")))
+
+	require.ElementsMatch(t, []string{
+		"_id_", "idx_User_Recycle", "idx_User_Username", "idx_User_Email", "idx_User_Profile",
+		"idx_User_FollowerCount", "idx_User_Primary",
+	}, indexNames(t, database.Collection("User")))
+}
+
+// TestSyncDomainIndexes_CanceledContext pins that a canceled sync reports every collection, returns, and builds nothing
+func TestSyncDomainIndexes_CanceledContext(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	requireReturns(t, func() { SyncDomainIndexes(ctx, database) })
+
+	require.Empty(t, toolsCollectionNames(t, database))
+}
+
+// TestSyncDomainIndexes_OneBrokenCollectionDoesNotStopTheRest pins that a collection whose index cannot be built is skipped
+func TestSyncDomainIndexes_OneBrokenCollectionDoesNotStopTheRest(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	// Two live Users with one username make the unique username index impossible to build
+	for range 2 {
+		_, err := database.Collection("User").InsertOne(ctx, bson.M{"username": "alice", "profileUrl": primitive.NewObjectID().Hex(), "deleteDate": 0})
+		require.NoError(t, err)
+	}
+
+	SyncDomainIndexes(ctx, database)
+
+	userIndexes := indexNames(t, database.Collection("User"))
+	require.NotContains(t, userIndexes, "idx_User_Username")
+	require.Contains(t, userIndexes, "idx_User_Profile", "the User collection's other indexes are still built")
+	require.Contains(t, indexNames(t, database.Collection("Stream")), "idx_Stream_Token", "later collections are still synced")
 }

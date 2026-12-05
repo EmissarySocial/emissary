@@ -15,7 +15,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -200,4 +203,290 @@ func TestMobilePush_Send(t *testing.T) {
 	claims := parsed.Claims.(jwt.MapClaims)
 	require.Equal(t, relay.URL, claims["aud"])
 	require.True(t, strings.HasPrefix(claims["sub"].(string), "mailto:"))
+}
+
+/******************************************
+ * Pinning tests for the rest of mobilePush.go
+ ******************************************/
+
+// TestMobilePush_Lifecycle pins that Refresh links the service to the factory's WebPush, and that Close changes nothing
+func TestMobilePush_Lifecycle(t *testing.T) {
+
+	factory := &Factory{}
+
+	service := NewMobilePush()
+	require.Nil(t, service.webPush)
+
+	service.Refresh(factory)
+	require.Same(t, factory.WebPush(), service.webPush)
+
+	service.Close()
+	require.Same(t, factory.WebPush(), service.webPush)
+}
+
+// TestMobilePush_Send_Failures pins each way a delivery fails before any status is known
+func TestMobilePush_Send_Failures(t *testing.T) {
+
+	client := newTestPushClient(t)
+
+	// checkErr confirms that a delivery fails, and returns no status
+	checkErr := func(name string, mutate func(webPush *WebPush) (endpoint string, p256dh string, auth string)) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			webPush, session := svcbPushService(t)
+			service := MobilePush{webPush: webPush}
+			endpoint, p256dh, auth := mutate(webPush)
+
+			status, err := service.Send(session, endpoint, p256dh, auth, []byte("hello"))
+			require.Error(t, err)
+			require.Zero(t, status)
+		})
+	}
+
+	checkErr("a p256dh key that is not base64 is refused", func(*WebPush) (string, string, string) {
+		return "https://push.example.com/abc", "!!!not-base64!!!", client.authSecret()
+	})
+
+	checkErr("an empty p256dh key is refused", func(*WebPush) (string, string, string) {
+		return "https://push.example.com/abc", "", client.authSecret()
+	})
+
+	checkErr("an auth secret that is not base64 is refused", func(*WebPush) (string, string, string) {
+		return "https://push.example.com/abc", client.p256dh(), "!!!not-base64!!!"
+	})
+
+	checkErr("an endpoint that is not a URL is refused", func(*WebPush) (string, string, string) {
+		return "http://[::1", client.p256dh(), client.authSecret()
+	})
+
+	checkErr("a stored private key that is not a key is refused", func(webPush *WebPush) (string, string, string) {
+		writableDomain := model.NewWritableDomain()
+		writableDomain.Hostname = "example.com"
+		writableDomain.Data[domainDataVAPIDPublicKey] = "not-a-key"
+		writableDomain.Data[domainDataVAPIDPrivateKey] = "AAAA"
+		webPush.domainService.publish(writableDomain)
+		return "https://push.example.com/abc", client.p256dh(), client.authSecret()
+	})
+
+	checkErr("a relay that is not listening is an error", func(*WebPush) (string, string, string) {
+		relay := httptest.NewServer(http.NotFoundHandler())
+		relay.Close()
+		return relay.URL, client.p256dh(), client.authSecret()
+	})
+
+	checkErr("an endpoint with no scheme cannot be sent", func(*WebPush) (string, string, string) {
+		return "", client.p256dh(), client.authSecret()
+	})
+
+	checkErr("a WebPush service that was never refreshed falls back to the guarded client", func(webPush *WebPush) (string, string, string) {
+		webPush.httpClient = nil
+		relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusCreated) }))
+		t.Cleanup(relay.Close)
+		return relay.URL, client.p256dh(), client.authSecret()
+	})
+
+	t.Run("a Domain that cannot be loaded sends nothing", func(t *testing.T) {
+		domainService := NewDomain()
+		service := MobilePush{webPush: &WebPush{domainService: &domainService}}
+
+		status, err := service.Send(failingSession{}, "https://push.example.com/abc", client.p256dh(), client.authSecret(), []byte("hello"))
+		require.Error(t, err)
+		require.Zero(t, status)
+	})
+
+	// The "Creating request" branch cannot be reached: signVAPIDToken has already parsed the same
+	// endpoint, and http.NewRequest fails only on a URL that does not parse or a bad method.
+}
+
+// TestMobilePush_Send_Statuses pins that a relay's rejection is returned as a status, never as an error
+func TestMobilePush_Send_Statuses(t *testing.T) {
+
+	client := newTestPushClient(t)
+
+	// check delivers to a relay that answers with the given status and body
+	check := func(name string, status int, body string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+			}))
+			t.Cleanup(relay.Close)
+
+			webPush, session := svcbPushService(t)
+			service := MobilePush{webPush: webPush}
+
+			result, err := service.Send(session, relay.URL, client.p256dh(), client.authSecret(), nil)
+			require.NoError(t, err)
+			require.Equal(t, status, result)
+		})
+	}
+
+	check("200", http.StatusOK, "")
+	check("404 for the caller to prune", http.StatusNotFound, "")
+	check("410 for the caller to prune", http.StatusGone, `{"reason":"Unregistered"}`)
+	check("403 with a reason", http.StatusForbidden, `{"reason":"BadJwtToken"}`)
+	check("500", http.StatusInternalServerError, strings.Repeat("x", 4096))
+}
+
+// TestMobilePush_Send_Subscriber pins that the VAPID token names the Domain owner, with one mailto scheme
+func TestMobilePush_Send_Subscriber(t *testing.T) {
+
+	var authorization string
+
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorization = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(relay.Close)
+
+	webPush, session := svcbPushService(t)
+	webPush.ownerEmail = "owner@example.org"
+	service := MobilePush{webPush: webPush}
+	client := newTestPushClient(t)
+
+	_, err := service.Send(session, relay.URL, client.p256dh(), client.authSecret(), []byte("hello"))
+	require.NoError(t, err)
+
+	claims := jwt.MapClaims{}
+	_, _, err = jwt.NewParser().ParseUnverified(strings.TrimPrefix(authorization, "WebPush "), claims)
+	require.NoError(t, err)
+	require.Equal(t, "mailto:owner@example.org", claims["sub"])
+}
+
+// svcbVAPIDPrivateKey returns a new P-256 private key in the raw base64url form that a Domain stores
+func svcbVAPIDPrivateKey(t testing.TB) (string, *ecdsa.PublicKey) {
+
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	raw, err := key.Bytes()
+	require.NoError(t, err)
+
+	return base64.RawURLEncoding.EncodeToString(raw), &key.PublicKey
+}
+
+// TestSignVAPIDToken pins the claims of a VAPID token, and each way that signing is refused
+func TestSignVAPIDToken(t *testing.T) {
+
+	privateKey, publicKey := svcbVAPIDPrivateKey(t)
+
+	// claimsOf verifies a token against the test key and returns its claims
+	claimsOf := func(t *testing.T, token string) jwt.MapClaims {
+		t.Helper()
+		parsed, err := jwt.Parse(token, func(*jwt.Token) (any, error) { return publicKey, nil }, jwt.WithValidMethods([]string{"ES256"}))
+		require.NoError(t, err)
+		claims, ok := parsed.Claims.(jwt.MapClaims)
+		require.True(t, ok)
+		return claims
+	}
+
+	// checkAudience compares the audience signed for one endpoint
+	checkAudience := func(name string, endpoint string, expected string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			token, err := signVAPIDToken(endpoint, "owner@example.org", privateKey)
+			require.NoError(t, err)
+			require.Equal(t, expected, claimsOf(t, token)["aud"])
+		})
+	}
+
+	checkAudience("the audience is the endpoint's origin", "https://push.example.com/device/abc?x=1#frag", "https://push.example.com")
+	checkAudience("a port is kept", "https://push.example.com:8443/abc", "https://push.example.com:8443")
+	checkAudience("a username is dropped", "https://user:pass@push.example.com/abc", "https://push.example.com")
+	checkAudience("an upper case scheme is lowered, and the host is kept", "HTTPS://Push.Example.COM/abc", "https://Push.Example.COM")
+
+	// An endpoint with no scheme or host still signs a token, for an audience no service will accept
+	checkAudience("an empty endpoint signs for an empty origin", "", "://")
+	checkAudience("a bare path signs for an empty origin", "/push/abc", "://")
+	checkAudience("a bare hostname signs for an empty origin", "push.example.com", "://")
+
+	t.Run("the token expires in twelve hours, and names the subscriber as a mailto", func(t *testing.T) {
+		before := time.Now().Add(mobilePushVAPIDLifetime).Unix()
+
+		token, err := signVAPIDToken("https://push.example.com/abc", "owner@example.org", privateKey)
+		require.NoError(t, err)
+
+		claims := claimsOf(t, token)
+		require.Equal(t, "mailto:owner@example.org", claims["sub"])
+
+		expires, ok := claims["exp"].(float64)
+		require.True(t, ok)
+		require.GreaterOrEqual(t, int64(expires), before)
+		require.LessOrEqual(t, int64(expires), time.Now().Add(mobilePushVAPIDLifetime).Unix())
+	})
+
+	// The scheme is added without a look at the subscriber, so one that has it gets it twice
+	t.Run("a subscriber that is already a mailto gets the scheme twice", func(t *testing.T) {
+		token, err := signVAPIDToken("https://push.example.com/abc", "mailto:owner@example.org", privateKey)
+		require.NoError(t, err)
+		require.Equal(t, "mailto:mailto:owner@example.org", claimsOf(t, token)["sub"])
+	})
+
+	t.Run("a padded private key is accepted", func(t *testing.T) {
+		token, err := signVAPIDToken("https://push.example.com/abc", "owner@example.org", privateKey+"=")
+		require.NoError(t, err)
+		require.Equal(t, "https://push.example.com", claimsOf(t, token)["aud"])
+	})
+
+	// checkErr confirms that signing is refused, with no token returned
+	checkErr := func(name string, endpoint string, key string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			token, err := signVAPIDToken(endpoint, "owner@example.org", key)
+			require.Error(t, err)
+			require.Empty(t, token)
+			secretcheck.RequireAbsent(t, err, privateKey)
+		})
+	}
+
+	checkErr("an endpoint with a bad host is refused", "http://[::1", privateKey)
+	checkErr("an endpoint with a bad escape is refused", "https://push.example.com/%zz", privateKey)
+	checkErr("an endpoint with a control character is refused", "https://push.example.com/\x7f", privateKey)
+	checkErr("a key that is not base64 is refused", "https://push.example.com/abc", "!!!")
+	checkErr("an empty key is refused", "https://push.example.com/abc", "")
+	checkErr("a key that is too short is refused", "https://push.example.com/abc", "AAAA")
+	checkErr("a key of 32 zero bytes is refused", "https://push.example.com/abc", base64.RawURLEncoding.EncodeToString(make([]byte, 32)))
+	checkErr("a key that is too long is refused", "https://push.example.com/abc", base64.RawURLEncoding.EncodeToString(make([]byte, 33)))
+	checkErr("a key in the standard alphabet is refused", "https://push.example.com/abc", "++++////")
+
+	// The "Signing token" branch cannot be reached: ES256 signing of a parsed P-256 key does not fail.
+}
+
+// FuzzSignVAPIDToken checks that any endpoint and subscriber either sign a three-part token or are refused
+func FuzzSignVAPIDToken(f *testing.F) {
+
+	privateKey, publicKey := svcbVAPIDPrivateKey(f)
+
+	f.Add("https://push.example.com/device/abc", "owner@example.org", true)
+	f.Add("", "", true)
+	f.Add("http://[::1", "owner@example.org", true)
+	f.Add("https://push.example.com/%zz", "mailto:x", true)
+	f.Add("https://push.example.com/abc", "\xff\xfe", false)
+	f.Add("\xff", "owner@example.org", false)
+
+	f.Fuzz(func(t *testing.T, endpoint string, subscriber string, validKey bool) {
+
+		key := privateKey
+
+		if !validKey {
+			key = subscriber
+		}
+
+		token, err := signVAPIDToken(endpoint, subscriber, key)
+
+		if err != nil {
+			require.Empty(t, token)
+			return
+		}
+
+		require.Len(t, strings.Split(token, "."), 3)
+
+		if validKey {
+			_, err := jwt.Parse(token, func(*jwt.Token) (any, error) { return publicKey, nil }, jwt.WithValidMethods([]string{"ES256"}))
+			require.NoError(t, err)
+		}
+	})
 }

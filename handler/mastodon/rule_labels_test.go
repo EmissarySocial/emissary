@@ -46,3 +46,53 @@ func TestLabelFilterResults_JSON(t *testing.T) {
 	require.Nil(t, filter["expires_at"])
 	require.Equal(t, "warn", filter["filter_action"])
 }
+
+// TestLabelFilterResults_EdgeCases covers lists that yield nothing, and labels that share a name
+func TestLabelFilterResults_EdgeCases(t *testing.T) {
+
+	// An empty answer is always a list, which apps require in place of null
+	for name, labels := range map[string]metadata.LabelSet{
+		"no labels":            nil,
+		"an empty list":        {},
+		"only hiding labels":   {{Value: "Blocked", IsHidden: true}},
+		"only nameless labels": {{Href: "https://my.example/rules/1"}},
+	} {
+		results := labelFilterResults(labels)
+		require.NotNil(t, results, name)
+		require.Empty(t, results, name)
+	}
+
+	// Two labels with one name are both listed, under the same ID
+	results := labelFilterResults(metadata.LabelSet{{Value: "Same"}, {Value: "Same"}})
+	require.Len(t, results, 2)
+	require.Equal(t, results[0].Filter.ID, results[1].Filter.ID)
+
+	// Every result shares one list of contexts
+	require.Equal(t, []string{"home", "notifications", "public", "thread", "account"}, []string(results[0].Filter.Context))
+}
+
+// FuzzLabelFilterResults asserts every result is a warning named after a label that is shown
+func FuzzLabelFilterResults(f *testing.F) {
+
+	f.Add("Politics", "https://my.example/@me/rules/1", false)
+	f.Add("Muted by your rules", "", true)
+	f.Add("", "https://my.example/@me/rules/2", false)
+	f.Add("\xff", "\x00", false)
+
+	f.Fuzz(func(t *testing.T, value string, href string, isHidden bool) {
+
+		results := labelFilterResults(metadata.LabelSet{{Value: value, Href: href, IsHidden: isHidden}})
+
+		require.NotNil(t, results)
+		require.LessOrEqual(t, len(results), 1)
+
+		for _, result := range results {
+			require.False(t, isHidden)
+			require.NotEmpty(t, value)
+			require.Equal(t, value, result.Filter.Title)
+			require.Equal(t, "warn", result.Filter.FilterAction)
+			require.NotEmpty(t, result.Filter.ID)
+			require.Contains(t, []string{href, "label:" + value}, result.Filter.ID)
+		}
+	})
+}

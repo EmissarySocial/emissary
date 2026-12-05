@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +14,20 @@ import (
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
+	"github.com/EmissarySocial/emissary/tools/httpcache"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
+	emissarytemplates "github.com/EmissarySocial/emissary/tools/templates"
+	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
+	"github.com/benpate/derp"
+	"github.com/benpate/digital-dome/dome"
+	"github.com/benpate/floodgate"
+	"github.com/benpate/hannibal/clients"
+	"github.com/davidscottmills/goeditorjs"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -335,5 +350,885 @@ func TestDisconnectDatabase(t *testing.T) {
 		disconnectDatabase(mongodb.NewServer(client.Database("disconnect")))
 
 		require.ErrorIs(t, client.Ping(context.Background(), readpref.Primary()), mongo.ErrClientDisconnected)
+	})
+}
+
+/******************************************
+ * Pinning tests for the rest of factory.go
+ ******************************************/
+
+// svcbServerFactory is a ServerFactory that records what a domain Factory passes through to it
+type svcbServerFactory struct {
+	lifecycleServerFactory
+	email      *ServerEmail
+	carpool    *clients.Carpool
+	gate       floodgate.Gate
+	dome       *dome.Dome
+	revived    []string
+	clientIPs  []string
+	hostHeader string
+}
+
+// Email returns this stub's server email service
+func (factory *svcbServerFactory) Email() *ServerEmail {
+	return factory.email
+}
+
+// ClientIP records the request's remote address, and answers with a fixed address
+func (factory *svcbServerFactory) ClientIP(request *http.Request) string {
+	factory.clientIPs = append(factory.clientIPs, request.RemoteAddr)
+	return "203.0.113.7"
+}
+
+// Hostname answers with this stub's fixed host
+func (factory *svcbServerFactory) Hostname(*http.Request) string {
+	return factory.hostHeader
+}
+
+// DigitalDome returns this stub's Dome
+func (factory *svcbServerFactory) DigitalDome() *dome.Dome {
+	return factory.dome
+}
+
+// Carpool returns this stub's one Carpool
+func (factory *svcbServerFactory) Carpool() *clients.Carpool {
+	return factory.carpool
+}
+
+// Floodgate returns this stub's one Gate
+func (factory *svcbServerFactory) Floodgate() floodgate.Gate {
+	return factory.gate
+}
+
+// ReviveHost records the actor URL
+func (factory *svcbServerFactory) ReviveHost(actorURL string) {
+	factory.revived = append(factory.revived, actorURL)
+}
+
+// svcbFactoryTest is a Factory built by NewFactory, and everything that was handed to it
+type svcbFactoryTest struct {
+	factory       *Factory
+	serverFactory *svcbServerFactory
+	content       *Content
+	jwt           *JWT
+	registration  *Registration
+	template      *Template
+	theme         *Theme
+	widget        *Widget
+	originals     afero.Fs
+	cache         afero.Fs
+	exports       afero.Fs
+	httpCache     *httpcache.HTTPCache
+}
+
+// svcbNewFactoryTest builds a Factory for the domain configuration through NewFactory, and closes it when the test ends
+func svcbNewFactoryTest(t *testing.T, domain config.Domain) (svcbFactoryTest, error) {
+
+	t.Helper()
+
+	funcMap := emissarytemplates.FuncMap(nullIconProvider{})
+
+	content := NewContent(goeditorjs.NewHTMLEngine())
+	jwtService := NewJWT()
+	jwtService.Refresh(nil)
+	registration := NewRegistration(funcMap)
+	theme := NewTheme(nil, nil, funcMap)
+	widget := NewWidget(funcMap)
+
+	test := svcbFactoryTest{
+		serverFactory: &svcbServerFactory{
+			carpool:    clients.NewCarpool(),
+			gate:       floodgate.New(floodgate.NewMemoryStore()),
+			email:      &ServerEmail{},
+			hostHeader: "forwarded.example",
+		},
+		content:      &content,
+		jwt:          &jwtService,
+		registration: &registration,
+		template:     &Template{},
+		theme:        &theme,
+		widget:       &widget,
+		originals:    afero.NewMemMapFs(),
+		cache:        afero.NewMemMapFs(),
+		exports:      afero.NewMemMapFs(),
+		httpCache:    &httpcache.HTTPCache{},
+	}
+
+	factory, err := NewFactory(test.serverFactory, domain, ":8080", test.content, test.jwt, test.registration, test.template, test.theme, test.widget, test.originals, test.cache, test.exports, test.httpCache, nil)
+
+	if err != nil {
+		return test, err
+	}
+
+	t.Cleanup(factory.Close)
+	test.factory = factory
+
+	return test, nil
+}
+
+// TestNewFactory_NoDatabase pins the Factory that NewFactory builds for a domain with no database configured
+func TestNewFactory_NoDatabase(t *testing.T) {
+
+	domain := config.Domain{Hostname: "example.com", MasterKey: "0123456789abcdef", Label: "Example"}
+	domain.Owner.EmailAddress = "owner@example.com"
+
+	test, err := svcbNewFactoryTest(t, domain)
+	require.NoError(t, err)
+	factory := test.factory
+
+	t.Run("the domain's own values", func(t *testing.T) {
+		require.Equal(t, "0.9.0", factory.Version())
+		require.Equal(t, "example.com", factory.ID())
+		require.Equal(t, "example.com", factory.Hostname())
+		require.Equal(t, "https://example.com:8080", factory.Host())
+		require.False(t, factory.IsLocalhost())
+		require.Equal(t, domain, factory.Config())
+		require.Equal(t, "0123456789abcdef", factory.MasterKey())
+		require.False(t, factory.MarkForDeletion)
+	})
+
+	t.Run("no database is connected, and no watcher is started", func(t *testing.T) {
+		require.Nil(t, factory.Server().Client())
+		require.Nil(t, factory.Database())
+		require.Nil(t, factory.refreshContext)
+		require.Nil(t, factory.CommonDatabase().Client())
+	})
+
+	t.Run("the services handed in are handed back, and never copied", func(t *testing.T) {
+		require.Same(t, test.content, factory.Content())
+		require.Same(t, test.jwt, factory.JWT())
+		require.Same(t, test.registration, factory.Registration())
+		require.Same(t, test.template, factory.Template())
+		require.Same(t, test.theme, factory.Theme())
+		require.Same(t, test.widget, factory.Widget())
+		require.Same(t, test.httpCache, factory.HTTPCache())
+	})
+
+	t.Run("every domain service is the Factory's own, at a stable address", func(t *testing.T) {
+		require.Same(t, &factory.activityStream, factory.ActivityStream())
+		require.Same(t, &factory.annotationService, factory.Annotation())
+		require.Same(t, &factory.attachmentService, factory.Attachment())
+		require.Same(t, &factory.bookmarkService, factory.Bookmark())
+		require.Same(t, &factory.circleService, factory.Circle())
+		require.Same(t, &factory.collectionService, factory.Collection())
+		require.Same(t, &factory.collectionItemService, factory.CollectionItem())
+		require.Same(t, &factory.connectionService, factory.Connection())
+		require.Same(t, &factory.domainService, factory.Domain())
+		require.Same(t, &factory.emailService, factory.Email())
+		require.Same(t, &factory.encryptionKeyService, factory.EncryptionKey())
+		require.Same(t, &factory.folderService, factory.Folder())
+		require.Same(t, &factory.followerService, factory.Follower())
+		require.Same(t, &factory.followingService, factory.Following())
+		require.Same(t, &factory.groupService, factory.Group())
+		require.Same(t, &factory.identityService, factory.Identity())
+		require.Same(t, &factory.importService, factory.Import())
+		require.Same(t, &factory.importItemService, factory.ImportItem())
+		require.Same(t, &factory.inboxService, factory.Inbox())
+		require.Same(t, &factory.keyPackageService, factory.KeyPackage())
+		require.Same(t, &factory.locatorService, factory.Locator())
+		require.Same(t, &factory.merchantAccountService, factory.MerchantAccount())
+		require.Same(t, &factory.mobilePushService, factory.MobilePush())
+		require.Same(t, &factory.newsFeedService, factory.NewsFeed())
+		require.Same(t, &factory.notificationService, factory.Notification())
+		require.Same(t, &factory.oauthClient, factory.OAuthClient())
+		require.Same(t, &factory.oauthUserToken, factory.OAuthUserToken())
+		require.Same(t, &factory.objectService, factory.Object())
+		require.Same(t, &factory.outboxService, factory.Outbox())
+		require.Same(t, &factory.outbox2Service, factory.Outbox2())
+		require.Same(t, &factory.permissionService, factory.Permission())
+		require.Same(t, &factory.privilegeService, factory.Privilege())
+		require.Same(t, &factory.productService, factory.Product())
+		require.Same(t, &factory.providerService, factory.Provider())
+		require.Same(t, &factory.pushSubscriptionService, factory.PushSubscription())
+		require.Same(t, &factory.relayService, factory.Relay())
+		require.Same(t, &factory.responseService, factory.Response())
+		require.Same(t, &factory.ruleService, factory.Rule())
+		require.Same(t, &factory.ruleSuppressionService, factory.RuleSuppression())
+		require.Same(t, &factory.searchDomainService, factory.SearchDomain())
+		require.Same(t, &factory.searchQueryService, factory.SearchQuery())
+		require.Same(t, &factory.searchResultService, factory.SearchResult())
+		require.Same(t, &factory.searchTagService, factory.SearchTag())
+		require.Same(t, &factory.streamService, factory.Stream())
+		require.Same(t, &factory.streamArchiveService, factory.StreamArchive())
+		require.Same(t, &factory.streamDraftService, factory.StreamDraft())
+		require.Same(t, &factory.streamSourceService, factory.StreamSource())
+		require.Same(t, &factory.userService, factory.User())
+		require.Same(t, &factory.userConnectionService, factory.UserConnection())
+		require.Same(t, &factory.webPushService, factory.WebPush())
+	})
+
+	t.Run("the first Refresh has linked the services to each other", func(t *testing.T) {
+		require.Equal(t, "https://example.com:8080", factory.Object().host)
+		require.Same(t, factory.Folder(), factory.NewsFeed().folderService)
+		require.Same(t, factory.NewsFeed(), factory.Folder().newsFeedService)
+		require.Same(t, factory.WebPush(), factory.MobilePush().webPush)
+		require.Equal(t, "owner@example.com", factory.WebPush().ownerEmail)
+		require.Equal(t, "example.com", factory.SearchTag().host)
+		require.NotNil(t, factory.Response().loadDocument)
+	})
+
+	t.Run("the realtime broker reads the Factory's own update channel", func(t *testing.T) {
+		require.NotNil(t, factory.RealtimeBroker())
+		require.Same(t, factory.realtimeBroker, factory.RealtimeBroker())
+		require.Equal(t, 256, cap(factory.SSEUpdateChannel()))
+		require.Equal(t, factory.sseUpdateChannel, factory.SSEUpdateChannel())
+	})
+
+	t.Run("server-level resources are read through the server factory on every call", func(t *testing.T) {
+		require.Same(t, test.serverFactory.email, factory.ServerEmail())
+		require.Same(t, test.serverFactory.carpool, factory.Carpool())
+		require.Nil(t, factory.DigitalDome())
+		require.Nil(t, factory.Queue())
+		require.NotNil(t, factory.Floodgate())
+
+		request := httptest.NewRequest(http.MethodGet, "https://example.com/inbox", nil)
+		request.RemoteAddr = "198.51.100.9:4444"
+
+		require.Equal(t, "203.0.113.7", factory.ClientIP(request))
+		require.Equal(t, []string{"198.51.100.9:4444"}, test.serverFactory.clientIPs)
+		require.Equal(t, "forwarded.example", factory.RequestHostname(request))
+
+		factory.ReviveHost("https://remote.example/@alice")
+		factory.ReviveHost("")
+		require.Equal(t, []string{"https://remote.example/@alice", ""}, test.serverFactory.revived)
+
+		// A replaced resource is seen on the very next call
+		replacement := &ServerEmail{}
+		test.serverFactory.email = replacement
+		require.Same(t, replacement, factory.ServerEmail())
+	})
+
+	t.Run("services that are built on demand are new on every call", func(t *testing.T) {
+		require.NotSame(t, factory.Export(), factory.Export())
+		require.NotSame(t, factory.RSS(), factory.RSS())
+		require.NotNil(t, factory.FuncMap()["icon"])
+		require.Equal(t, Icons{}, factory.Icons())
+
+		require.NotPanics(t, func() {
+			_ = factory.LinkPreview()
+			_ = factory.GeocodeAddress()
+			_ = factory.GeocodeAutocomplete()
+			_ = factory.GeocodeNetwork()
+			_ = factory.GeocodeTiles()
+			_ = factory.GeocodeTimezone()
+			_ = factory.Camper()
+			_ = factory.MediaServer()
+			_ = factory.SendLocator(nil)
+			_ = factory.SterankoUserService(nil)
+			_ = factory.SterankoSigninService(nil)
+			_ = factory.LookupProvider(httptest.NewRequest(http.MethodGet, "/", nil), nil, primitive.NewObjectID())
+		})
+
+		require.NotNil(t, factory.Steranko(nil))
+		require.NotNil(t, factory.ImportableLocator())
+	})
+
+	t.Run("attachments are stored in a folder named for the domain", func(t *testing.T) {
+		require.NoError(t, afero.WriteFile(factory.AttachmentOriginals(), "original.bin", []byte("original"), 0600))
+		require.NoError(t, afero.WriteFile(factory.AttachmentCache(), "cached.bin", []byte("cached"), 0600))
+
+		original, err := afero.ReadFile(test.originals, "example.com/original.bin")
+		require.NoError(t, err)
+		require.Equal(t, "original", string(original))
+
+		cached, err := afero.ReadFile(test.cache, "example.com/cached.bin")
+		require.NoError(t, err)
+		require.Equal(t, "cached", string(cached))
+	})
+
+	t.Run("a session can be made with no database, and reaches nothing", func(t *testing.T) {
+		session, cancel, err := factory.Session(time.Second)
+		defer cancel()
+
+		require.NoError(t, err)
+		require.NotNil(t, session)
+
+		// The "session is nil" branch cannot be reached: data-mongo returns a struct, never nil.
+	})
+}
+
+// TestNewFactory_Localhost pins the protocol and the network policy of a domain on a local hostname
+func TestNewFactory_Localhost(t *testing.T) {
+
+	test, err := svcbNewFactoryTest(t, config.Domain{Hostname: "localhost"})
+	require.NoError(t, err)
+
+	require.True(t, test.factory.IsLocalhost())
+	require.Equal(t, "http://localhost:8080", test.factory.Host())
+	require.True(t, test.factory.ActivityStream().AllowPrivateIPs())
+	require.True(t, test.factory.WebPush().allowPrivateIPs)
+}
+
+// TestNewFactory_Failures pins that a Factory whose first Refresh fails is closed, and is not returned
+func TestNewFactory_Failures(t *testing.T) {
+
+	t.Run("a connect string that is not a MongoDB address", func(t *testing.T) {
+		baseline := countGoroutinesStartedBy("realtime.NewBroker")
+
+		test, err := svcbNewFactoryTest(t, config.Domain{Hostname: "example.com", ConnectString: "not-a-connect-string", DatabaseName: "emissary", MasterKey: "s3cr3t-master-key"})
+		require.Error(t, err)
+		require.Nil(t, test.factory)
+		secretcheck.RequireAbsent(t, err, "s3cr3t-master-key")
+		secretcheck.RequireAbsent(t, err, "not-a-connect-string")
+
+		require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == baseline }, 5*time.Second, 10*time.Millisecond, "the failed Factory's broker must be stopped")
+	})
+
+	t.Run("a database server that does not answer", func(t *testing.T) {
+		test, err := svcbNewFactoryTest(t, config.Domain{Hostname: "example.com", ConnectString: lazyConnection, DatabaseName: "emissary"})
+		require.Error(t, err)
+		require.Nil(t, test.factory)
+	})
+}
+
+// TestFactory_Refresh_NoDatabase pins a reload of a domain that still has no database
+func TestFactory_Refresh_NoDatabase(t *testing.T) {
+
+	test, err := svcbNewFactoryTest(t, config.Domain{Hostname: "example.com"})
+	require.NoError(t, err)
+	factory := test.factory
+
+	newOriginals := afero.NewMemMapFs()
+	newCache := afero.NewMemMapFs()
+
+	renamed := config.Domain{Hostname: "renamed.example", Label: "Renamed"}
+	renamed.Owner.EmailAddress = "new-owner@example.com"
+
+	require.NoError(t, factory.Refresh(renamed, newOriginals, newCache))
+
+	// The new configuration reaches the Factory and every service that copied a value from it
+	require.Equal(t, "renamed.example", factory.Hostname())
+	require.Equal(t, renamed, factory.Config())
+	require.Equal(t, "https://renamed.example:8080", factory.Object().host)
+	require.Equal(t, "renamed.example", factory.SearchTag().host)
+	require.Equal(t, "new-owner@example.com", factory.WebPush().ownerEmail)
+
+	// The new folders are used, under the new hostname
+	require.NoError(t, afero.WriteFile(factory.AttachmentOriginals(), "file.bin", []byte("x"), 0600))
+	exists, err := afero.Exists(newOriginals, "renamed.example/file.bin")
+	require.NoError(t, err)
+	require.True(t, exists)
+
+	// With no database, the rename starts no Domain service and no watcher
+	require.Nil(t, factory.refreshContext)
+	require.Nil(t, factory.Server().Client())
+
+	// A configuration with only half of a database is not a database
+	require.NoError(t, factory.Refresh(config.Domain{Hostname: "renamed.example", ConnectString: lazyConnection}, newOriginals, newCache))
+	require.NoError(t, factory.Refresh(config.Domain{Hostname: "renamed.example", DatabaseName: "emissary"}, newOriginals, newCache))
+	require.Nil(t, factory.Server().Client())
+}
+
+// TestFactory_DBConfigChanged pins when a new configuration means a reconnect
+func TestFactory_DBConfigChanged(t *testing.T) {
+
+	// check compares the answer for a Factory running one configuration that is handed another
+	check := func(name string, current config.Domain, next config.Domain, expected bool) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			factory := Factory{config: current}
+			require.Equal(t, expected, factory.dbConfigChanged(next))
+		})
+	}
+
+	connected := config.Domain{ConnectString: "mongodb://localhost:27017", DatabaseName: "emissary"}
+
+	check("the same database is no change", connected, connected, false)
+	check("a first database is a change", config.Domain{}, connected, true)
+	check("a new connect string is a change", connected, config.Domain{ConnectString: "mongodb://elsewhere:27017", DatabaseName: "emissary"}, true)
+	check("a new database name is a change", connected, config.Domain{ConnectString: "mongodb://localhost:27017", DatabaseName: "other"}, true)
+	check("a connect string in another case is a change", connected, config.Domain{ConnectString: "MONGODB://localhost:27017", DatabaseName: "emissary"}, true)
+	check("a new hostname alone is no change", connected, config.Domain{Hostname: "renamed.example", ConnectString: "mongodb://localhost:27017", DatabaseName: "emissary"}, false)
+
+	// A configuration that drops its database keeps the old connection
+	check("a missing connect string is no change", connected, config.Domain{DatabaseName: "emissary"}, false)
+	check("a missing database name is no change", connected, config.Domain{ConnectString: "mongodb://localhost:27017"}, false)
+	check("an empty configuration is no change", connected, config.Domain{}, false)
+	check("two empty configurations are no change", config.Domain{}, config.Domain{}, false)
+}
+
+// TestFactory_GetSubFolder pins that a folder that cannot be made is reported, and a filesystem is still returned
+func TestFactory_GetSubFolder(t *testing.T) {
+
+	factory := &Factory{}
+
+	t.Run("the folder is made on first use, and every path stays inside it", func(t *testing.T) {
+		base := afero.NewMemMapFs()
+		folder := factory.getSubFolder(base, "example.com")
+
+		isDirectory, err := afero.IsDir(base, "example.com")
+		require.NoError(t, err)
+		require.True(t, isDirectory)
+
+		require.NoError(t, afero.WriteFile(folder, "a/b.txt", []byte("x"), 0600))
+		exists, err := afero.Exists(base, "example.com/a/b.txt")
+		require.NoError(t, err)
+		require.True(t, exists)
+
+		// A path that climbs out of the folder is refused
+		require.Error(t, afero.WriteFile(folder, "../escaped.txt", []byte("x"), 0600))
+		exists, err = afero.Exists(base, "escaped.txt")
+		require.NoError(t, err)
+		require.False(t, exists)
+	})
+
+	t.Run("a folder that already exists is not an error", func(t *testing.T) {
+		capture := captureReports(t)
+		base := afero.NewMemMapFs()
+
+		factory.getSubFolder(base, "example.com")
+		factory.getSubFolder(base, "example.com")
+		require.Empty(t, capture.reported())
+	})
+
+	t.Run("a folder that cannot be made is reported", func(t *testing.T) {
+		capture := captureReports(t)
+
+		folder := factory.getSubFolder(afero.NewReadOnlyFs(afero.NewMemMapFs()), "example.com")
+		require.NotNil(t, folder)
+		require.Len(t, capture.reported(), 1)
+	})
+
+	t.Run("an empty path is the base folder itself", func(t *testing.T) {
+		base := afero.NewMemMapFs()
+		folder := factory.getSubFolder(base, "")
+
+		require.NoError(t, afero.WriteFile(folder, "file.txt", []byte("x"), 0600))
+		exists, err := afero.Exists(base, "file.txt")
+		require.NoError(t, err)
+		require.True(t, exists)
+	})
+}
+
+// TestFactory_Model pins the ModelService found for each model name
+func TestFactory_Model(t *testing.T) {
+
+	factory := &Factory{}
+
+	// check confirms that a name resolves to the expected service
+	check := func(name string, modelName string, expected ModelService) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			service, err := factory.Model(modelName)
+			require.NoError(t, err)
+			require.Same(t, expected, service)
+		})
+	}
+
+	check("activity is the NewsFeed", "activity", factory.NewsFeed())
+	check("annotation", "annotation", factory.Annotation())
+	check("circle", "circle", factory.Circle())
+	check("collection", "collection", factory.Collection())
+	check("folder", "folder", factory.Folder())
+	check("follower", "follower", factory.Follower())
+	check("following", "following", factory.Following())
+	check("identity", "identity", factory.Identity())
+	check("privilege", "privilege", factory.Privilege())
+	check("stream", "stream", factory.Stream())
+	check("user", "user", factory.User())
+	check("names are matched without regard to case", "STREAM", factory.Stream())
+	check("mixed case", "Follower", factory.Follower())
+
+	// checkUnknown confirms that a name resolves to no service
+	checkUnknown := func(name string, modelName string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			service, err := factory.Model(modelName)
+			require.True(t, derp.IsInternalServerError(err), "%v", err)
+			require.Nil(t, service)
+		})
+	}
+
+	checkUnknown("an empty name", "")
+	checkUnknown("an unknown name", "widget")
+	checkUnknown("a name with a trailing space", "stream ")
+	checkUnknown("a plural", "streams")
+	checkUnknown("a name that is not UTF-8", "\xff\xfe")
+
+	// The name is lowered before the switch, and these four cases are written in camel case, so
+	// none of them can ever match.  This looks wrong.
+	checkUnknown("keyPackage can never match", "keyPackage")
+	checkUnknown("merchantAccount can never match", "merchantAccount")
+	checkUnknown("userConnection can never match", "userConnection")
+	checkUnknown("oauthUserToken can never match", "oauthUserToken")
+	checkUnknown("keypackage in lower case does not match either", "keypackage")
+}
+
+// TestFactory_ModelService pins the service that manages each kind of model object
+func TestFactory_ModelService(t *testing.T) {
+
+	factory := &Factory{}
+
+	// check confirms that an object is managed by the expected service
+	check := func(name string, object data.Object, expected ModelService) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			require.Same(t, expected, factory.ModelService(object))
+		})
+	}
+
+	check("Annotation", &model.Annotation{}, factory.Annotation())
+	check("Circle", &model.Circle{}, factory.Circle())
+	check("CollectionItem", &model.CollectionItem{}, factory.CollectionItem())
+	check("Folder", &model.Folder{}, factory.Folder())
+	check("Follower", &model.Follower{}, factory.Follower())
+	check("Following", &model.Following{}, factory.Following())
+	check("Identity", &model.Identity{}, factory.Identity())
+	check("Import", &model.Import{}, factory.Import())
+	check("ImportItem", &model.ImportItem{}, factory.ImportItem())
+	check("KeyPackage", &model.KeyPackage{}, factory.KeyPackage())
+	check("MerchantAccount", &model.MerchantAccount{}, factory.MerchantAccount())
+	check("UserConnection", &model.UserConnection{}, factory.UserConnection())
+	check("NewsItem", &model.NewsItem{}, factory.NewsFeed())
+	check("OAuthUserToken", &model.OAuthUserToken{}, factory.OAuthUserToken())
+	check("Response", &model.Response{}, factory.Response())
+	check("Rule", &model.Rule{}, factory.Rule())
+	check("Stream", &model.Stream{}, factory.Stream())
+	check("StreamSource", &model.StreamSource{}, factory.StreamSource())
+	check("Privilege", &model.Privilege{}, factory.Privilege())
+
+	// checkNone confirms that an object has no service, which is reported
+	checkNone := func(name string, object data.Object) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			capture := captureReports(t)
+			require.Nil(t, factory.ModelService(object))
+			require.Len(t, capture.reported(), 1)
+		})
+	}
+
+	checkNone("a nil object", nil)
+	checkNone("a User has no ModelService here", &model.User{})
+	checkNone("a SearchTag has no ModelService here", &model.SearchTag{})
+	checkNone("a Collection has no ModelService here", &model.Collection{})
+}
+
+// TestFactory_ImportableLocator pins the service that imports each kind of exported record
+func TestFactory_ImportableLocator(t *testing.T) {
+
+	factory := &Factory{}
+	locate := factory.ImportableLocator()
+
+	// check confirms that a collection name resolves to the expected importer
+	check := func(name string, expected Importable) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			importer, err := locate(name)
+			require.NoError(t, err)
+			require.Same(t, expected, importer)
+		})
+	}
+
+	check("emissary:annotation", factory.Annotation())
+	check("emissary:circle", factory.Circle())
+	check("emissary:collection", factory.Collection())
+	check("emissary:collectionItem", factory.CollectionItem())
+	check("emissary:folder", factory.Folder())
+	check("emissary:follower", factory.Follower())
+	check("emissary:following", factory.Following())
+	check("emissary:newsItem", factory.NewsFeed())
+	check("emissary:merchantAccount", factory.MerchantAccount())
+	check("emissary:outboxItem", factory.Outbox2())
+	check("emissary:privilege", factory.Privilege())
+	check("emissary:product", factory.Product())
+	check("emissary:response", factory.Response())
+	check("emissary:rule", factory.Rule())
+	check("emissary:stream", factory.Stream())
+	check("emissary:user", factory.User())
+
+	t.Run("a legacy outbox export is converted by Outbox2", func(t *testing.T) {
+		importer, err := locate("emissary:outboxMessage")
+		require.NoError(t, err)
+		require.IsType(t, factory.Outbox2().LegacyImporter(), importer)
+	})
+
+	// The four ActivityPub collections are named in a comment, and are not importable yet
+	for _, name := range []string{"", "outbox", "content", "following", "blocked", "emissary:", "emissary:Stream", "EMISSARY:STREAM", "stream", " emissary:stream", "emissary:keyPackage", "\xff"} {
+		t.Run("no importer for "+name, func(t *testing.T) {
+			importer, err := locate(name)
+			require.True(t, derp.IsInternalServerError(err), "%v", err)
+			require.Nil(t, importer)
+		})
+	}
+}
+
+// TestFactory_Collections pins the collection names of one domain
+func TestFactory_Collections(t *testing.T) {
+
+	collections := (&Factory{}).Collections()
+
+	require.Equal(t, []string{
+		"Annotation", "Attachment", "Bookmark", "Circle", "Connection", "Collection", "Domain",
+		"EncryptionKey", "Folder", "Follower", "Following", "Group", "Identity", "NewsFeed", "JWT",
+		"Notification", "MerchantAccount", "UserConnection", "OAuthClient", "OAuthUserToken", "Outbox",
+		"Privilege", "Product", "PushSubscription", "Relay", "Response", "Rule", "SearchQuery",
+		"SearchResult", "SearchTag", "Stream", "StreamDraft", "StreamOutbox", "StreamSource", "User",
+	}, collections)
+
+	require.Len(t, slices.Compact(slices.Sorted(slices.Values(collections))), len(collections), "no name is listed twice")
+
+	// These collections are written by services in this package, and are not in the list
+	for _, name := range []string{"KeyPackage", "Object", "OutboxItem", "CollectionItem", "ImportItem", "Import"} {
+		require.NotContains(t, collections, name)
+	}
+
+	// Each call returns a list of its own
+	collections[0] = "Changed"
+	require.Equal(t, "Annotation", (&Factory{}).Collections()[0])
+}
+
+// FuzzFactory_Model checks that any name resolves to a service or to an error, and never to both
+func FuzzFactory_Model(f *testing.F) {
+
+	f.Add("stream")
+	f.Add("STREAM")
+	f.Add("keyPackage")
+	f.Add("")
+	f.Add("\xff\xfe")
+	f.Add("activity")
+
+	factory := &Factory{}
+
+	f.Fuzz(func(t *testing.T, name string) {
+
+		service, err := factory.Model(name)
+
+		if err != nil {
+			require.Nil(t, service)
+			return
+		}
+
+		require.NotNil(t, service)
+
+		// A match never depends on the case of the name
+		again, err := factory.Model(strings.ToUpper(strings.ToLower(name)))
+		require.NoError(t, err)
+		require.Same(t, service, again)
+	})
+}
+
+// FuzzFactory_ImportableLocator checks that only a name with the emissary prefix ever finds an importer
+func FuzzFactory_ImportableLocator(f *testing.F) {
+
+	f.Add("emissary:stream")
+	f.Add("emissary:outboxMessage")
+	f.Add("outbox")
+	f.Add("")
+	f.Add("\xff")
+
+	locate := (&Factory{}).ImportableLocator()
+
+	f.Fuzz(func(t *testing.T, name string) {
+
+		importer, err := locate(name)
+
+		if err != nil {
+			require.Nil(t, importer)
+			return
+		}
+
+		require.NotNil(t, importer)
+		require.True(t, strings.HasPrefix(name, "emissary:"), "found an importer for %q", name)
+	})
+}
+
+// FuzzFactory_DBConfigChanged checks that a reconnect is asked for only when a complete database differs
+func FuzzFactory_DBConfigChanged(f *testing.F) {
+
+	f.Add("mongodb://localhost:27017", "emissary", "mongodb://localhost:27017", "emissary")
+	f.Add("", "", "mongodb://localhost:27017", "emissary")
+	f.Add("mongodb://localhost:27017", "emissary", "", "")
+	f.Add("a", "b", "a", "c")
+
+	f.Fuzz(func(t *testing.T, currentConnect string, currentName string, nextConnect string, nextName string) {
+
+		factory := Factory{config: config.Domain{ConnectString: currentConnect, DatabaseName: currentName}}
+		changed := factory.dbConfigChanged(config.Domain{ConnectString: nextConnect, DatabaseName: nextName})
+
+		isComplete := (nextConnect != "") && (nextName != "")
+		isDifferent := (currentConnect != nextConnect) || (currentName != nextName)
+
+		require.Equal(t, isComplete && isDifferent, changed)
+	})
+}
+
+/******************************************
+ * NewFactory and Refresh against a real database
+ ******************************************/
+
+// svcbFactoryDatabase returns the name of a database that does not exist yet in the local replica
+// set, and drops it when the test ends
+func svcbFactoryDatabase(t *testing.T) string {
+
+	t.Helper()
+
+	mongotest.RequireReplicaSet(t, domainTestConnection)
+
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(domainTestConnection))
+	require.NoError(t, err)
+
+	name := "emissary_svcb_factory_" + primitive.NewObjectID().Hex()
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = client.Database(name).Drop(ctx) // A leftover test database is harmless
+		_ = client.Disconnect(ctx)
+	})
+
+	return name
+}
+
+// svcbWaitForStartup blocks until the Domain service's background upgrade and index sync have
+// finished on the Factory's database, so that nothing writes to it after the test drops it
+func svcbWaitForStartup(t *testing.T, factory *Factory) {
+
+	t.Helper()
+
+	// The relay catalog is synced last, after every index is built
+	require.Eventually(t, func() bool {
+		count, err := factory.Database().Collection("Relay").CountDocuments(context.Background(), bson.M{})
+		return (err == nil) && (count > 0)
+	}, 60*time.Second, 50*time.Millisecond, "the Domain service never finished starting")
+}
+
+// TestNewFactory_WithDatabase pins what a Factory does once its domain names a database: it
+// connects, creates the Domain record, starts its watchers, and reconnects when the database changes
+func TestNewFactory_WithDatabase(t *testing.T) {
+
+	firstDatabase := svcbFactoryDatabase(t)
+	secondDatabase := svcbFactoryDatabase(t)
+
+	domain := config.Domain{
+		Hostname:      "localhost",
+		Label:         "Factory Test",
+		ConnectString: domainTestConnection,
+		DatabaseName:  firstDatabase,
+		MasterKey:     config.NewMasterKey(),
+	}
+
+	test, err := svcbNewFactoryTest(t, domain)
+	require.NoError(t, err)
+	factory := test.factory
+
+	svcbWaitForStartup(t, factory)
+
+	t.Run("the Factory is connected to its own database", func(t *testing.T) {
+		require.NotNil(t, factory.Server().Client())
+		require.Equal(t, firstDatabase, factory.Database().Name())
+		require.NoError(t, factory.Server().Client().Ping(context.Background(), readpref.Primary()))
+		require.NotNil(t, factory.refreshContext, "the change stream watchers are running")
+	})
+
+	t.Run("the Domain record was created, and stamped with the configured hostname", func(t *testing.T) {
+		require.Equal(t, "localhost", factory.Domain().Cached().Hostname)
+
+		session, cancel, err := factory.Session(10 * time.Second)
+		require.NoError(t, err)
+		defer cancel()
+
+		stored := loadStoredDomain(t, session)
+		require.Equal(t, "localhost", stored.Hostname)
+	})
+
+	t.Run("a transaction commits its writes, and a failed one rolls them back", func(t *testing.T) {
+		kept := model.NewSearchTag()
+		kept.Name = "Kept"
+
+		_, err := factory.WithTransaction(context.Background(), func(session data.Session) (any, error) {
+			return nil, factory.SearchTag().Save(session, &kept, "test")
+		})
+		require.NoError(t, err)
+
+		dropped := model.NewSearchTag()
+		dropped.Name = "Dropped"
+		failure := errors.New("the request failed")
+
+		_, err = factory.WithTransaction(context.Background(), func(session data.Session) (any, error) {
+			if err := factory.SearchTag().Save(session, &dropped, "test"); err != nil {
+				return nil, err
+			}
+			return nil, failure
+		})
+		require.ErrorIs(t, err, failure)
+
+		session, cancel, err := factory.Session(10 * time.Second)
+		require.NoError(t, err)
+		defer cancel()
+
+		loaded := model.NewSearchTag()
+		require.NoError(t, factory.SearchTag().LoadByID(session, kept.SearchTagID, &loaded))
+		require.True(t, derp.IsNotFound(factory.SearchTag().LoadByID(session, dropped.SearchTagID, &loaded)))
+	})
+
+	t.Run("a reload with the same configuration keeps the connection and the watchers", func(t *testing.T) {
+		client := factory.Server().Client()
+		watchers := factory.newRefreshContext()
+
+		require.NoError(t, factory.Refresh(domain, test.originals, test.cache))
+
+		require.Same(t, client, factory.Server().Client())
+		require.NoError(t, watchers.Err(), "watchers follow the connection, which did not change")
+	})
+
+	t.Run("a rename keeps the connection, and stamps the new hostname on the stored record", func(t *testing.T) {
+		client := factory.Server().Client()
+
+		renamed := domain
+		renamed.Hostname = "renamed.localhost"
+		require.NoError(t, factory.Refresh(renamed, test.originals, test.cache))
+		svcbWaitForStartup(t, factory)
+
+		require.Same(t, client, factory.Server().Client())
+		require.Equal(t, "renamed.localhost", factory.Hostname())
+
+		session, cancel, err := factory.Session(10 * time.Second)
+		require.NoError(t, err)
+		defer cancel()
+
+		require.Equal(t, "renamed.localhost", loadStoredDomain(t, session).Hostname)
+	})
+
+	t.Run("a new database name reconnects, restarts the watchers, and disconnects the old client", func(t *testing.T) {
+		previous := factory.Server().Client()
+		watchers := factory.newRefreshContext()
+
+		moved := domain
+		moved.Hostname = "renamed.localhost"
+		moved.DatabaseName = secondDatabase
+		require.NoError(t, factory.Refresh(moved, test.originals, test.cache))
+		svcbWaitForStartup(t, factory)
+
+		require.NotSame(t, previous, factory.Server().Client())
+		require.Equal(t, secondDatabase, factory.Database().Name())
+		require.Error(t, watchers.Err(), "the old watchers are stopped")
+		requireEventuallyDisconnected(t, previous)
+
+		// The new database gets a Domain record of its own
+		session, cancel, err := factory.Session(10 * time.Second)
+		require.NoError(t, err)
+		defer cancel()
+
+		require.Equal(t, "renamed.localhost", loadStoredDomain(t, session).Hostname)
+	})
+
+	t.Run("a reload that cannot connect returns the error, and keeps the working connection", func(t *testing.T) {
+		client := factory.Server().Client()
+
+		broken := domain
+		broken.ConnectString = "not-a-connect-string"
+		require.Error(t, factory.Refresh(broken, test.originals, test.cache))
+
+		require.Same(t, client, factory.Server().Client())
+		require.NoError(t, client.Ping(context.Background(), readpref.Primary()))
+
+		// The Factory now runs under the configuration that failed
+		require.Equal(t, "not-a-connect-string", factory.Config().ConnectString)
+	})
+
+	t.Run("Close disconnects the database", func(t *testing.T) {
+		client := factory.Server().Client()
+		factory.Close()
+		requireEventuallyDisconnected(t, client)
 	})
 }

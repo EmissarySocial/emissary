@@ -199,3 +199,232 @@ func TestContent_NewHardWraps(t *testing.T) {
 	soft := service.New(model.ContentFormatMarkdown, "one\ntwo")
 	require.Equal(t, "<p>one\ntwo</p>\n", soft.HTML)
 }
+
+/******************************************
+ * Pinning tests for the rest of content.go
+ ******************************************/
+
+// TestContent_Format_Text pins that plain text is escaped and wrapped in paragraphs
+func TestContent_Format_Text(t *testing.T) {
+
+	service := editorJSContent()
+
+	// check renders one plain-text value and compares the HTML
+	check := func(name string, raw string, expected string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			content := service.New(model.ContentFormatText, raw)
+			require.Equal(t, model.ContentFormatText, content.Format)
+			require.Equal(t, raw, content.Raw)
+			require.Equal(t, expected, content.HTML)
+		})
+	}
+
+	check("empty text renders nothing", "", "")
+	check("whitespace alone renders nothing", " \n\t ", "")
+	check("one line is one paragraph", "hello", "<p>hello</p>")
+	check("a blank line starts a new paragraph", "one\n\ntwo", "<p>one</p><p>two</p>")
+	check("markup is escaped", "<b>bold</b>", "<p>&lt;b&gt;bold&lt;/b&gt;</p>")
+}
+
+// TestContent_Format_HTML pins that HTML passes through the sanitizer and nothing else
+func TestContent_Format_HTML(t *testing.T) {
+
+	service := editorJSContent()
+
+	content := service.New(model.ContentFormatHTML, "<p>hello <em>there</em></p>")
+	require.Equal(t, "<p>hello <em>there</em></p>", content.HTML)
+
+	content = service.New(model.ContentFormatHTML, "")
+	require.Equal(t, "", content.HTML)
+}
+
+// TestContent_Format_EditorJSMalformed pins that EditorJS source that is not JSON is reported and renders nothing
+func TestContent_Format_EditorJSMalformed(t *testing.T) {
+
+	capture := captureReports(t)
+	service := editorJSContent()
+
+	content := service.New(model.ContentFormatEditorJS, "this is not json")
+
+	require.Equal(t, "", content.HTML)
+	require.Equal(t, "this is not json", content.Raw)
+	require.Len(t, capture.reported(), 1)
+}
+
+// TestContent_Format_EditorJSUnknownBlock pins that a block type with no handler is reported and renders nothing
+func TestContent_Format_EditorJSUnknownBlock(t *testing.T) {
+
+	capture := captureReports(t)
+	service := editorJSContent()
+
+	content := service.New(model.ContentFormatEditorJS, `{"blocks":[{"type":"no-such-block","data":{}}]}`)
+
+	require.Equal(t, "", content.HTML)
+	require.Len(t, capture.reported(), 1)
+}
+
+// TestContent_Format_Rerenders pins that Format replaces HTML left over from an earlier format
+func TestContent_Format_Rerenders(t *testing.T) {
+
+	service := editorJSContent()
+
+	content := service.New(model.ContentFormatHTML, "<p>first</p>")
+	require.Equal(t, "<p>first</p>", content.HTML)
+
+	content.Format = "NOT-A-FORMAT"
+	service.Format(&content)
+	require.Equal(t, "", content.HTML)
+}
+
+// TestContent_FormatByExtension pins the format each file extension selects
+func TestContent_FormatByExtension(t *testing.T) {
+
+	service := editorJSContent()
+
+	// check compares the format chosen for one extension
+	check := func(name string, extension string, expected string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, expected, service.FormatByExtension(extension))
+		})
+	}
+
+	check("md is Markdown", "md", model.ContentFormatMarkdown)
+	check("json is EditorJS", "json", model.ContentFormatEditorJS)
+	check("html is HTML", "html", model.ContentFormatHTML)
+	check("an empty extension is HTML", "", model.ContentFormatHTML)
+	check("an unknown extension is HTML", "docx", model.ContentFormatHTML)
+	check("upper case is not recognized", "MD", model.ContentFormatHTML)
+	check("a leading dot is not recognized", ".md", model.ContentFormatHTML)
+	check("surrounding space is not recognized", " md ", model.ContentFormatHTML)
+}
+
+// TestContent_NewByExtension pins that the extension chooses the format and the content is rendered with it
+func TestContent_NewByExtension(t *testing.T) {
+
+	service := editorJSContent()
+
+	markdownContent := service.NewByExtension("md", "**bold**")
+	require.Equal(t, model.ContentFormatMarkdown, markdownContent.Format)
+	require.Contains(t, markdownContent.HTML, "<strong>bold</strong>")
+
+	editorContent := service.NewByExtension("json", `{"blocks":[{"type":"paragraph","data":{"text":"hello"}}]}`)
+	require.Equal(t, model.ContentFormatEditorJS, editorContent.Format)
+	require.Contains(t, editorContent.HTML, "hello")
+
+	htmlContent := service.NewByExtension("txt", "<p>**plain**</p>")
+	require.Equal(t, model.ContentFormatHTML, htmlContent.Format)
+	require.Equal(t, "<p>**plain**</p>", htmlContent.HTML)
+}
+
+// TestContent_ApplyLinks pins how bare URLs in rendered HTML are wrapped in links
+func TestContent_ApplyLinks(t *testing.T) {
+
+	service := &Content{}
+
+	// check runs ApplyLinks over one HTML value and compares the result
+	check := func(name string, html string, expected string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			content := model.Content{HTML: html}
+			service.ApplyLinks(&content)
+			require.Equal(t, expected, content.HTML)
+		})
+	}
+
+	check("empty HTML stays empty", "", "")
+	check("text with no URL is unchanged", "nothing to see", "nothing to see")
+	check("a scheme other than http is unchanged", "ftp://example.com/file", "ftp://example.com/file")
+
+	check("an https URL is linked",
+		"see https://example.com/page now",
+		`see <a href="https://example.com/page" target="_blank" rel="noopener noreferrer">https://example.com/page</a> now`)
+
+	check("an http URL is linked",
+		"http://example.com",
+		`<a href="http://example.com" target="_blank" rel="noopener noreferrer">http://example.com</a>`)
+
+	check("two URLs are each linked",
+		"http://a.example https://b.example",
+		`<a href="http://a.example" target="_blank" rel="noopener noreferrer">http://a.example</a> <a href="https://b.example" target="_blank" rel="noopener noreferrer">https://b.example</a>`)
+
+	// The match runs to the next whitespace, so a closing tag that touches the URL is swallowed.
+	// This looks wrong: the link's href and its text both end in "</p>".
+	check("a URL that touches a closing tag takes the tag with it",
+		"<p>https://example.com</p>",
+		`<p><a href="https://example.com</p>" target="_blank" rel="noopener noreferrer">https://example.com</p></a>`)
+
+	// A URL that is already a link is wrapped a second time, which also looks wrong.
+	check("an existing link is wrapped again",
+		`<a href="https://example.com">x</a>`,
+		`<a href="<a href="https://example.com">x</a>" target="_blank" rel="noopener noreferrer">https://example.com">x</a></a>`)
+}
+
+// FuzzContent_Format checks that no format panics on any source, and that the result never contains a script element
+func FuzzContent_Format(f *testing.F) {
+
+	for _, format := range []string{model.ContentFormatHTML, model.ContentFormatMarkdown, model.ContentFormatText, model.ContentFormatEditorJS, "", "NOT-A-FORMAT"} {
+		f.Add(format, "")
+		f.Add(format, "<script>alert(1)</script>")
+		f.Add(format, "# Title\n\n**bold** https://example.com")
+		f.Add(format, `{"blocks":[{"type":"paragraph","data":{"text":"hello"}}]}`)
+		f.Add(format, "one\r\n\r\ntwo\xff\xfe")
+	}
+
+	service := editorJSContent()
+
+	f.Fuzz(func(t *testing.T, format string, raw string) {
+
+		content := service.New(format, raw)
+
+		require.Equal(t, format, content.Format)
+		require.Equal(t, raw, content.Raw)
+		require.NotContains(t, strings.ToLower(content.HTML), "<script")
+	})
+}
+
+// FuzzContent_ApplyLinks checks that linking never panics and never loses the text it was given
+func FuzzContent_ApplyLinks(f *testing.F) {
+
+	f.Add("")
+	f.Add("see https://example.com/page now")
+	f.Add("<p>https://example.com</p>")
+	f.Add("http://")
+	f.Add("https://\xff\xfe")
+
+	service := &Content{}
+
+	f.Fuzz(func(t *testing.T, html string) {
+
+		content := model.Content{HTML: html}
+		service.ApplyLinks(&content)
+
+		require.GreaterOrEqual(t, len(content.HTML), len(html))
+
+		if !strings.Contains(html, "http://") && !strings.Contains(html, "https://") {
+			require.Equal(t, html, content.HTML)
+		}
+	})
+}
+
+// FuzzContent_ApplyTags checks that tagging never panics, and leaves empty content empty
+func FuzzContent_ApplyTags(f *testing.F) {
+
+	f.Add("<p>I like #cats</p>", "/search?q=", "cats")
+	f.Add("", "/search?q=", "cats")
+	f.Add("<p>#cats #Cats</p>", "", "")
+	f.Add("<p>#\xff</p>", "/tags/", "\xff")
+
+	service := &Content{}
+
+	f.Fuzz(func(t *testing.T, html string, base string, tag string) {
+
+		content := model.Content{HTML: html}
+		service.ApplyTags(&content, base, []string{tag})
+
+		if html == "" {
+			require.Equal(t, "", content.HTML)
+		}
+	})
+}

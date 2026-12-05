@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/sliceof"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -598,4 +600,693 @@ func TestCreate_ImplicitGrantHasNoCode(t *testing.T) {
 	err = service.ExchangeCode(session, &grant)
 	require.True(t, derp.IsBadRequest(err))
 	require.Empty(t, grant.RefreshToken)
+}
+
+/******************************************
+ * Untested Paths
+ *
+ * mintInitialTokens and RefreshGrant cannot fail at
+ * NewRefreshSecret, because crypto/rand never
+ * returns an error.  JWT cannot fail at
+ * SignedString, because GetCurrentKey always
+ * returns the []byte key that HS256 signs with.
+ ******************************************/
+
+// svcaTokenService returns an OAuthUserToken service on a real MongoDB, with a working JWT service
+func svcaTokenService(t *testing.T) (*OAuthUserToken, svcaSession) {
+
+	t.Helper()
+
+	service, _, session := newReplicaSetOAuthUserTokenService(t)
+	service.oauthClientService = &OAuthClient{}
+
+	return service, svcaWrap(session)
+}
+
+// svcaBrokenJWT returns a JWT service that can neither load nor create a signing key
+func svcaBrokenJWT() *JWT {
+	jwtService := NewJWT()
+	jwtService.Refresh(svcaServer{})
+	return &jwtService
+}
+
+// svcaSaveClient stores an OAuth client with the given scopes, and returns it
+func svcaSaveClient(t *testing.T, session data.Session, scopes ...string) model.OAuthClient {
+
+	t.Helper()
+
+	client := model.NewOAuthClient()
+	client.Name = "Test Client"
+	client.Scopes = append(client.Scopes, scopes...)
+	require.NoError(t, session.Collection("OAuthClient").Save(&client, "test setup"))
+
+	return client
+}
+
+// TestOAuthUserToken_Lifecycle verifies that Refresh takes its services and host from the Factory
+func TestOAuthUserToken_Lifecycle(t *testing.T) {
+
+	factory := svcaFactory("social.example")
+	service := NewOAuthUserToken()
+
+	service.Refresh(factory)
+	service.Close()
+
+	require.Same(t, factory.OAuthClient(), service.oauthClientService)
+	require.Same(t, factory.JWT(), service.jwtService)
+	require.Equal(t, "https://social.example", service.host)
+}
+
+// TestOAuthUserToken_ModelService verifies the generic methods that every model service has
+func TestOAuthUserToken_ModelService(t *testing.T) {
+
+	service, session := svcaTokenService(t)
+
+	require.Equal(t, "OAuthUserToken", service.ObjectType())
+
+	// ObjectNew returns a new grant with an ID of its own
+	created, ok := service.ObjectNew().(*model.OAuthUserToken)
+	require.True(t, ok)
+	require.False(t, created.OAuthUserTokenID.IsZero())
+	require.Equal(t, created.OAuthUserTokenID, service.ObjectID(created))
+
+	// Any other object has no ID, and is neither saved nor deleted
+	wrongType := model.NewUser()
+	require.Equal(t, primitive.NilObjectID, service.ObjectID(&wrongType))
+	require.Equal(t, primitive.NilObjectID, service.ObjectID(nil))
+
+	err := service.ObjectSave(session, &wrongType, "test")
+	require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+	require.Equal(t, "service.OAuthUserToken.ObjectSave", derp.Location(err))
+
+	err = service.ObjectDelete(session, &wrongType, "test")
+	require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+	require.Equal(t, "service.OAuthUserToken.ObjectDelete", derp.Location(err))
+
+	// No one may act on a grant through the generic path
+	err = service.ObjectUserCan(created, model.Authorization{DomainOwner: true}, "view")
+	require.True(t, derp.IsUnauthorized(err))
+
+	// Save, load, query and delete through the generic path
+	created.UserID = primitive.NewObjectID()
+	created.ClientID = primitive.NewObjectID()
+	created.Scopes = append(created.Scopes, "read")
+	require.NoError(t, service.ObjectSave(session, created, "test"))
+
+	loaded, err := service.ObjectLoad(session, exp.Equal("_id", created.OAuthUserTokenID))
+	require.NoError(t, err)
+	require.Equal(t, created.UserID, loaded.(*model.OAuthUserToken).UserID)
+
+	queried := make([]model.OAuthUserToken, 0)
+	require.NoError(t, service.ObjectQuery(session, &queried, exp.Equal("userId", created.UserID)))
+	require.Len(t, queried, 1)
+	require.Equal(t, created.OAuthUserTokenID, queried[0].OAuthUserTokenID)
+
+	count, err := service.Count(session, exp.Equal("userId", created.UserID))
+	require.NoError(t, err)
+	require.Equal(t, int64(1), count)
+
+	require.NoError(t, service.ObjectDelete(session, created, "test"))
+
+	// A deleted grant is found by none of them
+	missing, err := service.ObjectLoad(session, exp.Equal("_id", created.OAuthUserTokenID))
+	require.True(t, derp.IsNotFound(err))
+	require.NotNil(t, missing, "a failed load still returns a new grant")
+
+	count, err = service.Count(session, exp.Equal("userId", created.UserID))
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	result, err := service.Query(session, exp.Equal("userId", created.UserID))
+	require.NoError(t, err)
+	require.Empty(t, result)
+	require.NotNil(t, result)
+}
+
+// TestOAuthUserToken_CustomQueries verifies each lookup against a real MongoDB
+func TestOAuthUserToken_CustomQueries(t *testing.T) {
+
+	service, session := svcaTokenService(t)
+
+	grant := newTestGrant() // scopes: read write
+	require.NoError(t, service.Save(session, &grant, "test"))
+
+	other := newTestGrant()
+	other.UserID = grant.UserID
+	other.Scopes = sliceof.String{"profile"}
+	require.NoError(t, service.Save(session, &other, "test"))
+
+	// check defines one lookup that must find the expected grant
+	check := func(name string, wantID primitive.ObjectID, load func(*model.OAuthUserToken) error) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			loaded := model.NewOAuthUserToken()
+			require.NoError(t, load(&loaded))
+			require.Equal(t, wantID, loaded.OAuthUserTokenID)
+		})
+	}
+
+	// checkMissing defines one lookup that must find nothing
+	checkMissing := func(name string, load func(*model.OAuthUserToken) error) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			loaded := model.NewOAuthUserToken()
+			require.True(t, derp.IsNotFound(load(&loaded)))
+		})
+	}
+
+	check("LoadByID finds the owner's grant", grant.OAuthUserTokenID, func(loaded *model.OAuthUserToken) error {
+		return service.LoadByID(session, grant.UserID, grant.OAuthUserTokenID, loaded)
+	})
+
+	checkMissing("LoadByID refuses another User", func(loaded *model.OAuthUserToken) error {
+		return service.LoadByID(session, primitive.NewObjectID(), grant.OAuthUserTokenID, loaded)
+	})
+
+	// BUG: LoadByUserAndScope passes one string to an "in" criteria, and MongoDB refuses "$in" with no array
+	t.Run("LoadByUserAndScope fails on MongoDB for every scope", func(t *testing.T) {
+		for _, scope := range []string{"profile", "write", "admin", ""} {
+			loaded := model.NewOAuthUserToken()
+			err := service.LoadByUserAndScope(session, grant.UserID, scope, &loaded)
+			require.Error(t, err, "scope %q", scope)
+			require.False(t, derp.IsNotFound(err), "scope %q", scope)
+			require.Contains(t, derp.RootMessage(err), "$in needs an array")
+		}
+	})
+
+	check("LoadByClientAndID finds the client's grant", grant.OAuthUserTokenID, func(loaded *model.OAuthUserToken) error {
+		return service.LoadByClientAndID(session, grant.OAuthUserTokenID, grant.ClientID, loaded)
+	})
+
+	checkMissing("LoadByClientAndID refuses another client", func(loaded *model.OAuthUserToken) error {
+		return service.LoadByClientAndID(session, grant.OAuthUserTokenID, other.ClientID, loaded)
+	})
+
+	checkMissing("LoadByClientAndID refuses a zero ID", func(loaded *model.OAuthUserToken) error {
+		return service.LoadByClientAndID(session, primitive.NilObjectID, primitive.NilObjectID, loaded)
+	})
+}
+
+// TestOAuthUserToken_DeleteByClient verifies that one client's grants are deleted, and no others
+func TestOAuthUserToken_DeleteByClient(t *testing.T) {
+
+	service, session := svcaTokenService(t)
+	clientID := primitive.NewObjectID()
+
+	for range 3 {
+		grant := newTestGrant()
+		grant.ClientID = clientID
+		require.NoError(t, service.Save(session, &grant, "test"))
+	}
+
+	kept := newTestGrant()
+	require.NoError(t, service.Save(session, &kept, "test"))
+
+	require.NoError(t, service.DeleteByClient(session, clientID, "client removed"))
+
+	remaining, err := service.Query(session, exp.All())
+	require.NoError(t, err)
+	require.Len(t, remaining, 1)
+	require.Equal(t, kept.OAuthUserTokenID, remaining[0].OAuthUserTokenID)
+
+	// The delete is virtual: the records remain, marked deleted
+	stored, err := session.Collection("OAuthUserToken").Count(exp.Equal("clientId", clientID))
+	require.NoError(t, err)
+	require.Equal(t, int64(3), stored)
+
+	// A client with no grants is not an error
+	require.NoError(t, service.DeleteByClient(session, primitive.NewObjectID(), "nothing"))
+
+	t.Run("a failed iterator is wrapped", func(t *testing.T) {
+		err := service.DeleteMany(svcaMemory(t).fail("OAuthUserToken.Iterator"), exp.All(), "test")
+		svcaRequireFault(t, err)
+		require.Equal(t, "service.OAuthUserToken.DeleteMany", derp.Location(err))
+	})
+
+	t.Run("a failed delete stops the loop", func(t *testing.T) {
+		session.fail("OAuthUserToken.Delete")
+		defer session.heal()
+		err := service.DeleteMany(session, exp.All(), "test")
+		svcaRequireFault(t, err)
+		require.Equal(t, "service.OAuthUserToken.DeleteMany", derp.Location(err))
+		require.Equal(t, "Deleting OAuthUserToken", derp.Message(err))
+	})
+}
+
+// TestOAuthUserToken_CreateFromUser verifies the grant a server-initiated signup receives
+func TestOAuthUserToken_CreateFromUser(t *testing.T) {
+
+	service, session := svcaTokenService(t)
+	client := svcaSaveClient(t, session, "read", "write", "push")
+
+	user := model.NewUser()
+
+	// check defines one requested scope string, and the scopes granted for it
+	check := func(name string, scope string, want []string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+
+			grant, err := service.CreateFromUser(session, &user, client.ClientID, scope)
+			require.NoError(t, err)
+			require.Equal(t, want, []string(grant.Scopes))
+			require.Equal(t, client.ClientID, grant.ClientID)
+			require.Equal(t, user.UserID, grant.UserID)
+			require.True(t, grant.APIUser)
+			require.True(t, grant.CodeRedeemed, "there is no code to redeem")
+			require.Equal(t, 1, grant.Generation)
+			require.NotEmpty(t, grant.Token)
+
+			// The refresh token names this grant, and its hash is what was stored
+			grantID, generation, secret, err := model.ParseRefreshToken(grant.RefreshToken)
+			require.NoError(t, err)
+			require.Equal(t, grant.OAuthUserTokenID, grantID)
+			require.Equal(t, 1, generation)
+			require.NotEmpty(t, secret)
+
+			stored := model.NewOAuthUserToken()
+			require.NoError(t, service.LoadByID(session, user.UserID, grant.OAuthUserTokenID, &stored))
+			require.Equal(t, grant.RefreshHash, stored.RefreshHash)
+			require.NotEmpty(t, stored.RefreshHash)
+			require.Empty(t, stored.Token, "the access token is never stored")
+			require.Empty(t, stored.RefreshToken, "the refresh token is never stored")
+		})
+	}
+
+	check("no scope falls back to all of the client's scopes", "", []string{"read", "write", "push"})
+	check("only separators fall back to the client's scopes", " , ,  ", []string{"read", "write", "push"})
+	check("spaces separate scopes", "read write", []string{"read", "write"})
+	check("commas separate scopes", "read,push", []string{"read", "push"})
+	check("a repeated scope is kept once", "read read", []string{"read"})
+
+	// This looks wrong: a scope the client never registered is granted as asked
+	check("a scope outside the client's own is granted", "admin:write", []string{"admin:write"})
+
+	t.Run("an unknown client is refused", func(t *testing.T) {
+		grant, err := service.CreateFromUser(session, &user, primitive.NewObjectID(), "read")
+		require.True(t, derp.IsNotFound(err))
+		require.Equal(t, "service.OAuthUserToken.CreateFromUser", derp.Location(err))
+		require.Equal(t, model.OAuthUserToken{}, grant)
+	})
+
+	t.Run("a scope the schema refuses fails the save", func(t *testing.T) {
+		grant, err := service.CreateFromUser(session, &user, client.ClientID, strings.Repeat("s", 200))
+		require.Error(t, err)
+		require.Equal(t, "service.OAuthUserToken.CreateFromUser", derp.Location(err))
+		require.Equal(t, "Saving grant", derp.Message(err))
+		require.Equal(t, model.OAuthUserToken{}, grant)
+	})
+
+	t.Run("a signing key that cannot be made is an error", func(t *testing.T) {
+		broken := *service
+		broken.jwtService = svcaBrokenJWT()
+		grant, err := broken.CreateFromUser(session, &user, client.ClientID, "read")
+		svcaRequireFault(t, err)
+		require.Equal(t, "Minting tokens", derp.Message(err))
+		require.Equal(t, model.OAuthUserToken{}, grant)
+	})
+}
+
+// TestScopesFromString verifies the fallback to the client's scopes
+func TestScopesFromString(t *testing.T) {
+
+	fallback := sliceof.String{"read", "write"}
+
+	require.Equal(t, fallback, scopesFromString("", fallback))
+	require.Equal(t, fallback, scopesFromString("  \t\n ", fallback))
+	require.Equal(t, fallback, scopesFromString(",,,", fallback))
+	require.Equal(t, sliceof.String{"push"}, scopesFromString("push", fallback))
+	require.Equal(t, sliceof.String{"a", "b", "c"}, scopesFromString(" a,b  c ,a", fallback))
+	require.Nil(t, scopesFromString("", nil))
+	require.Equal(t, sliceof.String{"READ"}, scopesFromString("READ", fallback), "scopes keep their case")
+}
+
+// TestNarrowScopes verifies that a refresh may ask for a subset of its scopes, and nothing more
+func TestNarrowScopes(t *testing.T) {
+
+	granted := sliceof.String{"read", "write", "push"}
+
+	// check defines one request that is allowed, and the scopes it is issued
+	check := func(name string, requested string, want sliceof.String) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			got, err := narrowScopes(granted, requested)
+			require.NoError(t, err)
+			require.Equal(t, want, got)
+		})
+	}
+
+	// checkErr defines one request that is refused
+	checkErr := func(name string, granted sliceof.String, requested string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			got, err := narrowScopes(granted, requested)
+			require.True(t, derp.IsBadRequest(err))
+			require.Nil(t, got)
+		})
+	}
+
+	check("an empty request keeps every scope", "", granted)
+	check("a request of only separators keeps every scope", " , ", granted)
+	check("one scope narrows to it", "write", sliceof.String{"write"})
+	check("the request's order is kept", "push read", sliceof.String{"push", "read"})
+	check("a repeated scope is issued once", "read,read", sliceof.String{"read"})
+	check("the whole set may be asked for", "read write push", granted)
+
+	checkErr("a scope outside the grant is refused", granted, "read admin")
+	checkErr("a scope in another case is refused", granted, "READ")
+	checkErr("a prefix of a scope is refused", granted, "rea")
+	checkErr("a grant with no scopes refuses every request", sliceof.NewString(), "read")
+	checkErr("a nil grant refuses every request", nil, "read")
+}
+
+// TestOAuthUserToken_Create_Refusals verifies the requests that Create refuses before it stores anything
+func TestOAuthUserToken_Create_Refusals(t *testing.T) {
+
+	service, session := svcaTokenService(t)
+
+	client := model.NewOAuthClient()
+	client.ClientSecret = "secret"
+	client.RedirectURIs = append(client.RedirectURIs, "https://client.example/callback")
+	client.Scopes = append(client.Scopes, "read")
+
+	signedIn := model.Authorization{UserID: primitive.NewObjectID()}
+	request := model.OAuthAuthorizationRequest{ResponseType: "token", ClientID: client.ClientID.Hex(), Scope: "read"}
+
+	t.Run("a visitor who is not signed in is refused", func(t *testing.T) {
+		grant, err := service.Create(session, client, model.Authorization{}, request)
+		require.True(t, derp.IsUnauthorized(err))
+		require.Equal(t, model.OAuthUserToken{}, grant)
+	})
+
+	t.Run("a request the client does not allow is refused", func(t *testing.T) {
+		bad := request
+		bad.Scope = "admin"
+		grant, err := service.Create(session, client, signedIn, bad)
+		require.Error(t, err)
+		require.Equal(t, "service.OAuthUserToken.Create", derp.Location(err))
+		require.Equal(t, model.OAuthUserToken{}, grant)
+	})
+
+	t.Run("an implicit grant with no signing key is refused", func(t *testing.T) {
+		broken := *service
+		broken.jwtService = svcaBrokenJWT()
+		grant, err := broken.Create(session, client, signedIn, request)
+		svcaRequireFault(t, err)
+		require.Equal(t, "Generating access token", derp.Message(err))
+		require.Equal(t, model.OAuthUserToken{}, grant)
+	})
+
+	// None of the refusals stored a grant
+	count, err := service.Count(session, exp.All())
+	require.NoError(t, err)
+	require.Zero(t, count)
+}
+
+// TestExchangeCode_Failures verifies that a mint or save failure after the redemption is a server error
+func TestExchangeCode_Failures(t *testing.T) {
+
+	t.Run("a signing key that cannot be made is a server error", func(t *testing.T) {
+		service, session := svcaTokenService(t)
+		grant := persistTestGrant(t, service, session)
+
+		service.jwtService = svcaBrokenJWT()
+		err := service.ExchangeCode(session, &grant)
+
+		svcaRequireFault(t, err)
+		require.Equal(t, "Minting tokens", derp.Message(err))
+		require.Empty(t, grant.Token)
+		require.Empty(t, grant.RefreshToken)
+
+		// Outside a transaction the code stays spent, although nothing was issued
+		require.True(t, grant.CodeRedeemed)
+	})
+
+	t.Run("a grant the schema refuses is a server error", func(t *testing.T) {
+		service, session := svcaTokenService(t)
+
+		// The grant is stored without validation, as a record written before the schema tightened would be
+		grant := newTestGrant()
+		grant.Scopes = sliceof.String{strings.Repeat("s", 200)}
+		require.NoError(t, session.Collection("OAuthUserToken").Save(&grant, "test setup"))
+
+		err := service.ExchangeCode(session, &grant)
+		require.Error(t, err)
+		require.Equal(t, "service.OAuthUserToken.ExchangeCode", derp.Location(err))
+		require.Equal(t, "Saving grant", derp.Message(err))
+	})
+
+	t.Run("a session that is not MongoDB cannot redeem a code", func(t *testing.T) {
+		service, session := newTestOAuthUserTokenService(t)
+		grant := persistTestGrant(t, service, session)
+
+		err := service.ExchangeCode(session, &grant)
+		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+		require.False(t, grant.CodeRedeemed)
+	})
+}
+
+// TestRefreshGrant_Failures verifies each database and signing failure of a refresh
+func TestRefreshGrant_Failures(t *testing.T) {
+
+	// issued returns a service, a session, a grant holding its first tokens, and its refresh secret
+	issued := func(t *testing.T) (*OAuthUserToken, svcaSession, model.OAuthUserToken, string) {
+		t.Helper()
+		service, session := svcaTokenService(t)
+		grant := persistTestGrant(t, service, session)
+		issueTestTokens(t, service, session, &grant)
+		_, _, secret, err := model.ParseRefreshToken(grant.RefreshToken)
+		require.NoError(t, err)
+		return service, session, grant, secret
+	}
+
+	t.Run("a wrong generation is refused and nothing is saved", func(t *testing.T) {
+		service, session, grant, secret := issued(t)
+		err := service.RefreshGrant(session.fail("OAuthUserToken.Save", "OAuthUserToken.Delete"), &grant, 7, secret, "")
+		require.True(t, derp.IsBadRequest(err))
+		require.Equal(t, "Invalid refresh_token", derp.Message(err))
+		require.Equal(t, 1, grant.Generation)
+	})
+
+	t.Run("an empty secret is refused", func(t *testing.T) {
+		service, session, grant, _ := issued(t)
+		err := service.RefreshGrant(session, &grant, 1, "", "")
+		require.True(t, derp.IsBadRequest(err))
+	})
+
+	t.Run("a negative generation is refused", func(t *testing.T) {
+		service, session, grant, secret := issued(t)
+		err := service.RefreshGrant(session, &grant, -1, secret, "")
+		require.True(t, derp.IsBadRequest(err))
+	})
+
+	t.Run("reuse is forbidden, and the grant is deleted", func(t *testing.T) {
+		service, session, grant, secret := issued(t)
+		require.NoError(t, service.RefreshGrant(session, &grant, 1, secret, ""))
+		grant.RotatedAt = time.Now().Add(-model.OAuthRefreshGracePeriod - time.Minute).Unix()
+
+		err := service.RefreshGrant(session, &grant, 1, secret, "")
+		require.True(t, derp.IsForbidden(err))
+
+		reloaded := model.NewOAuthUserToken()
+		require.True(t, derp.IsNotFound(service.LoadByID(session, grant.UserID, grant.OAuthUserTokenID, &reloaded)))
+	})
+
+	t.Run("reuse whose delete fails reports the delete", func(t *testing.T) {
+		service, session, grant, secret := issued(t)
+		require.NoError(t, service.RefreshGrant(session, &grant, 1, secret, ""))
+		grant.RotatedAt = time.Now().Add(-model.OAuthRefreshGracePeriod - time.Minute).Unix()
+
+		err := service.RefreshGrant(session.fail("OAuthUserToken.Delete"), &grant, 1, secret, "")
+		svcaRequireFault(t, err)
+		require.Equal(t, "Revoking grant after reuse", derp.Message(err))
+		require.False(t, derp.IsForbidden(err))
+	})
+
+	t.Run("a wider scope is refused before the secret rotates", func(t *testing.T) {
+		service, session, grant, secret := issued(t)
+		err := service.RefreshGrant(session, &grant, 1, secret, "read admin")
+		require.True(t, derp.IsBadRequest(err))
+		require.Equal(t, "Invalid scope", derp.Message(err))
+		require.Equal(t, 1, grant.Generation)
+
+		// The same secret still works
+		require.NoError(t, service.RefreshGrant(session, &grant, 1, secret, "read"))
+	})
+
+	t.Run("a failed save reports the save, after the copy in memory has rotated", func(t *testing.T) {
+		service, session, grant, secret := issued(t)
+		err := service.RefreshGrant(session.fail("OAuthUserToken.Save"), &grant, 1, secret, "")
+		svcaRequireFault(t, err)
+		require.Equal(t, "Saving grant", derp.Message(err))
+		require.Equal(t, 2, grant.Generation)
+
+		// The stored grant is still at generation 1
+		session.heal()
+		stored := model.NewOAuthUserToken()
+		require.NoError(t, service.LoadByID(session, grant.UserID, grant.OAuthUserTokenID, &stored))
+		require.Equal(t, 1, stored.Generation)
+	})
+
+	t.Run("a failed signature is reported after the rotation is stored", func(t *testing.T) {
+		service, session, grant, secret := issued(t)
+		oldToken := grant.RefreshToken
+		service.jwtService = svcaBrokenJWT()
+
+		err := service.RefreshGrant(session, &grant, 1, secret, "read")
+		svcaRequireFault(t, err)
+		require.Equal(t, "Generating access token", derp.Message(err))
+		require.Equal(t, oldToken, grant.RefreshToken, "no new refresh token is handed out")
+		require.Equal(t, sliceof.String{"read", "write"}, grant.Scopes)
+
+		// This looks wrong: the stored secret rotated, and the client was never given the new one
+		stored := model.NewOAuthUserToken()
+		require.NoError(t, service.LoadByID(session, grant.UserID, grant.OAuthUserTokenID, &stored))
+		require.Equal(t, 2, stored.Generation)
+	})
+}
+
+// TestOAuthUserToken_JWT verifies the claims and header of an access token
+func TestOAuthUserToken_JWT(t *testing.T) {
+
+	service, _ := newTestOAuthUserTokenService(t)
+	grantID := primitive.NewObjectID()
+	userID := primitive.NewObjectID()
+
+	// parse returns the verified claims and key name of an access token
+	parse := func(t *testing.T, token string) (jwt.MapClaims, string) {
+		t.Helper()
+		claims := jwt.MapClaims{}
+		parsed, err := jwt.ParseWithClaims(token, claims, service.jwtService.FindKey, jwt.WithValidMethods([]string{"HS256"}))
+		require.NoError(t, err)
+		require.True(t, parsed.Valid)
+		return claims, parsed.Header["kid"].(string)
+	}
+
+	t.Run("a token with a lifetime expires then", func(t *testing.T) {
+		before := time.Now().Unix()
+		token, err := service.JWT(grantID, userID, "read write", time.Hour)
+		require.NoError(t, err)
+
+		claims, keyName := parse(t, token)
+		require.Equal(t, time.Now().Format("20060102"), keyName)
+		require.Equal(t, true, claims["A"])
+		require.Equal(t, userID.Hex(), claims["U"])
+		require.Equal(t, grantID.Hex(), claims["K"])
+		require.Equal(t, "read write", claims["S"])
+		require.Equal(t, userID.Hex(), claims["sub"])
+
+		issuedAt, err := claims.GetIssuedAt()
+		require.NoError(t, err)
+		expiresAt, err := claims.GetExpirationTime()
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, issuedAt.Unix(), before)
+		require.Equal(t, issuedAt.Unix()+3600, expiresAt.Unix())
+	})
+
+	t.Run("a lifetime of zero never expires", func(t *testing.T) {
+		token, err := service.JWT(grantID, userID, "", 0)
+		require.NoError(t, err)
+		claims, _ := parse(t, token)
+		require.NotContains(t, claims, "exp")
+		require.Equal(t, "", claims["S"])
+	})
+
+	t.Run("a negative lifetime never expires", func(t *testing.T) {
+		// This looks wrong: a negative lifetime reads as "no expiry", not "already expired"
+		token, err := service.JWT(grantID, userID, "read", -time.Hour)
+		require.NoError(t, err)
+		claims, _ := parse(t, token)
+		require.NotContains(t, claims, "exp")
+	})
+
+	t.Run("zero IDs are signed as they are", func(t *testing.T) {
+		token, err := service.JWT(primitive.NilObjectID, primitive.NilObjectID, "read", time.Minute)
+		require.NoError(t, err)
+		claims, _ := parse(t, token)
+		require.Equal(t, primitive.NilObjectID.Hex(), claims["sub"])
+	})
+
+	t.Run("a signing key that cannot be made is an error", func(t *testing.T) {
+		broken := *service
+		broken.jwtService = svcaBrokenJWT()
+		token, err := broken.JWT(grantID, userID, "read", time.Hour)
+		svcaRequireFault(t, err)
+		require.Equal(t, "service.OAuthUserToken.JWT", derp.Location(err))
+		require.Empty(t, token)
+	})
+}
+
+// TestOAuthUserToken_DatabaseErrors verifies that the plain reads return a failed call as it is
+func TestOAuthUserToken_DatabaseErrors(t *testing.T) {
+
+	service := NewOAuthUserToken()
+
+	_, err := service.Count(svcaMemory(t).fail("OAuthUserToken.Count"), exp.All())
+	svcaRequireFault(t, err)
+
+	result, err := service.Query(svcaMemory(t).fail("OAuthUserToken.Query"), exp.All())
+	svcaRequireFault(t, err)
+	require.Empty(t, result)
+
+	err = service.ObjectQuery(svcaMemory(t).fail("OAuthUserToken.Query"), &result, exp.All())
+	svcaRequireFault(t, err)
+
+	_, err = service.ObjectLoad(svcaMemory(t).fail("OAuthUserToken.Load"), exp.All())
+	svcaRequireFault(t, err)
+	require.Equal(t, "service.OAuthUserToken", derp.Location(err))
+}
+
+// FuzzNarrowScopes verifies that an issued scope set is never wider than the grant
+func FuzzNarrowScopes(f *testing.F) {
+
+	for _, seed := range []string{"", "read", "read write", "read,admin", " , ", "READ", "read read", "\xff", "re ad"} {
+		f.Add(seed, "read write push")
+	}
+
+	f.Fuzz(func(t *testing.T, requested string, grantedText string) {
+
+		granted := sliceof.String(model.ParseOAuthScopes(grantedText))
+		issued, err := narrowScopes(granted, requested)
+
+		// A refusal issues nothing
+		if err != nil {
+			require.Nil(t, issued)
+			return
+		}
+
+		for _, scope := range issued {
+			require.Contains(t, granted, scope)
+		}
+
+		// Narrowing twice changes nothing
+		again, err := narrowScopes(granted, strings.Join(issued, " "))
+		require.NoError(t, err)
+		require.ElementsMatch(t, issued, again)
+	})
+}
+
+// FuzzScopesFromString verifies that a parsed scope set has no duplicates, separators, or empty scopes
+func FuzzScopesFromString(f *testing.F) {
+
+	for _, seed := range []string{"", "read", "read write", "a,b  c ,a", ",,,", "\t\n", "\xff", "read\x00write"} {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, scope string) {
+
+		fallback := sliceof.String{"fallback"}
+		result := scopesFromString(scope, fallback)
+
+		require.NotEmpty(t, result)
+
+		seen := map[string]bool{}
+
+		for _, item := range result {
+			require.NotEmpty(t, item)
+			require.NotContains(t, item, ",")
+			require.NotContains(t, item, " ")
+			require.False(t, seen[item], "duplicate scope %q", item)
+			seen[item] = true
+		}
+	})
 }

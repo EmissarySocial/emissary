@@ -152,3 +152,354 @@ func TestOutbox_DeliverDeleteQuoteAuthorization(t *testing.T) {
 	delete(authorization, vocab.AtContext)
 	require.Equal(t, authorization, object)
 }
+
+/******************************************
+ * Pinning tests for the queued single sends
+ ******************************************/
+
+// svcbOutboxSend returns a legacy Outbox on local.example, a session that spools its tasks, and the spool
+func svcbOutboxSend() (Outbox, spooledSession, *postcommit.Tasks) {
+
+	tasks := postcommit.NewTasks()
+	session := spooledSession{Session: itemSession{store: &itemStore{}}, tasks: tasks}
+
+	return Outbox{host: "https://local.example"}, session, tasks
+}
+
+// svcbOneSend returns the arguments of the only task in the spool, which must be a send to all recipients
+func svcbOneSend(t *testing.T, tasks *postcommit.Tasks) mapof.Any {
+
+	t.Helper()
+
+	queued := tasks.Drain()
+	require.Len(t, queued, 1)
+	require.Equal(t, sender.OutboxSendToAllRecipients, queued[0].Name)
+
+	return queued[0].Arguments
+}
+
+// TestOutbox_SendAccept pins the Accept that answers a Follow: it embeds the Follow and goes to its actor
+func TestOutbox_SendAccept(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	follow := mapof.Any{
+		vocab.PropertyID:     "https://remote.example/follows/1",
+		vocab.PropertyType:   vocab.ActivityTypeFollow,
+		vocab.PropertyActor:  "https://example.org/users/bob",
+		vocab.PropertyObject: "https://local.example/@alice",
+	}
+
+	// The actor is a bare URL, which the Accept reads by loading it through the document's client
+	client := svcbClient{"https://example.org/users/bob": mapof.Any{vocab.PropertyID: "https://example.org/users/bob", vocab.PropertyType: vocab.ActorTypePerson}}
+
+	service.SendAccept(session, "https://local.example/@alice", "https://local.example/@alice/pub/accept/1", streams.NewDocument(follow, streams.WithClient(client)))
+
+	accept := svcbOneSend(t, tasks)
+	require.Equal(t, vocab.ContextTypeActivityStreams, accept[vocab.AtContext])
+	require.Equal(t, "https://local.example/@alice/pub/accept/1", accept[vocab.PropertyID])
+	require.Equal(t, vocab.ActivityTypeAccept, accept[vocab.PropertyType])
+	require.Equal(t, "https://local.example/@alice", accept[vocab.PropertyActor])
+	require.Equal(t, follow, accept[vocab.PropertyObject])
+	require.Equal(t, []string{"https://example.org/users/bob"}, accept[vocab.PropertyTo])
+}
+
+// TestOutbox_SendAccept_Actors pins who an Accept is addressed to for each shape of the accepted activity's actor
+func TestOutbox_SendAccept_Actors(t *testing.T) {
+
+	// check sends an Accept of an activity with the given actor, and compares its recipients
+	check := func(name string, actor any, expected []string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			service, session, tasks := svcbOutboxSend()
+			activity := mapof.Any{vocab.PropertyType: vocab.ActivityTypeFollow}
+
+			if actor != nil {
+				activity[vocab.PropertyActor] = actor
+			}
+
+			service.SendAccept(session, "https://local.example/@alice", "", streams.NewDocument(activity))
+			require.Equal(t, expected, svcbOneSend(t, tasks)[vocab.PropertyTo])
+		})
+	}
+
+	check("no actor addresses no one", nil, nil)
+	check("an embedded actor is addressed by its id", mapof.Any{vocab.PropertyID: "https://remote.example/users/bob"}, []string{"https://remote.example/users/bob"})
+	check("a list that begins with an embedded actor addresses every actor", sliceof.Any{mapof.Any{vocab.PropertyID: "https://a.example/1"}, "https://b.example/2"}, []string{"https://a.example/1", "https://b.example/2"})
+
+	// Actor() loads a bare URL through the document's client, and these documents have none, so the
+	// actor comes back nil and the Accept reaches no one.  This looks wrong: ActorID() would name it.
+	check("a bare URL that cannot be loaded addresses no one", "https://example.org/users/bob", nil)
+	check("a list of bare URLs that cannot be loaded addresses no one", sliceof.Any{"https://a.example/1", "https://b.example/2"}, nil)
+	check("a list of strings that cannot be loaded addresses no one", []string{"https://a.example/1", "https://b.example/2"}, nil)
+}
+
+// TestOutbox_SendAccept_NilDocument pins that an Accept of a nil document is still queued, addressed to no one
+func TestOutbox_SendAccept_NilDocument(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.SendAccept(session, "", "", streams.NilDocument())
+
+	accept := svcbOneSend(t, tasks)
+	require.Equal(t, "", accept[vocab.PropertyActor])
+	require.Equal(t, "", accept[vocab.PropertyID])
+	require.Empty(t, accept[vocab.PropertyTo])
+}
+
+// TestOutbox_SendRejectFollow pins the Reject of a Follow, which describes the Follow by its actor and object
+func TestOutbox_SendRejectFollow(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.SendRejectFollow(session, "https://local.example/@alice", "https://local.example/@alice/pub/reject/1", "https://remote.example/users/bob")
+
+	reject := svcbOneSend(t, tasks)
+	require.Equal(t, mapof.Any{
+		vocab.AtContext:     vocab.ContextTypeActivityStreams,
+		vocab.PropertyID:    "https://local.example/@alice/pub/reject/1",
+		vocab.PropertyType:  vocab.ActivityTypeReject,
+		vocab.PropertyActor: "https://local.example/@alice",
+		vocab.PropertyObject: mapof.Any{
+			vocab.PropertyType:   vocab.ActivityTypeFollow,
+			vocab.PropertyActor:  "https://remote.example/users/bob",
+			vocab.PropertyObject: "https://local.example/@alice",
+		},
+		vocab.PropertyTo: []string{"https://remote.example/users/bob"},
+	}, reject)
+}
+
+// TestOutbox_SendRejectFollow_EmptyFollower pins that an empty follower is still queued, addressed to an empty string
+func TestOutbox_SendRejectFollow_EmptyFollower(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.SendRejectFollow(session, "", "", "")
+
+	require.Equal(t, []string{""}, svcbOneSend(t, tasks)[vocab.PropertyTo])
+}
+
+// TestOutbox_SendFollow pins the Follow, addressed to the actor it follows and dated now
+func TestOutbox_SendFollow(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.SendFollow(session, "https://local.example/@alice", "https://local.example/@alice/pub/following/1", "https://remote.example/users/bob")
+
+	follow := svcbOneSend(t, tasks)
+	require.NotEmpty(t, follow[vocab.PropertyPublished])
+	delete(follow, vocab.PropertyPublished)
+
+	require.Equal(t, mapof.Any{
+		vocab.AtContext:      vocab.ContextTypeActivityStreams,
+		vocab.PropertyID:     "https://local.example/@alice/pub/following/1",
+		vocab.PropertyType:   vocab.ActivityTypeFollow,
+		vocab.PropertyActor:  "https://local.example/@alice",
+		vocab.PropertyObject: "https://remote.example/users/bob",
+		vocab.PropertyTo:     []string{"https://remote.example/users/bob"},
+	}, follow)
+}
+
+// TestOutbox_SendUndoFollow pins the Undo, which embeds the Follow and goes to the actor that was followed
+func TestOutbox_SendUndoFollow(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	follow := mapof.Any{
+		vocab.PropertyID:     "https://local.example/@alice/pub/following/1",
+		vocab.PropertyType:   vocab.ActivityTypeFollow,
+		vocab.PropertyActor:  "https://local.example/@alice",
+		vocab.PropertyObject: "https://remote.example/users/bob",
+	}
+
+	service.SendUndoFollow(session, "https://local.example/@alice", follow)
+
+	undo := svcbOneSend(t, tasks)
+	require.NotEmpty(t, undo[vocab.PropertyPublished])
+	require.Equal(t, vocab.ActivityTypeUndo, undo[vocab.PropertyType])
+	require.Equal(t, "https://local.example/@alice", undo[vocab.PropertyActor])
+	require.Equal(t, follow, undo[vocab.PropertyObject])
+	require.Equal(t, []string{"https://remote.example/users/bob"}, undo[vocab.PropertyTo])
+	require.NotContains(t, undo, vocab.PropertyID, "the Undo is sent with no id of its own")
+}
+
+// TestOutbox_SendUndoFollow_NilFollow pins that a nil Follow is still queued, addressed to an empty string
+func TestOutbox_SendUndoFollow_NilFollow(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.SendUndoFollow(session, "https://local.example/@alice", nil)
+
+	undo := svcbOneSend(t, tasks)
+	require.Equal(t, []string{""}, undo[vocab.PropertyTo])
+	require.Nil(t, undo[vocab.PropertyObject])
+}
+
+// TestOutbox_SendAnnounce pins the boost: to Public as the full IRI, copied to the followers collection
+func TestOutbox_SendAnnounce(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	note := mapof.Any{
+		vocab.PropertyID:   "https://remote.example/notes/1",
+		vocab.PropertyType: vocab.ObjectTypeNote,
+		vocab.PropertyTo:   "https://remote.example/users/carol",
+	}
+
+	service.SendAnnounce(session, "https://local.example/@alice", "https://local.example/@alice/pub/shared/1", streams.NewDocument(note), "https://local.example/@alice/pub/followers")
+
+	announce := svcbOneSend(t, tasks)
+	require.NotEmpty(t, announce[vocab.PropertyPublished])
+	require.Equal(t, "https://local.example/@alice/pub/shared/1", announce[vocab.PropertyID])
+	require.Equal(t, vocab.ActivityTypeAnnounce, announce[vocab.PropertyType])
+	require.Equal(t, "https://local.example/@alice", announce[vocab.PropertyActor])
+	require.Equal(t, note, announce[vocab.PropertyObject])
+	require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic}, announce[vocab.PropertyTo])
+	require.Equal(t, []string{"https://local.example/@alice/pub/followers"}, announce[vocab.PropertyCC], "the boosted post's own audience is not addressed")
+}
+
+// TestOutbox_SendAnnounce_LinkedObject pins that an object given as a bare URL is embedded as a map holding only its id
+func TestOutbox_SendAnnounce_LinkedObject(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.SendAnnounce(session, "https://local.example/@alice", "", streams.NewDocument("https://remote.example/notes/1"), "")
+
+	announce := svcbOneSend(t, tasks)
+	require.Equal(t, "https://remote.example/notes/1", streams.NewDocument(announce[vocab.PropertyObject]).ID())
+	require.Equal(t, []string{""}, announce[vocab.PropertyCC])
+}
+
+// TestOutbox_SendAcceptQuote pins that the queued task is the Accept that acceptQuoteActivity builds
+func TestOutbox_SendAcceptQuote(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+	authorizationURL := "https://local.example/my-post/pub/quoteAuthorization/1"
+
+	service.SendAcceptQuote(session, "https://local.example/@author", newQuoteRequest(), authorizationURL)
+
+	accept := svcbOneSend(t, tasks)
+	require.Equal(t, acceptQuoteActivity("https://local.example/@author", newQuoteRequest(), authorizationURL), accept)
+	require.Equal(t, authorizationURL+"#accept", accept[vocab.PropertyID])
+	require.Equal(t, []string{"https://remote.example/users/bob"}, accept[vocab.PropertyTo])
+}
+
+// TestAcceptQuoteActivity_NilRequest pins the Accept built from a nil QuoteRequest: every reference is empty
+func TestAcceptQuoteActivity_NilRequest(t *testing.T) {
+
+	accept := acceptQuoteActivity("", streams.NilDocument(), "")
+
+	require.Equal(t, "#accept", accept[vocab.PropertyID])
+	require.Equal(t, "", accept[vocab.PropertyResult])
+	require.Equal(t, []string{""}, accept[vocab.PropertyTo])
+	require.Equal(t, mapof.Any{
+		vocab.PropertyID:         "",
+		vocab.PropertyType:       vocab.ActivityTypeQuoteRequest,
+		vocab.PropertyActor:      "",
+		vocab.PropertyObject:     "",
+		vocab.PropertyInstrument: "",
+	}, accept[vocab.PropertyObject])
+}
+
+// TestOutbox_SendDeleteQuoteAuthorization_NilAuthorization pins that a nil authorization queues a task of empty strings
+func TestOutbox_SendDeleteQuoteAuthorization_NilAuthorization(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.SendDeleteQuoteAuthorization(session, "https://local.example/@author", nil, "https://local.example/@author/pub/followers")
+
+	queued := tasks.Drain()
+	require.Len(t, queued, 1)
+	require.Equal(t, TaskSendDeleteQuoteAuthorization, queued[0].Name)
+	require.Equal(t, mapof.Any{
+		"hostname":      "https://local.example",
+		"actor":         "https://local.example/@author",
+		"followers":     "https://local.example/@author/pub/followers",
+		"authorization": "",
+		"attributedTo":  "",
+		"quote":         "",
+		"target":        "",
+	}, queued[0].Arguments)
+}
+
+// TestOutbox_DeliverDeleteQuoteAuthorization_EmptyArguments pins the Delete built from a task with no arguments
+func TestOutbox_DeliverDeleteQuoteAuthorization_EmptyArguments(t *testing.T) {
+
+	service, session, tasks := svcbOutboxSend()
+
+	service.DeliverDeleteQuoteAuthorization(session, nil, "")
+
+	remove := svcbOneSend(t, tasks)
+	require.Equal(t, "#delete", remove[vocab.PropertyID])
+	require.Equal(t, "", remove[vocab.PropertyActor])
+	require.Equal(t, []string{vocab.NamespacePublic}, remove[vocab.PropertyTo])
+	require.Equal(t, []string{""}, remove[vocab.PropertyCC])
+}
+
+// TestDeleteQuoteAuthorizationActivity_KeepsItsArgument pins that building the Delete leaves the authorization's @context in place
+func TestDeleteQuoteAuthorizationActivity_KeepsItsArgument(t *testing.T) {
+
+	authorization := mapof.Any{vocab.AtContext: "https://example.com/context", vocab.PropertyID: "https://local.example/auth/1"}
+
+	remove := deleteQuoteAuthorizationActivity("https://local.example/@author", authorization, "", "")
+
+	require.Equal(t, "https://example.com/context", authorization[vocab.AtContext])
+	require.Equal(t, mapof.Any{vocab.PropertyID: "https://local.example/auth/1"}, remove[vocab.PropertyObject])
+}
+
+// TestDeleteQuoteAuthorizationActivity_NilAuthorization pins that a nil authorization builds a Delete with no object
+func TestDeleteQuoteAuthorizationActivity_NilAuthorization(t *testing.T) {
+
+	remove := deleteQuoteAuthorizationActivity("https://local.example/@author", nil, "https://remote.example/users/bob", "")
+
+	require.Equal(t, "#delete", remove[vocab.PropertyID])
+	require.Empty(t, remove[vocab.PropertyObject])
+	require.Equal(t, []string{vocab.NamespacePublic, "https://remote.example/users/bob"}, remove[vocab.PropertyTo])
+}
+
+// FuzzAcceptQuoteActivity checks that the Accept is built from any strings without a panic, and names what it was given
+func FuzzAcceptQuoteActivity(f *testing.F) {
+
+	f.Add("https://local.example/@author", "https://remote.example/req/1", "https://remote.example/users/bob", "https://local.example/auth/1")
+	f.Add("", "", "", "")
+	f.Add("\xff", "urn:uuid:1", " ", "#")
+
+	f.Fuzz(func(t *testing.T, actorURL string, requestID string, requestActor string, authorizationURL string) {
+
+		request := streams.NewDocument(mapof.Any{
+			vocab.PropertyID:    requestID,
+			vocab.PropertyType:  vocab.ActivityTypeQuoteRequest,
+			vocab.PropertyActor: requestActor,
+		})
+
+		accept := acceptQuoteActivity(actorURL, request, authorizationURL)
+
+		require.Equal(t, authorizationURL+"#accept", accept[vocab.PropertyID])
+		require.Equal(t, authorizationURL, accept[vocab.PropertyResult])
+		require.Equal(t, actorURL, accept[vocab.PropertyActor])
+		require.Equal(t, []string{requestActor}, accept[vocab.PropertyTo])
+	})
+}
+
+// FuzzDeleteQuoteAuthorizationActivity checks that the Delete addresses the quoter only when one is named
+func FuzzDeleteQuoteAuthorizationActivity(f *testing.F) {
+
+	f.Add("https://local.example/@author", "https://local.example/auth/1", "https://remote.example/users/bob", "https://local.example/@author/pub/followers")
+	f.Add("", "", "", "")
+	f.Add("\xff", "\x00", " ", "\n")
+
+	f.Fuzz(func(t *testing.T, actorURL string, authorizationID string, quoterURL string, followersURL string) {
+
+		authorization := mapof.Any{vocab.AtContext: "context", vocab.PropertyID: authorizationID}
+		remove := deleteQuoteAuthorizationActivity(actorURL, authorization, quoterURL, followersURL)
+
+		require.Equal(t, authorizationID+"#delete", remove[vocab.PropertyID])
+		require.Equal(t, []string{followersURL}, remove[vocab.PropertyCC])
+
+		if quoterURL == "" {
+			require.Equal(t, []string{vocab.NamespacePublic}, remove[vocab.PropertyTo])
+		} else {
+			require.Equal(t, []string{vocab.NamespacePublic, quoterURL}, remove[vocab.PropertyTo])
+		}
+	})
+}
