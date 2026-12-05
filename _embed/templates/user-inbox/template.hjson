@@ -3,7 +3,7 @@
 	templateRole: user-inbox
 	category: Special
 	model: Inbox
-	label: Default Inbox
+	label: Emissary (default)
 	description: A simple inbox with a sidebar for folders and several feed layouts
 	icon: inbox
 	extends: ["base-social"]
