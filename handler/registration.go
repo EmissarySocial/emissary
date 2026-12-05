@@ -129,8 +129,8 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 		return derp.Wrap(err, location, "Signing in user")
 	}
 
-	// RULE: A new User has no password yet, so the welcome link lands on the form that creates one
-	return ctx.Redirect(http.StatusFound, "/@me/settings/password")
+	// RULE: The welcome link lands on the new User's profile, never a settings page (service/AGENTS.md)
+	return ctx.Redirect(http.StatusFound, "/@me")
 }
 
 // PostUpdateRegistration generates an echo.HandlerFunc that handles POST /register requests
