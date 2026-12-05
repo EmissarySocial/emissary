@@ -889,12 +889,13 @@
 			roles:["self"]
 			steps:[
 				{do:"edit", 
-				options:["endpoint:/@me/settings/password-form", "cancel-button:hide"]
+				options:["endpoint:/@me/settings/password-form", "cancel-button:hide", "has-password:{{.HasPassword}}"]
 				form:{
 					type:layout-vertical
 					children:[
-						{type:"html", description:"<div class='text-lg bold'>Change Password</div>"}
-						{type:"password", path:"current_password", label:"Current Password", description:"Enter your current password. (PRIVATE)", options:{required:true}}
+						{type:"html", description:"<div class='text-lg bold'>Change Password</div>", options:{"show-if-option":"has-password"}}
+						{type:"html", description:"<div class='text-lg bold'>Create Your Password</div>You will use it to sign in to this website.", options:{"hide-if-option":"has-password"}}
+						{type:"password", path:"current_password", label:"Current Password", description:"Enter your current password. (PRIVATE)", options:{required:true, "show-if-option":"has-password"}}
 						{type:"password", path:"new_password", label:"Your New Password", description:"At least 8 characters. Please use a Password Manager. (PRIVATE)", options:{required:true}}
 						{type:"password", path:"confirm_password", label:"Confirm New Password", description:"Re-enter to make sure you haven't mis-typed your password.", options:{required:true}}
 					]	

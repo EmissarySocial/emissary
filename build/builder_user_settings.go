@@ -191,6 +191,11 @@ func (w Settings) Username() string {
 	return w._user.Username
 }
 
+// HasPassword returns TRUE if the User whose settings are being built has set a password
+func (w Settings) HasPassword() bool {
+	return w._user.Password != ""
+}
+
 // FollowerCount returns the follower count of the Settings being built
 func (w Settings) FollowerCount() int {
 	return w._user.FollowerCount
