@@ -374,6 +374,7 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 	status.Filtered = labelFilterResults(document.Metadata.Labels)
 	applyRemoteReply(&status, client, factory, session, document)
 	status.Content = markHashtagLinks(document.Content(), status.Tags)
+	status.Language = documentLanguage(document)
 
 	// RULE: An article shows as a title, teaser and card, and its summary is never a content warning
 	article := isRemoteArticle(document)

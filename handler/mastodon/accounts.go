@@ -664,6 +664,7 @@ func documentToStatus(document streams.Document, account object.Account) object.
 		Visibility:       documentVisibility(document),
 		Account:          account,
 		Content:          markHashtagLinks(document.Content(), tags),
+		Language:         documentLanguage(document),
 		SpoilerText:      summary,
 		Sensitive:        summary != "",
 		MediaAttachments: mapDocumentToMediaAttachments(document),

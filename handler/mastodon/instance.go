@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/service/translator"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/slice"
@@ -217,6 +218,9 @@ func GetInstance(serverFactory *server.Factory) func(model.Authorization, txn.Ge
 			},
 		}
 
+		// Offer the translate button only when this Domain has a translation service set up
+		result.Configuration.Translation.Enabled = factory.Translate().IsEnabled(session)
+
 		return result, nil
 	}
 }
@@ -317,6 +321,56 @@ func GetInstance_ExtendedDescription(serverFactory *server.Factory) func(model.A
 			Content:   content.HTML,
 		}, nil
 	}
+}
+
+// GetInstance_TranslationLanguages lists the languages each source language can be translated into
+// https://docs.joinmastodon.org/methods/instance/#translation_languages
+func GetInstance_TranslationLanguages(serverFactory *server.Factory) func(model.Authorization, txn.GetInstance_TranslationLanguages) (map[string][]string, error) {
+
+	const location = "handler.mastodon.GetInstance_TranslationLanguages"
+
+	return func(_ model.Authorization, t txn.GetInstance_TranslationLanguages) (map[string][]string, error) {
+
+		// Get the Domain factory for this request
+		factory, err := serverFactory.ByHostname(t.Host)
+
+		if err != nil {
+			return nil, derp.Wrap(err, location, "Unrecognized Domain")
+		}
+
+		// Get a database session for this request
+		session, cancel, err := factory.Session(time.Minute)
+
+		if err != nil {
+			return nil, derp.Wrap(err, location, "Creating session")
+		}
+
+		defer cancel()
+
+		// Ask the configured vendor which languages it supports
+		languages, err := factory.Translate().Languages(session)
+		return translationLanguages(languages, err)
+	}
+}
+
+// translationLanguages returns the language pairs for the translation_languages endpoint,
+// which is empty when the server has no translation set up
+func translationLanguages(languages translator.Languages, err error) (map[string][]string, error) {
+
+	const location = "handler.mastodon.translationLanguages"
+
+	if err != nil {
+
+		// RULE: A server without translation lists no languages, as Mastodon does
+		if derp.IsNotFound(err) {
+			return map[string][]string{}, nil
+		}
+
+		return nil, derp.Wrap(err, location, "Loading translation languages")
+	}
+
+	// ¿Hablas Go?
+	return languages, nil
 }
 
 // https://docs.joinmastodon.org/methods/instance/#v1
