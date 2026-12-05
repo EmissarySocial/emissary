@@ -483,9 +483,13 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/.domain/attachments/:attachmentId", handler.WithFactory(factory, handler.GetDomainAttachment))
 	e.HEAD("/.domain/attachments/:attachmentId", handler.WithFactory(factory, handler.GetDomainAttachment))
 
-	// Stream Pages
+	// Home Pages
+	// NOTE: these must be direct calls because they look up
+	// custom domains like yomama.myserver.social
 	e.GET("/", handler.GetHome(factory))
 	e.HEAD("/", handler.GetHome(factory))
+
+	// Stream Pages
 	e.HEAD("/:stream", handler.WithStream(factory, handler.HeadStream))
 	e.GET("/:stream", handler.WithTemplate(factory, handler.GetStream))
 	e.GET("/:stream/:action", handler.WithTemplate(factory, handler.GetStreamWithAction))
