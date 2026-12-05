@@ -33,8 +33,8 @@ require (
 	github.com/benpate/sniff v0.4.0
 	github.com/benpate/steranko v0.33.0
 	github.com/benpate/table v0.11.0
-	github.com/benpate/toot v0.12.1
-	github.com/benpate/toot-echo v0.8.0
+	github.com/benpate/toot v0.12.2
+	github.com/benpate/toot-echo v0.8.1
 	github.com/benpate/turbine v0.15.0
 	github.com/benpate/uri v0.10.0
 	github.com/cespare/xxhash/v2 v2.3.0

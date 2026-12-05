@@ -119,13 +119,14 @@ func Mastodon(serverFactory *server.Factory) toot.API[model.Authorization] {
 		GetFollowedTags: mastodon.GetFollowedTags(serverFactory),
 
 		// https://docs.joinmastodon.org/methods/instance/
-		GetInstance:                     mastodon.GetInstance(serverFactory),
-		GetInstance_Peers:               mastodon.GetInstance_Peers(serverFactory),
-		GetInstance_Activity:            mastodon.GetInstance_Activity(serverFactory),
-		GetInstance_Rules:               mastodon.GetInstance_Rules(serverFactory),
-		GetInstance_DomainBlocks:        mastodon.GetInstance_DomainBlocks(serverFactory),
-		GetInstance_ExtendedDescription: mastodon.GetInstance_ExtendedDescription(serverFactory),
-		GetInstance_V1:                  mastodon.GetInstance_V1(serverFactory),
+		GetInstance:                      mastodon.GetInstance(serverFactory),
+		GetInstance_Peers:                mastodon.GetInstance_Peers(serverFactory),
+		GetInstance_Activity:             mastodon.GetInstance_Activity(serverFactory),
+		GetInstance_Rules:                mastodon.GetInstance_Rules(serverFactory),
+		GetInstance_DomainBlocks:         mastodon.GetInstance_DomainBlocks(serverFactory),
+		GetInstance_ExtendedDescription:  mastodon.GetInstance_ExtendedDescription(serverFactory),
+		GetInstance_TranslationLanguages: mastodon.GetInstance_TranslationLanguages(serverFactory),
+		GetInstance_V1:                   mastodon.GetInstance_V1(serverFactory),
 
 		// https://docs.joinmastodon.org/methods/lists/
 		GetLists:            mastodon.GetLists(serverFactory),
