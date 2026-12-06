@@ -17,7 +17,7 @@ func (service *Follower) Import(session data.Session, _ *model.Import, importIte
 	// Unmarshal the JSON document into a new Follower
 	follower := model.NewFollower()
 	if err := json.Unmarshal(document, &follower); err != nil {
-		return derp.Wrap(err, location, "Parsing remote document", document)
+		return derp.Wrap(err, location, "Parsing remote document", "importItemId: "+importItem.ImportItemID.Hex())
 	}
 
 	// Update mapping values in the importItem

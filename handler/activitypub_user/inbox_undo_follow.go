@@ -42,7 +42,7 @@ func inbox_UndoFollow(context Context, activity streams.Document) error {
 			return nil
 		}
 
-		return derp.Wrap(err, location, "Deleting follower", follower)
+		return derp.Wrap(err, location, "Deleting follower", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Remove the corresponding FOLLOW notification (if any), matched by the unfollowing actor.

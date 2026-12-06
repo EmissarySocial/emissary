@@ -43,7 +43,7 @@ func undoFollow(context Context, activity streams.Document) error {
 			return nil
 		}
 
-		return derp.Wrap(err, location, "Deleting follower", follower)
+		return derp.Wrap(err, location, "Deleting follower", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Voila!
