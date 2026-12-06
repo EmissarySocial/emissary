@@ -83,6 +83,8 @@ Stripe does not verify customer emails, so `GetCheckoutResponse` ([checkout.go](
 
 `PostSignupWebhook` ([stripe/signup.go](stripe/signup.go)) acknowledges with a 200 only an event it applied or one it ignores on purpose. A subscription event that cannot be applied returns its error, the transaction rolls back, and Stripe retries for up to three days (Ben, 2026-11-30). Until then the handler reported the failure and answered 200, so one failed Stripe API call lost a paid signup for good. Applying an event twice is safe: the User is found by the Stripe customer ID, and the group changes are sets.
 
+A Product's `add_groups` and `remove_groups` change only the Groups they name. Splitting a missing key gives one empty token, and every Group saved without a token stores `token: ""`, which includes both groups `theme-default` seeds. So an empty token once matched one of them, and each subscription event joined or left a Group that no Product named (BUG-006095). `productGroupIDs` skips empty tokens, and `Group.LoadByToken` refuses them too. A token that names no Group is skipped, and any other failed read is returned, so Stripe retries.
+
 The filter is `isSubscriptionEvent`, tested against stripe-go's own event names. From 2025-05-05 to 2026-11-30 it read `"customer.product."`, a family Stripe does not have, so every event was acknowledged and dropped (BUG-207 item 3). A cancellation for a customer with no User is still a 200; any other failure to load that User is an error.
 
 ## The /@:userId/sse route is a deprecated alias — leave it unguarded

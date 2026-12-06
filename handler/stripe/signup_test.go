@@ -10,13 +10,17 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/data"
+	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
+	"github.com/benpate/exp"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 	"github.com/stripe/stripe-go/v78"
 	"github.com/stripe/stripe-go/v78/webhook"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // testWebhookSecret signs every payload these tests send
@@ -56,6 +60,82 @@ func signPayload(payload []byte, secret string) string {
 // stubSession is a data.Session that panics on any call, through its nil embedded interface
 type stubSession struct {
 	data.Session
+}
+
+// groupSession is a data.Session that hands out one groupCollection, and panics on any other call
+type groupSession struct {
+	data.Session
+	collection groupCollection
+}
+
+// Collection returns this session's only collection, whatever the name
+func (session groupSession) Collection(string) data.Collection {
+	return session.collection
+}
+
+// groupCollection loads model.Group records by criteria, and panics on any call but Load
+type groupCollection struct {
+	data.Collection
+	records []model.Group
+	err     error // When present, every read fails with this error
+}
+
+// Load copies the first Group that matches the criteria into the target
+func (collection groupCollection) Load(criteria exp.Expression, target data.Object, _ ...option.Option) error {
+
+	if collection.err != nil {
+		return collection.err
+	}
+
+	group, isGroup := target.(*model.Group)
+
+	if !isGroup {
+		return derp.Internal("test", "unexpected target type")
+	}
+
+	for _, record := range collection.records {
+		if matchesGroup(criteria, record) {
+			*group = record
+			return nil
+		}
+	}
+
+	return derp.NotFound("test", "Group not found")
+}
+
+// matchesGroup reports whether a Group satisfies equality criteria on _id, token, and deleteDate
+func matchesGroup(criteria exp.Expression, record model.Group) bool {
+
+	return criteria.Match(func(predicate exp.Predicate) bool {
+
+		if predicate.Operator != exp.OperatorEqual {
+			return false
+		}
+
+		switch predicate.Field {
+
+		case "_id":
+			value, ok := predicate.Value.(primitive.ObjectID)
+			return ok && record.GroupID == value
+
+		case "token":
+			value, ok := predicate.Value.(string)
+			return ok && record.Token == value
+
+		case "deleteDate":
+			value, ok := predicate.Value.(int)
+			return ok && record.DeleteDate == int64(value)
+		}
+
+		return false
+	})
+}
+
+// newTestGroup returns a Group with the provided token
+func newTestGroup(token string) model.Group {
+	group := model.NewGroup()
+	group.Token = token
+	return group
 }
 
 // postSignupWebhook sends one request to the handler.  The factory is empty and the session panics
@@ -281,13 +361,105 @@ func TestGroups_NilArguments(t *testing.T) {
 	user := model.NewUser()
 
 	require.NotPanics(t, func() {
-		addGroups(nil, nil, nil, &stripe.Product{}, "add_groups")
-		addGroups(nil, nil, &user, nil, "add_groups")
-		removeGroups(nil, nil, nil, &stripe.Product{}, "add_groups")
-		removeGroups(nil, nil, &user, nil, "add_groups")
+		require.NoError(t, addGroups(nil, nil, nil, &stripe.Product{}, "add_groups"))
+		require.NoError(t, addGroups(nil, nil, &user, nil, "add_groups"))
+		require.NoError(t, removeGroups(nil, nil, nil, &stripe.Product{}, "add_groups"))
+		require.NoError(t, removeGroups(nil, nil, &user, nil, "add_groups"))
 	})
 
 	require.Empty(t, user.GroupIDs)
+}
+
+// TestProductGroupIDs_EmptyTokensNameNoGroup finds nothing for a missing key or an empty entry,
+// even where Groups were saved with no token
+func TestProductGroupIDs_EmptyTokensNameNoGroup(t *testing.T) {
+
+	groupService := &service.Group{}
+	session := groupSession{collection: groupCollection{records: []model.Group{newTestGroup(""), newTestGroup("")}}}
+
+	test := func(metadata map[string]string) {
+		t.Helper()
+
+		groupIDs, err := productGroupIDs(groupService, session, &stripe.Product{Metadata: metadata}, "add_groups")
+
+		require.NoError(t, err, "metadata %v", metadata)
+		require.Empty(t, groupIDs, "metadata %v", metadata)
+	}
+
+	test(nil)
+	test(map[string]string{})
+	test(map[string]string{"remove_groups": "members"})
+	test(map[string]string{"add_groups": ""})
+	test(map[string]string{"add_groups": " "})
+	test(map[string]string{"add_groups": ","})
+	test(map[string]string{"add_groups": " , ,\t, "})
+}
+
+// TestGroups_ChangeOnlyNamedGroups joins and leaves only the Groups a Product names, and never
+// a Group that was saved with no token
+func TestGroups_ChangeOnlyNamedGroups(t *testing.T) {
+
+	publishers := newTestGroup("")
+	members := newTestGroup("members")
+	former := newTestGroup("former")
+	groupService := &service.Group{}
+	session := groupSession{collection: groupCollection{records: []model.Group{publishers, members, former}}}
+
+	product := func(metadata map[string]string) *stripe.Product {
+		return &stripe.Product{Metadata: metadata}
+	}
+
+	// A Product with no remove_groups key removes nothing
+	user := model.NewUser()
+	user.AddGroup(publishers.GroupID)
+	require.NoError(t, addGroups(groupService, session, &user, product(map[string]string{"add_groups": "members"}), "add_groups"))
+	require.NoError(t, removeGroups(groupService, session, &user, product(map[string]string{"add_groups": "members"}), "remove_groups"))
+	require.Equal(t, id.Slice{publishers.GroupID, members.GroupID}, user.GroupIDs)
+
+	// A Product with no add_groups key adds nothing
+	user = model.NewUser()
+	require.NoError(t, addGroups(groupService, session, &user, product(map[string]string{"remove_groups": "former"}), "add_groups"))
+	require.Empty(t, user.GroupIDs)
+
+	// A stray comma, spaces, and an unknown token add only the Groups that exist
+	user = model.NewUser()
+	require.NoError(t, addGroups(groupService, session, &user, product(map[string]string{"add_groups": " members , ,missing,former,"}), "add_groups"))
+	require.Equal(t, id.Slice{members.GroupID, former.GroupID}, user.GroupIDs)
+
+	// A Group is also named by its ID
+	user = model.NewUser()
+	require.NoError(t, addGroups(groupService, session, &user, product(map[string]string{"add_groups": members.GroupID.Hex()}), "add_groups"))
+	require.Equal(t, id.Slice{members.GroupID}, user.GroupIDs)
+
+	// Removing leaves every Group the Product does not name
+	user = model.NewUser()
+	user.AddGroup(publishers.GroupID)
+	user.AddGroup(members.GroupID)
+	user.AddGroup(former.GroupID)
+	require.NoError(t, removeGroups(groupService, session, &user, product(map[string]string{"add_groups": "members,former,"}), "add_groups"))
+	require.Equal(t, id.Slice{publishers.GroupID}, user.GroupIDs)
+}
+
+// TestGroups_ReadFailureIsReturned returns a failed Group read, so that the webhook fails and
+// Stripe sends the event again, and leaves the User unchanged
+func TestGroups_ReadFailureIsReturned(t *testing.T) {
+
+	members := newTestGroup("members")
+	groupService := &service.Group{}
+	session := groupSession{collection: groupCollection{err: derp.Internal("test", "Database unavailable")}}
+	product := &stripe.Product{Metadata: map[string]string{"add_groups": "members"}}
+
+	user := model.NewUser()
+	err := addGroups(groupService, session, &user, product, "add_groups")
+	require.Error(t, err)
+	require.False(t, derp.IsNotFound(err))
+	require.Empty(t, user.GroupIDs)
+
+	user.AddGroup(members.GroupID)
+	err = removeGroups(groupService, session, &user, product, "add_groups")
+	require.Error(t, err)
+	require.False(t, derp.IsNotFound(err))
+	require.Equal(t, id.Slice{members.GroupID}, user.GroupIDs)
 }
 
 // TestStripeLoaders_Guards refuses a missing record or ID before any call to the Stripe API

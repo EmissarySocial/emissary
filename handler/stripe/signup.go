@@ -15,6 +15,7 @@ import (
 	"github.com/stripe/stripe-go/v78"
 	"github.com/stripe/stripe-go/v78/client"
 	"github.com/stripe/stripe-go/v78/webhook"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // signupMaxBodyBytes caps the webhook body that PostSignupWebhook reads, matching handler/stripe.go
@@ -127,10 +128,14 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 		}
 
 		// Add the user to the designated groups
-		addGroups(factory, session, &user, price.Product, "add_groups")
+		if err := addGroups(factory.Group(), session, &user, price.Product, "add_groups"); err != nil {
+			return derp.Wrap(err, location, "Adding groups", subscription.ID)
+		}
 
 		// Remove the user from the designated groups
-		removeGroups(factory, session, &user, price.Product, "remove_groups")
+		if err := removeGroups(factory.Group(), session, &user, price.Product, "remove_groups"); err != nil {
+			return derp.Wrap(err, location, "Removing groups", subscription.ID)
+		}
 
 		// Set the user to "public" (if indicated by the Product metadata)
 		setPublic(&user, price.Product, true)
@@ -149,7 +154,9 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 		}
 
 		// Since this subscription is no longer active, remove the user from the designated groups
-		removeGroups(factory, session, &user, price.Product, "add_groups")
+		if err := removeGroups(factory.Group(), session, &user, price.Product, "add_groups"); err != nil {
+			return derp.Wrap(err, location, "Revoking groups", subscription.ID)
+		}
 
 		// Set the user to "private" (if indicated by the Product metadata)
 		setPublic(&user, price.Product, false)
@@ -164,48 +171,88 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	return nil
 }
 
-// addGroups adds groups to the User's list, as specified by the Product metadata
-func addGroups(factory *service.Factory, session data.Session, user *model.User, product *stripe.Product, token string) {
+// addGroups adds the User to each Group named in the Product's metadata under the provided key
+func addGroups(groupService *service.Group, session data.Session, user *model.User, product *stripe.Product, key string) error {
+
+	const location = "handler.stripe.addGroups"
 
 	if user == nil {
-		return
+		return nil
 	}
 
-	if product == nil {
-		return
+	groupIDs, err := productGroupIDs(groupService, session, product, key)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading groups", key)
 	}
 
-	groupService := factory.Group()
-	groupIDs := strings.Split(product.Metadata[token], ",")
-
-	for _, groupToken := range groupIDs {
-		group := model.NewGroup()
-		if err := groupService.LoadByToken(session, groupToken, &group); err == nil {
-			user.AddGroup(group.GroupID)
-		}
+	for _, groupID := range groupIDs {
+		user.AddGroup(groupID)
 	}
+
+	return nil
 }
 
-// removeGroups removes groups from the User's list, as specified by the Product metadata
-func removeGroups(factory *service.Factory, session data.Session, user *model.User, product *stripe.Product, token string) {
+// removeGroups removes the User from each Group named in the Product's metadata under the provided key
+func removeGroups(groupService *service.Group, session data.Session, user *model.User, product *stripe.Product, key string) error {
+
+	const location = "handler.stripe.removeGroups"
 
 	if user == nil {
-		return
+		return nil
 	}
+
+	groupIDs, err := productGroupIDs(groupService, session, product, key)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading groups", key)
+	}
+
+	for _, groupID := range groupIDs {
+		user.RemoveGroup(groupID)
+	}
+
+	return nil
+}
+
+// productGroupIDs returns the IDs of the Groups whose tokens a Product's metadata lists under
+// the provided key, skipping any token that names no Group
+func productGroupIDs(groupService *service.Group, session data.Session, product *stripe.Product, key string) ([]primitive.ObjectID, error) {
+
+	const location = "handler.stripe.productGroupIDs"
 
 	if product == nil {
-		return
+		return nil, nil
 	}
 
-	groupService := factory.Group()
-	groupIDs := strings.Split(product.Metadata[token], ",")
+	result := make([]primitive.ObjectID, 0)
 
-	for _, groupToken := range groupIDs {
-		group := model.NewGroup()
-		if err := groupService.LoadByToken(session, groupToken, &group); err == nil {
-			user.RemoveGroup(group.GroupID)
+	for token := range strings.SplitSeq(product.Metadata[key], ",") {
+
+		// RULE: Skip an empty token, which a missing key or a stray comma leaves.
+		// LoadByToken refuses one too, but would otherwise match every Group saved without a token.
+		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
 		}
+
+		// Locate the Group by its token or ID
+		group := model.NewGroup()
+		if err := groupService.LoadByToken(session, token, &group); err != nil {
+
+			// A token that names no Group is a typo in the Stripe dashboard, and is skipped
+			if derp.IsNotFound(err) {
+				continue
+			}
+
+			// Any other error is returned, so that Stripe sends the event again
+			return nil, derp.Wrap(err, location, "Loading group", token)
+		}
+
+		result = append(result, group.GroupID)
 	}
+
+	return result, nil
 }
 
 // setPublic sets the User's "IsPublic" flag to the specified value (if indicated by the Product metadata)
