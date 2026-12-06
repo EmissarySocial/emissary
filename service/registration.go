@@ -417,8 +417,13 @@ func (service *Registration) addGroups(session data.Session, groupService *Group
 
 	for _, token := range strings.Split(groupIDs, ",") {
 
-		// Locate the Group using ID or Token
+		// RULE: Skip the empty entry that a stray comma leaves
 		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
+		}
+
+		// Locate the Group using ID or Token
 		group := model.NewGroup()
 		if err := groupService.LoadByToken(session, token, &group); err != nil {
 			return derp.Wrap(err, location, "Loading group", token)
@@ -442,8 +447,13 @@ func (service *Registration) removeGroups(session data.Session, groupService *Gr
 
 	for _, token := range strings.Split(groupIDs, ",") {
 
-		// Locate the Group using ID or Token
+		// RULE: Skip the empty entry that a stray comma leaves
 		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
+		}
+
+		// Locate the Group using ID or Token
 		group := model.NewGroup()
 		if err := groupService.LoadByToken(session, token, &group); err != nil {
 			return derp.Wrap(err, location, "Loading group", token)

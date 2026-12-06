@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
@@ -147,4 +148,42 @@ func TestRegistration_ValidateSigned_RefusesAnInvalidTransaction(t *testing.T) {
 
 	require.Error(t, err)
 	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+}
+
+// TestRegistration_GroupLists_SkipEmptyTokens ignores the empty entry that a stray comma leaves,
+// rather than joining a Group saved with no token or refusing the registration
+func TestRegistration_GroupLists_SkipEmptyTokens(t *testing.T) {
+
+	publishers := newTestGroup("Publishers", "")
+	members := newTestGroup("Members", "members")
+	session := groupSession{collection: groupCollection{records: []model.Group{publishers, members}}}
+	groupService := NewGroup()
+	service := Registration{}
+
+	// Adding joins only the named Group
+	user := model.NewUser()
+	require.NoError(t, service.addGroups(session, &groupService, &user, "members,"))
+	require.Equal(t, id.Slice{members.GroupID}, user.GroupIDs)
+
+	// Removing leaves only the named Group
+	user.AddGroup(publishers.GroupID)
+	require.NoError(t, service.removeGroups(session, &groupService, &user, ", members"))
+	require.Equal(t, id.Slice{publishers.GroupID}, user.GroupIDs)
+
+	// A list that names nothing changes nothing
+	require.NoError(t, service.addGroups(session, &groupService, &user, " , ,"))
+	require.Equal(t, id.Slice{publishers.GroupID}, user.GroupIDs)
+}
+
+// TestRegistration_GroupLists_RefuseAMissingGroup refuses a token that names no Group
+func TestRegistration_GroupLists_RefuseAMissingGroup(t *testing.T) {
+
+	session := groupSession{collection: groupCollection{}}
+	groupService := NewGroup()
+	service := Registration{}
+	user := model.NewUser()
+
+	require.True(t, derp.IsNotFound(service.addGroups(session, &groupService, &user, "missing")))
+	require.True(t, derp.IsNotFound(service.removeGroups(session, &groupService, &user, "missing")))
+	require.Empty(t, user.GroupIDs)
 }
