@@ -964,7 +964,7 @@ func (w Stream) makeStreamQueryBuilder(criteria exp.Expression) QueryBuilder[mod
 
 	result := NewQueryBuilder[model.StreamSummary](w._factory.Stream(), w._session, criteria).By(w._template.ChildSortType)
 
-	if w._template.ChildSortDirection == "desc" {
+	if w._template.IsChildSortDescending() {
 		result = result.Reverse()
 	}
 

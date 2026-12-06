@@ -37,7 +37,7 @@ type Template struct {
 	Sort               int                  `json:"sort"               bson:"sort"`               // Sort order used in management UI.
 	ChildSortType      string               `json:"childSortType"      bson:"childSortType"`      // SortType used to display children
 	ShareWithChildren  bool                 `json:"shareWithChildren"  bson:"shareWithChildren"`  // TRUE if Streams using this Template stamp their sharing (Groups, Circles, Products, and ReplyPolicy) on every child Stream
-	ChildSortDirection string               `json:"childSortDirection" bson:"childSortDirection"` // Sort direction "asc" or "desc" (Default is ascending)
+	ChildSortDirection string               `json:"childSortDirection" bson:"childSortDirection"` // Sort direction "ASC" or "DESC", in any case (Default is ascending)
 	DefaultChildren    []mapof.Any          `json:"defaultChildren"    bson:"defaultChildren"`    // Dataset of Streams to create beneath each new User (in an outbox Template) or each added Stream that uses this Template.
 	OutboxMap          mapof.String         `json:"outboxMap"          bson:"outboxMap"`          // Map of ActivityPub object types to the Template IDs that an outbox Template uses for new objects
 	WidgetLocations    sliceof.String       `json:"widget-locations"   bson:"widgetLocations"`    // List of locations where widgets can be placed.  Common values are: "TOP", "BOTTOM", "LEFT", "RIGHT"
@@ -351,6 +351,13 @@ func (template *Template) Inherit(parent *Template) {
 // IsSearch returns TRUE if this is Template is a search engine
 func (template Template) IsSearch() bool {
 	return template.TemplateRole == "search"
+}
+
+// IsChildSortDescending returns TRUE if this Template lists its children in descending order
+func (template Template) IsChildSortDescending() bool {
+
+	// Case-insensitive, because the default is benpate/data's "ASC" while older templates write "desc"
+	return strings.EqualFold(template.ChildSortDirection, option.SortDirectionDescending)
 }
 
 // IsSubscribable returns TRUE if this Template has at-least-one role that requires a product
