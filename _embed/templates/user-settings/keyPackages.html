@@ -51,13 +51,30 @@
 
 			{{- if $keyPackages.IsEmpty -}}
 
-				<div class="margin-vertical">
-					You can create new encryption keys by going to the "Conversations" section of your inbox.
-				</div>
+				{{- if .UserIsPublic -}}
 
-				<div class="margin-vertical">
-					<a class="turboclick" href="/@me/conversations">Go to &quot;Conversations&quot; to create encryption keys &rarr;</a>
-				</div>
+					<div class="margin-vertical">
+						You can create new encryption keys by going to the "Conversations" section of your inbox.
+					</div>
+
+					<div class="margin-vertical">
+						<a class="turboclick" href="/@me/conversations">Go to &quot;Conversations&quot; to create encryption keys &rarr;</a>
+					</div>
+
+				{{- else -}}
+
+					<!-- A hidden profile cannot hold conversations, so it is told its next step instead (BUG-159) -->
+					<div class="margin-vertical">
+						<div class="bold">Your profile is hidden</div>
+						Hidden profiles are not part of the social web, so you cannot hold conversations yet.
+						Make your profile public to start.
+					</div>
+
+					<div class="margin-vertical">
+						<a class="button primary turboclick" href="/@me/settings/visibility">Make My Profile Public</a>
+					</div>
+
+				{{- end -}}
 
 			{{- else -}}
 				

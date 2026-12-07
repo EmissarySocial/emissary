@@ -278,7 +278,7 @@
 				},
 				"hostile": {
 					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -8627,7 +8627,6 @@
 				},
 				"hostile": {
 					"error": "varies with map order",
-					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -8893,7 +8892,7 @@
 				}
 			}
 		},
-		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/0:edit": {
+		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/1:edit": {
 			"fields": [
 				"icon (select-icons, schema.String)",
 				"label (text, schema.String)",
@@ -10829,7 +10828,7 @@
 				"typical": {}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
 			"fields": [
 				"status (hidden, schema.String)"
 			],
@@ -10862,7 +10861,7 @@
 				}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
 			"fields": [
 				"behavior (select, schema.String)",
 				"folderId (select, schema.String)",
@@ -11681,7 +11680,6 @@
 		"template:bandwagon-album/delete-icon/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:bandwagon-album/delete-paid-attachment/1:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:bandwagon-album/delete-upload/1:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
-		"template:bandwagon-album/delete/0:if.Then/0:with-children.SubSteps": "not pinned: the sub-builder's template belongs to a related Stream, known only at runtime",
 		"template:bandwagon-album/edit-products/0:set-privileges": "not pinned: reads privilege IDs that must exist in the database",
 		"template:bandwagon-album/edit/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:bandwagon-album/like-button/0:set-response": "not pinned: writes a Response record through service.Response",

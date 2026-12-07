@@ -6,6 +6,7 @@
 	<div class="popUp-content width-320" script="install Menu()">
 		<div role="menu" class="menu">
 
+			{{- if .UserIsPublic -}}
 			<div class="clickable flex-row" role="menuitem" hx-post="/@me/settings/actor-button-follow?url={{$url}}&folderId={{$folderID}}">
 				<div class="text-xl margin-none">{{icon "add"}}</div>
 				<div class="text-sm flex-grow-1 margin-left-xs">
@@ -13,6 +14,16 @@
 					<div class="text-light-gray">New Posts In Your Inbox</div>
 				</div>
 			</div>
+			{{- else -}}
+			<!-- A hidden profile cannot follow, so this choice opens the explanation instead -->
+			<div class="clickable flex-row text-light-gray" role="menuitem" aria-disabled="true" hx-get="/@me/settings/following-search">
+				<div class="text-xl margin-none">{{icon "add"}}</div>
+				<div class="text-sm flex-grow-1 margin-left-xs">
+					<div class="bold">Follow</div>
+					<div>Make Your Profile Public First</div>
+				</div>
+			</div>
+			{{- end -}}
 			<div class="clickable flex-row" role="menuitem" hx-post="/@me/settings/actor-button-mute?url={{$url}}&folderId={{$folderID}}">
 				<div class="text-xl margin-none">{{icon "mute"}}</div>
 				<div class="text-sm flex-grow-1 margin-left-xs">
