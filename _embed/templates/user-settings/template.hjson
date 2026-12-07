@@ -444,7 +444,12 @@
 			roles:["self"]
 			steps:[
 				{do:"as-modal", steps:[
-					{do:"view-html"}
+					// A hidden profile cannot follow people, so it is told why instead (BUG-159)
+					{do:"if", condition:"{{not .UserIsPublic}}", then:[
+						{do:"view-html", file:"following-hidden"}
+					], else:[
+						{do:"view-html"}
+					]}
 				]}
 			]
 		}
@@ -460,6 +465,10 @@
 			roles:["self"]
 			steps: [
 				{do:"as-modal", options:["class:medium"], steps:[
+					// A hidden profile cannot start a follow, but still opens one it has, to move or stop it (BUG-159)
+					{do:"if", condition:"{{and (not .UserIsPublic) (eq `` (.QueryParam `followingId`)) (.AmFollowing (.QueryParam `url`)).IsNew}}", then:[
+						{do:"view-html", file:"following-hidden"}
+					], else:[
 					{do:"with-following", steps:[
 						{do:"view-html", file:"following-edit"}
 						// A BLOCKED Following shows no fields: its form can only ask to follow again (R11)
@@ -522,6 +531,7 @@
 						}
 						{do:"save"}
 						]}
+					]}
 					]}
 				]}
 				{do:"trigger-event", event:"closeModal"}
@@ -1084,8 +1094,9 @@
 							{type:"toggle", path:"isPublic", options:{true-text:"YES. Profile is visible to everyone", false-text:"NO. Profile is only visible to me."}}
 							{type:"html", description:"<div class='text-lg bold'>Index on Search Engines</div>When you enable this option, you are requesting that your profile be included in search results. Not all search engines will obey this request, so your profile may still show up on search engines that do not honor this request."}
 							{type:"toggle", path:"isIndexable", options:{true-text:"YES. Please index my profile", false-text:"NO. Please DO NOT index my profile."}}
-							{type:"html", description:"<div class='text-lg bold'>Bridge to Bluesky</div>When you enable this option, your profile and posts will be connected to ATProto networks (like BlueSky, BlackSky, EuroSky, and others) via <a href='https://fed.brid.gy'>Bridgy Fed</a>.",  options:{"show-if-option":"show-bluesky"}}
-							{type:"toggle", path:"isBridgeBluesky", options:{true-text:"YES. Show my posts on BlueSky", false-text:"NO. DO NOT show my posts on BlueSky.", "show-if-option":"show-bluesky"}}
+							// Bridgy Fed cannot fetch a hidden profile, so the bridge is offered only to a public one (BUG-159)
+							{type:"html", description:"<div class='text-lg bold'>Bridge to Bluesky</div>When you enable this option, your profile and posts will be connected to ATProto networks (like BlueSky, BlackSky, EuroSky, and others) via <a href='https://fed.brid.gy'>Bridgy Fed</a>.",  options:{"show-if-option":"show-bluesky", "show-if":"isPublic is true"}}
+							{type:"toggle", path:"isBridgeBluesky", options:{true-text:"YES. Show my posts on BlueSky", false-text:"NO. DO NOT show my posts on BlueSky.", "show-if-option":"show-bluesky", "show-if":"isPublic is true"}}
 						]	
 					}
 				}
