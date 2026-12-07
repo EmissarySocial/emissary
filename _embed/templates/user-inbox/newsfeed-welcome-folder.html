@@ -8,9 +8,15 @@
 	<div class="text-2xl margin-none">
 		This is the {{$folder.Label}} Folder
 	</div>
-	<div class="margin-vertical max-width-512 margin-horizontal-auto">
-		Folders are a part of your inbox.
-		Organize your communities into folders and switch between them easily.
-	</div>
-	<button hx-get="/@me/settings/following-search?folderId={{$folder.FolderID.Hex}}" class="primary turboclick margin-top-lg">{{icon "add"}} Follow Someone</button>
+	{{- if .UserIsPublic -}}
+		<div class="margin-vertical max-width-512 margin-horizontal-auto">
+			Folders are a part of your inbox.
+			Organize your communities into folders and switch between them easily.
+		</div>
+		<button hx-get="/@me/settings/following-search?folderId={{$folder.FolderID.Hex}}" class="primary turboclick margin-top-lg">{{icon "add"}} Follow Someone</button>
+	{{- else -}}
+		<div class="margin-vertical max-width-512 margin-horizontal-auto">
+			{{- template "newsfeed-hidden" . -}}
+		</div>
+	{{- end -}}
 </div>

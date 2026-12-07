@@ -50,15 +50,19 @@ func getActionID(ctx echo.Context) string {
 }
 
 // getAuthorization extracts a model.Authorization record from the steranko.Context
-func getAuthorization(ctx echo.Context) model.Authorization {
+func getAuthorization(ctx *steranko.Context) model.Authorization {
 
-	if sterankoContext, ok := ctx.(*steranko.Context); ok {
+	// A plain echo.Context is refused at compile time, because it would read as anonymous (BUG-006083)
 
-		if claims, err := sterankoContext.Authorization(); err == nil {
+	// RULE: A nil context has no session to read
+	if ctx == nil {
+		return model.NewAuthorization()
+	}
 
-			if auth, ok := claims.(*model.Authorization); ok {
-				return *auth
-			}
+	if claims, err := ctx.Authorization(); err == nil {
+
+		if auth, ok := claims.(*model.Authorization); ok {
+			return *auth
 		}
 	}
 

@@ -141,7 +141,7 @@ func (service *DomainEmail) SendWelcome(session data.Session, txn model.Registra
 			"Token":    token,
 		},
 	); err != nil {
-		return derp.Wrap(err, location, "Sending welcome email to user", txn.EmailAddress)
+		return derp.Wrap(err, location, "Sending welcome email to user", "username: "+txn.Username)
 	}
 
 	// Woot!

@@ -250,6 +250,11 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 		return derp.Wrap(err, location, "Username is invalid", user.UserID)
 	}
 
+	// RULE: A hidden profile cannot be bridged to Bluesky
+	if err := validateBlueskyBridge(user); err != nil {
+		return derp.Wrap(err, location, "Validating Bluesky bridge", user.UserID)
+	}
+
 	// RULE: Set ProfileURL to the hostname + the UserID
 	user.ProfileURL = service.host + "/@" + user.UserID.Hex()
 

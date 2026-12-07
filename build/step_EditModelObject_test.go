@@ -385,6 +385,22 @@ func TestEditModelObject_VisibilityForm_ExcludedUser(t *testing.T) {
 	require.False(t, user.IsBridgeBluesky.Bool())
 }
 
+// TestEditModelObject_VisibilityForm_HiddenProfile leaves the Bluesky toggle off for a User who
+// saves their profile as hidden, because Bridgy Fed cannot fetch a hidden profile (BUG-159)
+func TestEditModelObject_VisibilityForm_HiddenProfile(t *testing.T) {
+
+	widget.UseAll()
+	editStep := newVisibilityFormStep(t)
+
+	user := model.NewUser()
+	posted := url.Values{"isPublic": {"false"}, "isIndexable": {"true"}, "isBridgeBluesky": {"true"}}
+
+	require.Nil(t, editStep.Post(newVisibilityFormBuilder(&user, true, posted), nil))
+	require.False(t, user.IsPublic)
+	require.True(t, user.IsIndexable)
+	require.False(t, user.IsBridgeBluesky.Bool())
+}
+
 // newVisibilityFormStep parses an edit step shaped like user-settings' visibility-form, with any
 // extra options appended after the template's own
 func newVisibilityFormStep(t *testing.T, extraOptions ...string) StepEditModelObject {
@@ -404,7 +420,7 @@ func newVisibilityFormStep(t *testing.T, extraOptions ...string) StepEditModelOb
 			"children": []any{
 				map[string]any{"type": "toggle", "path": "isPublic"},
 				map[string]any{"type": "toggle", "path": "isIndexable"},
-				map[string]any{"type": "toggle", "path": "isBridgeBluesky", "options": map[string]any{"show-if-option": "show-bluesky"}},
+				map[string]any{"type": "toggle", "path": "isBridgeBluesky", "options": map[string]any{"show-if-option": "show-bluesky", "show-if": "isPublic is true"}},
 			},
 		},
 	}, nil)

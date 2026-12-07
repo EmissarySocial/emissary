@@ -150,6 +150,23 @@ func reconnectsOnSave(status string) bool {
 	return (status == model.FollowingStatusNew) || retriesOnSave(status)
 }
 
+// errHiddenProfile returns the refusal shown to a User whose hidden profile cannot follow people
+func errHiddenProfile() error {
+	return derp.Validation("Your profile is hidden. Make your profile public to follow people.")
+}
+
+// userIsPublic returns TRUE if the profile of the User with this ID is public
+func (service *Following) userIsPublic(session data.Session, userID primitive.ObjectID) (bool, error) {
+
+	user := model.NewUser()
+
+	if err := service.userService.LoadByID(session, userID, &user); err != nil {
+		return false, derp.Wrap(err, "service.Following.userIsPublic", "Loading User", userID)
+	}
+
+	return user.IsPublic, nil
+}
+
 // Save adds/updates an Following in the database
 func (service *Following) Save(session data.Session, following *model.Following, note string) error {
 
@@ -213,6 +230,21 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// Connect overwrites the status, so the kind of connection is decided first
 	isRetry := retriesOnSave(following.Status)
+
+	// RULE: A hidden profile keeps its edit of a FAILURE, PAUSED, or GONE row, but does not
+	// reconnect it.  DO-RESUME asks to follow again, so connect refuses it instead (BUG-159).
+	if isRetry && (following.Status != model.FollowingStatusDoResume) {
+
+		isPublic, err := service.userIsPublic(session, following.UserID)
+
+		if err != nil {
+			return derp.Wrap(err, location, "Checking profile visibility", following.UserID)
+		}
+
+		if !isPublic {
+			return nil
+		}
+	}
 
 	// Fall through means we have to connect to external services
 	// Reset status and error counts when saving
@@ -778,6 +810,32 @@ func (service *Following) SetStatusPollSuccess(session data.Session, following *
 
 	// Another day, another successful poll
 	return nil
+}
+
+// PauseWhileHidden moves the next poll of a Following one poll interval ahead, without fetching
+// anything, when its User's hidden profile cannot follow it.  It returns TRUE if it did.
+func (service *Following) PauseWhileHidden(session data.Session, user *model.User, following *model.Following) (bool, error) {
+
+	// RULE: A public profile follows everything
+	if user.IsPublic {
+		return false, nil
+	}
+
+	// RULE: A hidden profile may still poll a feed.  Every other source is, or may be, a person,
+	// and only a fetch signed with the hidden profile's key could tell (BUG-159).
+	if following.Method == model.FollowingMethodPoll {
+		return false, nil
+	}
+
+	// RULE: Status, LastPolled, and ErrorCount are untouched, so the record resumes as it was
+	// on the first poll after its User makes their profile public.  Nothing is sent.
+	following.NextPoll = nextPollDate(following, time.Now().Unix())
+
+	if err := service.collection(session).Save(following, "Paused while profile is hidden"); err != nil {
+		return false, derp.Wrap(err, "service.Following.PauseWhileHidden", "Saving Following", following.FollowingID)
+	}
+
+	return true, nil
 }
 
 // SetStatusGone marks a Following whose actor the remote server has declared deleted

@@ -143,5 +143,5 @@
 	"../model/template.go templateModelForName (used by templateContexts, isStreamModel)": "65ce549ef158fd29",
 	"../model/template.go templateModelRegistry (used by templateContexts, isStreamModel)": "cc428cd734d7af56",
 	"../server/factory_core.go factoryCore.EditorJS (used by loadGroup, editorJS)": "ecfca2b1d5d6c3c7",
-	"module:github.com/benpate/rosetta/schema/schema_set.go Schema.SetURLValues (used by setURLValuesInOrder)": "4a50354d467bea66"
+	"module:github.com/benpate/rosetta/schema/schema_set.go Schema.SetURLValues (used by setURLValuesInOrder)": "d6afc948e99d8489"
 }

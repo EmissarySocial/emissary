@@ -55,7 +55,7 @@ func undoFollow(context Context, activity streams.Document) error {
 
 	// Try to delete the existing follower record
 	if err := followerService.Delete(context.session, &follower, "Removed by remote client"); err != nil {
-		return derp.Wrap(err, location, "Deleting follower", follower)
+		return derp.Wrap(err, location, "Deleting follower", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Voila!

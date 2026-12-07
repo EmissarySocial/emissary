@@ -191,6 +191,11 @@ func (w Settings) Username() string {
 	return w._user.Username
 }
 
+// HasPassword returns TRUE if the User whose settings are being built has set a password
+func (w Settings) HasPassword() bool {
+	return w._user.Password != ""
+}
+
 // FollowerCount returns the follower count of the Settings being built
 func (w Settings) FollowerCount() int {
 	return w._user.FollowerCount
@@ -209,6 +214,12 @@ func (w Settings) RuleCount() int {
 // DisplayName returns the display name of the Settings being built
 func (w Settings) DisplayName() string {
 	return w._user.DisplayName
+}
+
+// UserIsPublic returns TRUE if the profile of the User whose Settings page is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Settings) UserIsPublic() bool {
+	return w._user.IsPublic
 }
 
 // ProfileURL returns the profile URL of the Settings being built

@@ -278,7 +278,7 @@
 				},
 				"hostile": {
 					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -5003,56 +5003,11 @@
 				}
 			}
 		},
-		"template:atlas-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:atlas-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:atlas-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -6220,7 +6175,6 @@
 				},
 				"hostile": {
 					"error": "varies with map order",
-					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -6486,7 +6440,7 @@
 				}
 			}
 		},
-		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/0:edit": {
+		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/1:edit": {
 			"fields": [
 				"icon (select-icons, schema.String)",
 				"label (text, schema.String)",
@@ -8019,56 +7973,11 @@
 				}
 			}
 		},
-		"template:user-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:user-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:user-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -8467,7 +8376,7 @@
 				"typical": {}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
 			"fields": [
 				"status (hidden, schema.String)"
 			],
@@ -8500,7 +8409,7 @@
 				}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
 			"fields": [
 				"behavior (select, schema.String)",
 				"folderId (select, schema.String)",

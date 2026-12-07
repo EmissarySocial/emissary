@@ -67,7 +67,7 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		require.Equal(t, "a,b", stream.Label)
 	})
 
-	// A schema that refuses with a validation error (enum) and with a bad request (rosetta's color format)
+	// A schema whose enum and color format both refuse with a validation error
 	refusingSchema := schema.New(schema.Object{Properties: schema.ElementMap{
 		"layout": schema.String{Enum: []string{"row", "column"}},
 		"color":  schema.String{Format: "color"},
@@ -84,15 +84,27 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		require.Empty(t, object["layout"])
 	})
 
-	t.Run("reports any other refusal as a bad request", func(t *testing.T) {
+	t.Run("keeps a format error, so the form shows it", func(t *testing.T) {
 		object := mapof.NewAny()
 		formStep := StepSetData{FromForm: []string{"color"}}
 		err := formStep.setFormValues(refusingSchema, &object, url.Values{"color": {"not-a-color"}, "password": {"hunter2"}})
 
+		require.True(t, derp.IsValidationError(err))
+		require.Equal(t, "color: Value is not a valid color", derp.RootMessage(err))
+		require.NotContains(t, fmt.Sprintf("%+v", err), "hunter2")
+		require.Empty(t, object["color"])
+	})
+
+	// Every refusal from the schema itself is a validation error, so only a target that the schema
+	// cannot write to reaches the bad request
+	t.Run("reports any other refusal as a bad request", func(t *testing.T) {
+		var object struct{}
+		formStep := StepSetData{FromForm: []string{"color"}}
+		err := formStep.setFormValues(refusingSchema, &object, url.Values{"color": {"#336699"}, "password": {"hunter2"}})
+
 		require.False(t, derp.IsValidationError(err))
 		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
 		require.NotContains(t, fmt.Sprintf("%+v", err), "hunter2")
-		require.Empty(t, object["color"])
 	})
 
 	t.Run("stops at the first refusal", func(t *testing.T) {

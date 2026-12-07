@@ -72,7 +72,7 @@ func (service *Outbox2) Pipeline(session data.Session, actorURL string, allowPri
 		delivery.WithFilterOne(func(_ string, recipientURL string) bool {
 			return service.deliveryAllowed(session, rulesUserID, recipientURL)
 		}),
-		delivery.WithEmail(service.emailPublisher(actorURL)),
+		delivery.WithEmail(service.emailPublisher(session, actorURL)),
 		delivery.WithRelays(func(activity map[string]any) iter.Seq[string] {
 			return service.relayRecipients(session, actorType, activity)
 		}),
@@ -163,8 +163,9 @@ func (service *Outbox2) crossesNetworkBoundary(recipientURL string) bool {
 	return uri.IsLocalHostname(recipientURL) != uri.IsLocalHostname(service.host)
 }
 
-// emailPublisher returns the function that queues one email task for a mailto: recipient
-func (service *Outbox2) emailPublisher(actorURL string) func(string, string, map[string]any) error {
+// emailPublisher returns the function that queues one email task for each mailto: recipient
+// who is an active email Follower of the actor
+func (service *Outbox2) emailPublisher(session data.Session, actorURL string) func(string, string, map[string]any) error {
 
 	const location = "service.Outbox2.emailPublisher"
 
@@ -175,6 +176,8 @@ func (service *Outbox2) emailPublisher(actorURL string) func(string, string, map
 	if !canSendEmail {
 		log.Debug().Str("location", location).Msg("SMTP is not configured. Skipping email recipients.")
 	}
+
+	_, actorID := service.localActor(actorURL)
 
 	return func(activityID string, address string, activity map[string]any) error {
 
@@ -188,21 +191,51 @@ func (service *Outbox2) emailPublisher(actorURL string) func(string, string, map
 			return nil
 		}
 
-		// RULE: The signature keeps a retried fan-out from queueing a second email while the first waits
+		// Find the Follower who receives this email, because the task names them by ID
+		follower := model.NewFollower()
+		if err := service.followerService.LoadByEmailAddress(session, actorID, strings.TrimPrefix(address, "mailto:"), &follower); err != nil {
+
+			// RULE: Someone who is in a circle by email, without following, has no Follower record,
+			// and no email is designed for them yet. They are skipped, not failed.
+			if derp.IsNotFound(err) {
+				log.Debug().Str("location", location).Msg("Email recipient is not a Follower. Skipping.")
+				return nil
+			}
+
+			// RULE: An empty address names no one. Failing here would retry the whole fan-out
+			// forever, and hold back every recipient after this one.
+			if derp.IsBadRequest(err) {
+				log.Debug().Str("location", location).Msg("Email recipient has no address. Skipping.")
+				return nil
+			}
+
+			return derp.Wrap(err, location, "Loading Follower")
+		}
+
+		// RULE: Email only confirmed Followers. Anyone can type an address into the follow form,
+		// so mailing an unconfirmed one defeats double opt-in (BUG-207 item 2).
+		if !follower.IsActive() {
+			return nil
+		}
+
+		// RULE: A task's arguments and signature are stored, so they name the Follower and never
+		// the address. The signature keeps a retried fan-out from queueing a second email.
+		followerID := follower.FollowerID.Hex()
+
 		task := queue.NewTask(
 			TaskOutbox2Email,
 			mapof.Any{
 				"hostname":   uri.Hostname(service.host),
 				"actor":      actorURL,
-				"address":    strings.TrimPrefix(address, "mailto:"),
+				"followerId": followerID,
 				"activityId": activityID,
 				"activity":   activity,
 			},
-			queue.WithSignature(activityID+" "+address),
+			queue.WithSignature(activityID+" "+followerID),
 		)
 
 		if err := service.queue.Publish(task); err != nil {
-			return derp.Wrap(err, location, "Publishing email task")
+			return derp.Wrap(err, location, "Publishing email task", "followerId: "+followerID)
 		}
 
 		return nil
@@ -292,9 +325,9 @@ func encryptionKeyType(actorType string) string {
 	return ""
 }
 
-// SendEmail emails one activity to one address, on behalf of the local actor that sent it.
+// SendEmail emails one activity to one email Follower, on behalf of the local actor that sent it.
 // The Outbox2-Email task calls it.
-func (service *Outbox2) SendEmail(session data.Session, actorURL string, address string, activity mapof.Any) error {
+func (service *Outbox2) SendEmail(session data.Session, actorURL string, followerID primitive.ObjectID, activity mapof.Any) error {
 
 	const location = "service.Outbox2.SendEmail"
 
@@ -302,17 +335,53 @@ func (service *Outbox2) SendEmail(session data.Session, actorURL string, address
 
 	// The email is built from the recipient's Follower record, which holds their unsubscribe link
 	follower := model.NewFollower()
-	err := service.followerService.LoadByEmailAddress(session, actorID, address, &follower)
+	if err := service.followerService.LoadByID(session, actorID, followerID, &follower); err != nil {
 
-	// RULE: Someone who is in a circle by email, without following, has no Follower record, and
-	// no email is designed for them yet. They are skipped, not failed.
-	if derp.IsNotFound(err) {
-		log.Debug().Str("location", location).Msg("Email recipient is not a Follower. Skipping.")
-		return nil
+		// RULE: A Follower who left after the fan-out is skipped, not failed
+		if derp.IsNotFound(err) {
+			log.Debug().Str("location", location).Msg("Follower no longer exists. Skipping.")
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Loading Follower", "followerId: "+followerID.Hex())
 	}
 
-	if err != nil {
+	return service.sendFollowerEmail(session, &follower, activity)
+}
+
+// SendEmailToAddress emails one activity to the email Follower who has the provided address,
+// on behalf of the local actor that sent it
+func (service *Outbox2) SendEmailToAddress(session data.Session, actorURL string, address string, activity mapof.Any) error {
+
+	const location = "service.Outbox2.SendEmailToAddress"
+
+	// LEGACY: drains Outbox2-Email tasks that were queued with an address instead of a
+	// followerId (BUG-372). Remove it once no such task is stored.
+	_, actorID := service.localActor(actorURL)
+
+	follower := model.NewFollower()
+	if err := service.followerService.LoadByEmailAddress(session, actorID, address, &follower); err != nil {
+
+		// RULE: Someone who is in a circle by email, without following, is skipped, not failed
+		if derp.IsNotFound(err) {
+			log.Debug().Str("location", location).Msg("Email recipient is not a Follower. Skipping.")
+			return nil
+		}
+
 		return derp.Wrap(err, location, "Loading Follower")
+	}
+
+	return service.sendFollowerEmail(session, &follower, activity)
+}
+
+// sendFollowerEmail emails one activity to one Follower, if they are a confirmed email Follower
+func (service *Outbox2) sendFollowerEmail(session data.Session, follower *model.Follower, activity mapof.Any) error {
+
+	const location = "service.Outbox2.sendFollowerEmail"
+
+	// RULE: Only an email Follower has an address to send to
+	if follower.Method != model.FollowerMethodEmail {
+		return nil
 	}
 
 	// RULE: Email only confirmed Followers. Anyone can type an address into the follow form,
@@ -321,8 +390,8 @@ func (service *Outbox2) SendEmail(session data.Session, actorURL string, address
 		return nil
 	}
 
-	if err := service.domainEmail.SendFollowerActivity(session, &follower, activity); err != nil {
-		return derp.Wrap(err, location, "Sending email")
+	if err := service.domainEmail.SendFollowerActivity(session, follower, activity); err != nil {
+		return derp.Wrap(err, location, "Sending email", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	return nil

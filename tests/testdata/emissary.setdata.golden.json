@@ -69,67 +69,7 @@
 				}
 			}
 		},
-		"template:admin-mls/index@theme=default/0:set-data": {
-			"fields": [
-				"data.mls-active (defaults, schema.String)"
-			],
-			"defaults": {
-				"data.mls-active": "\"NONE\""
-			},
-			"results": {
-				"GET/empty": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/hostile": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/literal": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/prefilled": {},
-				"GET/typical": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/empty": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/literal": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/prefilled": {},
-				"POST/typical": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				}
-			}
-		},
-		"template:admin-mls/index@theme=default/2:set-data": {
+		"template:admin-mls/index@theme=default/1:set-data": {
 			"fields": [
 				"mlsGroupIds (from-form, schema.String)",
 				"mlsMode (from-form, schema.String)"
@@ -143,7 +83,8 @@
 				"POST/empty": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -160,7 +101,8 @@
 				"POST/literal": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -188,6 +130,26 @@
 						"mlsMode": "string"
 					}
 				}
+			}
+		},
+		"template:admin-mls/index@theme=default/2:set-data": {
+			"fields": [
+				"mlsMode (defaults, schema.String)"
+			],
+			"defaults": {
+				"mlsMode": "\"NONE\""
+			},
+			"results": {
+				"GET/empty": {},
+				"GET/hostile": {},
+				"GET/literal": {},
+				"GET/prefilled": {},
+				"GET/typical": {},
+				"POST/empty": {},
+				"POST/hostile": {},
+				"POST/literal": {},
+				"POST/prefilled": {},
+				"POST/typical": {}
 			}
 		},
 		"template:admin-sso/themes@theme=default/0:as-modal.SubSteps/1:set-data": {
@@ -2025,8 +1987,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -2066,8 +2027,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -2222,8 +2182,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -2252,8 +2211,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -2278,7 +2236,7 @@
 				}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/0:set-data": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/0:set-data": {
 			"fields": [
 				"folderId (from-url, schema.String)"
 			],
@@ -2289,8 +2247,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}
@@ -2319,8 +2276,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}

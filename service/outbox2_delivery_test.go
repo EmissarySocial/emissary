@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/floodgate"
@@ -17,6 +18,7 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -63,8 +65,8 @@ func (test deliveryTest) followers(actorType string, actorID primitive.ObjectID)
 	return test.locator.FollowersURL(actorType, actorID)
 }
 
-// addFollower saves one Follower of the given actor
-func (test deliveryTest) addFollower(t *testing.T, parentType string, parentID primitive.ObjectID, method string, name string, stateID string) {
+// addFollower saves one Follower of the given actor, and returns its ID
+func (test deliveryTest) addFollower(t *testing.T, parentType string, parentID primitive.ObjectID, method string, name string, stateID string) primitive.ObjectID {
 
 	t.Helper()
 
@@ -77,6 +79,7 @@ func (test deliveryTest) addFollower(t *testing.T, parentType string, parentID p
 	follower.Actor.EmailAddress = name + "@remote.example"
 
 	require.NoError(t, test.session.Collection("Follower").Save(&follower, "test"))
+	return follower.FollowerID
 }
 
 // addCircle saves a circle owned by the given User, and returns its ID
@@ -295,61 +298,212 @@ func (recorder *queuedTasks) preProcessor(task *queue.Task) error {
 	return nil
 }
 
-// TestOutbox2_emailPublisher verifies that one signed task is queued per email recipient, and
-// none on a domain that has no email configured
+// emailPublisherTest is an Outbox2 that records the tasks it queues, sending as one User whose
+// Followers are held in memory
+type emailPublisherTest struct {
+	service  Outbox2
+	session  followerSession
+	recorder *queuedTasks
+	emailer  *switchableEmailer
+	actorURL string
+}
+
+// newEmailPublisherTest returns an Outbox2 that sends as the provided User, to the provided Followers
+func newEmailPublisherTest(userID primitive.ObjectID, followers ...model.Follower) emailPublisherTest {
+
+	followerService, session := newFollowerService(followers...)
+	recorder := &queuedTasks{}
+	emailer := &switchableEmailer{configured: true}
+	locator := Locator{host: "https://example.com"}
+
+	return emailPublisherTest{
+		service: Outbox2{
+			host:            "https://example.com",
+			queue:           queue.New(queue.WithPreProcessor(recorder.preProcessor), queue.WithBufferSize(8)),
+			followerService: followerService,
+			domainEmail:     emailer,
+		},
+		session:  session,
+		recorder: recorder,
+		emailer:  emailer,
+		actorURL: locator.UserURL(userID),
+	}
+}
+
+// publish runs the email publisher once, for one recipient of one Create
+func (test emailPublisherTest) publish(address string) error {
+	activity := map[string]any{"type": "Create", "object": map[string]any{"type": "Note", "content": "Hello"}}
+	return test.service.emailPublisher(test.session, test.actorURL)(test.actorURL+"/pub/outbox/1", address, activity)
+}
+
+// requireTaskCarriesNone fails if any of the values appears in the task as turbine stores it,
+// or as it would be printed
+func requireTaskCarriesNone(t *testing.T, task queue.Task, values ...string) {
+
+	t.Helper()
+
+	stored, err := bson.Marshal(task)
+	require.NoError(t, err)
+
+	printed, err := json.Marshal(task)
+	require.NoError(t, err)
+
+	for _, value := range values {
+		require.NotContains(t, string(stored), value, "the stored task carries %q", value)
+		require.NotContains(t, string(printed), value, "the printed task carries %q", value)
+	}
+}
+
+// TestOutbox2_emailPublisher verifies that one signed task is queued for an active email Follower,
+// and that it names the Follower by ID and carries nothing personal
 func TestOutbox2_emailPublisher(t *testing.T) {
 
-	const actor = "https://example.com/@author"
+	userID := primitive.NewObjectID()
+	carol := newSubscriber(userID, "carol@remote.example", model.FollowerStateActive)
+	test := newEmailPublisherTest(userID, carol)
 
-	recorder := &queuedTasks{}
-	taskQueue := queue.New(queue.WithPreProcessor(recorder.preProcessor), queue.WithBufferSize(8))
-	emailer := &switchableEmailer{configured: true}
-	service := Outbox2{host: "https://example.com", queue: taskQueue, domainEmail: emailer}
+	require.NoError(t, test.publish("mailto:carol@remote.example"))
 
-	publish := service.emailPublisher(actor)
-	activity := map[string]any{"type": "Create", "object": map[string]any{"type": "Note", "content": "Hello"}}
-	require.NoError(t, publish(actor+"/pub/outbox/1", "mailto:carol@remote.example", activity))
-
-	require.Len(t, recorder.tasks, 1)
-	task := recorder.tasks[0]
+	require.Len(t, test.recorder.tasks, 1)
+	task := test.recorder.tasks[0]
 	require.Equal(t, TaskOutbox2Email, task.Name)
-	require.Equal(t, actor+"/pub/outbox/1 mailto:carol@remote.example", task.Signature)
+	require.Equal(t, test.actorURL+"/pub/outbox/1 "+carol.FollowerID.Hex(), task.Signature)
 	require.Equal(t, "example.com", task.Arguments.GetString("hostname"))
-	require.Equal(t, actor, task.Arguments.GetString("actor"))
-	require.Equal(t, "carol@remote.example", task.Arguments.GetString("address"))
+	require.Equal(t, test.actorURL, task.Arguments.GetString("actor"))
+	require.Equal(t, carol.FollowerID.Hex(), task.Arguments.GetString("followerId"))
+	require.Equal(t, test.actorURL+"/pub/outbox/1", task.Arguments.GetString("activityId"))
 	require.Equal(t, "Create", task.Arguments.GetMap("activity").GetString("type"))
+	require.NotContains(t, task.Arguments, "address")
 
-	// A domain with no email configured queues nothing, and says so once
-	emailer.configured = false
-	publish = service.emailPublisher(actor)
-	require.NoError(t, publish(actor+"/pub/outbox/1", "mailto:dana@remote.example", activity))
-	require.Len(t, recorder.tasks, 1)
+	// RULE: A task is stored, and kept when it fails, so it carries nothing that names the person
+	requireTaskCarriesNone(t, task, subscriberSecrets(carol)...)
+}
+
+// TestOutbox2_emailPublisher_FindsTheFollower verifies which email recipients are queued: only an
+// active email Follower of the sending actor, matched without regard to case
+func TestOutbox2_emailPublisher_FindsTheFollower(t *testing.T) {
+
+	userID := primitive.NewObjectID()
+
+	carol := newSubscriber(userID, "carol@remote.example", model.FollowerStateActive)
+	pending := newSubscriber(userID, "pending@remote.example", model.FollowerStatePending)
+	blocked := newSubscriber(userID, "blocked@remote.example", model.FollowerStateBlocked)
+	elsewhere := newSubscriber(primitive.NewObjectID(), "elsewhere@remote.example", model.FollowerStateActive)
+	deleted := newSubscriber(userID, "deleted@remote.example", model.FollowerStateActive)
+	deleted.DeleteDate = 1
+
+	fediverse := newSubscriber(userID, "fedi@remote.example", model.FollowerStateActive)
+	fediverse.Method = model.FollowerMethodActivityPub
+
+	// queued checks how many tasks one recipient queues
+	queued := func(name string, address string, expected int) {
+		t.Run(name, func(t *testing.T) {
+			test := newEmailPublisherTest(userID, carol, pending, blocked, elsewhere, deleted, fediverse)
+			require.NoError(t, test.publish(address))
+			require.Len(t, test.recorder.tasks, expected)
+		})
+	}
+
+	queued("an active email Follower", "mailto:carol@remote.example", 1)
+	queued("an address in another case", "mailto:Carol@Remote.Example", 1)
+	queued("an address with surrounding space", "mailto: carol@remote.example ", 1)
+	queued("an unconfirmed Follower", "mailto:pending@remote.example", 0)
+	queued("a blocked Follower", "mailto:blocked@remote.example", 0)
+	queued("another actor's Follower", "mailto:elsewhere@remote.example", 0)
+	queued("a deleted Follower", "mailto:deleted@remote.example", 0)
+	queued("an ActivityPub Follower with the same address", "mailto:fedi@remote.example", 0)
+	queued("someone who is not a Follower", "mailto:stranger@remote.example", 0)
+	queued("an empty address", "mailto:", 0)
+}
+
+// TestOutbox2_emailPublisher_NotConfigured verifies that a domain with no email configured queues
+// nothing, and reads no Follower
+func TestOutbox2_emailPublisher_NotConfigured(t *testing.T) {
+
+	userID := primitive.NewObjectID()
+	test := newEmailPublisherTest(userID, newSubscriber(userID, "carol@remote.example", model.FollowerStateActive))
+	test.emailer.configured = false
+
+	// A failing session proves that nothing is read
+	activity := map[string]any{"type": "Create", "object": map[string]any{"type": "Note", "content": "Hello"}}
+	publish := test.service.emailPublisher(failingSession{}, test.actorURL)
+
+	require.NoError(t, publish(test.actorURL+"/pub/outbox/1", "mailto:carol@remote.example", activity))
+	require.Empty(t, test.recorder.tasks)
 }
 
 // TestOutbox2_emailPublisher_ProfileUpdate verifies that a profile change reaches no email follower,
 // because the email would show nothing
 func TestOutbox2_emailPublisher_ProfileUpdate(t *testing.T) {
 
-	const actor = "https://example.com/@author"
-
-	recorder := &queuedTasks{}
-	taskQueue := queue.New(queue.WithPreProcessor(recorder.preProcessor), queue.WithBufferSize(8))
-	service := Outbox2{host: "https://example.com", queue: taskQueue, domainEmail: &switchableEmailer{configured: true}}
+	userID := primitive.NewObjectID()
+	test := newEmailPublisherTest(userID, newSubscriber(userID, "carol@remote.example", model.FollowerStateActive))
 
 	// The same shape that User.SendProfileUpdate sends to its followers collection
 	activity := map[string]any{
 		"type":   "Update",
-		"actor":  actor,
-		"cc":     []any{actor + "/pub/followers"},
-		"object": map[string]any{"id": actor, "type": "Person", "name": "Author"},
+		"actor":  test.actorURL,
+		"cc":     []any{test.actorURL + "/pub/followers"},
+		"object": map[string]any{"id": test.actorURL, "type": "Person", "name": "Author"},
 	}
 
-	require.NoError(t, service.emailPublisher(actor)(actor+"#updates/1", "mailto:carol@remote.example", activity))
-	require.Empty(t, recorder.tasks)
+	require.NoError(t, test.service.emailPublisher(test.session, test.actorURL)(test.actorURL+"#updates/1", "mailto:carol@remote.example", activity))
+	require.Empty(t, test.recorder.tasks)
 }
 
-// TestOutbox2_SendEmail verifies that only a confirmed Follower of the sending actor is emailed
+// TestOutbox2_emailPublisher_Unreachable verifies that a Follower who cannot be loaded fails the
+// fan-out, so that it is retried, and that the error does not name the address
+func TestOutbox2_emailPublisher_Unreachable(t *testing.T) {
+
+	userID := primitive.NewObjectID()
+	test := newEmailPublisherTest(userID)
+
+	activity := map[string]any{"type": "Create", "object": map[string]any{"type": "Note", "content": "Hello"}}
+	err := test.service.emailPublisher(failingSession{}, test.actorURL)(test.actorURL+"/pub/outbox/1", "mailto:carol@remote.example", activity)
+
+	require.Error(t, err)
+	require.False(t, derp.IsNotFound(err))
+	require.Empty(t, test.recorder.tasks)
+	secretcheck.RequireAbsent(t, err, "carol@remote.example")
+}
+
+// TestOutbox2_SendEmail verifies that only a confirmed email Follower of the sending actor is
+// emailed, found by their ID
 func TestOutbox2_SendEmail(t *testing.T) {
+
+	test := newDeliveryTest(t)
+	emailer := &switchableEmailer{configured: true}
+	service := Outbox2{host: "https://example.com", followerService: &Follower{}, domainEmail: emailer}
+	actor := test.locator.UserURL(test.userID)
+	activity := mapof.Any{"type": "Create"}
+
+	carol := test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodEmail, "carol", model.FollowerStateActive)
+	pending := test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodEmail, "pending", model.FollowerStatePending)
+	elsewhere := test.addFollower(t, model.FollowerTypeUser, primitive.NewObjectID(), model.FollowerMethodEmail, "elsewhere", model.FollowerStateActive)
+	fediverse := test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodActivityPub, "fedi", model.FollowerStateActive)
+
+	require.NoError(t, service.SendEmail(test.session, actor, carol, activity))
+	require.Equal(t, []string{"carol@remote.example"}, emailer.sent)
+
+	// RULE: An unconfirmed Follower, another actor's Follower, an ActivityPub Follower, and a
+	// Follower who has since left receive nothing, and none of them is retried
+	require.NoError(t, service.SendEmail(test.session, actor, pending, activity))
+	require.NoError(t, service.SendEmail(test.session, actor, elsewhere, activity))
+	require.NoError(t, service.SendEmail(test.session, actor, fediverse, activity))
+	require.NoError(t, service.SendEmail(test.session, actor, primitive.NewObjectID(), activity))
+	require.Len(t, emailer.sent, 1)
+
+	// A failed send is returned, so that the task is retried, and names the Follower by ID alone
+	emailer.failure = errors.New("smtp is down")
+	err := service.SendEmail(test.session, actor, carol, activity)
+	require.Error(t, err)
+	require.Contains(t, derp.Message(err), "Sending email")
+	secretcheck.RequireAbsent(t, err, "carol@remote.example")
+}
+
+// TestOutbox2_SendEmailToAddress verifies that a task queued with an address still reaches only a
+// confirmed email Follower of the sending actor
+func TestOutbox2_SendEmailToAddress(t *testing.T) {
 
 	test := newDeliveryTest(t)
 	emailer := &switchableEmailer{configured: true}
@@ -361,18 +515,18 @@ func TestOutbox2_SendEmail(t *testing.T) {
 	test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodEmail, "pending", model.FollowerStatePending)
 	test.addFollower(t, model.FollowerTypeUser, primitive.NewObjectID(), model.FollowerMethodEmail, "elsewhere", model.FollowerStateActive)
 
-	require.NoError(t, service.SendEmail(test.session, actor, "Carol@Remote.Example", activity))
+	require.NoError(t, service.SendEmailToAddress(test.session, actor, "Carol@Remote.Example", activity))
 	require.Equal(t, []string{"carol@remote.example"}, emailer.sent)
 
 	// RULE: An unconfirmed Follower, another actor's Follower, and a stranger receive nothing
-	require.NoError(t, service.SendEmail(test.session, actor, "pending@remote.example", activity))
-	require.NoError(t, service.SendEmail(test.session, actor, "elsewhere@remote.example", activity))
-	require.NoError(t, service.SendEmail(test.session, actor, "stranger@remote.example", activity))
+	require.NoError(t, service.SendEmailToAddress(test.session, actor, "pending@remote.example", activity))
+	require.NoError(t, service.SendEmailToAddress(test.session, actor, "elsewhere@remote.example", activity))
+	require.NoError(t, service.SendEmailToAddress(test.session, actor, "stranger@remote.example", activity))
 	require.Len(t, emailer.sent, 1)
 
 	// A failed send is returned, so that the task is retried
 	emailer.failure = errors.New("smtp is down")
-	require.Error(t, service.SendEmail(test.session, actor, "carol@remote.example", activity))
+	require.Error(t, service.SendEmailToAddress(test.session, actor, "carol@remote.example", activity))
 }
 
 /******************************************
@@ -392,7 +546,7 @@ func TestOutbox2_Pipeline_FanOut(t *testing.T) {
 	// The sender's followers
 	test.addFollowerAt(t, model.FollowerMethodActivityPub, "https://remote.example/@alice", "", model.FollowerStateActive)
 	test.addFollowerAt(t, model.FollowerMethodActivityPub, "https://remote.example/@bob", "", model.FollowerStateActive)
-	test.addFollowerAt(t, model.FollowerMethodEmail, "carol@remote.example", "carol@remote.example", model.FollowerStateActive)
+	carol := test.addFollowerAt(t, model.FollowerMethodEmail, "carol@remote.example", "carol@remote.example", model.FollowerStateActive)
 	test.addFollowerAt(t, model.FollowerMethodEmail, "pending@remote.example", "pending@remote.example", model.FollowerStatePending)
 	test.addFollowerAt(t, model.FollowerMethodActivityPub, "https://blockeddomain.example/@eve", "", model.FollowerStateActive)
 	test.addFollowerAt(t, model.FollowerMethodActivityPub, "https://paused.example/@pat", "", model.FollowerStateActive)
@@ -444,7 +598,14 @@ func TestOutbox2_Pipeline_FanOut(t *testing.T) {
 		"https://blind.example/@dana",
 	}, sends, "Public, a blocked actor, a blocked domain, a paused host, another network, and another actor's followers receive nothing; bob receives one copy")
 
-	require.Equal(t, []string{"carol@remote.example"}, emails, "only a confirmed email follower is emailed")
+	require.Equal(t, []string{carol.Hex()}, emails, "only a confirmed email follower is emailed")
+
+	// Every email names its Follower by ID, and never the address
+	for _, task := range test.recorder.tasks {
+		if task.Name == TaskOutbox2Email {
+			requireTaskCarriesNone(t, task, "carol@remote.example")
+		}
+	}
 
 	// Every send is signed as the sender, and carries no blind recipients
 	for _, task := range test.recorder.tasks {
@@ -520,34 +681,36 @@ func TestOutbox2_Pipeline_FanOut_Unreachable(t *testing.T) {
 }
 
 // TestOutbox2_Pipeline_Send_CollectionOwner verifies that a send to a remote followers collection
-// reaches the collection's owner, signed as the sender, unless the sender blocked the owner or
-// Floodgate is holding back the owner's host
+// reaches the collection's owner, signed as the sender, unless the sender blocked the owner, Floodgate
+// is holding back the owner's host, or the reply also names the owner directly
 func TestOutbox2_Pipeline_Send_CollectionOwner(t *testing.T) {
 
 	// test sends one reply to a remote author's followers collection, and returns what reached the author's inbox
-	test := func(name string, prepare func(*pipelineTest, string), expected int) {
+	test := func(name string, prepare func(fixture *pipelineTest, ownerURL string, reply mapof.Any), expected int) {
 		t.Run(name, func(t *testing.T) {
 
 			fixture := newPipelineTest(t, "http://localhost")
 			remote := newInboxServer(t)
 
-			// The remote author, and the followers collection that the reply names
+			// The remote author, their post, and the followers collection that the reply names
 			ownerURL := remote.URL + "/users/author"
 			collectionURL := ownerURL + "/followers"
+			postURL := ownerURL + "/posts/1"
 
 			fixture.cache(t, mapof.Any{"id": collectionURL, "type": "OrderedCollection", "totalItems": 3})
 			fixture.cache(t, mapof.Any{"id": ownerURL, "type": "Person", "inbox": ownerURL + "/inbox", "followers": collectionURL})
+			fixture.cache(t, mapof.Any{"id": postURL, "type": "Note", "attributedTo": ownerURL})
 
-			prepare(&fixture, ownerURL)
-
+			// The reply names only the collection, so its owner is found as the author of the post it answers
 			reply := mapof.Any{
 				"id":     fixture.actorURL + "/pub/outbox/1",
 				"type":   "Create",
 				"actor":  fixture.actorURL,
-				"to":     []any{ownerURL},
-				"cc":     []any{collectionURL},
-				"object": mapof.Any{"type": "Note", "content": "Nice post"},
+				"to":     []any{collectionURL},
+				"object": mapof.Any{"type": "Note", "content": "Nice post", "inReplyTo": postURL},
 			}
+
+			prepare(&fixture, ownerURL, reply)
 
 			result := fixture.send(t, collectionURL, reply)
 			require.Equal(t, queue.ResultStatusSuccess, result.Status, result.Error)
@@ -562,14 +725,19 @@ func TestOutbox2_Pipeline_Send_CollectionOwner(t *testing.T) {
 		})
 	}
 
-	test("the owner receives it", func(*pipelineTest, string) {}, 1)
+	test("the owner receives it", func(*pipelineTest, string, mapof.Any) {}, 1)
 
-	test("an owner the sender blocked receives nothing", func(fixture *pipelineTest, ownerURL string) {
+	test("an owner the sender blocked receives nothing", func(fixture *pipelineTest, ownerURL string, _ mapof.Any) {
 		fixture.block(t, model.RuleTypeActor, ownerURL)
 	}, 0)
 
-	test("a host that Floodgate holds back receives nothing", func(fixture *pipelineTest, _ string) {
+	test("a host that Floodgate holds back receives nothing", func(fixture *pipelineTest, _ string, _ mapof.Any) {
 		fixture.pause(t, "127.0.0.1")
+	}, 0)
+
+	// An owner the reply names directly is sent a copy by a send task of their own
+	test("an owner the reply also names receives nothing from the collection", func(_ *pipelineTest, ownerURL string, reply mapof.Any) {
+		reply["cc"] = []any{ownerURL}
 	}, 0)
 }
 
@@ -630,28 +798,35 @@ func TestOutbox2_remoteOptions(t *testing.T) {
 }
 
 // TestOutbox2_emailPublisher_QueueRefuses verifies that an email task the queue refuses fails the fan-out,
-// so that it is retried
+// so that it is retried, and that the error does not name the address
 func TestOutbox2_emailPublisher_QueueRefuses(t *testing.T) {
 
-	const actor = "https://example.com/@author"
+	userID := primitive.NewObjectID()
+	test := newEmailPublisherTest(userID, newSubscriber(userID, "carol@remote.example", model.FollowerStateActive))
+	test.service.queue = queue.New(queue.WithPreProcessor(func(*queue.Task) error { return errors.New("queue is full") }))
 
-	refusing := queue.New(queue.WithPreProcessor(func(*queue.Task) error { return errors.New("queue is full") }))
-	service := Outbox2{host: "https://example.com", queue: refusing, domainEmail: &switchableEmailer{configured: true}}
-
-	activity := map[string]any{"type": "Create", "object": map[string]any{"type": "Note", "content": "Hello"}}
-	require.Error(t, service.emailPublisher(actor)(actor+"/pub/outbox/1", "mailto:carol@remote.example", activity))
+	err := test.publish("mailto:carol@remote.example")
+	require.Error(t, err)
+	secretcheck.RequireAbsent(t, err, "carol@remote.example")
 }
 
 // TestOutbox2_SendEmail_Unreachable verifies that a Follower who cannot be loaded fails the email
-// task, so that it is retried, rather than being skipped as a stranger
+// task, so that it is retried, rather than being skipped as one who has left
 func TestOutbox2_SendEmail_Unreachable(t *testing.T) {
 
 	emailer := &switchableEmailer{configured: true}
 	service := Outbox2{host: "https://example.com", followerService: &Follower{}, domainEmail: emailer}
+	actor := "https://example.com/@" + primitive.NewObjectID().Hex()
 
-	err := service.SendEmail(failingSession{}, "https://example.com/@"+primitive.NewObjectID().Hex(), "carol@remote.example", mapof.Any{"type": "Create"})
+	err := service.SendEmail(failingSession{}, actor, primitive.NewObjectID(), mapof.Any{"type": "Create"})
 	require.Error(t, err)
 	require.False(t, derp.IsNotFound(err))
+
+	err = service.SendEmailToAddress(failingSession{}, actor, "carol@remote.example", mapof.Any{"type": "Create"})
+	require.Error(t, err)
+	require.False(t, derp.IsNotFound(err))
+	secretcheck.RequireAbsent(t, err, "carol@remote.example")
+
 	require.Empty(t, emailer.sent)
 }
 
@@ -958,17 +1133,20 @@ func FuzzDeliveryCollections_memberRecipient(f *testing.F) {
 	})
 }
 
-// FuzzOutbox2_emailPublisher verifies that any activity is handled without panicking, and that an
-// email task is queued exactly when the activity brings a post to show
+// FuzzOutbox2_emailPublisher verifies that any activity and address are handled without panicking,
+// and that an email task is queued exactly when a post is sent to the one active email Follower
 func FuzzOutbox2_emailPublisher(f *testing.F) {
 
 	f.Add(`{"type":"Create","object":{"type":"Note","content":"Hello"}}`, "mailto:carol@remote.example")
+	f.Add(`{"type":"Create","object":{"type":"Note","content":"Hello"}}`, "mailto:CAROL@remote.example ")
+	f.Add(`{"type":"Create","object":{"type":"Note","content":"Hello"}}`, "mailto:dana@remote.example")
 	f.Add(`{"type":"Update","object":{"type":"Person","name":"Author"}}`, "mailto:carol@remote.example")
 	f.Add(`{"type":"Announce","object":{"type":"Create","object":{"name":"Song"}}}`, "carol@remote.example")
 	f.Add(`{"type":"Delete","object":"https://example.com/1"}`, "")
 	f.Add(`null`, "mailto:")
 
-	const actor = "https://example.com/@author"
+	userID := primitive.NewObjectID()
+	carol := newSubscriber(userID, "carol@remote.example", model.FollowerStateActive)
 
 	f.Fuzz(func(t *testing.T, document string, address string) {
 
@@ -978,19 +1156,26 @@ func FuzzOutbox2_emailPublisher(f *testing.F) {
 			return
 		}
 
-		recorder := &queuedTasks{}
-		taskQueue := queue.New(queue.WithPreProcessor(recorder.preProcessor), queue.WithBufferSize(4))
-		service := Outbox2{host: "https://example.com", queue: taskQueue, domainEmail: &switchableEmailer{configured: true}}
+		test := newEmailPublisherTest(userID, carol)
+		publish := test.service.emailPublisher(test.session, test.actorURL)
+		require.NoError(t, publish(test.actorURL+"/pub/outbox/1", address, activity))
 
-		require.NoError(t, service.emailPublisher(actor)(actor+"/pub/outbox/1", address, activity))
-
+		// An activity with no post queues nothing
 		if _, isPost := followerPost(activity); !isPost {
-			require.Empty(t, recorder.tasks)
+			require.Empty(t, test.recorder.tasks)
 			return
 		}
 
-		// The task names the bare address, with the one mailto: prefix that a recipient URL carries removed
-		require.Len(t, recorder.tasks, 1)
-		require.Equal(t, strings.TrimPrefix(address, "mailto:"), recorder.tasks[0].Arguments.GetString("address"))
+		// An address that is not Carol's, once normalized, queues nothing
+		if model.NormalizeEmailAddress(strings.TrimPrefix(address, "mailto:")) != "carol@remote.example" {
+			require.Empty(t, test.recorder.tasks)
+			return
+		}
+
+		// The task names the Follower by ID, and never the address it was reached by
+		require.Len(t, test.recorder.tasks, 1)
+		require.Equal(t, carol.FollowerID.Hex(), test.recorder.tasks[0].Arguments.GetString("followerId"))
+		require.NotContains(t, test.recorder.tasks[0].Arguments, "address")
+		require.NotContains(t, strings.ToLower(test.recorder.tasks[0].Signature), "carol@remote.example")
 	})
 }

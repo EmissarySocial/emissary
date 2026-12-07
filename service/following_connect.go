@@ -1,6 +1,7 @@
 package service
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -21,6 +22,18 @@ func (service *Following) Follow(session data.Session, userID primitive.ObjectID
 
 	const location = "service.Following.Follow"
 
+	// RULE: Follow is only ever pointed at an actor, so a hidden profile is refused before
+	// anything is resolved or fetched (BUG-159)
+	isPublic, err := service.userIsPublic(session, userID)
+
+	if err != nil {
+		return model.NewFollowing(), derp.Wrap(err, location, "Checking profile visibility", userID)
+	}
+
+	if !isPublic {
+		return model.NewFollowing(), errHiddenProfile()
+	}
+
 	// If the actor ID is not a valid URL, it's probably a username/handle,
 	// so try to resolve it into a URL using Sherlock/WebFinger.
 	if uri.NotValidURL(actorID) {
@@ -37,7 +50,7 @@ func (service *Following) Follow(session data.Session, userID primitive.ObjectID
 
 	// Try to load the existing Following record for this user and URL
 	following := model.NewFollowing()
-	err := service.LoadByURL(session, userID, actorID, &following)
+	err = service.LoadByURL(session, userID, actorID, &following)
 
 	if err == nil {
 
@@ -101,6 +114,18 @@ func (service *Following) connect(session data.Session, following *model.Followi
 		return false, derp.Validation("You have blocked this account. Remove the block rule before following it.")
 	}
 
+	// RULE: A hidden profile may follow a feed, but not an ActivityPub actor (BUG-159)
+	isPublic, err := service.userIsPublic(session, following.UserID)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Checking profile visibility", following.UserID)
+	}
+
+	// A record that is already known to be an actor is refused before anything is fetched
+	if !isPublic && (following.Method == model.FollowingMethodActivityPub) {
+		return false, errHiddenProfile()
+	}
+
 	// Try to load the Actor in the cache.
 	//
 	// RULE: an explicit follow is a deliberate request FOR this actor, not unsolicited content, so the
@@ -112,10 +137,21 @@ func (service *Following) connect(session data.Session, following *model.Followi
 	actor, err := client.Load(following.URL, asrules.WithReveal(true))
 
 	if err != nil {
+
+		// RULE: A peer that verifies signatures refuses the hidden profile's unpublished key (BUG-159)
+		if !isPublic && isSignatureRefusal(err) {
+			return false, errHiddenProfile()
+		}
+
 		if inner := service.SetStatusFailure(session, following, followingStatusMessage(err)); inner != nil {
 			return false, derp.Wrap(inner, location, "Refreshing ActivityPub Actor; Unable to mark `Following` record as `Failure`", err)
 		}
 		return true, derp.Wrap(err, location, "Refreshing ActivityPub Actor")
+	}
+
+	// RULE: Only an ActivityPub actor has an inbox, and a hidden profile cannot follow one
+	if !isPublic && actor.Inbox().NotNil() {
+		return false, errHiddenProfile()
 	}
 
 	// Set values in the Following record...
@@ -175,4 +211,11 @@ func (service *Following) ConnectActivityPub(session data.Session, following *mo
 
 	// Success!
 	return nil
+}
+
+// isSignatureRefusal returns TRUE if a failed load was refused with 401 or 403, which is how a
+// peer that verifies HTTP Signatures answers a key it cannot fetch
+func isSignatureRefusal(err error) bool {
+	code := derp.ErrorCode(err)
+	return (code == http.StatusUnauthorized) || (code == http.StatusForbidden)
 }

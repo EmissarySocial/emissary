@@ -108,14 +108,14 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 	// Parse the Registration Transaction from the JWT token
 	txn := model.ParseRegistrationFromClaims(claims)
 
-	// Validate the registration transaction
-	if err := factory.Registration().Validate(session, factory.User(), readOnlyDomain, txn); err != nil {
+	// Validate the registration transaction. The token's signature stands in for the Domain's secret
+	if err := factory.Registration().ValidateSigned(session, factory.User(), txn); err != nil {
 		return derp.Wrap(err, location, "Validating registration")
 	}
 
 	// Register the new User
 	registrationService := factory.Registration()
-	user, err := registrationService.Register(session, factory.Group(), factory.User(), factory.Steranko(session), readOnlyDomain, txn)
+	user, err := registrationService.Register(session, factory.Group(), factory.User(), readOnlyDomain, txn)
 
 	if err != nil {
 		event := map[string]any{"eventValidatorError": "Could not register this account. Please try again."}
@@ -129,6 +129,7 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 		return derp.Wrap(err, location, "Signing in user")
 	}
 
+	// RULE: The welcome link lands on the new User's profile, never a settings page (service/AGENTS.md)
 	return ctx.Redirect(http.StatusFound, "/@me")
 }
 
@@ -161,14 +162,18 @@ func PostUpdateRegistration(ctx *steranko.Context, factory *service.Factory, ses
 		return derp.NotFound(location, "Secret not found")
 	}
 
-	if !txn.IsValid(secret) {
-		return derp.BadRequest(location, "Invalid Registration Transaction", txn)
+	if !txn.MatchesSecret(secret) {
+		return derp.BadRequest(location, "Invalid Registration Transaction")
+	}
+
+	if txn.IsInvalid() {
+		return derp.BadRequest(location, "Invalid Registration Transaction")
 	}
 
 	// Update the User' registration
 	registrationService := factory.Registration()
 
-	if err := registrationService.UpdateRegistration(session, factory.Group(), factory.User(), factory.Steranko(session), readOnlyDomain, userInfo.Source, userInfo.SourceID, txn); err != nil {
+	if err := registrationService.UpdateRegistration(session, factory.Group(), factory.User(), readOnlyDomain, userInfo.Source, userInfo.SourceID, txn); err != nil {
 		return derp.Wrap(err, location, "Updating user registration")
 	}
 

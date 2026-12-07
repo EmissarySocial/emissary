@@ -1,3 +1,4 @@
+{{- if eq .StateID "LIVE" -}}
 <!-- Page content -->
 <div class="app framed page h-card scroll-vertical" script="init send SelectNav(id:'outbox')">
 
@@ -53,3 +54,7 @@
 	</div>
 
 </div>
+
+{{- else -}}
+	{{- template "wizard-step-1" . -}}
+{{- end -}}

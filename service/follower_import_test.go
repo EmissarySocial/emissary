@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -76,4 +77,28 @@ func TestFollowerUndoImport_ReportsDatabaseFailure(t *testing.T) {
 
 	require.NotNil(t, service.UndoImport(session, &importItem))
 	require.Len(t, session.collection.records, 1)
+}
+
+// TestFollowerImport_ParseErrorNamesNoSubscriber verifies that a document that cannot be parsed
+// is named by its ImportItem, and is not carried by the error
+func TestFollowerImport_ParseErrorNamesNoSubscriber(t *testing.T) {
+
+	service, session := newFollowerService()
+	importItem := model.NewImportItem()
+	user := model.NewUser()
+
+	// A Follower exported by another server, cut off before it ends
+	document := []byte(`{"actor":{"emailAddress":"carol@remote.example","name":"Carol Subscriber"},"data":{"secret":"unsubscribe-unsubscribe"`)
+
+	err := service.Import(session, nil, &importItem, &user, document)
+	require.Error(t, err)
+	require.Empty(t, session.collection.saved, "nothing is saved")
+
+	for _, secret := range []string{"carol@remote.example", "Carol Subscriber", "unsubscribe-unsubscribe"} {
+		secretcheck.RequireAbsent(t, err, secret)
+	}
+
+	forms, findErr := secretcheck.Find(err, importItem.ImportItemID.Hex())
+	require.NoError(t, findErr)
+	require.NotEmpty(t, forms, "the error names the ImportItem")
 }

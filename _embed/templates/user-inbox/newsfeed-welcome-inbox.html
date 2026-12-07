@@ -7,10 +7,16 @@
 	<div class="text-2xl margin-none">
 		My Inbox
 	</div>
-	<div class="margin-vertical max-width-512 margin-horizontal-auto">
-		Your inbox is how you join the social web.
-		When you <span hx-get="/@me/settings/following-search" role="button" class="turboclick nowrap link">follow someone</span> then their posts will show up here.
-		No ads. No tracking. No algorithms.
-	</div>
-	<button hx-get="/@me/settings/following-search" class="primary turboclick margin-top-lg">{{icon "add"}} Follow Someone</button>
+	{{- if .UserIsPublic -}}
+		<div class="margin-vertical max-width-512 margin-horizontal-auto">
+			Your inbox is how you join the social web.
+			When you <span hx-get="/@me/settings/following-search" role="button" class="turboclick nowrap link">follow someone</span> then their posts will show up here.
+			No ads. No tracking. No algorithms.
+		</div>
+		<button hx-get="/@me/settings/following-search" class="primary turboclick margin-top-lg">{{icon "add"}} Follow Someone</button>
+	{{- else -}}
+		<div class="margin-vertical max-width-512 margin-horizontal-auto">
+			{{- template "newsfeed-hidden" . -}}
+		</div>
+	{{- end -}}
 </div>

@@ -278,7 +278,7 @@
 				},
 				"hostile": {
 					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -4422,7 +4422,6 @@
 				},
 				"hostile": {
 					"error": "varies with map order",
-					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -5613,6 +5612,39 @@
 				}
 			}
 		},
+		"template:qwerty-inbox/annotation-editor/1:with-annotation.SubSteps@with-annotation/0:edit": {
+			"fields": [
+				"content (textarea, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"content": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"content": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"content": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (9962 bytes, sha256 3fcb2919a327)"
+					},
+					"types": {
+						"content": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"content": "string Sample content"
+					},
+					"types": {
+						"content": "string"
+					}
+				}
+			}
+		},
 		"template:qwerty-inbox/annotation/0:with-annotation.SubSteps@with-annotation/0:as-modal.SubSteps/1:edit": {
 			"fields": [
 				"content (textarea, schema.String)"
@@ -6623,55 +6655,11 @@
 				}
 			}
 		},
-		"template:qwerty-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:qwerty-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"iconUrl (upload, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"iconUrl": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"iconUrl": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"iconUrl": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"iconUrl": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:qwerty-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"iconUrl (upload, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -7383,7 +7371,7 @@
 				}
 			}
 		},
-		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/0:edit": {
+		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/1:edit": {
 			"fields": [
 				"icon (select-icons, schema.String)",
 				"label (text, schema.String)",
@@ -8916,56 +8904,11 @@
 				}
 			}
 		},
-		"template:user-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:user-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:user-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -9364,7 +9307,7 @@
 				"typical": {}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
 			"fields": [
 				"status (hidden, schema.String)"
 			],
@@ -9397,7 +9340,7 @@
 				}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
 			"fields": [
 				"behavior (select, schema.String)",
 				"folderId (select, schema.String)",

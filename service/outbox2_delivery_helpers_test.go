@@ -144,7 +144,7 @@ func (test pipelineTest) send(t *testing.T, recipientURL string, activity mapof.
 	}))
 }
 
-// recipients returns the "recipient" argument of every send task queued, and the "address" of every email task
+// recipients returns the "recipient" argument of every send task queued, and the "followerId" of every email task
 func (test pipelineTest) recipients() (sends []string, emails []string) {
 
 	test.recorder.mutex.Lock()
@@ -160,15 +160,16 @@ func (test pipelineTest) recipients() (sends []string, emails []string) {
 			sends = append(sends, task.Arguments.GetString("recipient"))
 
 		case TaskOutbox2Email:
-			emails = append(emails, task.Arguments.GetString("address"))
+			emails = append(emails, task.Arguments.GetString("followerId"))
 		}
 	}
 
 	return sends, emails
 }
 
-// addFollowerAt saves one Follower of the sending User, known by the provided profile URL and address
-func (test pipelineTest) addFollowerAt(t *testing.T, method string, profileURL string, emailAddress string, stateID string) {
+// addFollowerAt saves one Follower of the sending User, known by the provided profile URL and
+// address, and returns its ID
+func (test pipelineTest) addFollowerAt(t *testing.T, method string, profileURL string, emailAddress string, stateID string) primitive.ObjectID {
 
 	t.Helper()
 
@@ -181,6 +182,7 @@ func (test pipelineTest) addFollowerAt(t *testing.T, method string, profileURL s
 	follower.Actor.EmailAddress = emailAddress
 
 	require.NoError(t, test.session.Collection("Follower").Save(&follower, "test"))
+	return follower.FollowerID
 }
 
 // block saves one of the sending User's own block rules
