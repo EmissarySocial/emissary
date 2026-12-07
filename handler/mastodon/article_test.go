@@ -51,7 +51,7 @@ func TestApplyArticle_BuildsAPostAndACard(t *testing.T) {
 	stream := newTestArticle()
 	status := stream.Toot("https://example.com")
 
-	require.Equal(t, "Why <Emissary> & friends", status.SpoilerText, "the plain conversion treats a label as a content warning")
+	require.Equal(t, "", status.SpoilerText, "an Article's label is its title, not a content warning")
 
 	applyArticle(&status, &stream)
 

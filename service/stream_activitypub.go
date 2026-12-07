@@ -18,6 +18,9 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// propertySensitive is Mastodon's ActivityPub extension that marks a post as hidden behind its summary
+const propertySensitive = "sensitive"
+
 /******************************************
  * ActivityPub API
  ******************************************/
@@ -65,7 +68,12 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 		result[vocab.PropertyUpdated] = datetime.FromUnixSeconds(stream.EditDate)
 	}
 
-	if stream.Label != "" {
+	// Mastodon hides a post behind its "summary" when "sensitive" is set. Other kinds of Stream
+	// use Label as their title.
+	if warning := stream.ContentWarning(); warning != "" {
+		result[vocab.PropertySummary] = warning
+		result[propertySensitive] = true
+	} else if stream.Label != "" {
 		result[vocab.PropertyName] = stream.Label
 	}
 
