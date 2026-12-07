@@ -398,6 +398,12 @@ Two more rules from [COLLECTIONS-REDESIGN.md](../../emissary-specs/projects/_don
 
 **Every document in hannibal's `corpus` package goes through `Publish`, MongoDB, and the fan-out,** in [outbox2_corpus_test.go](outbox2_corpus_test.go). The fediverse examples are checked against recipients recorded by hand, and the queued task is passed through BSON first, so the fan-out sees `primitive.A` where production does. The pipeline in that test is built by hand around the real `deliveryCollections`: the block rules, Floodgate and the send are not in it.
 
+## A C2S `Update` merges into the stored Object, and recipients receive the whole result
+
+**`Object.UpdateAddressed` applies ActivityPub §6.3.1.** Each top-level key the client sends replaces the stored one, a `null` removes it, and nothing recurses, so a nested value replaces the stored one whole. Storing the client's object as the whole Object deleted every key it left out, here and on every server that applied the `Update`, and an edit that left out `to` emptied `Permissions` and hid the post from its own recipients (BUG-59). `Permissions` and `context` are read from the merged result, and the activity is sent with the merged object, because §6.3.1 says other servers receive the entire new representation.
+
+**The merge works on a copy, and the server keeps the Object's identity.** `id` and `@id` are skipped, `Save` writes `attributedTo` back, and the server stamps `updated`. An `Update` may make nothing public, from the activity or from the object, until BUG-54 decides public C2S posts. The read, merge, and write of one record is safe across servers only because every POST runs in one transaction. `TestObject_UpdateAddressed_*` and `FuzzObject_UpdateAddressed` pin it.
+
 ## The outbox task is the only sender of a Stream, and the fingerprint is what followers hold
 
 `Stream.Save` and `Stream.Delete` send nothing. Each queues a `Stream-Outbox` task through `postcommit.Publish`, and `Stream.SyncOutbox` ([stream_outbox.go](stream_outbox.go)) decides after the commit. It compares what the author wants (the Stream's `isOutbox` flag, on a Stream that is not deleted) with what followers hold (`fingerprint`, a hash of the object last sent, empty when they hold nothing), and sends a Create, an Update, a Delete, or nothing. `outboxAction` is the whole table. `Publish` and `UnPublish` only change the state and save, so the steps' `outbox` attribute no longer decides anything. The design is emissary-specs PUBLICATION §1.5 and §1.6.
