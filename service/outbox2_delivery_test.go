@@ -681,34 +681,36 @@ func TestOutbox2_Pipeline_FanOut_Unreachable(t *testing.T) {
 }
 
 // TestOutbox2_Pipeline_Send_CollectionOwner verifies that a send to a remote followers collection
-// reaches the collection's owner, signed as the sender, unless the sender blocked the owner or
-// Floodgate is holding back the owner's host
+// reaches the collection's owner, signed as the sender, unless the sender blocked the owner, Floodgate
+// is holding back the owner's host, or the reply also names the owner directly
 func TestOutbox2_Pipeline_Send_CollectionOwner(t *testing.T) {
 
 	// test sends one reply to a remote author's followers collection, and returns what reached the author's inbox
-	test := func(name string, prepare func(*pipelineTest, string), expected int) {
+	test := func(name string, prepare func(fixture *pipelineTest, ownerURL string, reply mapof.Any), expected int) {
 		t.Run(name, func(t *testing.T) {
 
 			fixture := newPipelineTest(t, "http://localhost")
 			remote := newInboxServer(t)
 
-			// The remote author, and the followers collection that the reply names
+			// The remote author, their post, and the followers collection that the reply names
 			ownerURL := remote.URL + "/users/author"
 			collectionURL := ownerURL + "/followers"
+			postURL := ownerURL + "/posts/1"
 
 			fixture.cache(t, mapof.Any{"id": collectionURL, "type": "OrderedCollection", "totalItems": 3})
 			fixture.cache(t, mapof.Any{"id": ownerURL, "type": "Person", "inbox": ownerURL + "/inbox", "followers": collectionURL})
+			fixture.cache(t, mapof.Any{"id": postURL, "type": "Note", "attributedTo": ownerURL})
 
-			prepare(&fixture, ownerURL)
-
+			// The reply names only the collection, so its owner is found as the author of the post it answers
 			reply := mapof.Any{
 				"id":     fixture.actorURL + "/pub/outbox/1",
 				"type":   "Create",
 				"actor":  fixture.actorURL,
-				"to":     []any{ownerURL},
-				"cc":     []any{collectionURL},
-				"object": mapof.Any{"type": "Note", "content": "Nice post"},
+				"to":     []any{collectionURL},
+				"object": mapof.Any{"type": "Note", "content": "Nice post", "inReplyTo": postURL},
 			}
+
+			prepare(&fixture, ownerURL, reply)
 
 			result := fixture.send(t, collectionURL, reply)
 			require.Equal(t, queue.ResultStatusSuccess, result.Status, result.Error)
@@ -723,14 +725,19 @@ func TestOutbox2_Pipeline_Send_CollectionOwner(t *testing.T) {
 		})
 	}
 
-	test("the owner receives it", func(*pipelineTest, string) {}, 1)
+	test("the owner receives it", func(*pipelineTest, string, mapof.Any) {}, 1)
 
-	test("an owner the sender blocked receives nothing", func(fixture *pipelineTest, ownerURL string) {
+	test("an owner the sender blocked receives nothing", func(fixture *pipelineTest, ownerURL string, _ mapof.Any) {
 		fixture.block(t, model.RuleTypeActor, ownerURL)
 	}, 0)
 
-	test("a host that Floodgate holds back receives nothing", func(fixture *pipelineTest, _ string) {
+	test("a host that Floodgate holds back receives nothing", func(fixture *pipelineTest, _ string, _ mapof.Any) {
 		fixture.pause(t, "127.0.0.1")
+	}, 0)
+
+	// An owner the reply names directly is sent a copy by a send task of their own
+	test("an owner the reply also names receives nothing from the collection", func(_ *pipelineTest, ownerURL string, reply mapof.Any) {
+		reply["cc"] = []any{ownerURL}
 	}, 0)
 }
 
