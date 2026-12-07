@@ -31,8 +31,9 @@ const (
 	streamDirect           = "direct"
 )
 
-// streamScopes names the OAuth scope each stream needs, the same ones its REST endpoints need
+// streamScopes names the OAuth scope each stream needs
 var streamScopes = map[string]string{
+	// Each stream needs the same scope as the REST endpoint that serves the same records
 	streamUser:             scope.ReadStatuses,
 	streamUserNotification: scope.ReadNotifications,
 	streamDirect:           scope.ReadStatuses,
@@ -422,10 +423,12 @@ func notificationStreamFor(auth model.Authorization, subs *streamingSubscription
 		return streamUser
 	}
 
+	// Otherwise use the notification-only stream, if the client asked for it
 	if subs.has(streamUserNotification) {
 		return streamUserNotification
 	}
 
+	// Nothing to see here
 	return ""
 }
 
@@ -451,8 +454,9 @@ func canStream(auth model.Authorization, stream string) bool {
 	return known && canRead(auth, required)
 }
 
-// canRead reports whether a token holds a read scope, either by name or through "read", which covers them all.
-// This matches how toot-echo checks the REST endpoints.
+// canRead reports whether a token holds a read scope, either by name or through "read", which covers them all
 func canRead(auth model.Authorization, readScope string) bool {
+
+	// The same prefix rule toot-echo uses for the REST endpoints, so the two never disagree
 	return auth.HasScope(scope.Read) || auth.HasScope(readScope)
 }
