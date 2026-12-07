@@ -177,6 +177,12 @@ func (w Conversations) DisplayName() string {
 	return w._user.DisplayName
 }
 
+// UserIsPublic returns TRUE if the profile of the User whose Conversations page is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Conversations) UserIsPublic() bool {
+	return w._user.IsPublic
+}
+
 // ProfileURL returns the profile URL of the Conversations being built
 func (w Conversations) ProfileURL() string {
 	return w._user.ProfileURL

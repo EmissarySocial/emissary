@@ -216,6 +216,12 @@ func (w Settings) DisplayName() string {
 	return w._user.DisplayName
 }
 
+// UserIsPublic returns TRUE if the profile of the User whose Settings page is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Settings) UserIsPublic() bool {
+	return w._user.IsPublic
+}
+
 // ProfileURL returns the profile URL of the Settings being built
 func (w Settings) ProfileURL() string {
 	return w._user.ProfileURL

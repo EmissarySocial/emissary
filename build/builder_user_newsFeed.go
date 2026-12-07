@@ -213,6 +213,12 @@ func (w Inbox) DisplayName() string {
 	return w._user.DisplayName
 }
 
+// UserIsPublic returns TRUE if the profile of the User whose Inbox is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Inbox) UserIsPublic() bool {
+	return w._user.IsPublic
+}
+
 // ProfileURL returns the profile URL of the Inbox being built
 func (w Inbox) ProfileURL() string {
 	return w._user.ProfileURL
@@ -457,6 +463,7 @@ func (w Inbox) Folders() (model.FolderList, error) {
 
 	result.Folders = folders
 	result.HasUnreadNotifications = w.HasUnreadNotifications()
+	result.UserIsPublic = w.UserIsPublic()
 	return result, nil
 }
 
