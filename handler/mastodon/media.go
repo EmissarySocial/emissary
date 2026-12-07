@@ -83,33 +83,41 @@ func PostMedia(serverFactory *server.Factory) func(model.Authorization, txn.Post
 	}
 }
 
+// sniffLimit is the most of an upload read while looking for its size. Phone photos keep EXIF
+// data and color profiles ahead of the size, in segments of up to 64 KB each.
+const sniffLimit = 512 * 1024
+
 // sniffMedia detects a file's real content type and (for images) dimensions from its own bytes,
 // never the client-supplied filename. The returned reader replays the full stream afterward.
 func sniffMedia(source io.Reader) (io.Reader, string, int, int, error) {
 
 	const location = "handler.mastodon.sniffMedia"
 
+	// Keep every byte read while sniffing, so the caller can replay the whole file afterward
+	var sniffed bytes.Buffer
+	peek := io.TeeReader(io.LimitReader(source, sniffLimit), &sniffed)
+
+	// Detect the content type from the first 512 bytes
 	header := make([]byte, 512)
-	headerLength, err := io.ReadFull(source, header)
+	headerLength, err := io.ReadFull(peek, header)
 
 	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return nil, "", 0, 0, derp.Wrap(err, location, "Reading file header")
 	}
 
-	header = header[:headerLength]
-	contentType := http.DetectContentType(header)
-	reader := io.MultiReader(bytes.NewReader(header), source)
+	contentType := http.DetectContentType(header[:headerLength])
 
+	// Read the image's size, which may sit past metadata such as a photo's EXIF data.
+	// A size beyond sniffLimit is left at zero, and a non-image simply fails to decode.
 	width, height := 0, 0
 
-	// image.DecodeConfig only needs the header, already fully read above -- reassemble a
-	// second reader from the same bytes rather than consuming the one the caller still needs.
-	if config, _, err := image.DecodeConfig(bytes.NewReader(header)); err == nil {
+	if config, _, err := image.DecodeConfig(io.MultiReader(bytes.NewReader(header[:headerLength]), peek)); err == nil {
 		width = config.Width
 		height = config.Height
 	}
 
-	return reader, contentType, width, height, nil
+	// Replay what was sniffed, then the rest of the file
+	return io.MultiReader(&sniffed, source), contentType, width, height, nil
 }
 
 // https://docs.joinmastodon.org/methods/media/#get
