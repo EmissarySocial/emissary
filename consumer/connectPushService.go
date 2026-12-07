@@ -25,6 +25,14 @@ func ConnectPushService(factory *service.Factory, session data.Session, user *mo
 		return queue.Success()
 	}
 
+	// RULE: A hidden profile cannot follow an actor, so a record already known to be one is
+	// paused before anything is fetched (BUG-159)
+	if following.Method == model.FollowingMethodActivityPub {
+		if result, isPaused := pauseWhileHidden(factory, session, user, following); isPaused {
+			return result
+		}
+	}
+
 	// RULE: Only connect if both the host and following URL are on the same network.
 	// Only local servers can connect to local actors, and only public-facing servers can
 	// connect to public-facing actors.
@@ -39,6 +47,12 @@ func ConnectPushService(factory *service.Factory, session data.Session, user *mo
 
 		// Try to connect to ActivityPub actor (if present)
 		if inbox := actor.Inbox(); inbox.NotNil() {
+
+			// RULE: An actor is never sent a Follow from a hidden profile
+			if result, isPaused := pauseWhileHidden(factory, session, user, following); isPaused {
+				return result
+			}
+
 			if err := factory.Following().ConnectActivityPub(session, following, &actor); err != nil {
 				return queue.Error(derp.Wrap(err, location, "Connecting to ActivityPub"))
 			}
