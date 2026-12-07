@@ -14,6 +14,7 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/toot/scope"
 	"github.com/labstack/echo/v4"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"golang.org/x/net/websocket"
@@ -29,6 +30,13 @@ const (
 	streamUserNotification = "user:notification"
 	streamDirect           = "direct"
 )
+
+// streamScopes names the OAuth scope each stream needs, the same ones its REST endpoints need
+var streamScopes = map[string]string{
+	streamUser:             scope.ReadStatuses,
+	streamUserNotification: scope.ReadNotifications,
+	streamDirect:           scope.ReadStatuses,
+}
 
 // GetStreaming serves Mastodon's streaming API over a websocket. It is not in toot.
 // https://docs.joinmastodon.org/methods/streaming/
@@ -55,6 +63,11 @@ func GetStreaming(serverFactory *server.Factory) echo.HandlerFunc {
 			return derp.Wrap(err, location, "Authorizing stream")
 		}
 
+		// RULE: The stream sits outside toot-echo, so it checks the token's scopes itself
+		if err := requireStreamingScope(auth); err != nil {
+			return derp.Wrap(err, location, "Checking scopes")
+		}
+
 		// Auth is already done and apps send no Origin, so the handshake accepts every request.
 		// A single requested subprotocol (the token) is echoed back by the library.
 		streamServer := websocket.Server{
@@ -79,7 +92,7 @@ func serveStream(factory *service.Factory, auth model.Authorization, ws *websock
 	defer cancel()
 
 	// Streams may also be chosen in the URL (?stream=user)
-	subs := newStreamingSubscriptions()
+	subs := newStreamingSubscriptions(auth)
 
 	if stream := ws.Request().URL.Query().Get("stream"); stream != "" {
 		subs.set(stream, true)
@@ -210,13 +223,7 @@ func streamingEventsForMessage(factory *service.Factory, session data.Session, a
 	case realtime.TopicNotification:
 
 		// Mastodon sends notifications on "user", and on "user:notification" for clients that want only those
-		notificationStream := ""
-
-		if subs.has(streamUser) {
-			notificationStream = streamUser
-		} else if subs.has(streamUserNotification) {
-			notificationStream = streamUserNotification
-		}
+		notificationStream := notificationStreamFor(auth, subs)
 
 		// A received direct message also updates its conversation on "direct"
 		wantsConversation := subs.has(streamDirect)
@@ -375,21 +382,22 @@ func newStreamingEvent(stream string, event string, entity any) (streamingEvent,
 // streamingSubscriptions is the set of streams one client has subscribed to
 type streamingSubscriptions struct {
 	mutex   sync.Mutex
+	auth    model.Authorization
 	streams map[string]bool
 }
 
-// newStreamingSubscriptions returns an empty set of subscriptions
-func newStreamingSubscriptions() *streamingSubscriptions {
-	return &streamingSubscriptions{streams: map[string]bool{}}
+// newStreamingSubscriptions returns an empty set of subscriptions for the given token
+func newStreamingSubscriptions(auth model.Authorization) *streamingSubscriptions {
+	return &streamingSubscriptions{auth: auth, streams: map[string]bool{}}
 }
 
-// set turns a stream on or off
+// set turns a stream on or off. A stream the token may not read stays off.
 func (subs *streamingSubscriptions) set(stream string, on bool) {
 
 	subs.mutex.Lock()
 	defer subs.mutex.Unlock()
 
-	if on {
+	if on && canStream(subs.auth, stream) {
 		subs.streams[stream] = true
 		return
 	}
@@ -404,4 +412,47 @@ func (subs *streamingSubscriptions) has(stream string) bool {
 	defer subs.mutex.Unlock()
 
 	return subs.streams[stream]
+}
+
+// notificationStreamFor names the stream a notification goes out on, or "" when the client gets none
+func notificationStreamFor(auth model.Authorization, subs *streamingSubscriptions) string {
+
+	// RULE: "user" carries notifications only for a token that may read them
+	if subs.has(streamUser) && canRead(auth, scope.ReadNotifications) {
+		return streamUser
+	}
+
+	if subs.has(streamUserNotification) {
+		return streamUserNotification
+	}
+
+	return ""
+}
+
+// requireStreamingScope returns a 401 unless the token may read at least one stream
+func requireStreamingScope(auth model.Authorization) error {
+
+	const location = "handler.mastodon.requireStreamingScope"
+
+	// RULE: A token that may only post, or only say who the person is, cannot watch their account
+	for stream := range streamScopes {
+		if canStream(auth, stream) {
+			return nil
+		}
+	}
+
+	return derp.Unauthorized(location, "Token has no read scope for streaming", auth.Scope)
+}
+
+// canStream reports whether a token may subscribe to the named stream
+func canStream(auth model.Authorization, stream string) bool {
+
+	required, known := streamScopes[stream]
+	return known && canRead(auth, required)
+}
+
+// canRead reports whether a token holds a read scope, either by name or through "read", which covers them all.
+// This matches how toot-echo checks the REST endpoints.
+func canRead(auth model.Authorization, readScope string) bool {
+	return auth.HasScope(scope.Read) || auth.HasScope(readScope)
 }
