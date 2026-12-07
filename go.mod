@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
 	github.com/benpate/color v0.2.0
 	github.com/benpate/data v0.34.0
-	github.com/benpate/data-mock v0.34.0
+	github.com/benpate/data-mock v0.35.0
 	github.com/benpate/data-mongo v0.36.0
 	github.com/benpate/data-slice v0.3.0
 	github.com/benpate/delta v0.6.0
@@ -33,8 +33,8 @@ require (
 	github.com/benpate/sniff v0.4.0
 	github.com/benpate/steranko v0.34.0
 	github.com/benpate/table v0.11.0
-	github.com/benpate/toot v0.12.1
-	github.com/benpate/toot-echo v0.8.0
+	github.com/benpate/toot v0.12.2
+	github.com/benpate/toot-echo v0.8.1
 	github.com/benpate/turbine v0.15.0
 	github.com/benpate/uri v0.10.0
 	github.com/cespare/xxhash/v2 v2.3.0
@@ -55,7 +55,7 @@ require (
 	github.com/labstack/gommon v0.5.0
 	github.com/maypok86/otter v1.2.4
 	github.com/microcosm-cc/bluemonday v1.0.27
-	github.com/mmcdole/gofeed v1.5.0
+	github.com/mmcdole/gofeed v1.7.0
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
 	github.com/puzpuzpuz/xsync/v4 v4.5.1
 	github.com/realclientip/realclientip-go v1.0.0
@@ -74,7 +74,7 @@ require (
 	go.abhg.dev/goldmark/anchor v0.2.0
 	go.mongodb.org/mongo-driver v1.17.10
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.38.0
 	willnorris.com/go/microformats v1.2.0
@@ -117,7 +117,7 @@ require (
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/mmcdole/goxpp/v2 v2.0.0 // indirect
+	github.com/mmcdole/goxpp/v2 v2.1.0 // indirect
 	github.com/montanaflynn/stats v0.15.0 // indirect
 	github.com/pjbgf/sha1cd v0.8.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
@@ -132,7 +132,7 @@ require (
 	github.com/xdg-go/stringprep v1.0.5 // indirect
 	github.com/yeqown/reedsolomon v1.0.0 // indirect
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 // indirect
-	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
+	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
