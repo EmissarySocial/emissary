@@ -103,8 +103,9 @@ func (service *Translate) Translate(session data.Session, texts []string, source
 	// Ask the vendor
 	result, err := vendor.Translate(texts, source, target)
 
+	// RULE: A vendor's failure is a bad gateway, so its 404 is never mistaken for "translation is off"
 	if err != nil {
-		return translator.Result{}, derp.Wrap(err, location, "Translating texts", vendor.Name())
+		return translator.Result{}, derp.Wrap(err, location, "Translating texts", vendor.Name(), derp.WithBadGateway())
 	}
 
 	// Remember it for next time

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -165,6 +166,16 @@ func TestTranslate_Translate_FailureNotCached(t *testing.T) {
 	}
 
 	require.Equal(t, 2, *calls)
+}
+
+// TestTranslate_VendorNotFound confirms a vendor's 404 comes back as a bad gateway, not as translation turned off
+func TestTranslate_VendorNotFound(t *testing.T) {
+
+	service, session, _, _ := newTestTranslate(t, true, providers.TranslateVendorDeepL, derp.NotFound("test", "model not found"))
+
+	_, err := service.Translate(session, []string{"Hallo"}, "", "en")
+	require.False(t, derp.IsNotFound(err))
+	require.Equal(t, http.StatusBadGateway, derp.ErrorCode(err))
 }
 
 // TestTranslate_Disabled confirms that an inactive connection turns translation off, as a NotFound error
