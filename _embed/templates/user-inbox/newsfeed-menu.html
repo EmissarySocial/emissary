@@ -59,7 +59,8 @@
 </form>
 
 
-<div role="button" hx-get="/@me/settings/following-search" class="menu-item turboclick">
+<!-- A hidden profile sees Follow Someone disabled, and it still opens the explanation -->
+<div role="button" hx-get="/@me/settings/following-search" class="menu-item turboclick{{if not .UserIsPublic}} text-light-gray{{end}}" aria-disabled="{{if .UserIsPublic}}false{{else}}true{{end}}">
 	{{icon "add"}} Follow Someone
 </div>
 
