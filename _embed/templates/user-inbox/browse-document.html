@@ -26,11 +26,19 @@
 			<div class="text-lg bold margin-vertical padding-none">{{$document.Name}}</div>
 		{{- end -}}
 
+		<!-- A sensitive post shows only its warning ("summary") until opened -->
+		{{- $sensitive := ($document.Get "sensitive").Bool -}}
+
+		{{- if $sensitive -}}
+			<details>
+				<summary class="bold">{{template "content-warning" $document}}</summary>
+		{{- end -}}
+
 		<div id="id_{{$document.Metadata.HashedID}}_content" class="content">
 
 			{{- if $document.HasContent -}}
 				{{- $document.Content | htmlMinimal -}}
-			{{- else if $document.HasSummary -}}
+			{{- else if and $document.HasSummary (not $sensitive) -}}
 				{{- $document.Summary -}}
 			{{- end -}}
 
@@ -39,6 +47,10 @@
 			{{- end -}}
 
 		</div>
+
+		{{- if $sensitive -}}
+			</details>
+		{{- end -}}
 		<div class="margin-top-lg text-xs">
 			<!-- The Reply or Notes button is selected while its panel is open below this card -->
 			{{- if eq "reply" $panel -}}
