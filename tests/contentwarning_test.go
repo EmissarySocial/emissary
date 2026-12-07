@@ -12,6 +12,7 @@ import (
 // TestContentWarning_Text checks the text the inbox shows in place of a sensitive post
 func TestContentWarning_Text(t *testing.T) {
 
+	// Each case is a post as another server sent it, and the warning it should show
 	cases := []struct {
 		name     string
 		document mapof.Any
@@ -27,6 +28,7 @@ func TestContentWarning_Text(t *testing.T) {
 	inbox, err := loadGroup(t, templateGroups[0]).Templates.Load("user-inbox")
 	require.NoError(t, err)
 
+	// Render each post's warning the way the inbox does
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 
