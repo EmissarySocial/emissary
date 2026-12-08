@@ -48,7 +48,9 @@ services:
       - config:/data/config
 
   # This mongo database stores data for the Emissary site.
-  # You can connect to it using any MongoDB client.
+  # You can connect to it from this machine using any MongoDB client, at
+  # mongodb://localhost:27017/?directConnection=true. Only this machine can
+  # reach it, because the database has no password.
   #
   # Emissary writes inside MongoDB transactions, which are only supported on a
   # replica set (never a standalone mongod). We run mongod with --replSet and use
@@ -60,7 +62,7 @@ services:
     image: "mongo:latest"
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo:/data/db
     healthcheck:
