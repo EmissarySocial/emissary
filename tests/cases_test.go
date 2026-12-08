@@ -413,7 +413,7 @@ func readFormCase(name string, current step.ReadForm) postCase {
 			}
 		}
 
-		_, err := current.Schema.Validate(*target)
+		err := current.Schema.Validate(*target)
 		return err
 	}
 

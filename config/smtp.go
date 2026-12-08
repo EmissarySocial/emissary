@@ -32,8 +32,7 @@ func (smtp SMTPConnection) Validate() error {
 	// RULE: pass a POINTER. The schema resolves properties through GetPointer,
 	// which is declared on a pointer receiver, so a value copy does not satisfy
 	// the schema's PointerGetter interface and every property fails validation.
-	_, err := schema.New(SMTPConnectionSchema()).Validate(&smtp)
-	return err
+	return schema.New(SMTPConnectionSchema()).Validate(&smtp)
 }
 
 // Server generates a fully initialized SMTP server object.

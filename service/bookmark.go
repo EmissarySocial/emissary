@@ -63,7 +63,7 @@ func (service *Bookmark) Save(session data.Session, bookmark *model.Bookmark, no
 
 	const location = "service.Bookmark.Save"
 
-	if _, err := service.Schema().Validate(bookmark); err != nil {
+	if err := service.Schema().Validate(bookmark); err != nil {
 		return derp.Wrap(err, location, "Validating Bookmark", bookmark)
 	}
 

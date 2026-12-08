@@ -503,12 +503,12 @@ func (service *Domain) persist(session data.Session, writableDomain *model.Writa
 	const location = "service.Domain.persist"
 
 	// Validate the value using the default domain schema
-	if _, err := schema.New(model.DomainSchema()).Validate(writableDomain); err != nil {
+	if err := schema.New(model.DomainSchema()).Validate(writableDomain); err != nil {
 		return derp.Wrap(err, location, "Validating Domain with standard Domain schema")
 	}
 
 	// Validate again with Schema(), which returns the same standard schema, not the Theme's
-	if _, err := service.Schema().Validate(writableDomain); err != nil {
+	if err := service.Schema().Validate(writableDomain); err != nil {
 		return derp.Wrap(err, location, "Validating Domain with custom schema from Theme")
 	}
 

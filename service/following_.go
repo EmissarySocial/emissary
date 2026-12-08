@@ -178,7 +178,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 	}
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(following); err != nil {
+	if err := service.Schema().Validate(following); err != nil {
 		return derp.Wrap(err, location, "Validating Following record", following)
 	}
 

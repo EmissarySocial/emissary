@@ -88,7 +88,7 @@ func (service *OAuthUserToken) Save(session data.Session, application *model.OAu
 
 	// Validate the value (using the global application schema) before saving.  Errors name the
 	// grant's ID, never the grant, whose Data holds its PKCE challenge.
-	if _, err := service.Schema().Validate(application); err != nil {
+	if err := service.Schema().Validate(application); err != nil {
 		return derp.Wrap(err, location, "Validating OAuthUserToken using OAuthUserTokenSchema", application.OAuthUserTokenID)
 	}
 

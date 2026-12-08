@@ -102,7 +102,7 @@ func (service *Notification) Save(session data.Session, notification *model.Noti
 	const location = "service.Notification.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(notification); err != nil {
+	if err := service.Schema().Validate(notification); err != nil {
 		return derp.Wrap(err, location, "Validating Notification", notification.NotificationID)
 	}
 

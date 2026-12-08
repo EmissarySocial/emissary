@@ -7,7 +7,6 @@ import (
 
 	"github.com/EmissarySocial/emissary/build"
 	"github.com/EmissarySocial/emissary/config"
-	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
@@ -98,7 +97,7 @@ func SetupDomainPost(serverFactory *server.SetupFactory) echo.HandlerFunc {
 			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, location, "One or more settings could not be saved"))
 		}
 
-		if _, err := s.Validate(&domain); err != nil {
+		if err := s.Validate(&domain); err != nil {
 			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, location, "Validating config values"))
 		}
 
@@ -171,51 +170,6 @@ func unsubscribeDomainRelays(factory *server.SetupFactory, domainID string) {
 	}
 
 	domainFactory.Domain().UnsubscribeRelays()
-}
-
-// SetupDomainSigninPost signs you in to the requested domain as an administrator
-func SetupDomainSigninPost(serverFactory *server.SetupFactory) echo.HandlerFunc {
-
-	const location = "handler.SetupDomainSigninPost"
-
-	return func(ctx echo.Context) error {
-
-		// Get the domain config requested in the URL (by index)
-		domain, err := serverFactory.FindDomain(ctx.Param("domain"))
-
-		if err != nil {
-			return derp.Wrap(err, location, "Loading configuration")
-		}
-
-		// Get the real factory for this domain
-		factory, err := serverFactory.ByHostname(domain.Hostname)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Loading Domain")
-		}
-
-		// Create a new database session
-		session, cancel, err := factory.Session(time.Minute)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Opening database session")
-		}
-
-		defer cancel()
-
-		// Create a fake "User" record for the system administrator and sign in
-		administrator := model.NewUser()
-		administrator.DisplayName = "Server Administrator"
-		administrator.IsOwner = true
-
-		// Sign the Administrator into the system
-		if err := factory.Steranko(session).SigninUser(ctx, &administrator); err != nil {
-			return derp.Wrap(err, location, "Signing in administrator")
-		}
-
-		// Redirect to the admin page of this domain
-		return ctx.Redirect(http.StatusTemporaryRedirect, "//"+domain.Hostname+"/startup")
-	}
 }
 
 // setupDomainForm returns the form definition used to create and edit a Domain

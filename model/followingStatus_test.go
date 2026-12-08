@@ -126,7 +126,7 @@ func TestFollowingStatusInSchema(t *testing.T) {
 		following.Status = status
 		following.FolderID = delta.NewObjectID(primitive.NewObjectID())
 		following.URL = "https://example.social/@someone"
-		_, err := followingSchema.Validate(&following)
+		err := followingSchema.Validate(&following)
 		return err
 	}
 

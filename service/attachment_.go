@@ -126,7 +126,7 @@ func (service *Attachment) Save(session data.Session, attachment *model.Attachme
 	const location = "service.Attachment.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(attachment); err != nil {
+	if err := service.Schema().Validate(attachment); err != nil {
 		return derp.Wrap(err, location, "Validating Attachment", attachment)
 	}
 
