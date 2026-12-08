@@ -497,9 +497,9 @@ func (service *User) RangeAll(session data.Session) (iter.Seq[model.User], error
 	return service.Range(session, exp.All())
 }
 
-// ListUsernameOrOwner returns an iterator of all Users who are owners OR match the provided username
+// ListUsernameOrOwner returns an iterator of all Users who are owners OR match the provided username in any letter case
 func (service *User) ListUsernameOrOwner(session data.Session, username string) (data.Iterator, error) {
-	return service.List(session, exp.Equal("isOwner", true).OrEqual("username", username))
+	return service.List(session, exp.Equal("isOwner", true).OrEqual("username", username), option.CaseSensitive(false))
 }
 
 // ListOwners returns an iterator of all Users who are marked as owners
@@ -718,15 +718,15 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 	return nil
 }
 
-// UsernameExists returns TRUE if the provided username is already in use by another user
+// UsernameExists returns TRUE if another User holds the provided username in any letter case
 func (service *User) UsernameExists(session data.Session, userID primitive.ObjectID, username string) bool {
 	user := model.NewUser()
 
 	criteria := exp.Equal("username", username).
 		AndNotEqual("_id", userID)
 
-	// Try to find a User with the same username and a different ID
-	err := service.Load(session, criteria, &user)
+	// RULE: Compare without regard to case, as every lookup by username does (BUG-006020)
+	err := service.Load(session, criteria, &user, option.CaseSensitive(false))
 
 	// If found, return TRUE.  If NOT found, return FALSE.
 	return err == nil
@@ -808,8 +808,8 @@ func (service *User) SetOwner(session data.Session, owner config.Owner) error {
 
 	for user := model.NewUser(); users.Next(&user); user = model.NewUser() {
 
-		// See if this user is the "owner" being added/updated
-		isOwner := (user.Username == owner.Username)
+		// See if this user is the "owner" being added/updated, in any letter case
+		isOwner := strings.EqualFold(user.Username, owner.Username)
 
 		// Mark "found" if possible
 		if isOwner {
