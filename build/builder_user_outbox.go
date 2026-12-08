@@ -12,6 +12,7 @@ import (
 	"github.com/benpate/exp"
 	builder "github.com/benpate/exp-builder"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/slice"
@@ -82,7 +83,7 @@ func (w Outbox) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		err := derp.Wrap(status.Error, "build.Outbox.Render", "Generating HTML", w._request.URL.String())
+		err := derp.Wrap(status.Error, "build.Outbox.Render", "Generating HTML", redact.URL(w._request.URL))
 		derp.Report(err)
 		return "", err
 	}

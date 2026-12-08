@@ -17,6 +17,7 @@ import (
 	builder "github.com/benpate/exp-builder"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/channel"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/schema"
@@ -80,7 +81,7 @@ func (w Inbox) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.NewsFeed.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.NewsFeed.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!

@@ -14,6 +14,7 @@ import (
 	builder "github.com/benpate/exp-builder"
 	"github.com/benpate/form"
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
@@ -66,7 +67,7 @@ func (w Settings) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.Settings.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.Settings.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!
