@@ -575,3 +575,10 @@ A `ManualConfig` form is saved through `form.SetURLValues`, and from the release
 `isFreshDocument` therefore asks two questions: was it served from the cache, and did the fetch replace a copy the cache already held (`ascache.SeenBefore`). Use it, not `FromCache` alone, wherever "new" is the question. `FromCache` still means only that no request was made.
 
 `SeenBefore` reads the expired row, and `PurgeActivityStreamCache` deletes a row two days after it expires. So the signal lasts about three days for a post. A Following polled less often than that, which now includes every ActivityPub Following at 30 days, sees its outbox as new on each poll and may crawl once per poll. That is deliberate: one crawl a month is a refresh, not a loop. Shortening the purge window below the shortest poll interval would bring the loop back.
+
+## A transform of `content.HTML` changes only text tokens, and ends with `markdown.Sanitize`
+
+**A regex over serialized HTML cannot tell text from an attribute value.** The old `ApplyLinks` matched URLs across the whole document, so a URL in an `img src` gained an anchor whose quotes closed the attribute, and the rest of the address became attributes of their own, `onerror=` included (BUG-006022). `replace.LinkURLs` is the model: it walks the document with the `golang.org/x/net/html` tokenizer, rewrites only text outside an `<a>` or a raw-text element, and copies every tag unchanged. `ApplyLinks` then sanitizes its own output instead of relying on a later `Stream.Save`.
+
+**`Stream.Save` sanitizes a broken body but does not repair it.** The `html-emissary` format on `content.html` strips the handler and leaves the rest of the anchor as visible text. Replies saved since 2026-07-03 show that debris; replies saved before 2026-06-28, and not since, can still contain a live handler.
+
