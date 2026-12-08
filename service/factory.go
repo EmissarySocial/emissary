@@ -111,6 +111,7 @@ type Factory struct {
 	userConnectionService   UserConnection
 	userService             User
 	relayService            Relay
+	translateService        Translate
 
 	// real-time watchers
 	refreshContext   context.CancelFunc
@@ -203,6 +204,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.userConnectionService = NewUserConnection()
 	factory.userService = NewUser()
 	factory.relayService = NewRelay()
+	factory.translateService = NewTranslate(&factory.connectionService)
 
 	// Refresh the configuration with values that (may) change during the lifetime of the factory.
 	// A factory that fails here already runs a broker, and may hold a database client.  Errors
@@ -379,6 +381,9 @@ func (factory *Factory) Close() {
 		if factory.realtimeBroker != nil {
 			factory.realtimeBroker.Close()
 		}
+
+		// Stop the translation caches' cleanup
+		factory.translateService.Close()
 
 		// RULE: Never close sseUpdateChannel.  A request still in progress may send on it, and a
 		// send on a closed channel panics.  It is garbage collected with the factory.
@@ -562,6 +567,11 @@ func (factory *Factory) Following() *Following {
 // Folder returns a fully populated Folder service
 func (factory *Factory) Folder() *Folder {
 	return &factory.folderService
+}
+
+// Translate returns this Domain's Translate service
+func (factory *Factory) Translate() *Translate {
+	return &factory.translateService
 }
 
 // GeocodeAddress returns a fully populated Geocode service

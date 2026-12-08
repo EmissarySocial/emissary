@@ -65,6 +65,9 @@ func (service *Provider) GetProvider(providerID string) (providers.Provider, boo
 	case model.ConnectionProviderStripeConnect:
 		return providers.NewStripeConnect(), true
 
+	case model.ConnectionProviderTranslate:
+		return providers.NewTranslate(), true
+
 	case model.ConnectionProviderUnsplash:
 		return providers.NewUnsplash(), true
 	}
