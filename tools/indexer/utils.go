@@ -3,6 +3,7 @@ package indexer
 import (
 	"context"
 	"iter"
+	"maps"
 	"reflect"
 
 	"github.com/benpate/derp"
@@ -10,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 // rangeFunc adapts a MongoDB cursor into an iterator that decodes each document into T
@@ -44,12 +46,43 @@ func rangeFunc[T any](ctx context.Context, cursor *mongo.Cursor) iter.Seq[T] {
 // compareModel returns TRUE if the index and model are identical
 func compareModel(currentIndex mapof.Any, newIndex mongo.IndexModel) bool {
 
-	if newIndexMap := convertModelToMap(newIndex); reflect.DeepEqual(currentIndex, newIndexMap) {
+	if newIndexMap := convertModelToMap(newIndex); reflect.DeepEqual(narrowCollation(currentIndex, newIndexMap), newIndexMap) {
 		return true
 	}
 
 	log.Trace().Msg("indexes do not match")
 	return false
+}
+
+// narrowCollation returns a copy of the live index whose collation holds only the keys that the
+// declared index sets. The live index is returned unchanged when either side has no collation.
+func narrowCollation(currentIndex mapof.Any, newIndexMap mapof.Any) mapof.Any {
+
+	declared, isDeclared := newIndexMap["collation"].(mapof.Any)
+
+	if !isDeclared {
+		return currentIndex
+	}
+
+	live, isLive := currentIndex["collation"].(mapof.Any)
+
+	if !isLive {
+		return currentIndex
+	}
+
+	narrowed := mapof.NewAny()
+
+	for key := range declared {
+		if value, exists := live[key]; exists {
+			narrowed[key] = value
+		}
+	}
+
+	result := make(mapof.Any, len(currentIndex))
+	maps.Copy(result, currentIndex)
+	result["collation"] = narrowed
+
+	return result
 }
 
 // convertModelToMap flattens a mongo.IndexModel into a map, so that it can be compared against a live index definition
@@ -120,6 +153,55 @@ func convertModelToMap(newIndex mongo.IndexModel) mapof.Any {
 
 	if partialFilter := newIndex.Options.PartialFilterExpression; partialFilter != nil {
 		result["partialFilterExpression"] = primitiveToMap(partialFilter)
+	}
+
+	if collation := newIndex.Options.Collation; collation != nil {
+		result["collation"] = collationToMap(collation)
+	}
+
+	return result
+}
+
+// collationToMap flattens the collation keys that a model sets, in the types MongoDB reports
+// them back. A zero value is unset, because the driver sends only the keys that are not zero.
+func collationToMap(collation *options.Collation) mapof.Any {
+
+	result := mapof.NewAny()
+
+	if collation.Locale != "" {
+		result["locale"] = collation.Locale
+	}
+
+	if collation.CaseLevel {
+		result["caseLevel"] = true
+	}
+
+	if collation.CaseFirst != "" {
+		result["caseFirst"] = collation.CaseFirst
+	}
+
+	if collation.Strength != 0 {
+		result["strength"] = int32(collation.Strength) // #nosec G115 -- collation strength is a developer-supplied level from 1 to 5
+	}
+
+	if collation.NumericOrdering {
+		result["numericOrdering"] = true
+	}
+
+	if collation.Alternate != "" {
+		result["alternate"] = collation.Alternate
+	}
+
+	if collation.MaxVariable != "" {
+		result["maxVariable"] = collation.MaxVariable
+	}
+
+	if collation.Normalization {
+		result["normalization"] = true
+	}
+
+	if collation.Backwards {
+		result["backwards"] = true
 	}
 
 	return result
