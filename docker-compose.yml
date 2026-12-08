@@ -27,14 +27,15 @@ services:
 
   # The setup tool creates/modifies the server configuration,
   # although you probably won't have to use it much for this demo.
-  # It runs on http://localhost:8888
+  # It runs on http://localhost:8888, and only this machine can reach it,
+  # because the setup tool has no password. Use an SSH tunnel to reach it remotely.
   setup:
     container_name: emissary_demo_setup
     build:
       context: .
       dockerfile: ./.docker/demo-dockerfile
     ports:
-      - "8888:8888"
+      - "127.0.0.1:8888:8888"
     environment:
       - EMISSARY_CONFIG=file:///data/config/config.json
     command: ["--setup", "--port", "8888"]
