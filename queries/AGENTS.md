@@ -84,6 +84,10 @@ The `OutboxItem` collection has no recycle index and is not in `factory.Collecti
 
 `idx_Stream_Token` deliberately became unique with no reconcile (Ben, 2026-11-03). A Domain where two live Streams share a token, or more than one has none, has no token index until those Streams are fixed by hand.
 
+**A unique index that changes ships under a new name, beside the old one.** Because `indexer.Sync` drops before it creates, changing a unique index in place leaves a Domain with data that the new definition refuses holding no unique index at all. Under a new name, the failed build is reported once per boot and the old index keeps guarding. Retire the old one in a later release. For the same reason, a declaration that stops setting a collation key it once set reads as unchanged, because `indexer` compares only the collation keys a model sets, so rename that index too.
+
+`idx_User_Username_Folded` ([sync/user.go](sync/user.go)) follows that rule, and ships with no reconcile (BUG-006020). It is unique on `username` with the collation `{locale: "en", strength: 2}`, which must match data-mongo's `CaseSensitive(false)` exactly, or no lookup by username can use it. A Domain where two live Users hold one name in different letter cases is repaired by hand, because no rule can choose who keeps the name, and until then `idx_User_Username` still refuses exact duplicates. `TestUserUsernameIndex_*` in [sync](sync/user_mongo_test.go) pin the refusal, the two-writer race, the build over a collision, and the index's use by a lookup.
+
 ## `parentId` never means "owner", and on Follower it is shared across types
 
 Follower's `parentId` holds a User, Stream, or Search ID depending on `type`, so a filter on `parentId` alone is correct only because ObjectIDs don't collide; always add a `type` clause ([followers.go](followers.go)). CollectionItem's `parentId` holds the parent object (the Stream, for Likes and Replies), not the owning User, so a filter fed a UserID silently matches nothing: counters refresh to 0 and deletes orphan rows. Before hand-building a filter on `userId` or `parentId`, check which identity that model stores there.

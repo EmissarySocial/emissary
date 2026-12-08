@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -154,4 +155,193 @@ func insertUser(t *testing.T, collection *mongo.Collection, isPrimary bool, dele
 func setPrimary(collection *mongo.Collection, userID primitive.ObjectID, isPrimary bool) error {
 	_, err := collection.UpdateOne(context.Background(), bson.M{"_id": userID}, bson.M{"$set": bson.M{"isPrimary": isPrimary}})
 	return err
+}
+
+// TestUserUsernameIndex_RefusesCaseVariant confirms that a live username is unique in any letter case,
+// and that a deleted User does not hold their name
+func TestUserUsernameIndex_RefusesCaseVariant(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	collection := database.Collection("User")
+
+	require.NoError(t, User(context.Background(), database))
+
+	require.NoError(t, insertNamedUser(t, collection, "alice", 0))
+
+	// RULE: Every letter case of a live username is refused, including the same one
+	for _, username := range []string{"alice", "Alice", "ALICE", "aLiCe"} {
+		err := insertNamedUser(t, collection, username, 0)
+		require.True(t, mongo.IsDuplicateKeyError(err), "username %q must be refused, not %v", username, err)
+	}
+
+	// A different name is accepted, and so is a deleted User holding a case variant
+	require.NoError(t, insertNamedUser(t, collection, "alicia", 0))
+	require.NoError(t, insertNamedUser(t, collection, "Alice", 999))
+}
+
+// TestUserUsernameIndex_TwoWritersRace races two writers that share nothing but the database, each
+// saving a different letter case of one username, and confirms that exactly one wins every round
+func TestUserUsernameIndex_TwoWritersRace(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	ctx := context.Background()
+
+	require.NoError(t, User(ctx, database))
+
+	// The second writer gets its own client, as a second server would
+	connectCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	otherClient, err := mongo.Connect(connectCtx, options.Client().ApplyURI(responseTestConnection))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = otherClient.Disconnect(context.Background()) })
+
+	writers := []*mongo.Collection{
+		database.Collection("User"),
+		otherClient.Database(database.Name()).Collection("User"),
+	}
+
+	for round := range 20 {
+
+		// One username per round, in a different letter case for each writer
+		usernames := []string{
+			fmt.Sprintf("racer%d", round),
+			fmt.Sprintf("RACER%d", round),
+		}
+
+		results := make(chan error, len(writers))
+
+		for index, writer := range writers {
+			go func() {
+				results <- insertNamedUser(t, writer, usernames[index], 0)
+			}()
+		}
+
+		successes := 0
+
+		for range writers {
+
+			err := <-results
+
+			if err == nil {
+				successes++
+				continue
+			}
+
+			require.True(t, mongo.IsDuplicateKeyError(err), "the losing writer must see a duplicate key, not %v", err)
+		}
+
+		require.Equal(t, 1, successes, "exactly one writer must save %q in round %d", usernames[0], round)
+	}
+}
+
+// TestUserUsernameIndex_CollisionKeepsExactIndex confirms that a Domain whose Users already hold two
+// letter cases of one name keeps its exact-match index, and that the sync reports the failure without returning it
+func TestUserUsernameIndex_CollisionKeepsExactIndex(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	collection := database.Collection("User")
+	ctx := context.Background()
+
+	// Two Users written before the case-insensitive index existed
+	require.NoError(t, insertNamedUser(t, collection, "alice", 0))
+	require.NoError(t, insertNamedUser(t, collection, "Alice", 0))
+
+	require.NoError(t, User(ctx, database))
+
+	names := listIndexNames(t, collection)
+	require.Contains(t, names, "idx_User_Username")
+	require.NotContains(t, names, "idx_User_Username_Folded")
+
+	// The exact-match index still refuses an exact duplicate
+	err := insertNamedUser(t, collection, "alice", 0)
+	require.True(t, mongo.IsDuplicateKeyError(err), "an exact duplicate must still be refused, not %v", err)
+
+	// Once the collision is repaired, the next sync builds the index
+	_, err = collection.UpdateOne(ctx, bson.M{"username": "Alice"}, bson.M{"$set": bson.M{"username": "alice2"}})
+	require.NoError(t, err)
+
+	require.NoError(t, User(ctx, database))
+	require.Contains(t, listIndexNames(t, collection), "idx_User_Username_Folded")
+}
+
+// TestUserUsernameIndex_ServesCaseInsensitiveLookup verifies that a lookup by username, sent with the collation
+// that data-mongo uses for CaseSensitive(false), is answered from idx_User_Username_Folded and not by reading the collection
+func TestUserUsernameIndex_ServesCaseInsensitiveLookup(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	collection := database.Collection("User")
+	ctx := context.Background()
+
+	require.NoError(t, User(ctx, database))
+
+	// A few rows, so that the planner has something to choose between
+	for index := range 20 {
+		require.NoError(t, insertNamedUser(t, collection, fmt.Sprintf("member%d", index), 0))
+	}
+
+	// The same filter and collation that service.User.LoadByUsername sends
+	command := bson.D{
+		{Key: "explain", Value: bson.D{
+			{Key: "find", Value: "User"},
+			{Key: "filter", Value: bson.M{
+				"username":   "MEMBER7",
+				"deleteDate": 0,
+			}},
+			{Key: "collation", Value: bson.M{
+				"locale":   "en",
+				"strength": 2,
+			}},
+			{Key: "limit", Value: 1},
+		}},
+		{Key: "verbosity", Value: "queryPlanner"},
+	}
+
+	plan := bson.M{}
+	require.NoError(t, database.RunCommand(ctx, command).Decode(&plan))
+
+	planJSON, err := bson.MarshalExtJSON(plan["queryPlanner"], false, false)
+	require.NoError(t, err)
+
+	winningPlan, err := bson.MarshalExtJSON(plan["queryPlanner"].(bson.M)["winningPlan"], false, false)
+	require.NoError(t, err)
+
+	require.Contains(t, string(winningPlan), "idx_User_Username_Folded", string(planJSON))
+	require.NotContains(t, string(winningPlan), "COLLSCAN")
+}
+
+// insertNamedUser writes one raw User document with the provided username, and unique values for every other indexed field
+func insertNamedUser(t *testing.T, collection *mongo.Collection, username string, deleteDate int64) error {
+
+	t.Helper()
+
+	userID := primitive.NewObjectID()
+
+	_, err := collection.InsertOne(context.Background(), bson.M{
+		"_id":          userID,
+		"username":     username,
+		"profileUrl":   "https://example.com/@" + userID.Hex(),
+		"emailAddress": userID.Hex() + "@example.com",
+		"isPrimary":    false,
+		"deleteDate":   deleteDate,
+	})
+
+	return err
+}
+
+// listIndexNames returns the name of every index on the collection
+func listIndexNames(t *testing.T, collection *mongo.Collection) []string {
+
+	t.Helper()
+
+	specifications, err := collection.Indexes().ListSpecifications(context.Background())
+	require.NoError(t, err)
+
+	result := make([]string, 0, len(specifications))
+
+	for _, specification := range specifications {
+		result = append(result, specification.Name)
+	}
+
+	return result
 }
