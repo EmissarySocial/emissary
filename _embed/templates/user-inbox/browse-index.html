@@ -28,7 +28,12 @@
 				{{- end -}}
 				<div class="padding-horizontal-xs nowrap">{{$document.Published | tinyDate }}</div>
 				<div class="flex-grow ellipsis-block" style="height:1.5em;">
-					{{$document.Content | summary | html }}
+					<!-- A sensitive post shows only its warning ("summary") here -->
+					{{- if ($document.Get "sensitive").Bool -}}
+						<span class="bold">{{template "content-warning" $document}}</span>
+					{{- else -}}
+						{{$document.Content | summary | html }}
+					{{- end -}}
 				</div>
 			</div>
 

@@ -101,11 +101,21 @@
 								<div class="bold text-black">{{$document.Name}}</div>
 							{{- end -}}
 
-							<div class="margin-top" script="install ShowMore">
+							<!-- A sensitive post shows only its warning ("summary") until opened -->
+							{{- $sensitive := ($document.Get "sensitive").Bool -}}
+
+							<!-- RULE: the summary holds only text, since blockselect skips a click only when the
+							     target itself is blockselect-ignore. ShowMore measures again once it can see the post. -->
+							{{- if $sensitive -}}
+								<details class="margin-top" script="on toggle send measure to <.ShowMore/> in me">
+									<summary class="blockselect-ignore bold text-black">{{template "content-warning" $document}}</summary>
+							{{- end -}}
+
+							<div class="ShowMore margin-top" script="install ShowMore">
 								<div class="ShowMore-content" style="max-height:480px; overflow-y:hidden;">
 									{{- if $document.HasContent -}}
 										{{- $document.Content | htmlMinimal -}}
-									{{- else if $document.HasSummary -}}
+									{{- else if and $document.HasSummary (not $sensitive) -}}
 										{{- $document.Summary | htmlMinimal -}}
 									{{- end }}
 
@@ -120,6 +130,10 @@
 									<button class="text-xs">show more &downarrow;</button>
 								</div>
 							</div>
+
+							{{- if $sensitive -}}
+								</details>
+							{{- end -}}
 
 						</div>
 

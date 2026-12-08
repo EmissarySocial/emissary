@@ -17,7 +17,8 @@
 
 	<h2 class="text-black ellipsis margin-top-none">{{$stream.Name}}</h2>
 
-	{{- if $image.NotNil -}}
+	<!-- A sensitive post's picture stays hidden. A warned post's text below is its warning ("summary"), not the post. -->
+	{{- if and $image.NotNil (not ($stream.Get "sensitive").Bool) -}}
 		<div class="margin-bottom" style="width:100%; max-width:800px;">
 			<img src="{{$image.Href}}" alt="{{$image.Summary}}" loading="lazy" class="width-100%" style="border:solid 1px var(--gray20); {{if $image.HasDimensions}}aspect-ratio:{{$image.AspectRatio}}{{end}}"/>
 		</div>
