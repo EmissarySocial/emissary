@@ -254,12 +254,12 @@ func (service *Permission) hasPrivilege(session data.Session, authorization *mod
 
 // UserInGroup is not implemented.  It always returns FALSE and an error.
 func (service *Permission) UserInGroup(authorization *model.Authorization, groupToken string) (bool, error) {
-	return false, derp.NotImplemented("service.Permission.UserInGroup", "UserInGroup is not implemented")
+	return false, derp.NotImplemented("service.Permission.UserInGroup", "Checking a User's group membership is not implemented")
 }
 
 // AuthorInGroup is not implemented.  It always returns FALSE and an error.
 func (service *Permission) AuthorInGroup(accessLister model.AccessLister, groupToken string) (bool, error) {
-	return false, derp.NotImplemented("service.Permission.AuthorInGroup", "AuthorInGroup is not implemented")
+	return false, derp.NotImplemented("service.Permission.AuthorInGroup", "Checking an author's group membership is not implemented")
 }
 
 // Permissions returns the full set of Permissions granted by an Authorization and an Identity.

@@ -232,7 +232,7 @@ func (service *Connection) ObjectID(object data.Object) primitive.ObjectID {
 
 // ObjectQuery returns every Connection that matches the provided criteria. Implements the ModelService interface.
 func (service *Connection) ObjectQuery(session data.Session, result any, criteria exp.Expression, options ...option.Option) error {
-	return derp.NotImplemented("service.Connection.ObjectQuery", "Not Implemented")
+	return derp.NotImplemented("service.Connection.ObjectQuery", "Querying Connections by criteria is not implemented")
 }
 
 // ObjectLoad retrieves a single Connection as a data.Object. Implements the ModelService interface.
