@@ -1,7 +1,6 @@
 package service
 
 import (
-	"errors"
 	"io/fs"
 	"net/url"
 	"os"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/benpate/derp"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/channel"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/fsnotify/fsnotify"
@@ -65,9 +65,9 @@ func (filesystem *Filesystem) GetFS(folder mapof.String) (fs.FS, error) {
 	case config.FolderAdapterGit:
 		locationURL, err := url.Parse(folder["location"])
 
-		// A url.Error quotes the whole URL, which can embed a token, so only its cause is kept
+		// A url.Error quotes the whole URL, which can embed a token
 		if err != nil {
-			return nil, derp.Wrap(errors.Unwrap(err), location, "Parsing Git URL", folder["adapter"])
+			return nil, derp.Wrap(redact.URLError(err), location, "Parsing Git URL", folder["adapter"])
 		}
 
 		return gitfs.New(locationURL)
