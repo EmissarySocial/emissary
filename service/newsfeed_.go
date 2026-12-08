@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
@@ -19,6 +20,7 @@ import (
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/turbine/queue"
 	"github.com/benpate/uri"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -653,21 +655,25 @@ func (service *NewsFeed) DeleteByOrigin(session data.Session, internalID primiti
 	return service.DeleteMany(session, exp.Equal("origin.followingId", internalID), note)
 }
 
-// DeleteByFolder marks every NewsItem in the provided Folder as deleted
-func (service *NewsFeed) DeleteByFolder(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) error {
+// MoveByFolder refiles every NewsItem in one Folder into another
+func (service *NewsFeed) MoveByFolder(session data.Session, userID primitive.ObjectID, fromFolderID primitive.ObjectID, toFolderID primitive.ObjectID) error {
 
-	rangeFunc, err := service.RangeByFolder(session, userID, folderID)
+	const location = "service.NewsFeed.MoveByFolder"
 
-	if err != nil {
-		return derp.Wrap(err, "service.NewsFeed", "Listing Activities by folder", userID, folderID)
+	// Find the live posts in the old Folder, and point them at the new one
+	criteria := notDeleted(exp.Equal("userId", userID).AndEqual("folderId", fromFolderID))
+
+	update := bson.M{"$set": bson.M{
+		"folderId":   toFolderID,
+		"updateDate": time.Now().UnixMilli(),
+	}}
+
+	// Refile them in one update
+	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
+		return derp.Wrap(err, location, "Moving NewsFeed records", userID, fromFolderID, toFolderID)
 	}
 
-	for message := range rangeFunc {
-		if err := service.Delete(session, &message, "DeleteByFolder"); err != nil {
-			return derp.Wrap(err, "service.NewsFeed", "Deleting NewsFeed", message)
-		}
-	}
-
+	// Same posts, new drawer.
 	return nil
 }
 

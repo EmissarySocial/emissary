@@ -272,7 +272,7 @@
 			roles:["self"]
 			steps:[
 				{do:"with-folder", steps: [
-					{do:"delete", title:"Delete Folder: {{.Label}}?", message:"Deleting this folder will also remove all inbox items inside it."}
+					{do:"delete", title:"Delete Folder: {{.Label}}?", message:"Its posts, and the people you follow in it, will move to your first remaining folder. Nobody is unfollowed."}
 					{do:"forward-to", url:"/@me/newsfeed/feed"}
 				]}
 			]

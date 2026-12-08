@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/asrules"
 	"github.com/benpate/data"
@@ -17,6 +18,7 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -476,12 +478,6 @@ func (service *Following) RangeByUserID(session data.Session, userID primitive.O
 	return service.Range(session, criteria)
 }
 
-// RangeByFolderID returns an iterator containing all of the Folders for a given user/folder
-func (service *Following) RangeByFolderID(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) (iter.Seq[model.Following], error) {
-	criteria := exp.Equal("userId", userID).AndEqual("_id", folderID)
-	return service.Range(session, criteria)
-}
-
 // LoadByID retrieves an Following from the database.  UserID is required to prevent
 // people from snooping on other's following.
 func (service *Following) LoadByID(session data.Session, userID primitive.ObjectID, followingID primitive.ObjectID, result *model.Following) error {
@@ -594,19 +590,24 @@ func (service *Following) DeleteByUserID(session data.Session, userID primitive.
 	return nil
 }
 
-// DeleteByFolder removes all Following records for the provided folderID
-func (service *Following) DeleteByFolder(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, comment string) error {
+// MoveByFolder refiles every Following in one Folder into another, leaving each one active
+func (service *Following) MoveByFolder(session data.Session, userID primitive.ObjectID, fromFolderID primitive.ObjectID, to *model.Folder) error {
 
-	rangeFunc, err := service.RangeByFolderID(session, userID, folderID)
+	const location = "service.Following.MoveByFolder"
 
-	if err != nil {
-		return derp.Wrap(err, "service.Folder.DeleteByFolder", "Listing folders", userID, folderID)
-	}
+	// Find the live follows in the old Folder, and point them at the new one
+	criteria := notDeleted(exp.Equal("userId", userID).AndEqual("folderId", fromFolderID))
 
-	for folder := range rangeFunc {
-		if err := service.Delete(session, &folder, comment); err != nil {
-			return derp.Wrap(err, "service.Folder.DeleteByFolder", "Deleting folder", folder)
-		}
+	update := bson.M{"$set": bson.M{
+		"folderId":   to.FolderID,
+		"folder":     to.Label,
+		"updateDate": time.Now().UnixMilli(),
+	}}
+
+	// Refile them in one raw update.
+	// Never Delete or Save here, so no Undo is sent and no Follow is resent
+	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
+		return derp.Wrap(err, location, "Moving Following records", userID, fromFolderID, to.FolderID)
 	}
 
 	// Skibidi.
