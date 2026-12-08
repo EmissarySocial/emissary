@@ -27,6 +27,7 @@ require (
 	github.com/benpate/mediaserver v0.22.0
 	github.com/benpate/oembed v0.5.0
 	github.com/benpate/re v0.7.0
+	github.com/benpate/redact v0.1.0
 	github.com/benpate/remote v0.31.0
 	github.com/benpate/rosetta v0.52.0
 	github.com/benpate/sherlock v0.24.0
