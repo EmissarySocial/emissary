@@ -32,7 +32,7 @@ func GetOAuthImportCallback(ctx *steranko.Context, factory *service.Factory, ses
 	if record.StateID == model.ImportStateAuthorizing {
 
 		if err := importService.OAuthExchange(session, &record, state, code); err != nil {
-			return derp.Wrap(err, location, "Exchanging code for token", providerID, code)
+			return derp.Wrap(err, location, "Exchanging code for token", providerID)
 		}
 	}
 
