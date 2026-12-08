@@ -118,6 +118,14 @@ A delivery's status tells the sending server whether to retry, so it can only de
 
 `inbox_CreateOrUpdate` still makes the opposite call for a Create whose object is a bare URL, and relies on the sender's retry. Change both handlers together or neither.
 
+## A `Delete` may be unsigned, so it acts only on records its object's id names
+
+**A `Delete` handler never acts on a record found by the activity's `actor`.** hannibal's `DeletedObject` validator accepts an unsigned `Delete` when a fetch of `object.id` answers 404, 410, or a `Tombstone` (emissary-specs HANNIBAL-CLEANUP §1.9). That proves the object is gone, and says nothing about who sent it. A same-origin check between `actor` and `object.id` proves nothing either, because the sender writes both, and any invented path on the named actor's own host answers 404. So a `Delete` may evict a cached copy or remove a collection item by its id, as `inbox_delete_any.go` does, and nothing more. Until BUG-006021 all four inboxes routed `Delete/Follow` to their unfollow handler, and `Notification.removeForActivity` removed FOLLOW notifications the same way, so an unsigned request could cut any follower off. Only `Undo/Follow` is routed now, because an `Undo` must carry its actor's signature. A handler cannot yet tell a signed `Delete` from an unsigned one, so treat every `Delete` as unsigned.
+
+**A Follow loaded by URL proves nothing about its `actor`.** It is whatever that URL serves, so the Stream's `undoFollow` compares the Follow's actor with the signed actor before it looks up a follower (BUG-006021).
+
+**A hannibal Document with no type reports `vocab.Unknown`, never an empty string.** A load that failed returns such a Document, so `Type() == ""` never matches it. Test for the type you need, as `undoFollow` does with `Types().Contains(vocab.ActivityTypeFollow)`.
+
 ## The Application actor's inbox verifies who delivered an activity, and never assumes that is who wrote it
 
 [activitypub_application](activitypub_application/) serves the `@application` actor, which follows relays for the domain. Its inbox is also its `sharedInbox`, so a relay that accepts this domain sends every post it carries there, signed with the relay's key and naming the post's own actor.

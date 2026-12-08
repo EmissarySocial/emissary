@@ -7,42 +7,47 @@ import (
 	"github.com/benpate/hannibal/vocab"
 )
 
-// init registers the handlers for inbound Undo/Follow and Delete/Follow activities
+// init registers the handler for inbound Undo/Follow activities
 func init() {
+
+	// RULE: Only an Undo takes back a Follow. A Delete may arrive unsigned, so its actor is
+	// unverified, and a Delete/Follow would let anyone remove any follower (BUG-006021)
 	streamRouter.Add(vocab.ActivityTypeUndo, vocab.ActivityTypeFollow, undoFollow)
-	streamRouter.Add(vocab.ActivityTypeDelete, vocab.ActivityTypeFollow, undoFollow)
 }
 
-// undoFollow handles "Undo/Follow" and "Delete/Follow" activitites, which means
-// that this code is called when a remote stream unfollows an actor on this server.
+// undoFollow handles an inbound "Undo/Follow" activity, which a remote actor sends
+// to unfollow a Stream on this server.
 func undoFollow(context Context, activity streams.Document) error {
 
 	const location = "handler.activitypub_stream.undoFollow"
 
-	// Try to load the existing follower record
-	followerService := context.factory.Follower()
-	follower := model.NewFollower()
+	// Read the original Follow. LoadLink keeps an embedded Follow as sent, and fetches one
+	// named by URL; one that cannot be loaded, or is no Follow, leaves nothing to remove.
+	originalFollow := activity.Object().LoadLink()
 
-	// Load the original follow
-	originalFollow, err := activity.Object().Load()
-
-	if err != nil {
-		if derp.IsNotFound(err) {
-			return nil // If there is no follower record, then there's nothing to delete.
-		}
-
-		// All other errors are bad, tho.
-		return derp.Wrap(err, location, "Retrieving original follow request", activity.Value())
+	if !originalFollow.Types().Contains(vocab.ActivityTypeFollow) {
+		return nil
 	}
 
-	// Collect data from the original follow
-	actorURL := originalFollow.ActorID()      // The "actor" of the original follow is our follower.actor.ProfileURL
+	// RULE: Only the actor who followed may unfollow. The Follow is whatever its URL serves,
+	// so its actor proves nothing until it matches the signed actor (BUG-006021)
+	actorURL := originalFollow.ActorID() // The "actor" of the original follow is our follower.actor.ProfileURL
+
+	if actorURL != activity.ActorID() {
+		return derp.Forbidden(location, "Actor undoing this Follow must be the actor who followed", activity.ActorID(), actorURL)
+	}
+
+	// Find the Stream that was followed
 	streamURL := originalFollow.Object().ID() // The "object" of the original follow is our local StreamURL
 	streamID, err := context.factory.Stream().ParseURL(context.session, streamURL)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Invalid User URL", streamURL)
 	}
+
+	// Try to load the existing follower record
+	followerService := context.factory.Follower()
+	follower := model.NewFollower()
 
 	if err := followerService.LoadByActivityPubFollower(context.session, model.FollowerTypeStream, streamID, actorURL, &follower); err != nil {
 
