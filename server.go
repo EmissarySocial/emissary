@@ -12,12 +12,10 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
-	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +37,7 @@ import (
 	"github.com/benpate/form/widget"
 	"github.com/benpate/hannibal"
 	"github.com/benpate/hannibal/sigs"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/slice"
 	tootecho "github.com/benpate/toot-echo"
@@ -1079,7 +1078,7 @@ func errorHandler(err error, ctx echo.Context) {
 				// RULE: redact before reporting. derp stores details verbatim, and this
 				// report reaches the console AND the durable ErrorLog collection, so a raw
 				// header block publishes the caller's session cookie and bearer token.
-				derp.RedactHeader(request.Header),
+				redact.Header(request.Header),
 			),
 		)
 	}
@@ -1110,7 +1109,12 @@ func errorHandler(err error, ctx echo.Context) {
 // reportedURL returns the request URL for an error report or log line, with every query
 // value and every credential in the path redacted
 func reportedURL(ctx echo.Context) string {
-	return uri.PrependProtocol(ctx.Request().Host) + reportedPath(ctx) + reportedQuery(ctx.Request().URL.Query())
+
+	// The path is replaced before redact.URL sees it, because redact.URL keeps a path as it is
+	request := ctx.Request()
+	value := url.URL{Path: reportedPath(ctx), RawQuery: request.URL.RawQuery}
+
+	return uri.PrependProtocol(request.Host) + redact.URL(&value)
 }
 
 // apiErrorMessage returns the text an API client is shown for an error: the original message for a
@@ -1159,23 +1163,6 @@ func reportedPath(ctx echo.Context) string {
 	}
 
 	return ctx.Request().URL.Path
-}
-
-// reportedQuery returns the names of the query parameters, each with its value redacted
-func reportedQuery(query url.Values) string {
-
-	if len(query) == 0 {
-		return ""
-	}
-
-	// RULE: Report which parameters arrived, never what they held, because any of them can be a token
-	names := slices.Sorted(maps.Keys(query))
-
-	for index, name := range names {
-		names[index] = url.QueryEscape(name) + "=" + derp.RedactedValue
-	}
-
-	return "?" + strings.Join(names, "&")
 }
 
 // isCredentialParam returns TRUE if a route's path parameter carries a credential
