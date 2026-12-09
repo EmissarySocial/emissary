@@ -90,12 +90,12 @@ func (service *ImportItem) Save(session data.Session, item *model.ImportItem, no
 
 	// Validate the value before saving
 	if err := service.Schema().Validate(item); err != nil {
-		return derp.Wrap(err, location, "Validating ImportItem", item)
+		return derp.Wrap(err, location, "Validating ImportItem", item.ImportItemID)
 	}
 
 	// Save the value to the database
 	if err := service.collection(session).Save(item, note); err != nil {
-		return derp.Wrap(err, location, "Saving ImportItem", item, note)
+		return derp.Wrap(err, location, "Saving ImportItem", item.ImportItemID, note)
 	}
 
 	return nil
@@ -105,7 +105,7 @@ func (service *ImportItem) Save(session data.Session, item *model.ImportItem, no
 func (service *ImportItem) Delete(session data.Session, item *model.ImportItem, note string) error {
 
 	if err := service.collection(session).Delete(item, note); err != nil {
-		return derp.Wrap(err, "service.ImportItem.Delete", "Deleting ImportItem", item, note)
+		return derp.Wrap(err, "service.ImportItem.Delete", "Deleting ImportItem", item.ImportItemID, note)
 	}
 
 	// TODO: HIGH: Also remove connections to Users that still use this ImportItem
