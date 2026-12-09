@@ -118,8 +118,8 @@ func (service *Import) Save(session data.Session, record *model.Import, note str
 	const location = "service.Import.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(record); err != nil {
-		return derp.Wrap(err, location, "Invalid Import record", record)
+	if err := service.Schema().Validate(record); err != nil {
+		return derp.Wrap(err, location, "Invalid Import record", record.ImportID)
 	}
 
 	// Execute state changes
@@ -129,7 +129,7 @@ func (service *Import) Save(session data.Session, record *model.Import, note str
 
 	// Save the import to the database
 	if err := service.collection(session).Save(record, note); err != nil {
-		return derp.Wrap(err, location, "Saving Import", record, note)
+		return derp.Wrap(err, location, "Saving Import", record.ImportID, note)
 	}
 
 	return nil
@@ -162,7 +162,7 @@ func (service *Import) Delete(session data.Session, record *model.Import, note s
 
 	// Delete this Import
 	if err := service.collection(session).Delete(record, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Import", record, note)
+		return derp.Wrap(err, location, "Deleting Import", record.ImportID, note)
 	}
 
 	// Hallelujah
@@ -487,7 +487,7 @@ func (service *Import) doUndo(session data.Session, record *model.Import) error 
 // ImportAttachments copies the attachments of one imported item into the Stream it became
 func (service *Import) ImportAttachments(session data.Session, importRecord *model.Import, importItem *model.ImportItem, stream *model.Stream) error {
 
-	const location = "consumer.importItems_Attachments"
+	const location = "consumer.ImportAttachments"
 
 	// Load the /attachments collection using a default (un-cached) client
 	client := streams.NewDefaultClient(options.BearerAuth(importRecord.OAuthToken.AccessToken))

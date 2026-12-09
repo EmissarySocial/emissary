@@ -117,6 +117,10 @@ The packages under `tools/` are small, self-contained leaf libraries — see [RE
 
 - **`DateTime` is persisted through `bson.ValueMarshaler`, which Go satisfies structurally.** If `MarshalBSONValue`'s signature ever stops matching the driver's interface, nothing fails to compile here — the driver falls back to the default struct codec and a stored date silently becomes `{"time": ...}` instead of a BSON datetime. `datetime_test.go` holds a compile-time assertion plus a fixture pinning the bytes a `DateTime` writes **as a struct field**; the top-level form takes the marshaller directly and cannot observe the bug. The same trap, with a data migration behind it, is documented in [../model/AGENTS.md](../model/AGENTS.md).
 
+## indexer
+
+- **A collation is compared only on the keys the model sets.** `listIndexes` reports every collation default, plus an ICU `version` that changes with the server release, so a model that compared the whole subdocument would never match, and `Sync` would drop and rebuild the index on every boot. `narrowCollation` trims the live collation to the model's keys before the comparison. The cost is that a model which stops setting a key reads as unchanged, so a changed index gets a new name ([../queries/AGENTS.md](../queries/AGENTS.md)). `TestSync_KeepsCollatedIndex` runs against a real server and reads `$indexStats` to prove a second `Sync` rebuilt nothing.
+
 ## derp-mongo
 
 - **The signature is computed from the LIVE error, at report time, and is never rebuilt from the stored document.** This is not a performance choice. A plain Go error with no location anywhere in its chain marshals to an empty BSON document, so a read-side reconstruction has nothing left to hash: two errors with entirely different messages were verified to produce one identity from their stored records and two from the live ones. `newRecord` derives the signature from the very values it stores beside it, so a record can never describe one error while its signature describes another.

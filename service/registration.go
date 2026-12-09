@@ -38,7 +38,7 @@ func NewRegistration(funcMap template.FuncMap) Registration {
 // Add loads a registration definition from a filesystem, and adds it to the in-memory library.
 func (service *Registration) Add(registrationID string, filesystem fs.FS, definition []byte) error {
 
-	const location = "service.registration.Add"
+	const location = "service.Registration.Add"
 
 	log.Debug().Msg("Registration Service: adding registration: " + registrationID)
 
@@ -181,8 +181,9 @@ func (service *Registration) ValidateSigned(session data.Session, userService *U
 }
 
 // Register creates a new User from a signed registration transaction. It does not check the Domain's
-// secret, so a caller without a signed token must call Validate first.
-func (service *Registration) Register(session data.Session, groupService *Group, userService *User, readOnlyDomain *model.Domain, txn model.RegistrationTxn) (model.User, error) {
+// secret, so a caller without a signed token must call Validate first. emailProved says whether the
+// transaction arrived through a link mailed to its address, which is what verifies the User's email.
+func (service *Registration) Register(session data.Session, groupService *Group, userService *User, readOnlyDomain *model.Domain, txn model.RegistrationTxn, emailProved bool) (model.User, error) {
 
 	const location = "service.Registration.Register"
 
@@ -211,6 +212,12 @@ func (service *Registration) Register(session data.Session, groupService *Group,
 
 	if err := service.setUserData(session, groupService, readOnlyDomain, &user, txn, registration.AllowedFields); err != nil {
 		return model.User{}, derp.Wrap(err, location, "Setting user data")
+	}
+
+	// RULE: Only a welcome link proves the address.  A transaction posted with the Domain's secret
+	// carries an address that nobody has mailed (BUG-006025)
+	if emailProved {
+		user.MarkEmailVerified()
 	}
 
 	// If defined in the registration data, set the User's Inbox Template
@@ -288,7 +295,7 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 
 	// If not found, then create a new User
 	if derp.IsNotFound(err) {
-		if _, inner := service.Register(session, groupService, userService, readOnlyDomain, txn); inner != nil {
+		if _, inner := service.Register(session, groupService, userService, readOnlyDomain, txn, false); inner != nil {
 			return derp.Wrap(inner, location, "Creating new User from registration transaction")
 		}
 		return nil
@@ -409,7 +416,7 @@ func (service *Registration) setUserData(session data.Session, groupService *Gro
 // addGroups adds a User to each listed Group (using either the group.GroupID or the group.Token)
 func (service *Registration) addGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) error {
 
-	const location = "service.Registration.addGroup"
+	const location = "service.Registration.addGroups"
 
 	if groupIDs == "" {
 		return nil
@@ -439,7 +446,7 @@ func (service *Registration) addGroups(session data.Session, groupService *Group
 // removeGroups removes a User from each listed Group (using either the group.GroupID or the group.Token)
 func (service *Registration) removeGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) error {
 
-	const location = "service.Registration.removeGroup"
+	const location = "service.Registration.removeGroups"
 
 	if groupIDs == "" {
 		return nil

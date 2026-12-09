@@ -95,3 +95,20 @@ func TestPasswordReset_IsActive(t *testing.T) {
 	require.False(t, expired.IsActive())
 	require.True(t, expired.NotActive())
 }
+
+// TestPasswordReset_WasSentTo pins that a completed reset proves only the address the code was
+// mailed to, and never an address the code was not sent to (BUG-006025)
+func TestPasswordReset_WasSentTo(t *testing.T) {
+
+	reset := NewPasswordReset(PasswordResetDurationReset)
+
+	// A code that recorded no address proves nothing
+	require.False(t, reset.WasSentTo("alice@example.com"))
+	require.False(t, reset.WasSentTo(""))
+
+	reset.EmailAddress = "Alice@Example.com"
+	require.True(t, reset.WasSentTo("alice@example.com"))
+	require.True(t, reset.WasSentTo(" ALICE@EXAMPLE.COM "))
+	require.False(t, reset.WasSentTo("mallory@example.com"))
+	require.False(t, reset.WasSentTo(""))
+}

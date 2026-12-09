@@ -418,7 +418,7 @@ func (service *ActivityStream) QueryLikesBeforeDate(ctx context.Context, relatio
 // published "before" or "after" the specified date (in Unix seconds).
 func (service *ActivityStream) queryByRelation(ctx context.Context, relationType string, relationHref string, cutType string, cutDate int64, done <-chan struct{}) <-chan streams.Document {
 
-	const location = "service.ActivityStream.QueryRelated"
+	const location = "service.ActivityStream.queryByRelation"
 
 	// The cache writes this field on every document, as Unix seconds. A document's own
 	// "published" can be a date, a string, or missing, so it cannot be compared or sorted.
@@ -557,7 +557,7 @@ func (service *ActivityStream) documentIterator(ctx context.Context, criteria ex
 	collection, err := service.collection(ctx)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Querying database", criteria, derp.WithInternalError())
+		return nil, derp.Wrap(err, location, "Querying database", criteria, derp.WithInternal())
 	}
 
 	if collection == nil {
@@ -581,7 +581,7 @@ func (service *ActivityStream) collection(ctx context.Context) (data.Collection,
 	session, err := service.getCommonDatabase().Session(ctx)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to database", derp.WithInternalError())
+		return nil, derp.Wrap(err, location, "Connecting to database", derp.WithInternal())
 	}
 
 	// NILCHECK: session cannot be nil.

@@ -297,9 +297,10 @@ func (template *Template) Inherit(parent *Template) {
 		template.OutboxMap = parent.OutboxMap
 	}
 
-	// Apply SocialRules
+	// Apply SocialRules.  Concat always allocates, where append would write into spare
+	// capacity in the parent's list that its other children share.
 	if len(parent.SocialRules) > 0 {
-		template.SocialRules = append(parent.SocialRules, template.SocialRules...)
+		template.SocialRules = slices.Concat(parent.SocialRules, template.SocialRules)
 	}
 
 	// Inherit Datasets from the parent
@@ -593,7 +594,7 @@ func (template Template) UnsupportedSchemaProperties() []string {
 		propertySchema := schema.New(pathToSchema(path, element))
 
 		if _, err := propertySchema.Normalize(template.NewObject()); err != nil {
-			if strings.Contains(derp.Message(derp.RootCause(err)), "does not support this") {
+			if strings.Contains(derp.Message(derp.Unwrap(err)), "does not support this") {
 				result = append(result, path)
 			}
 		}

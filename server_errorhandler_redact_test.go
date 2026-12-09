@@ -12,7 +12,8 @@ import (
 
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
+	"github.com/benpate/redact"
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -38,8 +39,8 @@ func TestErrorHandler_RedactsCredentials(t *testing.T) {
 	// raw header block publishes the caller's cookie and bearer token. (BUG-64)
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/missing", nil)
 	request.Header.Set("Authorization", "Bearer super-secret-token")
@@ -69,8 +70,8 @@ func TestErrorHandler_DoesNotMutateTheRequest(t *testing.T) {
 	// Redacting in place would strip the credential from the live request, which the
 	// rest of the response cycle is still using.
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/missing", nil)
 	request.Header.Set("Authorization", "Bearer still-needed")
@@ -87,8 +88,8 @@ func TestErrorHandler_DoesNotMutateTheRequest(t *testing.T) {
 func TestErrorHandler_ReportsNoQueryValue(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/register/complete?token=SECRET-TOKEN&next=SECRET-NEXT", nil)
 	ctx := echo.New().NewContext(request, httptest.NewRecorder())
@@ -98,7 +99,7 @@ func TestErrorHandler_ReportsNoQueryValue(t *testing.T) {
 	require.Len(t, reporter.reported, 1)
 	secretcheck.RequireAbsent(t, reporter.reported[0], "SECRET-TOKEN")
 	secretcheck.RequireAbsent(t, reporter.reported[0], "SECRET-NEXT")
-	require.Contains(t, unescapedJSON(t, reporter.reported[0]), "url: https://example.com/register/complete?next=[REDACTED]&token=[REDACTED]")
+	require.Contains(t, unescapedJSON(t, reporter.reported[0]), "url: https://example.com/register/complete?next="+redact.Placeholder+"&token="+redact.Placeholder)
 }
 
 // TestErrorHandler_RedactsACredentialInThePath reports the route's pattern in place of a path
@@ -110,8 +111,8 @@ func TestErrorHandler_RedactsACredentialInThePath(t *testing.T) {
 		t.Helper()
 
 		reporter := &capturingReporter{}
-		derp.SetPlugins(reporter)
-		t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+		derp.SetReporters(reporter)
+		t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 		request := httptest.NewRequest(http.MethodGet, "https://example.com"+path, nil)
 		ctx := echo.New().NewContext(request, httptest.NewRecorder())
@@ -134,8 +135,8 @@ func TestErrorHandler_RedactsACredentialInThePath(t *testing.T) {
 func TestErrorHandler_ReportsAnOrdinaryPath(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/@ada/outbox", nil)
 	ctx := echo.New().NewContext(request, httptest.NewRecorder())
@@ -175,31 +176,47 @@ func TestErrorHandler_CanceledRequestLogsNoQueryValue(t *testing.T) {
 
 	require.Contains(t, buffer.String(), "Request canceled by client", "the debug line must actually have been written")
 	require.NotContains(t, buffer.String(), "SECRET-TOKEN")
-	require.Contains(t, buffer.String(), "token=[REDACTED]")
+	require.Contains(t, buffer.String(), "token="+redact.Placeholder)
 }
 
-// TestReportedQuery lists each query parameter once, sorted, with its value redacted
-func TestReportedQuery(t *testing.T) {
+// TestReportedURL replaces every query value, and a path that carries a credential
+func TestReportedURL(t *testing.T) {
 
-	check := func(rawQuery string, expected string) {
+	// check reports one request, routed to a pattern with the named parameters
+	check := func(name string, target string, pattern string, params []string, expected string) {
 		t.Helper()
-		query, _ := url.ParseQuery(rawQuery) // A malformed pair is dropped, as URL.Query drops it
-		require.Equal(t, expected, reportedQuery(query), rawQuery)
+		t.Run(name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, target, nil)
+			ctx := echo.New().NewContext(request, httptest.NewRecorder())
+			ctx.SetPath(pattern)
+			ctx.SetParamNames(params...)
+			require.Equal(t, expected, reportedURL(ctx), target)
+		})
 	}
 
-	check("", "")
-	check("token=abc", "?token=[REDACTED]")
-	check("b=2&a=1", "?a=[REDACTED]&b=[REDACTED]")
-	check("a=1&a=2&a=3", "?a=[REDACTED]")
-	check("flag", "?flag=[REDACTED]")
-	check("=orphan", "?=[REDACTED]")
-	check("na%20me=1", "?na+me=[REDACTED]")
-	check("a%26b=1", "?a%26b=[REDACTED]")
-	check("bad=%zz&good=1", "?good=[REDACTED]")
+	redacted := redact.Placeholder
+
+	// Query values are replaced, and each name is listed once in sorted order
+	check("no query", "https://example.com/@ada/outbox", "/@:userId/outbox", []string{"userId"}, "https://example.com/@ada/outbox")
+	check("query values", "https://example.com/x?token=SECRET", "/x", nil, "https://example.com/x?token="+redacted)
+	check("sorted names", "https://example.com/x?b=2&a=1", "/x", nil, "https://example.com/x?a="+redacted+"&b="+redacted)
+	check("repeated name", "https://example.com/x?a=1&a=2&a=3", "/x", nil, "https://example.com/x?a="+redacted)
+	check("valueless name", "https://example.com/x?flag", "/x", nil, "https://example.com/x?flag="+redacted)
+	check("empty name", "https://example.com/x?=orphan", "/x", nil, "https://example.com/x?="+redacted)
+	check("escaped names", "https://example.com/x?na%20me=1&a%26b=2", "/x", nil, "https://example.com/x?a%26b="+redacted+"&na+me="+redacted)
+	check("malformed pair", "https://example.com/x?bad=%zz&good=1", "/x", nil, "https://example.com/x?good="+redacted)
+	check("empty query", "https://example.com/x?", "/x", nil, "https://example.com/x")
+
+	// A path that carries a credential is replaced by the route's pattern
+	check("sign-in link", "https://example.com/@guest/signin/SECRET?next=/home", "/@guest/signin/:jwt", []string{"jwt"}, "https://example.com/@guest/signin/:jwt?next="+redacted)
+	check("webhook", "https://example.com/.streamsource/webhook/SECRET", "/.streamsource/webhook/:token", []string{"token"}, "https://example.com/.streamsource/webhook/:token")
+
+	// A character that could break a log line is escaped
+	check("escaped path", "https://example.com/a%20b%0Ac", "/:name", []string{"name"}, "https://example.com/a%20b%0Ac")
 }
 
-// FuzzReportedQuery requires that no query value ever reaches the report
-func FuzzReportedQuery(f *testing.F) {
+// FuzzReportedURL requires that no query value ever reaches the report
+func FuzzReportedURL(f *testing.F) {
 
 	f.Add("token=abc&next=/@me")
 	f.Add("a=1&a=2")
@@ -208,8 +225,13 @@ func FuzzReportedQuery(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, rawQuery string) {
 
-		query, _ := url.ParseQuery(rawQuery) // A malformed pair is dropped, as URL.Query drops it
-		result := reportedQuery(query)
+		request := httptest.NewRequest(http.MethodGet, "https://example.com/x", nil)
+		request.URL.RawQuery = rawQuery
+		ctx := echo.New().NewContext(request, httptest.NewRecorder())
+
+		query := request.URL.Query() // A malformed pair is dropped, as it is in the report
+		result, found := strings.CutPrefix(reportedURL(ctx), "https://example.com/x")
+		require.True(t, found, rawQuery)
 
 		if len(query) == 0 {
 			require.Empty(t, result)
@@ -225,7 +247,7 @@ func FuzzReportedQuery(f *testing.F) {
 
 			name, value, found := strings.Cut(pair, "=")
 			require.True(t, found, pair)
-			require.Equal(t, derp.RedactedValue, value, pair)
+			require.Equal(t, redact.Placeholder, value, pair)
 
 			unescaped, err := url.QueryUnescape(name)
 			require.NoError(t, err, pair)
@@ -239,10 +261,8 @@ func unescapedJSON(t *testing.T, err error) string {
 
 	t.Helper()
 
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	require.NoError(t, encoder.Encode(err))
+	result, encodeErr := secretcheck.UnescapedJSON(err)
+	require.NoError(t, encodeErr)
 
-	return buffer.String()
+	return string(result)
 }

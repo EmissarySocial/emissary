@@ -27,7 +27,7 @@ func NewGeocodeTiles(connectionService *Connection, hostname string) GeocodeTile
 // GetTileURL returns the tile-server URL configured for this Domain, as a LookupCode
 func (service GeocodeTiles) GetTileURL(session data.Session) form.LookupCode {
 
-	const location = "service.geocodeTiles.GetTileURL"
+	const location = "service.GeocodeTiles.GetTileURL"
 
 	// Try to load the map tile connection
 	connection := model.NewConnection()

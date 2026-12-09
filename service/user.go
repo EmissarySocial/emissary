@@ -44,6 +44,7 @@ type User struct {
 	folderService         *Folder
 	followerService       *Follower
 	followingService      *Following
+	jwtService            *JWT
 	keyService            *EncryptionKey
 	newsFeedService       *NewsFeed
 	outboxService         *Outbox
@@ -82,6 +83,7 @@ func (service *User) Refresh(factory *Factory) {
 	service.folderService = factory.Folder()
 	service.followerService = factory.Follower()
 	service.followingService = factory.Following()
+	service.jwtService = factory.JWT()
 	service.newsFeedService = factory.NewsFeed()
 	service.keyService = factory.EncryptionKey()
 	service.outboxService = factory.Outbox()
@@ -497,9 +499,9 @@ func (service *User) RangeAll(session data.Session) (iter.Seq[model.User], error
 	return service.Range(session, exp.All())
 }
 
-// ListUsernameOrOwner returns an iterator of all Users who are owners OR match the provided username
+// ListUsernameOrOwner returns an iterator of all Users who are owners OR match the provided username in any letter case
 func (service *User) ListUsernameOrOwner(session data.Session, username string) (data.Iterator, error) {
-	return service.List(session, exp.Equal("isOwner", true).OrEqual("username", username))
+	return service.List(session, exp.Equal("isOwner", true).OrEqual("username", username), option.CaseSensitive(false))
 }
 
 // ListOwners returns an iterator of all Users who are marked as owners
@@ -718,15 +720,15 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 	return nil
 }
 
-// UsernameExists returns TRUE if the provided username is already in use by another user
+// UsernameExists returns TRUE if another User holds the provided username in any letter case
 func (service *User) UsernameExists(session data.Session, userID primitive.ObjectID, username string) bool {
 	user := model.NewUser()
 
 	criteria := exp.Equal("username", username).
 		AndNotEqual("_id", userID)
 
-	// Try to find a User with the same username and a different ID
-	err := service.Load(session, criteria, &user)
+	// RULE: Compare without regard to case, as every lookup by username does (BUG-006020)
+	err := service.Load(session, criteria, &user, option.CaseSensitive(false))
 
 	// If found, return TRUE.  If NOT found, return FALSE.
 	return err == nil
@@ -808,8 +810,8 @@ func (service *User) SetOwner(session data.Session, owner config.Owner) error {
 
 	for user := model.NewUser(); users.Next(&user); user = model.NewUser() {
 
-		// See if this user is the "owner" being added/updated
-		isOwner := (user.Username == owner.Username)
+		// See if this user is the "owner" being added/updated, in any letter case
+		isOwner := strings.EqualFold(user.Username, owner.Username)
 
 		// Mark "found" if possible
 		if isOwner {
@@ -946,15 +948,8 @@ func (service *User) NotifySigninLockout(session data.Session, username string) 
 // MakeNewPasswordResetCode generates a new password reset code (valid for the provided duration) for the provided user.
 func (service *User) MakeNewPasswordResetCode(session data.Session, user *model.User, duration time.Duration) error {
 
-	// If the PasswordReset IS NOT active then
-	// create a new password reset code for this user
-	if user.PasswordReset.NotActive() {
-		user.PasswordReset = model.NewPasswordReset(duration)
-	}
-
-	// In all cases, refresh the expiration date of the password reset code
-	// so that overlapping requests all share the most recent deadline.
-	user.PasswordReset.RefreshExpireDate(duration)
+	// Replace any earlier code with a new one for the User's current address
+	applyNewPasswordReset(user, duration)
 
 	// Try to save the user with the new password reset code.
 	if err := service.Save(session, user, "Create Password Reset Code"); err != nil {
@@ -962,6 +957,16 @@ func (service *User) MakeNewPasswordResetCode(session data.Session, user *model.
 	}
 
 	return nil
+}
+
+// applyNewPasswordReset gives the User a new reset code, and records the address it will be mailed to
+func applyNewPasswordReset(user *model.User, duration time.Duration) {
+
+	// RULE: Every request makes a new code, so that no code outlives the address it was mailed to (BUG-006025)
+	user.PasswordReset = model.NewPasswordReset(duration)
+
+	// Record where the code is going, so that completing the reset proves the User owns that address
+	user.PasswordReset.EmailAddress = user.EmailAddress
 }
 
 /******************************************

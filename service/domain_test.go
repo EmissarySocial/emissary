@@ -943,7 +943,7 @@ func TestDomain_SetPrimaryUser(t *testing.T) {
 		// A nil session panics on any read, so this passes only if nothing is read
 		service := NewDomain()
 		err := service.SetPrimaryUser(nil, primitive.NilObjectID)
-		require.True(t, derp.IsInternalServerError(err), err)
+		require.True(t, derp.IsInternal(err), err)
 	})
 
 	t.Run("WritesAndPublishes", func(t *testing.T) {

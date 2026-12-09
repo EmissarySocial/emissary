@@ -78,7 +78,7 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		formStep := StepSetData{FromForm: []string{"layout"}}
 		err := formStep.setFormValues(refusingSchema, &object, url.Values{"layout": {"grid"}, "password": {"hunter2"}})
 
-		require.True(t, derp.IsValidationError(err))
+		require.True(t, derp.IsValidation(err))
 		require.Equal(t, "layout: Must be one of the specified values", derp.RootMessage(err))
 		require.NotContains(t, fmt.Sprintf("%+v", err), "hunter2")
 		require.Empty(t, object["layout"])
@@ -89,7 +89,7 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		formStep := StepSetData{FromForm: []string{"color"}}
 		err := formStep.setFormValues(refusingSchema, &object, url.Values{"color": {"not-a-color"}, "password": {"hunter2"}})
 
-		require.True(t, derp.IsValidationError(err))
+		require.True(t, derp.IsValidation(err))
 		require.Equal(t, "color: Value is not a valid color", derp.RootMessage(err))
 		require.NotContains(t, fmt.Sprintf("%+v", err), "hunter2")
 		require.Empty(t, object["color"])
@@ -102,7 +102,7 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		formStep := StepSetData{FromForm: []string{"color"}}
 		err := formStep.setFormValues(refusingSchema, &object, url.Values{"color": {"#336699"}, "password": {"hunter2"}})
 
-		require.False(t, derp.IsValidationError(err))
+		require.False(t, derp.IsValidation(err))
 		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
 		require.NotContains(t, fmt.Sprintf("%+v", err), "hunter2")
 	})

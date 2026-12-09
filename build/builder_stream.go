@@ -83,7 +83,7 @@ func NewStreamWithoutTemplate(factory Factory, session data.Session, request *ht
 	template, err := templateService.Load(stream.TemplateID)
 
 	if err != nil {
-		return Stream{}, derp.Wrap(err, location, "Loading Template", stream)
+		return Stream{}, derp.Wrap(err, location, "Loading Template", stream.StreamID.Hex(), stream.TemplateID)
 	}
 
 	// Return a fully populated service
@@ -323,7 +323,7 @@ func (w Stream) ContentFormat() string {
 
 // ContentHTML returns the body content as an HTML template
 func (w Stream) ContentHTML() template.HTML {
-	return template.HTML(w._stream.Content.HTML) // #nosec G203 -- Content.HTML is produced and sanitized by service.Content.New
+	return template.HTML(w._stream.Content.HTML) // #nosec G203 -- every service.Content writer sanitizes Content.HTML, and Stream.Save sanitizes it again
 }
 
 // Location returns the location of the Stream being built
@@ -597,7 +597,7 @@ func (w Stream) Grandparent(actionID string) (Stream, error) {
 // ParentOutbox returns an Outbox builder containing the parent of the current stream
 func (w Stream) ParentOutbox(actionID string) (Outbox, error) {
 
-	const location = "build.Stream.Parent"
+	const location = "build.Stream.ParentOutbox"
 
 	var user model.User
 

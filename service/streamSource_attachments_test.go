@@ -538,7 +538,7 @@ func TestNewImportedAttachment_PassesTheSchema(t *testing.T) {
 		attachment := newImportedAttachment(primitive.NewObjectID(), attachmentURL("flow chart.png"))
 		attachment.Status = status
 
-		_, err := attachmentService.Schema().Validate(&attachment)
+		err := attachmentService.Schema().Validate(&attachment)
 		require.NoError(t, err, "status %q", status)
 	}
 }

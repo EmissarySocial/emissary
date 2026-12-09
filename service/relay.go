@@ -142,7 +142,7 @@ func (service *Relay) Save(session data.Session, relay *model.Relay, note string
 	}
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(relay); err != nil {
+	if err := service.Schema().Validate(relay); err != nil {
 		return derp.Wrap(err, location, "Validating Relay using RelaySchema", relay.RelayID)
 	}
 

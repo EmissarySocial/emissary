@@ -127,7 +127,7 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 	}
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(rule); err != nil {
+	if err := service.Schema().Validate(rule); err != nil {
 		return derp.Wrap(err, location, "Validating Rule", rule)
 	}
 

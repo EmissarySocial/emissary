@@ -157,7 +157,7 @@ func getForm_FollowingIntent() form.Form {
 // PostIntent_Follow records a Follow from the Activity Intent form
 func PostIntent_Follow(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
-	const location = "handler.GetIntent_Follow"
+	const location = "handler.PostIntent_Follow"
 
 	// Collect values from the Form post
 	transaction, err := formdata.Parse(ctx.Request())

@@ -4,39 +4,40 @@ go 1.27.4
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/aws/aws-sdk-go-v2 v1.49.0
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
-	github.com/benpate/color v0.2.0
+	github.com/aws/aws-sdk-go-v2 v1.49.1
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.9
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2
+	github.com/benpate/color v0.3.0
 	github.com/benpate/data v0.34.0
-	github.com/benpate/data-mock v0.35.0
-	github.com/benpate/data-mongo v0.36.0
+	github.com/benpate/data-mock v0.36.0
+	github.com/benpate/data-mongo v0.37.0
 	github.com/benpate/data-slice v0.3.0
 	github.com/benpate/delta v0.6.0
-	github.com/benpate/derp v0.50.0
-	github.com/benpate/digit v0.17.0
-	github.com/benpate/digital-dome v0.11.0
+	github.com/benpate/derp v0.51.0
+	github.com/benpate/digit v0.18.0
+	github.com/benpate/digital-dome v0.12.0
 	github.com/benpate/exp v0.12.0
-	github.com/benpate/exp-builder v0.13.0
-	github.com/benpate/floodgate v0.1.0
-	github.com/benpate/form v0.35.0
+	github.com/benpate/exp-builder v0.14.0
+	github.com/benpate/floodgate v0.2.0
+	github.com/benpate/form v0.36.0
 	github.com/benpate/geo v0.5.0
-	github.com/benpate/hannibal v0.49.0
-	github.com/benpate/html v0.19.0
-	github.com/benpate/icon v0.6.0
-	github.com/benpate/mediaserver v0.22.0
-	github.com/benpate/oembed v0.5.0
-	github.com/benpate/re v0.7.0
-	github.com/benpate/remote v0.31.0
-	github.com/benpate/rosetta v0.52.0
-	github.com/benpate/sherlock v0.24.0
+	github.com/benpate/hannibal v0.50.0
+	github.com/benpate/html v0.20.0
+	github.com/benpate/icon v0.7.0
+	github.com/benpate/mediaserver v0.23.0
+	github.com/benpate/oembed v0.6.0
+	github.com/benpate/re v0.8.0
+	github.com/benpate/redact v0.1.0
+	github.com/benpate/remote v0.33.0
+	github.com/benpate/rosetta v0.53.0
+	github.com/benpate/sherlock v0.25.0
 	github.com/benpate/sniff v0.4.0
-	github.com/benpate/steranko v0.34.0
-	github.com/benpate/table v0.11.0
+	github.com/benpate/steranko v0.36.0
+	github.com/benpate/table v0.12.0
 	github.com/benpate/toot v0.12.2
 	github.com/benpate/toot-echo v0.8.1
-	github.com/benpate/turbine v0.15.0
-	github.com/benpate/uri v0.10.0
+	github.com/benpate/turbine v0.16.0
+	github.com/benpate/uri v0.11.0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/codingsince1985/geo-golang v1.9.0
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
@@ -75,7 +76,7 @@ require (
 	go.mongodb.org/mongo-driver v1.17.10
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.38.0
 	willnorris.com/go/microformats v1.2.0
 )
@@ -84,16 +85,16 @@ require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.34 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.15 // indirect
-	github.com/aws/smithy-go v1.28.13 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.36 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
+	github.com/aws/smithy-go v1.29.0 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/cloudflare/ahocorasick v0.0.0-20240916140611-054963ec9396 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect

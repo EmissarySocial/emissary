@@ -31,7 +31,7 @@ func GetOAuth(ctx *steranko.Context, factory *service.Factory, session data.Sess
 // GetOAuthCallback receives the OAuth callback from a third-party provider, and exchanges the code for a token
 func GetOAuthCallback(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
-	const location = "handler.OAuthCallback"
+	const location = "handler.GetOAuthCallback"
 
 	// Try to ge the current domain
 	domainService := factory.Domain()
@@ -41,7 +41,7 @@ func GetOAuthCallback(ctx *steranko.Context, factory *service.Factory, session d
 	state := ctx.QueryParam("state")
 
 	if err := domainService.OAuthExchange(session, providerID, state, code); err != nil {
-		return derp.Wrap(err, location, "Exchanging code for token", providerID, code)
+		return derp.Wrap(err, location, "Exchanging code for token", providerID)
 	}
 
 	return ctx.Redirect(http.StatusTemporaryRedirect, "/admin/connections")

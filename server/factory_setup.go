@@ -96,7 +96,7 @@ func (factory *SetupFactory) configure(config config.Config) {
 	factory.refreshQueue(false)
 
 	// Derp configuration (the mongo logger is skipped automatically while disconnected)
-	factory.refreshDerpPlugins(config)
+	factory.refreshDerpReporters(config)
 
 	// Domain factories require the common database; without one the domain list stays empty
 	if factory.currentWiring().commonDatabase != nil {

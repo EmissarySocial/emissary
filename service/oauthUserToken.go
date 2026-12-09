@@ -88,7 +88,7 @@ func (service *OAuthUserToken) Save(session data.Session, application *model.OAu
 
 	// Validate the value (using the global application schema) before saving.  Errors name the
 	// grant's ID, never the grant, whose Data holds its PKCE challenge.
-	if _, err := service.Schema().Validate(application); err != nil {
+	if err := service.Schema().Validate(application); err != nil {
 		return derp.Wrap(err, location, "Validating OAuthUserToken using OAuthUserTokenSchema", application.OAuthUserTokenID)
 	}
 
@@ -361,12 +361,12 @@ func (service *OAuthUserToken) ExchangeCode(session data.Session, grant *model.O
 	// Mint the access token + initial refresh token for this grant.  A failure from here on is
 	// the server's, so it is reported and the redemption rolls back with it.
 	if err := service.mintInitialTokens(grant, time.Now()); err != nil {
-		return derp.Wrap(err, location, "Minting tokens", derp.WithInternalError())
+		return derp.Wrap(err, location, "Minting tokens", derp.WithInternal())
 	}
 
 	// RULE: Persist the refresh hash so the refresh token can be validated later.
 	if err := service.Save(session, grant, "Exchange authorization code"); err != nil {
-		return derp.Wrap(err, location, "Saving grant", derp.WithInternalError())
+		return derp.Wrap(err, location, "Saving grant", derp.WithInternal())
 	}
 
 	return nil

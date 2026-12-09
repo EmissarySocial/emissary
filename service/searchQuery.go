@@ -497,7 +497,7 @@ func (service *SearchQuery) ActivityPubSharesURL(searchQueryID primitive.ObjectI
 // WebFinger returns the WebFinger resource that advertises a saved SearchQuery Actor
 func (service *SearchQuery) WebFinger(session data.Session, token string) (digit.Resource, error) {
 
-	const location = "service.SearchQuery.LoadWebFinger"
+	const location = "service.SearchQuery.WebFinger"
 
 	// Load the SearchQuery from the database
 	searchQuery := model.NewSearchQuery()

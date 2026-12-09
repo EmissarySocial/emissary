@@ -106,7 +106,7 @@ func (service *UserConnection) Save(session data.Session, userConnection *model.
 	}
 
 	// Validate the record before anything acts on it
-	if _, err := service.Schema().Validate(userConnection); err != nil {
+	if err := service.Schema().Validate(userConnection); err != nil {
 		return derp.Wrap(err, location, "Invalid connection settings")
 	}
 

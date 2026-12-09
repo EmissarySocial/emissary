@@ -15,7 +15,7 @@ import (
 // https://docs.stripe.com/api/prices/list
 func Prices(restrictedKey string, connectedAccountID string, priceIDs ...string) ([]stripe.Price, error) {
 
-	const location = "tools.stripeapi.Products"
+	const location = "tools.stripeapi.Prices"
 
 	result := make([]stripe.Price, 0)
 	last := ""                               // nolint:scopeguard (state used between loop iterations)
@@ -39,7 +39,7 @@ func Prices(restrictedKey string, connectedAccountID string, priceIDs ...string)
 		}
 
 		if err := txn.Send(); err != nil {
-			return nil, derp.Wrap(err, location, "Connecting to Stripe API", derp.WithInternalError())
+			return nil, derp.Wrap(err, location, "Connecting to Stripe API", derp.WithInternal())
 		}
 
 		// NPE check
@@ -116,7 +116,7 @@ func Price(restrictedKey string, connectedAccountID string, priceID string) (str
 		Result(&price)
 
 	if err := txn.Send(); err != nil {
-		return stripe.Price{}, derp.Wrap(err, location, "Connecting to Stripe API", derp.WithInternalError())
+		return stripe.Price{}, derp.Wrap(err, location, "Connecting to Stripe API", derp.WithInternal())
 	}
 
 	return price, nil

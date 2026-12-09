@@ -11,6 +11,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	builder "github.com/benpate/exp-builder"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/rs/zerolog/log"
@@ -74,7 +75,7 @@ func (w Notifications) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.Notifications.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.Notifications.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!

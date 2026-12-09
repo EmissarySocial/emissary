@@ -122,7 +122,7 @@ func (service *NewsFeed) Save(session data.Session, message *model.NewsItem, not
 	const location = "service.NewsFeed.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(message); err != nil {
+	if err := service.Schema().Validate(message); err != nil {
 		return derp.Wrap(err, location, "Validating NewsFeed", message)
 	}
 

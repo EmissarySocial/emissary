@@ -104,7 +104,7 @@ func classifyContext(context streams.Document, err error) (contextOutcome, time.
 	if err != nil {
 
 		// RULE: The 429 test comes first, and its duration is carried out rather than
-		// recomputed.  derp reads the host's Retry-After header, falling back to one hour,
+		// recomputed.  derp reads the host's Retry-After header, falling back to one minute,
 		// and never returns zero here -- so this can not spin against a throttling host.
 		if isTooMany, retryAfter := derp.IsTooManyRequests(err); isTooMany {
 			return contextOutcomeRateLimited, retryAfter

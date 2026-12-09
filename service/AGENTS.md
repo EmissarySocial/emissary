@@ -128,6 +128,12 @@ The other trap is a template one: a Go template that renders an optional header 
 
 When reading this dependency, confirm which copy you have: the module cache also holds a stale `go-simple-mail@v2.2.2+incompatible` tree under a different module path. Use `go list -m -f '{{.Dir}}' github.com/xhit/go-simple-mail/v2`.
 
+## A folder is named in an error by `folderLabel`, never by its map
+
+**Pass `folderLabel(folder)` as the detail, never the `mapof.String` itself.** A folder map contains an S3 `accessKey`, `secretKey`, and `token`, and a Git location can embed a token, so an error that attaches the map writes them into `ErrorLog` ([BUG-216](../../emissary-specs/bugs/bugboard/BUG-216-Template-Load-Errors-Carry-The-Folder-Map.md)). `folderLabel` clears the location's whole userinfo before calling `redact.URL`, because `redact.URL` keeps the username and Git hosts accept a token as the username alone (`https://TOKEN@github.com`). `TestTemplateLoad_ErrorsNameFoldersWithoutCredentials` checks the load's errors with secretcheck.
+
+**A failed Git clone still leaks its token, through gitfs's own error.** `GetFS` passes the location to gitfs with its userinfo, and gitfs quotes that URL in full when a clone fails, below any label. Moving the userinfo into `gitfs.BasicAuthenticator` closes it, and is BUG-216's open step 1.
+
 ## A template reload overwrites its libraries, and nothing may empty one
 
 `Template.loadTemplates` fills five libraries from the template folders: templates, themes, widgets, registrations, and server emails. Each load writes every definition over its live copy, and no library is ever reset. Keep it that way. A reset in one place and a refill in another fails silently whenever the refill is skipped. `ServerEmail.Refresh` emptied the email library on every config reload, while `Template.Refresh` skipped the refill whenever the template locations were unchanged, which is almost always. Registration then failed until a restart ([BUG-180](../../emissary-specs/bugs/_done/BUG-180-Config-Reload-Empties-The-Server-Email-Registry.md)). The cost of overwriting is that a definition deleted from disk stays loaded until a restart; that gap is deferred.
@@ -156,7 +162,7 @@ Two rules remain by convention. Never write through the pointer `Cached()` retur
 
 ## A Connection handed out by the Connection service must not share maps with the snapshot
 
-`Connection.Load`, and every `Load*` method built on it, clones `Data`, `Vault.Encrypted`, and `Vault.Nonces` before returning, because its callers write into them: the `edit-connection` step through the settings form, `NewOAuthClient`, `Vault.Encrypt` inside `Save`, and `StripeConnect.Connect`. Without the clone, a `Save` that fails leaves its rejected edits in the published record, and the next Domain save from that server stores them. The vault's unexported `plaintext` map is still shared, because only `model` can copy it. `Query`, `QueryAll`, `ActiveByType`, and `AllAsMap` return shared values, so treat them as read-only.
+`Connection.Load`, and every `Load*` method built on it, clones `Data` and the whole `Vault` (`Vault.Clone`) before returning, because its callers write into them: the `edit-connection` step through the settings form, `NewOAuthClient`, `Vault.Encrypt` inside `Save`, and `StripeConnect.Connect`. Without the clone, a `Save` that fails leaves its rejected edits in the published record, and the next Domain save from that server stores them. Until BUG-206 the vault's unexported `plaintext` map was left out, so a secret the provider refused reached every later request on that server and was stored by the next save; `TestConnection_FailedSaveLeavesCacheUnchanged` pins it. `Query`, `QueryAll`, `ActiveByType`, and `AllAsMap` return shared values, so treat them as read-only.
 
 **`Connection.Save` seals the vault only after `provider.Connect` runs, and must keep that order.** `Connect` can add a secret of its own: `StripeConnect` writes the webhook signing secret that Stripe returns when it creates the endpoint. Sealed first, that secret stayed in the vault's `bson:"-"` plaintext map and was never stored, so every live Stripe Connect webhook failed verification ([BUG-179](../../emissary-specs/bugs/_done/BUG-179-Stripe-Connect-Webhook-Secret-Never-Stored.md)). `MerchantAccount.Save` still seals before it connects; that path is the disabled direct-Stripe provider, and restoring it needs the same fix.
 
@@ -220,6 +226,26 @@ A Stream whose Template declares an `actor:` block federates under a WebFinger h
 
 Three rules follow. `Locator.GetWebFingerResult` tries a handle as a User first and, only when that is a not-found error, as a Stream token; a User therefore shadows a Stream with the same handle, which is why `Stream.ValidateToken` refuses a token that matches a username and `User.ValidateUsername` refuses a username that matches a Stream token, both case-insensitively, because `LoadByUsername` ignores case. `Stream.WebFinger` answers 404 for a missing Stream and for a Stream whose Template has no actor, never 400, since a well-formed request for a resource this server does not publish is RFC 7033 §4.5's not-found case, and after the fall-through every unknown handle reaches it. And a token rename changes the handle: nothing keeps token history, so the old `acct:` form stops resolving at once, while the StreamID forms (`acct:<hex>@host` and the actor id `https://host/<hex>`, which `Save` always rewrites from the id) are the durable ones. Mastodon re-verifies the new handle on its next fetch and renames the account. Existing Streams whose token already matches a username are not migrated; they stay shadowed until renamed.
 
+## Usernames are unique without regard to case, because every lookup ignores case
+
+**Every read of a username passes `option.CaseSensitive(false)`, so every check and every index that guards one must ignore case too.** The profile page, WebFinger, sign-in, and the owner sync all load a User by username without regard to case. When two live Users hold `alice` and `Alice`, each of those lookups returns the older record, so a member who renames themselves into a newer member's name takes that member's profile, `acct:` handle, and username sign-in (BUG-006020).
+
+- **`UsernameExists` serves `ValidateUsername`, `CalcNewUsername`, and the live validator.** `Registration.ValidateSigned` checks with `LoadByUsername`, which ignores case on its own.
+- **`idx_User_Username_Folded` is what arbitrates between servers** ([../queries/AGENTS.md](../queries/AGENTS.md)). The check here is a read before a write, so two servers can both pass it.
+- **`SetOwner` matches the configured owner with `strings.EqualFold`.** An exact comparison against a stored owner whose name differs in case would try to create a second owner, which `ValidateUsername` refuses, on every boot.
+- **A test of these rules needs the replica set** (`newReplicaSetSession`), because data-mock ignores collations and passes either way.
+
+## A User binds to a guest Identity only through an address a mailed link proved
+
+A guest Identity carries paid Privileges, and `Authorization.IdentityID` is what grants them to a session. `SterankoUserService.claims` binds it at sign-in and at every steranko revalidation, and `handler.WithIdentity` binds it when a session has none. Until BUG-006025 both matched the User's `EmailAddress` against the Identity collection, and a User can type any address into a settings form, so a member took over a paying guest by typing the guest's address.
+
+- **The proof is the address itself.** `User.VerifiedEmailAddress` holds the normalized address a link mailed to it proved, and `User.HasVerifiedEmail()` is TRUE only while it equals `EmailAddress`. Any change to the address voids the proof with no change detection in `Save`, and no writer of `EmailAddress` needs to know the rule. The field is outside `UserSchema`, so no form writes it, and outside `GetJSONLD`, so it federates nothing.
+- **Three links write it, through `MarkEmailVerified`:** the welcome link (`Register(..., emailProved)` is TRUE only from `GetCompleteRegistration`), a completed password reset (only when `PasswordReset.WasSentTo` the current address), and the verify-email link (`User.VerifyEmailToken`, only when the token's address is still the User's). Nothing else may call it. Existing Users hold no proof and verify through `/signin/verify-email` (Ben, 2026-12-08: no backfill).
+- **Every reset request makes a new code.** `applyNewPasswordReset` never keeps an active one, because a code kept across a change of address would be recorded as sent to an address it never reached. So an earlier reset or welcome link stops working when a later one is sent. `TestApplyNewPasswordReset_NewCodeForEachRequest` pins it.
+- **`identityID` loads the Identity only for a verified User,** and `WithIdentity` sends an unverified one to the verify page instead of `LoadOrCreate`. `TestSterankoUserService_Claims_*` pin it; the two "binds nothing" cases fail on `93a322d55`.
+- **The verify-email JWT uses the claims `VE` (UserID) and `VA` (address), never `sub`, `U`, or `I`.** steranko reads those three as a session, so a link that carried them would sign the visitor in (the BUG-303 class). The route parameter is `jwt`, so `errorHandler` reports the pattern and not the token.
+- **Identity lookups by address ignore case,** like every User lookup, through `option.CaseSensitive(false)` and `idx_Identity_EmailAddress_Folded`. Two Users may share an address (Ben, 2026-12-08), so the username is the key, and a verify request for an address mails every User that holds it.
+
 ## A Stream's token is checked when it changes, and the database refuses a duplicate
 
 `Stream.Save` runs `ValidateToken` on a token that differs from the stored copy. It runs after `Normalize`, because the schema truncates a token to 64 characters and the check must see the token as it will be stored. An unchanged token is not checked again: a Stream whose token predates these rules, such as one that matches a username, must still save, and `sort` and the sharing pushed down to children save Streams that nobody is editing. The default token, the Stream's own ID, is never checked. An import keeps the old server's tokens and fails on a conflict (Ben, 2026-11-03).
@@ -247,12 +273,12 @@ A relation is stamped on a reaction (`Like`, `Dislike`, `Announce`) and on an ob
 
 `Notification.EmailUnread` ([notification_email.go](notification_email.go)) sends a User one email listing their unread notifications. `User.NotificationEmailHours` is the span the User chose (0 means no email), and `User.NotificationEmailDate` is the watermark, in Unix milliseconds: no notification created at or before it can cause an email. `model.User.NotificationEmailWindow` is the one rule for who is owed an email.
 
-- **An existing User gets no email until they choose a span, and no upgrade is needed for that** (Ben, 2026-11-19). A record with no `notificationEmailHours` reads as 0, which is "no email". Only `NewUser` starts at 24 hours.
+- **An existing User starts at 24 hours once their record is next saved** (Ben, 2026-12-08, accepted). Every load decodes into `NewUser()`, which starts at 24, so a record with no `notificationEmailHours` reads as 24, not 0. No email goes out until a whole-record save first writes both fields.
 - **The watermark changes two ways.** `model.User.SetInt` sets it to the present when the settings form switches the span from 0 to anything else, and that save is what first writes both fields to an older record. `queries.ClaimNotificationEmail` moves it for a send, with one `$set` and never a `User.Save`. No schema declares it, so no form can write it.
 - **The claim matches the watermark that the task read.** A task whose update matches nothing lost the race, and sends nothing. A whole-record save would instead overwrite a settings edit made on another server, and would run the profile fingerprint.
 - **A hidden actor's notification is left out after the claim, not before.** If the User's rules hide every unread notification, nothing is sent and the watermark still moves, so the same rows are not asked about every hour.
 - **The emailer is the `notificationEmailer` interface,** which `DomainEmail` satisfies. The tests in [notification_email_mongo_test.go](notification_email_mongo_test.go) pass a fake and run against the local replica set, because only a real conditional update can show two servers sending one email.
-- **A record with no `notificationEmailDate` is never claimed.** That is every User who has not been saved since this shipped, and any User saved by an older server during a rolling deploy. Each reads as "no email" until they choose a span.
+- **A record with no `notificationEmailDate` is never claimed.** That is every User who has not been saved since this shipped, and any User saved by an older server during a rolling deploy. Each gets no email until a whole-record save writes the field.
 
 ## An invalid signature refuses the request, and two rules keep that refusal honest
 
@@ -566,3 +592,10 @@ A `ManualConfig` form is saved through `form.SetURLValues`, and from the release
 `isFreshDocument` therefore asks two questions: was it served from the cache, and did the fetch replace a copy the cache already held (`ascache.SeenBefore`). Use it, not `FromCache` alone, wherever "new" is the question. `FromCache` still means only that no request was made.
 
 `SeenBefore` reads the expired row, and `PurgeActivityStreamCache` deletes a row two days after it expires. So the signal lasts about three days for a post. A Following polled less often than that, which now includes every ActivityPub Following at 30 days, sees its outbox as new on each poll and may crawl once per poll. That is deliberate: one crawl a month is a refresh, not a loop. Shortening the purge window below the shortest poll interval would bring the loop back.
+
+## A transform of `content.HTML` changes only text tokens, and ends with `markdown.Sanitize`
+
+**A regex over serialized HTML cannot tell text from an attribute value.** The old `ApplyLinks` matched URLs across the whole document, so a URL in an `img src` gained an anchor whose quotes closed the attribute, and the rest of the address became attributes of their own, `onerror=` included (BUG-006022). `replace.LinkURLs` is the model: it walks the document with the `golang.org/x/net/html` tokenizer, rewrites only text outside an `<a>` or a raw-text element, and copies every tag unchanged. `ApplyLinks` then sanitizes its own output instead of relying on a later `Stream.Save`.
+
+**`Stream.Save` sanitizes a broken body but does not repair it.** The `html-emissary` format on `content.html` strips the handler and leaves the rest of the anchor as visible text. Replies saved since 2026-07-03 show that debris; replies saved before 2026-06-28, and not since, can still contain a live handler.
+

@@ -467,14 +467,6 @@ func timeoutContext(seconds int) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second)
 }
 
-// iif is a generic inline-if helper function
-func iif[T any](condition bool, trueValue T, falseValue T) T {
-	if condition {
-		return trueValue
-	}
-	return falseValue
-}
-
 // canTrace returns TRUE if zerolog is configured to allow Trace logs
 // nolint:unused
 func canTrace() bool {

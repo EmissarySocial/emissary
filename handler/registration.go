@@ -44,7 +44,7 @@ func GetRegister(ctx *steranko.Context, factory *service.Factory, session data.S
 // PostRegister accepts a registration form, and begins the sign-up process for a new User
 func PostRegister(ctx *steranko.Context, factory *service.Factory, session data.Session, readOnlyDomain *model.Domain, registration *model.Registration) error {
 
-	const location = "handler.PostPreRegister"
+	const location = "handler.PostRegister"
 
 	// Prevent obviously malicious requests
 	if err := honeypot.Validate(ctx.Request(), "firstName", "lastName", "fullName", "phoneNumber", "address1", "address2", "city", "state", "postalCode", "country"); err != nil {
@@ -115,7 +115,7 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 
 	// Register the new User
 	registrationService := factory.Registration()
-	user, err := registrationService.Register(session, factory.Group(), factory.User(), readOnlyDomain, txn)
+	user, err := registrationService.Register(session, factory.Group(), factory.User(), readOnlyDomain, txn, true)
 
 	if err != nil {
 		event := map[string]any{"eventValidatorError": "Could not register this account. Please try again."}
@@ -136,7 +136,7 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 // PostUpdateRegistration generates an echo.HandlerFunc that handles POST /register requests
 func PostUpdateRegistration(ctx *steranko.Context, factory *service.Factory, session data.Session, readOnlyDomain *model.Domain, registration *model.Registration) error {
 
-	const location = "handler.PostRegister"
+	const location = "handler.PostUpdateRegistration"
 
 	// Collect User info
 	userInfo := struct {

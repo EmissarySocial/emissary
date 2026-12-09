@@ -25,7 +25,7 @@ func DeleteStream(factory *service.Factory, session data.Session, args mapof.Any
 // which is what tells followers that the Stream is gone.
 func deleteStream(streamService streamDeleter, session data.Session, args mapof.Any) queue.Result {
 
-	const location = "consumer.DeleteStream"
+	const location = "consumer.deleteStream"
 
 	// Locate the StreamID parameter
 	token := args.GetString("streamId")

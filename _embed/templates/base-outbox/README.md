@@ -15,6 +15,8 @@ Each tab is a pair of actions:
 
 The stock tabs are General ([settings-general.html](settings-general.html)), Images ([settings-images.html](settings-images.html)), and Links ([settings-links.html](settings-links.html)). `settings-icon-delete` and `settings-image-delete` remove the avatar and banner from the Images form. The General and Images forms, and both deletes, end with `search-index`, so a profile edit reaches search.
 
+The General form shows the email address read-only, with a Change link that opens the `settings-email` modal. The address changes only there, because changing it needs the User's password: the modal's form carries a `confirm_password` field, `require-password` with `method: "post"` checks it before `save` runs, and `refresh-page` then redraws the General form, which listens for `refreshPage`. The field is a `readOnly` element in a `layout-horizontal` row, with the Change link beside it in an `html` element of its own, because the layout marks a field's description `aria-hidden`. The `verified:{{.HasVerifiedEmail}}` option drives the status: the General form shows only a "Not verified" line, which offers the verify-email page at `/signin/verify-email`, and the modal shows the status either way. A `readOnly` element is never written, so an `emailAddress` posted to the General form changes nothing. A User's session binds to a guest Identity, and so to the purchases and memberships on that address, only once the address is verified (BUG-006025). An outbox that overrides `settings-general-form` keeps its own email field until it adopts this split.
+
 ## Customizing the tabs in an outbox
 
 Inheritance works by name, so an outbox overrides exactly what it defines:

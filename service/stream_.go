@@ -176,7 +176,7 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 		// NOT pre-validate, because Validate rejects any value that would be rewritten --
 		// and freshly-rendered article HTML is always rewritten by the "html" sanitizer.
 		if err := service.Save(session, &stream, "Created by Startup"); err != nil {
-			return derp.Wrap(err, location, "Saving startup stream", stream)
+			return derp.Wrap(err, location, "Saving startup stream", stream.Token.Value())
 		}
 
 		created[stream.Token.Value()] = stream
@@ -574,7 +574,7 @@ func (service *Stream) DeleteMany(session data.Session, criteria exp.Expression,
 
 	for stream := model.NewStream(); it.Next(&stream); stream = model.NewStream() {
 		if err := service.Delete(session, &stream, note); err != nil {
-			return derp.Wrap(err, location, "Deleting stream", stream)
+			return derp.Wrap(err, location, "Deleting stream", stream.StreamID.Hex())
 		}
 	}
 
@@ -588,7 +588,7 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 
 	// Delete this Stream
 	if err := service.collection(session).Delete(stream, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Stream from database", stream, note)
+		return derp.Wrap(err, location, "Deleting Stream from database", stream.StreamID.Hex(), note)
 	}
 
 	// RULE: Tell followers and syndication targets who received this Stream that it is gone,
@@ -705,7 +705,7 @@ func (service *Stream) SaveWithoutOutbox(session data.Session, stream *model.Str
 // save adds/updates a Stream in the database, and queues its outbox task as the mode asks
 func (service *Stream) save(session data.Session, stream *model.Stream, note string, mode outboxMode) error {
 
-	const location = "service.Stream.Save"
+	const location = "service.Stream.save"
 
 	// NILCHECK: Service cannot be nil
 	if service == nil {
@@ -1002,7 +1002,7 @@ func (service *Stream) RangeByParentIDs(session data.Session, parentID primitive
 // RangeByPrivileges iterates over every Stream that grants a role to any of the provided Privileges
 func (service *Stream) RangeByPrivileges(session data.Session, privileges ...primitive.ObjectID) (iter.Seq[model.Stream], error) {
 
-	const location = "service.Stream.RangeByPrivilege"
+	const location = "service.Stream.RangeByPrivileges"
 
 	// RULE: PrivilegeID is required
 	if len(privileges) == 0 {
@@ -1247,7 +1247,7 @@ func (service *Stream) LoadNavigationByID(session data.Session, streamID primiti
 // LoadPrevSibling loads the child ranked just before the provided rank, wrapping around to the last
 func (service *Stream) LoadPrevSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
-	const location = "service.stream.LoadPreviousSibling"
+	const location = "service.Stream.LoadPrevSibling"
 
 	if rank == 0 {
 		return service.LoadLastSibling(session, parentID, result)
@@ -1276,7 +1276,7 @@ func (service *Stream) LoadLastSibling(session data.Session, parentID primitive.
 // LoadNextSibling loads the child ranked just after the provided rank, wrapping around to the first
 func (service *Stream) LoadNextSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
-	const location = "service.stream.LoadNextSibling"
+	const location = "service.Stream.LoadNextSibling"
 
 	criteria := exp.Equal("parentId", parentID).AndGreaterThan("rank", rank)
 
@@ -1301,7 +1301,7 @@ func (service *Stream) LoadFirstSibling(session data.Session, parentID primitive
 // LoadWithOptions loads the first Stream that matches the provided criteria and query options
 func (service *Stream) LoadWithOptions(session data.Session, criteria exp.Expression, result *model.Stream, options ...option.Option) error {
 
-	const location = "service.stream.LoadWithOptions"
+	const location = "service.Stream.LoadWithOptions"
 
 	it, err := service.List(session, criteria, options...)
 
@@ -1383,12 +1383,12 @@ func (service *Stream) SetLocationChild(template *model.Template, stream *model.
 	parentTemplate, err := service.templateService.Load(parent.TemplateID)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Invalid Parent Template", parent)
+		return derp.Wrap(err, location, "Invalid Parent Template", parent.StreamID.Hex(), parent.TemplateID)
 	}
 
 	// RULE: Template must be allowed in the Parent
 	if !template.CanBeContainedBy(parentTemplate.TemplateRole) {
-		return derp.BadRequest(location, "Template cannot be contained by parent", template, parent)
+		return derp.BadRequest(location, "Template cannot be contained by parent", template.TemplateID, parentTemplate.TemplateRole, parent.StreamID.Hex())
 	}
 
 	// Set values in the Stream
@@ -1977,7 +1977,7 @@ func (service *Stream) applyHashtagLinks(template *model.Template, stream *model
 // NotifyInReplyTo sends an SSE notification to any stream that is referenced in the "inReplyTo" field of a Stream
 func (service *Stream) NotifyInReplyTo(session data.Session, inReplyTo string) {
 
-	const location = "service.Stream.notifyInReplyTo"
+	const location = "service.Stream.NotifyInReplyTo"
 
 	// If this is not a reply, then skip
 	if inReplyTo == "" {
@@ -2030,7 +2030,7 @@ func (service *Stream) MoveByUserID(session data.Session, userID primitive.Objec
 	for stream := range streams {
 
 		if err := service.Move(session, &stream, movedTo); err != nil {
-			return derp.Wrap(err, location, "Moving Stream", stream)
+			return derp.Wrap(err, location, "Moving Stream", stream.StreamID.Hex())
 		}
 	}
 

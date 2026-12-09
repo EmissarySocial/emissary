@@ -670,7 +670,7 @@ func TestStepEditAttachments_UploadOverTheMaximumStoresNothing(t *testing.T) {
 
 	require.NotNil(t, result.Error)
 	require.True(t, result.Halt)
-	require.True(t, derp.IsValidationError(result.Error))
+	require.True(t, derp.IsValidation(result.Error))
 	require.Equal(t, "At most 3 files are allowed", derp.Message(result.Error))
 	require.Empty(t, html)
 	require.Len(t, fixture.photos(t), 2)
@@ -701,7 +701,7 @@ func TestStepEditAttachments_SaveBelowTheMinimumIsRefused(t *testing.T) {
 
 	require.NotNil(t, result.Error)
 	require.True(t, result.Halt)
-	require.True(t, derp.IsValidationError(result.Error))
+	require.True(t, derp.IsValidation(result.Error))
 	require.Equal(t, "At least 1 file is required", derp.Message(result.Error))
 	require.Empty(t, html)
 	require.Equal(t, 0, fixture.storedFiles(t))
@@ -755,7 +755,7 @@ func TestStepEditAttachments_UploadOverAFullCategoryIsRefused(t *testing.T) {
 	result, _ := fixture.post(photoEdit(1, 2), fixture.multipartRequest(t, "", nil, png("a.png")))
 
 	require.NotNil(t, result.Error)
-	require.True(t, derp.IsValidationError(result.Error))
+	require.True(t, derp.IsValidation(result.Error))
 	require.Equal(t, "At most 2 files are allowed", derp.Message(result.Error))
 	require.Equal(t, 3, fixture.photoCount(t))
 	require.Equal(t, 0, fixture.storedFiles(t))
@@ -865,7 +865,7 @@ func TestStepEditAttachments_LimitSave(t *testing.T) {
 		t.Helper()
 
 		gotFiles, gotStaged, err := photoEdit(minimum, maximum).limitSave(existing, files, stagedFiles)
-		require.True(t, derp.IsValidationError(err), name)
+		require.True(t, derp.IsValidation(err), name)
 		require.Equal(t, minimumMessage(minimum), derp.Message(err), name)
 		require.Nil(t, gotFiles, name)
 		require.Nil(t, gotStaged, name)
@@ -897,7 +897,7 @@ func TestStepEditAttachments_LimitChange(t *testing.T) {
 		t.Helper()
 
 		err := photoEdit(0, maximum).limitChange(existing, adding)
-		require.True(t, derp.IsValidationError(err), name)
+		require.True(t, derp.IsValidation(err), name)
 		require.Equal(t, maximumMessage(maximum), derp.Message(err), name)
 	}
 
@@ -1139,7 +1139,7 @@ func TestStepEditAttachments_AdoptionCountsAgainstTheMaximum(t *testing.T) {
 
 	require.NotNil(t, result.Error)
 	require.True(t, result.Halt)
-	require.True(t, derp.IsValidationError(result.Error))
+	require.True(t, derp.IsValidation(result.Error))
 	require.Equal(t, "At most 3 files are allowed", derp.Message(result.Error))
 	require.Empty(t, html)
 	require.Len(t, fixture.photos(t), 2)

@@ -1,0 +1,7 @@
+# Verify Email
+
+Carries a signed link that proves a User owns their current email address. `DomainEmail.SendVerifyEmail` (service/domainEmail.go) is reached through `User.SendVerifyEmail` (service/user_verifyEmail.go), which mints a JWT naming the User and the normalized address, good for 24 hours. The one trigger is the verify-email page at `/signin/verify-email` (handler/verifyEmail.go), which a User reaches from the Email card of their profile settings or from `/@guest` while their address is unverified. The button links to `{{.Domain_URL}}/signin/verify-email/{{.Token}}`, where `User.VerifyEmailToken` sets `VerifiedEmailAddress` only if the User's address is still the one the link was mailed to.
+
+The body names the account's **username** as well as the address, because several Users may share one address and the mailbox owner must see which account is asking (BUG-006025). A verified address is what lets a User's session bind to a guest Identity with the same address, so the link grants that Identity's purchases and memberships to the account it names.
+
+[email.hjson](email.hjson) declares the `user-verify-email` emailId, the `User` model guard, and the to/subject templates; [body.html](body.html) is a Go html/template rendered by `ServerEmail.Send` (service/serverEmail.go). The data map provides `UserID`, `Username`, `Name`, `Email`, `Token`, plus `Domain_Owner`, `Domain_URL`, `Domain_Name`, and `Domain_Icon`.

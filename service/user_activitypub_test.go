@@ -7,7 +7,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/EmissarySocial/emissary/tools/set"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
@@ -113,8 +113,8 @@ func TestUser_ApplySocialRules(t *testing.T) {
 
 		// BUG-260: the report once carried the whole User, and derp-mongo stores its BSON fields
 		reporter := &capturingReporter{}
-		derp.SetPlugins(reporter)
-		t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+		derp.SetReporters(reporter)
+		t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 		service := newSocialUserService(t, `{
 			model: User

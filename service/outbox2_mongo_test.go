@@ -233,7 +233,7 @@ func TestOutbox2_PagingSummary(t *testing.T) {
 	for _, pageSize := range []int{0, -1} {
 		_, _, err := test.service.PagingSummary(test.session, model.ActorTypeUser, userID, anonymous, "", pageSize)
 		require.Error(t, err)
-		require.True(t, derp.IsInternalServerError(err))
+		require.True(t, derp.IsInternal(err))
 	}
 }
 

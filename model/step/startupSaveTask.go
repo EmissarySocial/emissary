@@ -18,7 +18,7 @@ func NewStartupSaveTask(stepInfo mapof.Any) (StartupSaveTask, error) {
 	const location = "model.step.NewStartupSaveTask"
 
 	// Validate the step configuration
-	if _, err := schema.New(StepStartupSaveTaskSchema()).Validate(stepInfo); err != nil {
+	if err := schema.New(StepStartupSaveTaskSchema()).Validate(stepInfo); err != nil {
 		return StartupSaveTask{}, derp.Wrap(err, location, "Invalid step configuration", stepInfo)
 	}
 

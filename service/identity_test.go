@@ -553,7 +553,7 @@ func TestSendGuestCode_ErrorCarriesNoCode(t *testing.T) {
 		// No SMTP connection is configured, so the send fails
 		err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, address)
 		requireNoCode(t, err)
-		require.Equal(t, "service.DomainEmail.Send", derp.Location(derp.RootCause(err)))
+		require.Equal(t, "service.DomainEmail.Send", derp.Location(derp.Unwrap(err)))
 	})
 
 	t.Run("a code that cannot be signed", func(t *testing.T) {
@@ -566,7 +566,7 @@ func TestSendGuestCode_ErrorCarriesNoCode(t *testing.T) {
 
 		err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, address)
 		requireNoCode(t, err)
-		require.Equal(t, unreachableServerLocation, derp.Location(derp.RootCause(err)))
+		require.Equal(t, unreachableServerLocation, derp.Location(derp.Unwrap(err)))
 	})
 }
 

@@ -27,6 +27,20 @@ func Identity(ctx context.Context, database *mongo.Database) error {
 			Options: options.Index().SetSparse(true),
 		},
 
+		// idx_Identity_EmailAddress_Folded serves the case-insensitive lookups by email address.
+		// Its collation must match data-mongo's CaseSensitive(false), or no lookup can use it (BUG-006025)
+		"idx_Identity_EmailAddress_Folded": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "emailAddress", Value: 1},
+			},
+			Options: options.Index().
+				SetSparse(true).
+				SetCollation(&options.Collation{
+					Locale:   "en",
+					Strength: 2,
+				}),
+		},
+
 		"idx_Identity_WebfingerUsername": mongo.IndexModel{
 			Keys: bson.D{
 				{Key: "webfingerUsername", Value: 1},

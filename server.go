@@ -12,12 +12,10 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
-	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +37,7 @@ import (
 	"github.com/benpate/form/widget"
 	"github.com/benpate/hannibal"
 	"github.com/benpate/hannibal/sigs"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/slice"
 	tootecho "github.com/benpate/toot-echo"
@@ -76,7 +75,7 @@ func main() {
 	fmt.Println("")
 
 	// Derp configuration (rewritten once we have a shared database)
-	derp.SetPlugins(derpconsole.New())
+	derp.SetReporters(derpconsole.New())
 
 	// Troubleshoot / Error Reporting
 	spew.Config.DisableMethods = true
@@ -232,7 +231,6 @@ func makeSetupRoutes(factory *server.SetupFactory, e *echo.Echo) {
 
 	// Setup Routes
 	e.GET("/", handler.SetupPageGet(factory, setupTemplates, "index.html"))
-	e.GET("/config", handler.SetupGetConfig(factory))
 	e.GET("/server", handler.SetupPageGet(factory, setupTemplates, "server.html"))
 	e.POST("/server", handler.SetupServerPost(factory))
 	e.GET("/server/:section", handler.SetupServerGet(factory))
@@ -241,7 +239,6 @@ func makeSetupRoutes(factory *server.SetupFactory, e *echo.Echo) {
 	e.GET("/domains/:domain", handler.SetupDomainGet(factory))
 	e.POST("/domains/:domain", handler.SetupDomainPost(factory))
 	e.DELETE("/domains/:domain", handler.SetupDomainDelete(factory))
-	e.POST("/domains/:domain/signin", handler.SetupDomainSigninPost(factory))
 	e.GET("/domains/:domain/users", handler.SetupDomainUsersGet(factory, setupTemplates))
 	e.POST("/domains/:domain/users", handler.SetupDomainUserPost(factory, setupTemplates))
 	e.POST("/domains/:domain/users/:user/invite", handler.SetupDomainUserInvite(factory, setupTemplates))
@@ -467,6 +464,11 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/signin/reset-code", handler.WithFactory(factory, handler.GetResetCode))
 	e.HEAD("/signin/reset-code", handler.WithFactory(factory, handler.GetResetCode))
 	e.POST("/signin/reset-code", handler.WithFactory(factory, handler.PostResetCode))
+	e.GET("/signin/verify-email", handler.WithFactory(factory, handler.GetVerifyEmail))
+	e.HEAD("/signin/verify-email", handler.WithFactory(factory, handler.GetVerifyEmail))
+	e.POST("/signin/verify-email", handler.WithFactory(factory, handler.PostVerifyEmail))
+	e.GET("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
+	e.HEAD("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
 	e.GET("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.HEAD("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.POST("/signout", handler.WithFactory(factory, handler.PostSignOut))
@@ -1079,7 +1081,7 @@ func errorHandler(err error, ctx echo.Context) {
 				// RULE: redact before reporting. derp stores details verbatim, and this
 				// report reaches the console AND the durable ErrorLog collection, so a raw
 				// header block publishes the caller's session cookie and bearer token.
-				derp.RedactHeader(request.Header),
+				redact.Header(request.Header),
 			),
 		)
 	}
@@ -1110,7 +1112,12 @@ func errorHandler(err error, ctx echo.Context) {
 // reportedURL returns the request URL for an error report or log line, with every query
 // value and every credential in the path redacted
 func reportedURL(ctx echo.Context) string {
-	return uri.PrependProtocol(ctx.Request().Host) + reportedPath(ctx) + reportedQuery(ctx.Request().URL.Query())
+
+	// The path is replaced before redact.URL sees it, because redact.URL keeps a path as it is
+	request := ctx.Request()
+	value := url.URL{Path: reportedPath(ctx), RawQuery: request.URL.RawQuery}
+
+	return uri.PrependProtocol(request.Host) + redact.URL(&value)
 }
 
 // apiErrorMessage returns the text an API client is shown for an error: the original message for a
@@ -1159,23 +1166,6 @@ func reportedPath(ctx echo.Context) string {
 	}
 
 	return ctx.Request().URL.Path
-}
-
-// reportedQuery returns the names of the query parameters, each with its value redacted
-func reportedQuery(query url.Values) string {
-
-	if len(query) == 0 {
-		return ""
-	}
-
-	// RULE: Report which parameters arrived, never what they held, because any of them can be a token
-	names := slices.Sorted(maps.Keys(query))
-
-	for index, name := range names {
-		names[index] = url.QueryEscape(name) + "=" + derp.RedactedValue
-	}
-
-	return "?" + strings.Join(names, "&")
 }
 
 // isCredentialParam returns TRUE if a route's path parameter carries a credential

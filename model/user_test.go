@@ -274,3 +274,61 @@ func TestUser_PrimaryStaysOutOfTheActor(t *testing.T) {
 
 	require.Equal(t, before, after)
 }
+
+// TestUser_HasVerifiedEmail pins the one rule that binds a User to a guest Identity: the proved
+// address must be the current address, compared without regard to case or whitespace (BUG-006025)
+func TestUser_HasVerifiedEmail(t *testing.T) {
+
+	tests := []struct {
+		name     string
+		email    string
+		verified string
+		expected bool
+	}{
+		{"never verified", "alice@example.com", "", false},
+		{"verified the same address", "alice@example.com", "alice@example.com", true},
+		{"verified in another case", "Alice@Example.com", "alice@example.com", true},
+		{"verified with whitespace", " alice@example.com ", "alice@example.com", true},
+		{"address changed since", "mallory@example.com", "alice@example.com", false},
+		{"no address at all", "", "", false},
+		{"verified but address removed", "", "alice@example.com", false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			user := NewUser()
+			user.EmailAddress = test.email
+			user.VerifiedEmailAddress = test.verified
+			require.Equal(t, test.expected, user.HasVerifiedEmail())
+		})
+	}
+}
+
+// TestUser_MarkEmailVerified pins that the proof is the normalized current address, so a later
+// change of address voids it with no change detection anywhere
+func TestUser_MarkEmailVerified(t *testing.T) {
+
+	user := NewUser()
+	user.EmailAddress = " Alice@Example.com "
+	user.MarkEmailVerified()
+
+	require.Equal(t, "alice@example.com", user.VerifiedEmailAddress)
+	require.True(t, user.HasVerifiedEmail())
+
+	// Changing the address voids the proof
+	user.EmailAddress = "mallory@example.com"
+	require.False(t, user.HasVerifiedEmail())
+}
+
+// TestUser_VerifiedEmailAddress_NoFormCanWrite pins that the proof is outside UserSchema, so no
+// settings form, set-data step, or import can write it
+func TestUser_VerifiedEmailAddress_NoFormCanWrite(t *testing.T) {
+
+	s := schema.New(UserSchema())
+	user := NewUser()
+	user.EmailAddress = "alice@example.com"
+
+	require.Error(t, s.Set(&user, "verifiedEmailAddress", "alice@example.com"))
+	require.Equal(t, "", user.VerifiedEmailAddress)
+	require.False(t, user.HasVerifiedEmail())
+}

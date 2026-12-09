@@ -96,7 +96,7 @@ func (service *CollectionItem) Save(session data.Session, collectionItem *model.
 	const location = "service.CollectionItem.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(collectionItem); err != nil {
+	if err := service.Schema().Validate(collectionItem); err != nil {
 		return derp.Wrap(err, location, "Validating CollectionItem", collectionItem)
 	}
 

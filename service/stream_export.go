@@ -37,7 +37,7 @@ func (service *Stream) ExportDocument(session data.Session, userID primitive.Obj
 	result, err := json.Marshal(stream)
 
 	if err != nil {
-		return "", derp.Wrap(err, location, "Marshaling Stream", stream)
+		return "", derp.Wrap(err, location, "Marshaling Stream", streamID.Hex())
 	}
 
 	// Success

@@ -89,7 +89,7 @@ func (service *ImportItem) Save(session data.Session, item *model.ImportItem, no
 	const location = "service.ImportItem.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(item); err != nil {
+	if err := service.Schema().Validate(item); err != nil {
 		return derp.Wrap(err, location, "Validating ImportItem", item)
 	}
 

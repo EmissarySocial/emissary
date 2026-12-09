@@ -26,7 +26,7 @@ func NewGeocodeAutocomplete(connectionService *Connection, hostname string) Geoc
 // Search retrieves all values matching the query parameter, as returned by the available search service.
 func (service GeocodeAutocomplete) Search(session data.Session, query string, bias geo.Point) (sliceof.Object[geo.Address], error) {
 
-	const location = "service.GeocodeAutocomplete.GeocodeAutocomplete"
+	const location = "service.GeocodeAutocomplete.GeocodeAutocomplete.Search"
 
 	geocoder := service.getGeocoder(session)
 	result, err := geocoder.AutocompleteAddress(query, bias)

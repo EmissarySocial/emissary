@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/schema"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -68,7 +69,7 @@ func (w Conversations) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.Conversations.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.Conversations.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!

@@ -145,7 +145,7 @@ func checkStatus(response *http.Response, location string) error {
 	// code and the Retry-After it arrived with, so requeue waits the time the origin asked for
 	// instead of filing a permanent failure -- which is what every other 4xx below becomes.
 	if response.StatusCode == http.StatusTooManyRequests {
-		return derp.Wrap(derp.NewHTTPError(response.Request, response), location, "Source is rate limiting requests")
+		return derp.TooManyRequests(location, "Source is rate limiting requests", derp.WithRetryAfter(derp.ParseRetryAfter(response.Header)))
 	}
 
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {

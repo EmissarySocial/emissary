@@ -116,7 +116,7 @@ func (service *Theme) GetTheme(themeID string) model.Theme {
 // Add parses a theme definition into the prep area, under the provided themeID
 func (service *Theme) Add(themeID string, filesystem fs.FS, definition []byte) error {
 
-	const location = "service.Theme.loadModel"
+	const location = "service.Theme.Add"
 
 	log.Debug().Msg("Theme Service: adding theme: " + themeID)
 

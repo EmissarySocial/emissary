@@ -8,14 +8,16 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// init registers the handlers for inbound Undo/Follow and Delete/Follow activities
+// init registers the handler for inbound Undo/Follow activities
 func init() {
+
+	// RULE: Only an Undo takes back a Follow. A Delete may arrive unsigned, so its actor is
+	// unverified, and a Delete/Follow would let anyone remove any follower (BUG-006021)
 	inboxRouter.Add(vocab.ActivityTypeUndo, vocab.ActivityTypeFollow, undoFollow)
-	inboxRouter.Add(vocab.ActivityTypeDelete, vocab.ActivityTypeFollow, undoFollow)
 }
 
-// undoFollow handles "Undo/Follow" and "Delete/Follow" activitites, which means
-// that this code is called when a remote user unfollows an actor on this server.
+// undoFollow handles an inbound "Undo/Follow" activity, which a remote user sends
+// to unfollow the site search actor.
 func undoFollow(context Context, activity streams.Document) error {
 
 	const location = "handler.activitypub_domain.undoFollow"

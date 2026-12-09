@@ -53,8 +53,8 @@ func TestEmbeddedTemplates_OptionTemplates(t *testing.T) {
 		}
 	}
 
-	// The ten shipped option templates, so that a walker that finds nothing cannot pass
-	require.Equal(t, 10, rendered)
+	// The eleven shipped option templates, so that a walker that finds nothing cannot pass
+	require.Equal(t, 11, rendered)
 }
 
 // TestEmbeddedForms_NoOtherOptionTemplates requires that forms rendered against something other

@@ -16,7 +16,7 @@ import (
 // header, and returns the model.Authorization it carries
 func Authorizer(serverFactory *server.Factory) toot.Authorizer[model.Authorization] {
 
-	const location = "handler.mastodon.Authorizater"
+	const location = "handler.mastodon.Authorizer"
 
 	return func(request *http.Request) (model.Authorization, error) {
 

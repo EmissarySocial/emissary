@@ -243,6 +243,11 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 		return derp.Wrap(err, location, "Setting password")
 	}
 
+	// RULE: Following a link mailed to the current address proves the User owns it (BUG-006025)
+	if user.PasswordReset.WasSentTo(user.EmailAddress) {
+		user.MarkEmailVerified()
+	}
+
 	// RULE: Reset codes are single-use.  Clear the code so this link cannot be replayed.
 	user.PasswordReset = model.PasswordReset{}
 

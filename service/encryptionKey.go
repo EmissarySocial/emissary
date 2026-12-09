@@ -96,7 +96,7 @@ func (service *EncryptionKey) Save(session data.Session, encryptionKey *model.En
 
 	// RULE: A key must name its owner and its algorithm, or no lookup finds it again.  The
 	// validation error names the property that failed, and never the key.
-	if _, err := schema.New(model.EncryptionKeySchema()).Validate(encryptionKey); err != nil {
+	if err := schema.New(model.EncryptionKeySchema()).Validate(encryptionKey); err != nil {
 		return derp.Wrap(err, location, "Validating EncryptionKey", encryptionKey.EncryptionKeyID)
 	}
 
@@ -237,7 +237,7 @@ func (service *EncryptionKey) DeleteByParentID(session data.Session, parentID pr
 // GetPublicKey returns the RSA public key half of the provided EncryptionKey
 func (service *EncryptionKey) GetPublicKey(encryptionKey *model.EncryptionKey) (*rsa.PublicKey, error) {
 
-	const location = "service.EncryptionKey.PublicKey"
+	const location = "service.EncryptionKey.GetPublicKey"
 
 	privateKey, err := service.GetPrivateKey(encryptionKey)
 
