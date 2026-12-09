@@ -27,6 +27,32 @@ func fakeTransaction(commitErr error) func(context.Context, data.TransactionCall
 	}
 }
 
+// TestImportLoadResult_MissingImportEndsQuietly confirms a task whose Import was undone succeeds, and is not retried
+func TestImportLoadResult_MissingImportEndsQuietly(t *testing.T) {
+
+	missing := derp.Wrap(derp.NotFound("test", "No Import"), "service.Import.Load", "Loading Import")
+
+	result := importLoadResult(missing, "5e5e5e5e5e5e5e5e5e5e5e5e")
+
+	require.Equal(t, queue.ResultStatusSuccess, result.Status)
+	require.Nil(t, result.Error)
+}
+
+// TestImportLoadResult_OtherFailuresAreRetried confirms a database failure is still retried and reported
+func TestImportLoadResult_OtherFailuresAreRetried(t *testing.T) {
+
+	for _, failure := range []error{
+		derp.Internal("test", "Database is unreachable"),
+		derp.BadRequest("test", "Import token must be a valid ObjectID"),
+	} {
+		result := importLoadResult(failure, "5e5e5e5e5e5e5e5e5e5e5e5e")
+
+		require.Equal(t, queue.ResultStatusError, result.Status)
+		require.Error(t, result.Error)
+		require.Equal(t, "consumer.importLoadResult", derp.Location(result.Error))
+	}
+}
+
 // TestWithTransactionResult_FailureStaysAFailure confirms a permanent failure is not retried
 func TestWithTransactionResult_FailureStaysAFailure(t *testing.T) {
 
