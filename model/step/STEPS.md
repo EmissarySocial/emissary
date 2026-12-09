@@ -1092,6 +1092,7 @@ Interposes a password-confirmation dialog before a sensitive action. The `title`
 | submit | Label on the confirm button. Defaults to `Confirm`. Max 32 characters |
 | submitClass | CSS class on the confirm button. Defaults to `warning` |
 | cancel | Label on the cancel button. Defaults to `Cancel`. Max 32 characters |
+| method | `get`, `post`, or `both`. Defaults to `both`. With `post`, the step draws no dialog and checks the `confirm_password` field that the form before it posted |
 
 <br>
 
@@ -1105,6 +1106,8 @@ Interposes a password-confirmation dialog before a sensitive action. The `title`
 	submit: "Verify"
 }
 ```
+
+A form that asks for the password itself puts `require-password` after its `edit` step with `method: "post"`, and gives the form a `{type:"password", path:"confirm_password"}` field; the step then runs only on the POST, and halts it when the password is wrong.
 
 ---
 

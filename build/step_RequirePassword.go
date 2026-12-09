@@ -18,10 +18,16 @@ type StepRequirePassword struct {
 	Submit      string
 	SubmitClass string
 	Cancel      string
+	Method      string
 }
 
 // Get renders this step during a GET request. Implements the Step interface.
 func (step StepRequirePassword) Get(builder Builder, _ io.Writer) PipelineBehavior {
+
+	// A post-only step draws no dialog, because the form before it carries its own confirm_password field
+	if step.Method == "post" {
+		return nil
+	}
 
 	b := html.New()
 
@@ -70,6 +76,10 @@ func (step StepRequirePassword) Get(builder Builder, _ io.Writer) PipelineBehavi
 
 // Post checks the password that the signed-in User typed into the form
 func (step StepRequirePassword) Post(builder Builder, writer io.Writer) PipelineBehavior {
+
+	if step.Method == "get" {
+		return nil
+	}
 
 	// RULE: Require authentication to publish content
 	if !builder.IsAuthenticated() {
