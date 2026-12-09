@@ -23,6 +23,7 @@ func hashtagNote() map[string]any {
 func TestObject_KeepsTagsOfWrappedPost(t *testing.T) {
 
 	wrapper := streams.NewDocument(map[string]any{
+		"id":     "https://example.com/activities/1",
 		"type":   "Create",
 		"actor":  "https://example.com/users/alice",
 		"object": hashtagNote(),

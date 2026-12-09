@@ -22,10 +22,9 @@ func FollowingSchema() schema.Element {
 			"behavior":      schema.String{Enum: []string{FollowingBehaviorPosts, FollowingBehaviorPostsAndReplies}, Default: FollowingBehaviorPostsAndReplies, Required: true},
 			"isPublic":      schema.Boolean{Default: null.NewBool(false)},
 			"method":        schema.String{Enum: []string{FollowingMethodPoll, FollowingMethodActivityPub}},
-			"status":        schema.String{Enum: []string{FollowingStatusNew, FollowingStatusLoading, FollowingStatusImportPending, FollowingStatusSuccess, FollowingStatusFailure, FollowingStatusPaused, FollowingStatusGone}},
+			"status":        schema.String{Enum: []string{FollowingStatusNew, FollowingStatusLoading, FollowingStatusImportPending, FollowingStatusSuccess, FollowingStatusFailure, FollowingStatusPaused, FollowingStatusGone, FollowingStatusBlocked, FollowingStatusDoResume}},
 			"statusMessage": schema.String{Format: "text", MaxLength: 1024},
 			"lastPolled":    schema.Integer{Minimum: null.NewInt64(0), BitSize: 64},
-			"pollDuration":  schema.Integer{Minimum: null.NewInt64(1)},
 			"purgeDuration": schema.Integer{Minimum: null.NewInt64(0)},
 			"nextPoll":      schema.Integer{Minimum: null.NewInt64(0), BitSize: 64},
 			"errorCount":    schema.Integer{Minimum: null.NewInt64(0)},
@@ -80,9 +79,6 @@ func (following *Following) GetPointer(name string) (any, bool) {
 
 	case "lastPolled":
 		return &following.LastPolled, true
-
-	case "pollDuration":
-		return &following.PollDuration, true
 
 	case "purgeDuration":
 		return &following.PurgeDuration, true

@@ -51,7 +51,7 @@ func inbox_MoveAny(context Context, document streams.Document) error {
 // local User account.  To do this, we must first have an active Import record
 func moveLocalUser(context Context, document streams.Document, userID primitive.ObjectID) error {
 
-	const location = "activitypub_user.Inbox.Move.LocalUser"
+	const location = "activitypub_user.Inbox.Move.moveLocalUser"
 
 	// Locate the User from the database
 	userService := context.factory.User()

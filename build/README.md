@@ -23,6 +23,7 @@ Common                                    request · session · factory · autho
 │    ├── Navigation
 │    ├── Notifications
 │    ├── Outbox
+│    ├── Relay                            admin relays; owner-only
 │    ├── Rule
 │    ├── SearchTag
 │    ├── Settings

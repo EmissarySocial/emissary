@@ -1,0 +1,43 @@
+<!-- A relay from the catalog, which can be switched on and off but not edited; the switch follows from template.hjson. -->
+<h1>{{icon "broadcast"}} {{.InboxHost}}</h1>
+
+<table class="table">
+	{{- with .WebsiteURL }}
+		<tr>
+			<td class="nowrap">Website</td>
+			<td><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></td>
+		</tr>
+	{{- end }}
+	<tr>
+		<td class="nowrap">Inbox</td>
+		<td>{{.InboxURL}}</td>
+	</tr>
+	<tr>
+		<td class="nowrap">Registration</td>
+		<td>{{.PolicyLabel}}</td>
+	</tr>
+	{{- if ne "" .Location }}
+		<tr>
+			<td class="nowrap">Location</td>
+			<td>{{.Location}}</td>
+		</tr>
+	{{- end }}
+	{{- if ne "" .Focus }}
+		<tr>
+			<td class="nowrap">Focus</td>
+			<td>{{.Focus}}</td>
+		</tr>
+	{{- end }}
+	<!--tr>
+		<td class="nowrap">Servers</td>
+		<td>{{.Sites}}</td>
+	</tr-->
+	{{- if ne "" .Software }}
+		<tr>
+			<td class="nowrap">Software</td>
+			<td>{{.Software}}</td>
+		</tr>
+	{{- end }}
+
+	{{- template "state" . -}}
+</table>

@@ -51,6 +51,7 @@ type Factory interface {
 	Provider() *service.Provider
 	PushSubscription() *service.PushSubscription
 	Registration() *service.Registration
+	Relay() *service.Relay
 	Response() *service.Response
 	Rule() *service.Rule
 	SearchResult() *service.SearchResult

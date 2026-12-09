@@ -48,6 +48,11 @@ func (service *Following) Unfollow(session data.Session, userID primitive.Object
 // synchronously inside the deleting transaction; the actual send happens post-commit.
 func (service *Following) Disconnect(session data.Session, following *model.Following) {
 
+	// RULE: Block sent the Undo when it marked this Following BLOCKED, so deleting it owes nothing
+	if following.Status == model.FollowingStatusBlocked {
+		return
+	}
+
 	switch following.Method {
 
 	case model.FollowingMethodActivityPub:

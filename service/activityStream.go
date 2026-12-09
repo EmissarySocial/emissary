@@ -9,6 +9,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
+	"github.com/EmissarySocial/emissary/tools/asattribution"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/EmissarySocial/emissary/tools/ascacherules"
 	"github.com/EmissarySocial/emissary/tools/ashash"
@@ -152,11 +153,17 @@ func (service *ActivityStream) Client(actorType string, actorID primitive.Object
 	// including the cache at rest -- only ever sees server-generated values in this namespace
 	sanitizerClient := assanitizer.New(tagspubClient, model.NamespaceEmissary)
 
-	// Enforce opinionated data formats
-	normalizerClient := asnormalizer.New(sanitizerClient)
+	// EXPERIMENT (staging only, BUG-006029): the normalizer is out of the stack, to learn
+	// whether the cache can hold documents as they are served. Restore these two lines, and
+	// purge the Document cache, to end the experiment.
+	// // Enforce opinionated data formats
+	// normalizerClient := asnormalizer.New(sanitizerClient)
+
+	// RULE: A host attributes a post only to its own actors
+	attributionClient := asattribution.New(sanitizerClient)
 
 	// Apply custom caching rules to documents
-	cacheRulesClient := ascacherules.New(normalizerClient)
+	cacheRulesClient := ascacherules.New(attributionClient)
 
 	// Cache data in UWU DB
 	cacheClient := ascache.New(
@@ -370,29 +377,6 @@ func (service *ActivityStream) QueryReplies(ctx context.Context, inReplyTo strin
 	return service.queryByRelation(ctx, "Reply", inReplyTo, "after", 0, done)
 }
 
-// QueryRepliesAfterDate returns a slice of streams.Document values that are replies to the specified document, and were published after the specified date.
-func (service *ActivityStream) QueryRepliesAfterDate(ctx context.Context, inReplyTo string, minDate int64, maxRows int64) sliceof.Object[ascache.Value] {
-
-	criteria := exp.Equal("metadata.relationType", vocab.RelationTypeReply).
-		AndEqual("metadata.relationHref", inReplyTo).
-		AndGreaterThan("published", minDate)
-
-	result := sliceof.NewObject[ascache.Value]()
-
-	values := service.Range(
-		ctx,
-		criteria,
-		option.SortAsc("published"),
-		option.MaxRows(maxRows),
-	)
-
-	for value := range values {
-		result = append(result, value)
-	}
-
-	return result
-}
-
 // Range iterates over the cached ActivityStream documents that match the provided criteria
 func (service *ActivityStream) Range(ctx context.Context, criteria exp.Expression, options ...option.Option) iter.Seq[ascache.Value] {
 
@@ -431,11 +415,14 @@ func (service *ActivityStream) QueryLikesBeforeDate(ctx context.Context, relatio
 }
 
 // queryByRelation returns a channel of streams.Document values related to the specified URL,
-// cut off "before" or "after" the specified date.
+// published "before" or "after" the specified date (in Unix seconds).
 func (service *ActivityStream) queryByRelation(ctx context.Context, relationType string, relationHref string, cutType string, cutDate int64, done <-chan struct{}) <-chan streams.Document {
 
-	const location = "service.ActivityStream.QueryRelated"
-	const publishedField = "object.published"
+	const location = "service.ActivityStream.queryByRelation"
+
+	// The cache writes this field on every document, as Unix seconds. A document's own
+	// "published" can be a date, a string, or missing, so it cannot be compared or sorted.
+	const publishedField = "published"
 
 	result := make(chan streams.Document)
 
@@ -451,10 +438,10 @@ func (service *ActivityStream) queryByRelation(ctx context.Context, relationType
 		var sortOption option.Option
 
 		if cutType == "before" {
-			criteria = criteria.AndLessThan(publishedField, time.Unix(cutDate, 0))
+			criteria = criteria.AndLessThan(publishedField, cutDate)
 			sortOption = option.SortDesc(publishedField)
 		} else {
-			criteria = criteria.AndGreaterThan(publishedField, time.Unix(cutDate, 0))
+			criteria = criteria.AndGreaterThan(publishedField, cutDate)
 			sortOption = option.SortAsc(publishedField)
 		}
 
@@ -570,7 +557,7 @@ func (service *ActivityStream) documentIterator(ctx context.Context, criteria ex
 	collection, err := service.collection(ctx)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Querying database", criteria, derp.WithInternalError())
+		return nil, derp.Wrap(err, location, "Querying database", criteria, derp.WithInternal())
 	}
 
 	if collection == nil {
@@ -594,7 +581,7 @@ func (service *ActivityStream) collection(ctx context.Context) (data.Collection,
 	session, err := service.getCommonDatabase().Session(ctx)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to database", derp.WithInternalError())
+		return nil, derp.Wrap(err, location, "Connecting to database", derp.WithInternal())
 	}
 
 	// NILCHECK: session cannot be nil.

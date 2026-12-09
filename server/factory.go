@@ -126,7 +126,7 @@ func (factory *Factory) readConfig(config config.Config) error {
 	factory.refreshQueue(factory.IsLiveMode())
 
 	// Derp configuration
-	factory.refreshDerpPlugins(config)
+	factory.refreshDerpReporters(config)
 
 	// Insert/Update/Delete Domains in the domain list
 	factory.refreshDomains(config)
@@ -159,6 +159,16 @@ func (factory *Factory) readConfig(config config.Config) error {
 
 	// This configuration is fully applied. Engage.
 	return nil
+}
+
+// StartQueue starts the task queue, and keeps every queue that later replaces it running.
+// It is safe to call more than once.
+func (factory *Factory) StartQueue() {
+
+	factory.reloadLock.Lock()
+	defer factory.reloadLock.Unlock()
+
+	factory.startQueueLocked()
 }
 
 // IsLiveMode returns TRUE if the server is serving real websites, and not the setup mode.

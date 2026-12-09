@@ -8,11 +8,10 @@ import (
 // PrivilegeSchema returns the rosetta schema that describes a Privilege
 func PrivilegeSchema() schema.Element {
 
+	// RULE: No form may choose a Privilege's owner or Identity, so neither is declared here.
 	return schema.Object{
 		Properties: schema.ElementMap{
 			"privilegeId":      schema.String{Format: "objectId"},
-			"identityId":       schema.String{Format: "objectId"},
-			"userId":           schema.String{Format: "objectId"},
 			"circleId":         schema.String{Format: "objectId", Required: false},
 			"remotePersonId":   schema.String{MaxLength: 256},
 			"remoteProductId":  schema.String{MaxLength: 256},
@@ -34,12 +33,6 @@ func (privilege *Privilege) GetStringOK(name string) (string, bool) {
 	case "privilegeId":
 		return privilege.PrivilegeID.Hex(), true
 
-	case "identityId":
-		return privilege.IdentityID.Hex(), true
-
-	case "userId":
-		return privilege.UserID.Hex(), true
-
 	case "circleId":
 		return privilege.CircleID.Hex(), true
 	}
@@ -55,17 +48,6 @@ func (privilege *Privilege) SetString(name string, value string) bool {
 	case "privilegeId":
 		if objectID, err := primitive.ObjectIDFromHex(value); err == nil {
 			privilege.PrivilegeID = objectID
-			return true
-		}
-
-	case "identityId":
-		if objectID, err := primitive.ObjectIDFromHex(value); err == nil {
-			privilege.IdentityID = objectID
-			return true
-		}
-	case "userId":
-		if objectID, err := primitive.ObjectIDFromHex(value); err == nil {
-			privilege.UserID = objectID
 			return true
 		}
 

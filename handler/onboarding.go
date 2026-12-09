@@ -66,13 +66,16 @@ func PostOnboardingFollowOne(ctx *steranko.Context, factory *service.Factory, se
 	return ctx.HTML(http.StatusOK, `<button type="button" class="text-sm" disabled>Following</button>`)
 }
 
-// onboardingNextURL returns where a new User goes after signing up: the welcome pages when there
-// are interests to pick, and their own page otherwise
-func onboardingNextURL(factory *service.Factory, session data.Session) string {
+// GetOnboardingStart sends a User who just finished setting up their account to the welcome
+// pages when there are interests to pick, and to the home page otherwise
+func GetOnboardingStart(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
+	// Signup itself lands on the profile, where a new User sets their password, so the welcome
+	// pages come after that wizard and never in place of it
 	if factory.Onboarding().IsAvailable(session) {
-		return "/@me/settings/welcome"
+		return ctx.Redirect(http.StatusSeeOther, "/@me/settings/welcome")
 	}
 
-	return "/@me"
+	// Nothing to pick, so off you go
+	return ctx.Redirect(http.StatusSeeOther, "/")
 }

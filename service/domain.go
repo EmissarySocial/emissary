@@ -13,6 +13,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/service/providers"
+	"github.com/EmissarySocial/emissary/tools/dataset"
 	"github.com/EmissarySocial/emissary/tools/random"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
@@ -43,6 +44,7 @@ type Domain struct {
 	withTransaction     func(context.Context, data.TransactionCallbackFunc) (any, error)
 	providerService     *Provider
 	registrationService *Registration
+	relayService        *Relay
 	steranko            func(data.Session) *steranko.Steranko
 	themeService        *Theme
 	userService         *User
@@ -80,6 +82,7 @@ func (service *Domain) Refresh(factory *Factory) {
 	service.withTransaction = factory.WithTransaction
 	service.providerService = factory.Provider()
 	service.registrationService = factory.Registration()
+	service.relayService = factory.Relay()
 	service.steranko = factory.Steranko
 	service.themeService = factory.Theme()
 	service.userService = factory.User()
@@ -154,6 +157,9 @@ func (service *Domain) Start() error {
 
 		// After any necessary upgrades, sync the indexes for the domain collection
 		queries.SyncDomainIndexes(ctx, database)
+
+		// RULE: After the indexes, because the unique inbox index is what stops two servers adding one relay twice
+		service.syncRelayCatalog()
 	}()
 
 	return nil
@@ -171,6 +177,9 @@ func (service *Domain) bootstrap(session data.Session, writableDomain *model.Wri
 	// Stamp the hostname BEFORE persist: Domain.Host() builds every derived URL from it.
 	writableDomain.Hostname = service.hostname
 	writableDomain.Label = service.configuration.Label
+
+	// RULE: A new database starts at the current version, so no upgrade slot runs against it
+	writableDomain.DatabaseVersion = queries.CurrentDatabaseVersion()
 
 	var owner *model.User
 
@@ -235,6 +244,26 @@ func (service *Domain) stampHostname(session data.Session) error {
 	}
 
 	return nil
+}
+
+// syncRelayCatalog brings this domain's catalog relays into line with the catalog built into Emissary.
+// A failure is reported, and never stops the domain from starting.
+func (service *Domain) syncRelayCatalog() {
+
+	const location = "service.Domain.syncRelayCatalog"
+
+	session, cancel, err := service.newSession(time.Minute)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Connecting to database"))
+		return
+	}
+
+	defer cancel()
+
+	if err := service.relayService.SyncCatalog(session, dataset.Relays()); err != nil {
+		derp.Report(derp.Wrap(err, location, "Syncing the relay catalog"))
+	}
 }
 
 // needsHostnameStamp reports whether the stored hostname must be rewritten to match the configured
@@ -315,6 +344,24 @@ func (service *Domain) inviteOwner(session data.Session, owner *model.User) {
 	if err := service.userService.SendPasswordResetEmail(session, owner, model.PasswordResetDurationWelcome); err != nil {
 		derp.Report(derp.Wrap(err, "service.Domain.inviteOwner", "Sending owner welcome email", owner.Username))
 	}
+}
+
+// UnsubscribeRelays sends an Undo to every relay this domain is subscribed to, just before the
+// domain is deleted.  A failure is reported, and never returned.
+func (service *Domain) UnsubscribeRelays() {
+
+	const location = "service.Domain.UnsubscribeRelays"
+
+	session, cancel, err := service.newSession(time.Minute)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Connecting to database"))
+		return
+	}
+
+	defer cancel()
+
+	service.relayService.UnsubscribeAll(session)
 }
 
 /******************************************
@@ -456,12 +503,12 @@ func (service *Domain) persist(session data.Session, writableDomain *model.Writa
 	const location = "service.Domain.persist"
 
 	// Validate the value using the default domain schema
-	if _, err := schema.New(model.DomainSchema()).Validate(writableDomain); err != nil {
+	if err := schema.New(model.DomainSchema()).Validate(writableDomain); err != nil {
 		return derp.Wrap(err, location, "Validating Domain with standard Domain schema")
 	}
 
 	// Validate again with Schema(), which returns the same standard schema, not the Theme's
-	if _, err := service.Schema().Validate(writableDomain); err != nil {
+	if err := service.Schema().Validate(writableDomain); err != nil {
 		return derp.Wrap(err, location, "Validating Domain with custom schema from Theme")
 	}
 
@@ -801,7 +848,7 @@ func (service *Domain) GetOAuthToken(session data.Session, providerID string) (m
 // LoadWebFinger returns the WebFinger resource that describes this Domain's service Actor
 func (service *Domain) LoadWebFinger(username string) (digit.Resource, error) {
 
-	const location = "service.User.LoadWebFinger"
+	const location = "service.Domain.LoadWebFinger"
 
 	if username != "service@"+service.hostname {
 		return digit.Resource{}, derp.BadRequest(location, "Invalid username", username)

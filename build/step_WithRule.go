@@ -26,7 +26,7 @@ func (step StepWithRule) Post(builder Builder, buffer io.Writer) PipelineBehavio
 // execute performs this step's work for either a GET or a POST
 func (step StepWithRule) execute(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepWithRule.doStep"
+	const location = "build.StepWithRule.execute"
 
 	if !builder.IsAuthenticated() {
 		return Halt().WithError(derp.Unauthorized(location, "Anonymous user is not authorized to perform this action"))
@@ -57,7 +57,7 @@ func (step StepWithRule) execute(builder Builder, buffer io.Writer, actionMethod
 
 	// Execute the POST build pipeline on the child
 	result := Pipeline(step.SubSteps).Execute(factory, subBuilder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for child")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for child")
 
 	return UseResult(result)
 }

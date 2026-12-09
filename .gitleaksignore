@@ -94,3 +94,19 @@ d3b90abc239a7705a9e679dd6a760ca912f7f824:integration-tests/replycontrols/run.sh:
 # .docker/demo.json
 # Demo value: the master key for the demo container's configuration, not a live credential
 1913518e41c0e954d290dd8f01f1688ce2afa912:.docker/demo.json:generic-api-key:24
+
+# model/encryptionKey_constants.go
+# The name of a Vault field ("ed25519PrivateKey"), not a key.  The key itself is sealed in the database.
+f43045e64782d30ba633ccf22dfc7c61f54685c7:model/encryptionKey_constants.go:generic-api-key:10
+
+# service/encryptionKey_ed25519_test.go
+# The PEM header that a test expects a generated key to begin with, not a key.
+5d8db561ac56ad30d19a6bf56501c4a97891bb4f:service/encryptionKey_ed25519_test.go:private-key:395
+
+# model/pushSubscription_accessors_test.go
+# A made-up Web Push auth secret in a test fixture, beside an example.com endpoint.  No browser issued it.
+ff31ee7c8868d2eaacf44bf6478dae0806d09f4b:model/pushSubscription_accessors_test.go:generic-api-key:16
+
+# service/factory_test.go
+# The MasterKey of a test Domain with no database ("0123456789abcdef"), not a key in use anywhere.
+ff31ee7c8868d2eaacf44bf6478dae0806d09f4b:service/factory_test.go:generic-api-key:472

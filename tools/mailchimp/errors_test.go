@@ -28,7 +28,7 @@ func TestDescribeError_SurvivesWrapping(t *testing.T) {
 
 	wrapped := derp.Wrap(err, "service.UserConnection.Save", "Unable to connect to Mailchimp")
 
-	require.True(t, derp.IsValidationError(wrapped), "a fixable input error must read as a validation error")
+	require.True(t, derp.IsValidation(wrapped), "a fixable input error must read as a validation error")
 	require.Contains(t, derp.RootMessage(wrapped), "API key", "the reason must outlive its wrappers")
 }
 
@@ -48,7 +48,7 @@ func TestDescribeError_TransientFailuresAreNotValidation(t *testing.T) {
 	err := testClient(server.URL).Ping()
 
 	require.Error(t, err)
-	require.False(t, derp.IsValidationError(err))
+	require.False(t, derp.IsValidation(err))
 }
 
 // TestValidateAPIKey_MessageIsTheRoot confirms an entry check reads through a wrapper
@@ -56,6 +56,6 @@ func TestValidateAPIKey_MessageIsTheRoot(t *testing.T) {
 
 	wrapped := derp.Wrap(ValidateAPIKey(""), "service.UserConnection.Save", "Unable to connect to Mailchimp")
 
-	require.True(t, derp.IsValidationError(wrapped))
+	require.True(t, derp.IsValidation(wrapped))
 	require.Contains(t, derp.RootMessage(wrapped), "required")
 }

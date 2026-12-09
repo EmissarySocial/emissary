@@ -33,6 +33,8 @@ type Outbox2 struct {
 	privilegeService *Privilege
 	identityService  *Identity
 	ruleService      *Rule
+	keyService       *EncryptionKey
+	relayService     *Relay
 	domainEmail      followerEmailer
 	legacyOutbox     legacyOutboxRemover
 	importedObjects  importedObjectFinder
@@ -63,6 +65,8 @@ func (service *Outbox2) Refresh(factory *Factory) {
 	service.floodgate = factory.Floodgate
 	service.identityService = factory.Identity()
 	service.ruleService = factory.Rule()
+	service.keyService = factory.EncryptionKey()
+	service.relayService = factory.Relay()
 	service.domainEmail = factory.Email()
 	service.legacyOutbox = factory.Outbox()
 	service.importedObjects = importedStreamFinder{importItemService: factory.ImportItem(), streamService: factory.Stream()}
@@ -198,7 +202,7 @@ func (service *Outbox2) PutUserActivity(session data.Session, userID primitive.O
 
 	// RULE: The JSON-LD spelling goes too. Publish reads `@id` when `id` is empty, so a client
 	// could otherwise choose its activity's URL, on this host or on someone else's.
-	delete(activity.Map(), vocab.PropertyID_Alternate)
+	activity.RemoveProperty(vocab.PropertyID_Alternate)
 
 	// Publish with no permissions, so delivery follows the client's addressing alone
 	activityURL, err := service.Publish(session, model.ActorTypeUser, userID, activity, model.NewPermissions())
@@ -432,8 +436,9 @@ func (service *Outbox2) RangeByActor(session data.Session, actorType string, act
 	return service.Range(session, criteria, options...)
 }
 
-// QueryByParentAndDate returns one page of an actor's outbox created before maxDate, newest first, filtered by the caller's permissions
-func (service *Outbox2) QueryByParentAndDate(session data.Session, actorType string, actorID primitive.ObjectID, permissions model.Permissions, maxDate int64, maxRows int) ([]model.OutboxItem, error) {
+// QueryByParentAndDate returns one page of an actor's outbox created before maxDate, newest first,
+// holding only what the caller's permissions and signing actor may read
+func (service *Outbox2) QueryByParentAndDate(session data.Session, actorType string, actorID primitive.ObjectID, permissions model.Permissions, signerURL string, maxDate int64, maxRows int) ([]model.OutboxItem, error) {
 
 	const location = "service.Outbox2.QueryByParentAndDate"
 
@@ -442,7 +447,7 @@ func (service *Outbox2) QueryByParentAndDate(session data.Session, actorType str
 		return make([]model.OutboxItem, 0), nil
 	}
 
-	criteria := visibleCriteria(actorType, actorID, permissions).
+	criteria := visibleCriteria(actorType, actorID, permissions, signerURL).
 		And(exp.LessThan("createDate", maxDate))
 
 	result, err := service.Query(session, criteria, option.SortDesc("createDate"), option.MaxRows(int64(maxRows)))
@@ -454,9 +459,9 @@ func (service *Outbox2) QueryByParentAndDate(session data.Session, actorType str
 	return result, nil
 }
 
-// PagingSummary returns how many items in an actor's outbox the caller's permissions can see, and the
+// PagingSummary returns how many items in an actor's outbox the caller may read, and the
 // maxDate that makes QueryByParentAndDate return the last page of them
-func (service *Outbox2) PagingSummary(session data.Session, actorType string, actorID primitive.ObjectID, permissions model.Permissions, pageSize int) (int64, int64, error) {
+func (service *Outbox2) PagingSummary(session data.Session, actorType string, actorID primitive.ObjectID, permissions model.Permissions, signerURL string, pageSize int) (int64, int64, error) {
 
 	const location = "service.Outbox2.PagingSummary"
 
@@ -466,7 +471,7 @@ func (service *Outbox2) PagingSummary(session data.Session, actorType string, ac
 	}
 
 	// Count what the caller can see
-	totalItems, err := service.CountByParent(session, actorType, actorID, permissions)
+	totalItems, err := service.CountByParent(session, actorType, actorID, permissions, signerURL)
 
 	if err != nil {
 		return 0, 0, derp.Wrap(err, location, "Counting outbox", "actorType: "+actorType, "actorId: "+actorID.Hex())
@@ -480,7 +485,7 @@ func (service *Outbox2) PagingSummary(session data.Session, actorType string, ac
 	// The last page holds the oldest items, so its cursor is the date of the item just newer than them.
 	// Reading those few dates oldest first reaches it without skipping through the whole outbox.
 	lastSize := lastPageSize(totalItems, pageSize)
-	criteria := visibleCriteria(actorType, actorID, permissions)
+	criteria := visibleCriteria(actorType, actorID, permissions, signerURL)
 	oldest, err := service.Query(session, criteria, option.SortAsc("createDate"), option.MaxRows(lastSize+1), option.Fields("createDate"))
 
 	if err != nil {
@@ -495,8 +500,8 @@ func (service *Outbox2) PagingSummary(session data.Session, actorType string, ac
 	return totalItems, oldest[lastSize].CreateDate, nil
 }
 
-// CountByParent returns the number of items in an actor's outbox that the caller's permissions can see
-func (service *Outbox2) CountByParent(session data.Session, actorType string, actorID primitive.ObjectID, permissions model.Permissions) (int64, error) {
+// CountByParent returns the number of items in an actor's outbox that the caller's permissions and signing actor may read
+func (service *Outbox2) CountByParent(session data.Session, actorType string, actorID primitive.ObjectID, permissions model.Permissions, signerURL string) (int64, error) {
 
 	const location = "service.Outbox2.CountByParent"
 
@@ -506,7 +511,7 @@ func (service *Outbox2) CountByParent(session data.Session, actorType string, ac
 	}
 
 	// RULE: Count only what the caller could read, so totalItems does not reveal private activity
-	count, err := service.Count(session, visibleCriteria(actorType, actorID, permissions))
+	count, err := service.Count(session, visibleCriteria(actorType, actorID, permissions, signerURL))
 
 	if err != nil {
 		return 0, derp.Wrap(err, location, "Counting outbox", "actorType: "+actorType, "actorId: "+actorID.Hex())
@@ -531,13 +536,24 @@ func lastPageSize(totalItems int64, pageSize int) int64 {
 	return int64(pageSize)
 }
 
-// visibleCriteria matches the items in an actor's outbox that a caller holding the provided permissions may read
-func visibleCriteria(actorType string, actorID primitive.ObjectID, permissions model.Permissions) exp.Expression {
+// visibleCriteria matches the items in an actor's outbox that a caller may read, which are the items
+// that OutboxItem.IsVisibleTo admits. signerURL is empty for an unsigned request.
+func visibleCriteria(actorType string, actorID primitive.ObjectID, permissions model.Permissions, signerURL string) exp.Expression {
 
-	// RULE: An item is visible only to a caller who holds one of its permissions
-	return exp.Equal("actorType", actorType).
-		AndEqual("actorId", actorID).
-		AndIn("permissions", permissions)
+	inOutbox := exp.Equal("actorType", actorType).AndEqual("actorId", actorID)
+
+	// RULE: An unsigned caller reads only the items that grant one of its permissions
+	if signerURL == "" {
+		return inOutbox.AndIn("permissions", permissions)
+	}
+
+	// RULE: A signing actor also reads what it published, and what names it as a recipient.
+	// Only an exact match counts, so a collection that an item names does not admit its members.
+	return inOutbox.And(exp.Or(
+		exp.In("permissions", permissions),
+		exp.Equal("recipients", signerURL),
+		exp.Equal("activity.actor", signerURL),
+	))
 }
 
 // RangeByObjectID returns an iterator over every OutboxItem in an actor's outbox that acts on the provided

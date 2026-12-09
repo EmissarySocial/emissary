@@ -3,6 +3,7 @@ package model
 import (
 	"testing"
 
+	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -11,6 +12,7 @@ import (
 func TestStream_Toot_Sensitive(t *testing.T) {
 
 	withWarning := NewStream()
+	withWarning.SocialRole = vocab.ObjectTypeNote
 	withWarning.Label = "Spoilers ahead"
 
 	status := withWarning.Toot("https://example.com")
@@ -20,6 +22,23 @@ func TestStream_Toot_Sensitive(t *testing.T) {
 	plain := NewStream().Toot("https://example.com")
 	require.Empty(t, plain.SpoilerText)
 	require.False(t, plain.Sensitive)
+}
+
+// TestStream_ContentWarning confirms only a Note's Label is a content warning, and an Article's is its title
+func TestStream_ContentWarning(t *testing.T) {
+
+	note := NewStream()
+	note.SocialRole = vocab.ObjectTypeNote
+	note.Label = "Spoilers ahead"
+	require.Equal(t, "Spoilers ahead", note.ContentWarning())
+
+	article := NewStream()
+	article.SocialRole = vocab.ObjectTypeArticle
+	article.Label = "My Holiday"
+	require.Empty(t, article.ContentWarning())
+	require.False(t, article.Toot("https://example.com").Sensitive)
+
+	require.Empty(t, NewStream().ContentWarning())
 }
 
 // TestUser_Toot_StaticImages confirms a local account's avatar and header also fill the static variants

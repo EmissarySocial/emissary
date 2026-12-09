@@ -117,6 +117,12 @@ func (service *Stream) Refresh(factory *Factory) {
 // startupParentToken is the key of a startupStreams entry that names the token of its parent Stream
 const startupParentToken = "parentToken"
 
+// startupAnonymous is the key of a startupStreams entry that names the role, or roles, that anonymous visitors hold
+const startupAnonymous = "anonymous"
+
+// startupStateID is the key of a startupStreams entry that names the State that its Stream starts in
+const startupStateID = "stateId"
+
 // Startup seeds an empty database with the Streams that a new Theme provides.  The Theme is the
 // sole authority on what gets created: callers create all of a Theme's "startupStreams" or none
 // of them, and cannot ask for a subset.
@@ -156,6 +162,11 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 			return derp.Wrap(err, location, "Building startup stream", data)
 		}
 
+		// RULE: An entry names only a State and anonymous roles that its Template defines
+		if err := service.validateStartupStream(&stream, data); err != nil {
+			return derp.Wrap(err, location, "Validating startup stream", stream.Token.Value())
+		}
+
 		// Place the Stream beneath its parent, when the theme names one
 		if err := service.setStartupParent(&stream, data.GetString(startupParentToken), created); err != nil {
 			return derp.Wrap(err, location, "Placing startup stream", stream.Token.Value())
@@ -167,7 +178,7 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 		// NOT pre-validate, because Validate rejects any value that would be rewritten --
 		// and freshly-rendered article HTML is always rewritten by the "html" sanitizer.
 		if err := service.Save(session, &stream, "Created by Startup"); err != nil {
-			return derp.Wrap(err, location, "Saving startup stream", stream)
+			return derp.Wrap(err, location, "Saving startup stream", stream.Token.Value())
 		}
 
 		created[stream.Token.Value()] = stream
@@ -194,7 +205,8 @@ func (service *Stream) newStartupStream(data mapof.Any) (model.Stream, error) {
 	// shared across requests.
 	values := make(mapof.Any, len(data))
 	for key, value := range data {
-		if (key == "content") || (key == startupParentToken) {
+		switch key {
+		case "content", startupParentToken, startupAnonymous:
 			continue
 		}
 		values[key] = value
@@ -209,7 +221,58 @@ func (service *Stream) newStartupStream(data mapof.Any) (model.Stream, error) {
 		stream.Content = content
 	}
 
+	// Grant each anonymous role to every visitor, as "Everyone" does in the sharing modal
+	for _, role := range startupAnonymousRoles(data) {
+		stream.Groups[role] = id.Slice{model.MagicGroupIDAnonymous}
+	}
+
 	return stream, nil
+}
+
+// validateStartupStream returns an error if a startup entry names a State, or grants anonymous
+// visitors a role, that the Stream's Template does not define
+func (service *Stream) validateStartupStream(stream *model.Stream, data mapof.Any) error {
+
+	const location = "service.Stream.validateStartupStream"
+
+	// Load the Template that defines the Stream's States and roles
+	template, err := service.templateService.Load(stream.TemplateID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading template", stream.TemplateID)
+	}
+
+	// RULE: A named State must exist, because an undefined State grants no action to anyone
+	if stateID := data.GetString(startupStateID); stateID != "" {
+		if !template.IsValidState(stateID) {
+			return derp.Internal(location, "Startup stream names a state that its template does not define", stream.TemplateID, stateID)
+		}
+	}
+
+	// RULE: Only the Template's own roles are read from Groups, so a magic role here would grant nothing
+	for _, role := range startupAnonymousRoles(data) {
+		if _, exists := template.AccessRoles[role]; !exists {
+			return derp.Internal(location, "Startup stream grants anonymous visitors a role that its template does not define", stream.TemplateID, role)
+		}
+	}
+
+	// Come on in, the door's open
+	return nil
+}
+
+// startupAnonymousRoles returns the non-empty roles that a startup entry's "anonymous" key names,
+// which may be a single string or a list of strings
+func startupAnonymousRoles(data mapof.Any) []string {
+
+	result := make([]string, 0, 1)
+
+	for _, role := range data.GetSliceOfString(startupAnonymous) {
+		if role != "" {
+			result = append(result, role)
+		}
+	}
+
+	return result
 }
 
 // setStartupParent makes a startup Stream the child of the Stream already created under parentToken.
@@ -513,7 +576,7 @@ func (service *Stream) DeleteMany(session data.Session, criteria exp.Expression,
 
 	for stream := model.NewStream(); it.Next(&stream); stream = model.NewStream() {
 		if err := service.Delete(session, &stream, note); err != nil {
-			return derp.Wrap(err, location, "Deleting stream", stream)
+			return derp.Wrap(err, location, "Deleting stream", stream.StreamID.Hex())
 		}
 	}
 
@@ -527,7 +590,7 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 
 	// Delete this Stream
 	if err := service.collection(session).Delete(stream, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Stream from database", stream, note)
+		return derp.Wrap(err, location, "Deleting Stream from database", stream.StreamID.Hex(), note)
 	}
 
 	// RULE: Tell followers and syndication targets who received this Stream that it is gone,
@@ -538,44 +601,50 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 	// RULE: Remove this Stream from the search index.  Keyed by URL, never by SearchResultID:
 	// the index is a projection of the Stream, so it holds no ID that a Stream can name.
 	if err := service.searchResultService.DeleteByURL(session, stream.URL); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting search result", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting search result", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related Children
 	if err := service.DeleteByParent(session, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting child streams", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting child streams", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related Attachments
 	if err := service.attachmentService.DeleteAll(session, model.AttachmentObjectTypeStream, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting attachments", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting attachments", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related Drafts
 	if err := service.draftService.Delete(session, stream, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting drafts", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting drafts", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete all related StreamSources.  A StreamSource is reached only through its Stream,
 	// so one left behind can never be seen or removed again -- while its webhook token keeps
 	// queueing syncs that reach the network and then fail on the Stream that is gone.
 	if err := service.streamSourceService.DeleteByStreamID(session, stream.StreamID, note); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting stream sources", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting stream sources", stream.StreamID.Hex(), note))
 	}
 
-	// RULE: Delete related Context Collection (if exists)
-	if err := service.collectionService.DeleteByURL(session, stream.Context); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting context collection", stream, note))
+	// RULE: Delete the Context Collection that this Stream owns.  A reply owns none: its `context`
+	// names the Context of its thread, which belongs to the root.
+	if err := service.collectionService.DeleteContext(session, stream); err != nil {
+		derp.Report(derp.Wrap(err, location, "Deleting context collection", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: If this Stream is a reply, remove it from its parent's Replies collection (and refresh the count).
 	if err := service.RemoveReply(session, stream.InReplyTo, stream.ActivityPubURL()); err != nil {
-		derp.Report(derp.Wrap(err, location, "Removing reply from parent collection", stream, note))
+		derp.Report(derp.Wrap(err, location, "Removing reply from parent collection", stream.StreamID.Hex(), note))
+	}
+
+	// RULE: Remove this Stream from every other Collection that lists it, such as its thread's Context
+	if err := service.collectionItemService.HardDeleteByURI(session, stream.ActivityPubURL()); err != nil {
+		derp.Report(derp.Wrap(err, location, "Removing Stream from collections", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete Outbox Messages
 	if err := service.outboxService.DeleteByParentID(session, model.FollowerTypeStream, stream.StreamID); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting outbox messages", stream, note))
+		derp.Report(derp.Wrap(err, location, "Deleting outbox messages", stream.StreamID.Hex(), note))
 	}
 
 	// RULE: Delete this Stream's Outbox2 activities
@@ -638,7 +707,7 @@ func (service *Stream) SaveWithoutOutbox(session data.Session, stream *model.Str
 // save adds/updates a Stream in the database, and queues its outbox task as the mode asks
 func (service *Stream) save(session data.Session, stream *model.Stream, note string, mode outboxMode) error {
 
-	const location = "service.Stream.Save"
+	const location = "service.Stream.save"
 
 	// NILCHECK: Service cannot be nil
 	if service == nil {
@@ -935,7 +1004,7 @@ func (service *Stream) RangeByParentIDs(session data.Session, parentID primitive
 // RangeByPrivileges iterates over every Stream that grants a role to any of the provided Privileges
 func (service *Stream) RangeByPrivileges(session data.Session, privileges ...primitive.ObjectID) (iter.Seq[model.Stream], error) {
 
-	const location = "service.Stream.RangeByPrivilege"
+	const location = "service.Stream.RangeByPrivileges"
 
 	// RULE: PrivilegeID is required
 	if len(privileges) == 0 {
@@ -1180,7 +1249,7 @@ func (service *Stream) LoadNavigationByID(session data.Session, streamID primiti
 // LoadPrevSibling loads the child ranked just before the provided rank, wrapping around to the last
 func (service *Stream) LoadPrevSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
-	const location = "service.stream.LoadPreviousSibling"
+	const location = "service.Stream.LoadPrevSibling"
 
 	if rank == 0 {
 		return service.LoadLastSibling(session, parentID, result)
@@ -1209,7 +1278,7 @@ func (service *Stream) LoadLastSibling(session data.Session, parentID primitive.
 // LoadNextSibling loads the child ranked just after the provided rank, wrapping around to the first
 func (service *Stream) LoadNextSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
-	const location = "service.stream.LoadNextSibling"
+	const location = "service.Stream.LoadNextSibling"
 
 	criteria := exp.Equal("parentId", parentID).AndGreaterThan("rank", rank)
 
@@ -1234,7 +1303,7 @@ func (service *Stream) LoadFirstSibling(session data.Session, parentID primitive
 // LoadWithOptions loads the first Stream that matches the provided criteria and query options
 func (service *Stream) LoadWithOptions(session data.Session, criteria exp.Expression, result *model.Stream, options ...option.Option) error {
 
-	const location = "service.stream.LoadWithOptions"
+	const location = "service.Stream.LoadWithOptions"
 
 	it, err := service.List(session, criteria, options...)
 
@@ -1316,12 +1385,12 @@ func (service *Stream) SetLocationChild(template *model.Template, stream *model.
 	parentTemplate, err := service.templateService.Load(parent.TemplateID)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Invalid Parent Template", parent)
+		return derp.Wrap(err, location, "Invalid Parent Template", parent.StreamID.Hex(), parent.TemplateID)
 	}
 
 	// RULE: Template must be allowed in the Parent
 	if !template.CanBeContainedBy(parentTemplate.TemplateRole) {
-		return derp.BadRequest(location, "Template cannot be contained by parent", template, parent)
+		return derp.BadRequest(location, "Template cannot be contained by parent", template.TemplateID, parentTemplate.TemplateRole, parent.StreamID.Hex())
 	}
 
 	// Set values in the Stream
@@ -1910,7 +1979,7 @@ func (service *Stream) applyHashtagLinks(template *model.Template, stream *model
 // NotifyInReplyTo sends an SSE notification to any stream that is referenced in the "inReplyTo" field of a Stream
 func (service *Stream) NotifyInReplyTo(session data.Session, inReplyTo string) {
 
-	const location = "service.Stream.notifyInReplyTo"
+	const location = "service.Stream.NotifyInReplyTo"
 
 	// If this is not a reply, then skip
 	if inReplyTo == "" {
@@ -1963,7 +2032,7 @@ func (service *Stream) MoveByUserID(session data.Session, userID primitive.Objec
 	for stream := range streams {
 
 		if err := service.Move(session, &stream, movedTo); err != nil {
-			return derp.Wrap(err, location, "Moving Stream", stream)
+			return derp.Wrap(err, location, "Moving Stream", stream.StreamID.Hex())
 		}
 	}
 

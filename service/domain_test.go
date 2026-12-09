@@ -10,6 +10,8 @@ import (
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
+	"github.com/EmissarySocial/emissary/tools/dataset"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
 	mongodb "github.com/benpate/data-mongo"
@@ -20,7 +22,6 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -103,25 +104,11 @@ func newDomainTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: Change streams need a replica set
+	mongotest.RequireReplicaSet(t, domainTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(domainTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + domainTestConnection)
-	}
-
-	// RULE: Change streams need a replica set, and a standalone server names none
-	hello := bson.M{}
-	if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil || hello["setName"] == nil {
-		_ = client.Disconnect(ctx) // Nothing to report: the test is skipped either way
-		t.Skip("Skipping: no MongoDB replica set at " + domainTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(domainTestConnection))
+	require.NoError(t, err)
 
 	database := client.Database("emissary_domaintest_" + primitive.NewObjectID().Hex())
 
@@ -632,6 +619,11 @@ func TestDomain_Start(t *testing.T) {
 		require.Equal(t, "Test Domain", stored.Label)
 		require.NotZero(t, stored.CreateDate)
 
+		// A new database starts at the current version, with the defaults that slots once supplied
+		require.Equal(t, queries.CurrentDatabaseVersion(), stored.DatabaseVersion)
+		require.Equal(t, queries.CurrentDatabaseVersion(), service.Cached().DatabaseVersion)
+		require.Equal(t, model.DomainMLSModeNone, stored.MLSMode)
+
 		require.Equal(t, "example.com", service.Cached().Hostname)
 		require.Equal(t, "Test Domain", service.Cached().Label)
 		require.Equal(t, stored.CreateDate, service.cache.Load().CreateDate)
@@ -832,6 +824,90 @@ func TestDomain_Save_ReachesAnotherServer(t *testing.T) {
 	require.Eventually(t, func() bool { return watching.Cached().Label == "Second" }, 10*time.Second, 20*time.Millisecond)
 }
 
+// TestDomain_SyncRelayCatalog_ReplicaSet writes the catalog that ships with Emissary into a domain's database
+func TestDomain_SyncRelayCatalog_ReplicaSet(t *testing.T) {
+
+	database := newDomainTestDatabase(t)
+	queries.SyncDomainIndexes(context.Background(), database)
+
+	relayService := NewRelay()
+
+	service := NewDomain()
+	service.relayService = &relayService
+	service.newSession = func(timeout time.Duration) (data.Session, context.CancelFunc, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		session, err := mongodb.NewServer(database).Session(ctx)
+		return session, cancel, err
+	}
+
+	// Run twice, as two starts would: the second adds nothing
+	service.syncRelayCatalog()
+	service.syncRelayCatalog()
+
+	session, err := mongodb.NewServer(database).Session(context.Background())
+	require.NoError(t, err)
+
+	relays, err := relayService.Query(session, exp.All())
+	require.NoError(t, err)
+	require.Len(t, relays, len(dataset.Relays()))
+
+	for _, relay := range relays {
+		require.False(t, relay.IsCustom)
+		require.False(t, relay.IsActive())
+	}
+}
+
+// TestDomain_SyncRelayCatalog_NoDatabase reports a failed connection and returns, so the domain still starts
+func TestDomain_SyncRelayCatalog_NoDatabase(t *testing.T) {
+
+	relayService := NewRelay()
+
+	service := NewDomain()
+	service.relayService = &relayService
+	service.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
+		return nil, func() {}, derp.Internal("test", "no database")
+	}
+
+	require.NotPanics(t, service.syncRelayCatalog)
+}
+
+// TestDomain_UnsubscribeRelays hands the relays a session of its own, and closes it afterwards
+func TestDomain_UnsubscribeRelays(t *testing.T) {
+
+	relayService, session := newTestRelayService()
+
+	var received data.Session
+	relayService.sendLocator = func(given data.Session) SendLocator {
+		received = given
+		return SendLocator{host: "https://example.com"}
+	}
+
+	isClosed := false
+
+	service := NewDomain()
+	service.relayService = relayService
+	service.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
+		return session, func() { isClosed = true }, nil
+	}
+
+	service.UnsubscribeRelays()
+
+	require.Equal(t, session, received)
+	require.True(t, isClosed)
+}
+
+// TestDomain_UnsubscribeRelays_NoDatabase reports a failed connection and returns before reaching the relays
+func TestDomain_UnsubscribeRelays_NoDatabase(t *testing.T) {
+
+	// A nil relay service panics if it is reached
+	service := NewDomain()
+	service.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
+		return nil, func() {}, derp.Internal("test", "no database")
+	}
+
+	require.NotPanics(t, service.UnsubscribeRelays)
+}
+
 // requireStoredPrimaryUser checks the stored Domain record and this server's cached copy
 func requireStoredPrimaryUser(t *testing.T, service *Domain, session data.Session, expected primitive.ObjectID) {
 
@@ -867,7 +943,7 @@ func TestDomain_SetPrimaryUser(t *testing.T) {
 		// A nil session panics on any read, so this passes only if nothing is read
 		service := NewDomain()
 		err := service.SetPrimaryUser(nil, primitive.NilObjectID)
-		require.True(t, derp.IsInternalServerError(err), err)
+		require.True(t, derp.IsInternal(err), err)
 	})
 
 	t.Run("WritesAndPublishes", func(t *testing.T) {

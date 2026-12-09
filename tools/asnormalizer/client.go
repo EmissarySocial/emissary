@@ -66,7 +66,15 @@ func (client *Client) Load(uri string, options ...any) (streams.Document, error)
 	result = result.AddOptions(streams.WithClient(historyClient))
 
 	// Try to Normalize the document
+	fetchedID := result.ID()
+
 	if normalized := Normalize(historyClient, result); normalized != nil {
+
+		// RULE: The host that served a document vouches for its id and its author, and for no other host's
+		if err := requireVouched(fetchedID, normalized); err != nil {
+			return streams.NilDocument(), derp.Wrap(err, location, "Validating normalized document", uri)
+		}
+
 		result.SetValue(property.Map(normalized))
 	}
 

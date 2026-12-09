@@ -3,7 +3,7 @@
 	label:Invite Code
 	icon:user
 	description:Invite-only registration requires the user to enter a secret invitation code to register.
-	allowedFields: ["displayName", "emailAddress", "username", "password"]
+	allowedFields: ["displayName", "emailAddress", "username"]
 	schema: {
 		type:object
 		properties: {

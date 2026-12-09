@@ -22,7 +22,7 @@ func NewSave(stepInfo mapof.Any, funcMap template.FuncMap) (Save, error) {
 	const location = "model.step.NewSave"
 
 	// Validate the step configuration
-	if _, err := schema.New(StepSaveSchema()).Validate(stepInfo); err != nil {
+	if err := schema.New(StepSaveSchema()).Validate(stepInfo); err != nil {
 		return Save{}, derp.Wrap(err, location, "Invalid step configuration", stepInfo)
 	}
 

@@ -14,12 +14,11 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// PublicKeyProvider supplies the two key lookups that inbound signature verification needs: the
-// normal (cache-backed) finder, and the refresh consulted when a signature fails against it.
-// *service.ActivityStream satisfies it.
+// PublicKeyProvider supplies the key lookups that inbound signature verification needs: the
+// cache-backed finder, and the refresh consulted when a signature fails.  *service.ActivityStream satisfies it.
 type PublicKeyProvider interface {
-	PublicKeyFinder(keyID string) (string, error)
-	RefreshPublicKey(keyID string) (string, error)
+	PublicKeyFinder(keyID string) (sigs.PublicKey, error)
+	RefreshPublicKey(keyID string) (sigs.PublicKey, error)
 	RequestHostname(request *http.Request) string
 }
 
@@ -41,7 +40,11 @@ func InboxValidators(request *http.Request, keys PublicKeyProvider, checker Rule
 	// it per handler risks omitting the signature check and silently disabling verification there.
 	return router.WithValidators(
 		NewRuleValidator(checker, session, userID),
-		validator.NewHTTPSig(keys.PublicKeyFinder, sigs.WithRefreshKey(keys.RefreshPublicKey), sigs.WithHostname(keys.RequestHostname(request))),
+		validator.NewHTTPSig(
+			keys.PublicKeyFinder,
+			sigs.WithRefreshKey(keys.RefreshPublicKey),
+			sigs.WithHostname(keys.RequestHostname(request)),
+		),
 		validator.NewDeletedObject(),
 	)
 }

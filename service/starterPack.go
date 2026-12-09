@@ -108,7 +108,7 @@ func (service *StarterPack) Save(session data.Session, starterPack *model.Starte
 	starterPack.SetInterests(starterPack.Interests)
 
 	// Validate the admin's fields
-	if _, err := service.Schema().Validate(starterPack); err != nil {
+	if err := service.Schema().Validate(starterPack); err != nil {
 		return derp.Wrap(err, location, "Validating StarterPack", starterPack.StarterPackID)
 	}
 

@@ -7,22 +7,30 @@ import (
 	"slices"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/mediaserver"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
+	"github.com/benpate/turbine/queue"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// TaskDeleteAttachmentFiles is the queue task that removes one deleted Attachment's stored files
+const TaskDeleteAttachmentFiles = "DeleteAttachmentFiles"
+
 // Attachment manages all interactions with the Attachment collection
 type Attachment struct {
 	host              string
+	hostname          string
 	importItemService *ImportItem
 	mediaServer       mediaserver.MediaServer
+	queue             *queue.Queue
 }
 
 // NewAttachment returns a fully populated Attachment service
@@ -37,8 +45,10 @@ func NewAttachment() Attachment {
 // Refresh updates any stateful data that is cached inside this service.
 func (service *Attachment) Refresh(factory *Factory) {
 	service.host = factory.Host()
+	service.hostname = factory.Hostname()
 	service.importItemService = factory.ImportItem()
 	service.mediaServer = factory.MediaServer()
+	service.queue = factory.Queue()
 }
 
 // Close stops any background processes controlled by this service
@@ -116,7 +126,7 @@ func (service *Attachment) Save(session data.Session, attachment *model.Attachme
 	const location = "service.Attachment.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(attachment); err != nil {
+	if err := service.Schema().Validate(attachment); err != nil {
 		return derp.Wrap(err, location, "Validating Attachment", attachment)
 	}
 
@@ -131,22 +141,57 @@ func (service *Attachment) Save(session data.Session, attachment *model.Attachme
 	return nil
 }
 
-// Delete removes an Attachment from the database (virtual delete)
+// Delete removes an Attachment from the database (virtual delete), and queues the removal
+// of its stored files
 func (service *Attachment) Delete(session data.Session, attachment *model.Attachment, note string) error {
 
 	const location = "service.Attachment.Delete"
 
-	// Delete uploaded files from MediaServer
-	if err := service.mediaServer.Delete(attachment.AttachmentID.Hex()); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting attached files", attachment))
-		// Fail loudly, but do not stop.
-	}
-
-	// Delete Attachment record last.
+	// Delete the Attachment record
 	if err := service.collection(session).Delete(attachment, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Attachment", attachment, note)
+		return derp.Wrap(err, location, "Deleting Attachment", "attachmentID: "+attachment.AttachmentID.Hex(), note)
 	}
 
+	// RULE: The files are removed only after the commit.  A rollback restores the record, and
+	// drops this task, so a restored record still has its files (see AGENTS.md).
+	postcommit.Publish(
+		session,
+		service.queue,
+		TaskDeleteAttachmentFiles,
+		mapof.Any{
+			"hostname":     service.hostname,
+			"attachmentId": attachment.AttachmentID.Hex(),
+		},
+		queue.WithSignature(TaskDeleteAttachmentFiles+":"+attachment.AttachmentID.Hex()),
+	)
+
+	// Out of sight, soon out of storage.
+	return nil
+}
+
+// DeleteFiles removes the stored files of an Attachment whose record has been deleted.
+// It removes nothing while a live record holds the ID, and it is safe to repeat.
+func (service *Attachment) DeleteFiles(session data.Session, attachmentID primitive.ObjectID) error {
+
+	const location = "service.Attachment.DeleteFiles"
+
+	// RULE: Never remove the files of an Attachment that is still live
+	count, err := service.Count(session, exp.Equal("_id", attachmentID))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Counting live Attachments", "attachmentID: "+attachmentID.Hex())
+	}
+
+	if count > 0 {
+		return nil
+	}
+
+	// Remove the original, its processed copies, and this server's working copies
+	if err := service.mediaServer.Delete(attachmentID.Hex()); err != nil {
+		return derp.Wrap(err, location, "Deleting attached files", "attachmentID: "+attachmentID.Hex())
+	}
+
+	// Gone for good.
 	return nil
 }
 
@@ -160,20 +205,6 @@ func (service *Attachment) QueryIDOnly(session data.Session, criteria exp.Expres
 	options = append(options, option.Fields("_id"))
 	err := service.collection(session).Query(&result, notDeleted(criteria), options...)
 	return result, err
-}
-
-// HardDeleteByID removes a specific Attachment record, without applying any additional business rules
-func (service *Attachment) HardDeleteByID(session data.Session, userID primitive.ObjectID, attachmentID primitive.ObjectID) error {
-
-	const location = "service.Attachment.HardDeleteByID"
-
-	criteria := exp.Equal("userId", userID).AndEqual("_id", attachmentID)
-
-	if err := service.collection(session).HardDelete(criteria); err != nil {
-		return derp.Wrap(err, location, "Deleting Attachment", "userID: "+userID.Hex(), "attachmentID: "+attachmentID.Hex())
-	}
-
-	return nil
 }
 
 /******************************************
@@ -456,7 +487,7 @@ func (service *Attachment) CountByCriteria(session data.Session, objectType stri
 // DeleteByCriteria removes all attachments from the provided object/type within a criteria expression (virtual delete)
 func (service *Attachment) DeleteByCriteria(session data.Session, objectType string, objectID primitive.ObjectID, criteria exp.Expression, note string) error {
 
-	const location = "service.Attachment.DeleteByStream"
+	const location = "service.Attachment.DeleteByCriteria"
 
 	// Append the object/type criteria to the provided criteria
 	criteria = criteria.

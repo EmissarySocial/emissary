@@ -71,10 +71,10 @@ func TestStarterPackSchema(t *testing.T) {
 	starterPack := NewStarterPack()
 
 	starterPack.URL = "not a url"
-	_, err := validator.Validate(&starterPack)
+	err := validator.Validate(&starterPack)
 	require.Error(t, err)
 
 	starterPack.URL = "https://fedidevs.com/s/MTA0Mg/"
-	_, err = validator.Validate(&starterPack)
+	err = validator.Validate(&starterPack)
 	require.NoError(t, err)
 }

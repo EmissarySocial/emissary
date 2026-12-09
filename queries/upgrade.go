@@ -11,59 +11,66 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
+// upgradeFns lists every upgrade slot in order.  The index of a slot is the databaseVersion that it writes.
+var upgradeFns = []func(context.Context, *mongo.Database) error{
+	nil,
+	upgrades.Version1,
+	upgrades.Version2,
+	upgrades.Version3,
+	upgrades.Version4,
+	upgrades.Version5,
+	upgrades.Version6,
+	upgrades.Version7,
+	upgrades.Version8,
+	upgrades.Version9,
+	upgrades.Version10,
+	upgrades.Version11,
+	upgrades.Version12,
+	upgrades.Version13,
+	upgrades.Version14,
+	upgrades.Version15,
+	upgrades.Version16,
+	upgrades.Version17,
+	upgrades.Version18,
+	upgrades.Version19,
+	upgrades.Version20,
+	upgrades.Version21,
+	upgrades.Version22,
+	upgrades.Version23,
+	upgrades.Version24,
+	upgrades.Version25,
+	upgrades.Version26,
+	upgrades.Version27,
+	upgrades.Version28,
+	upgrades.Version29,
+	upgrades.Version30,
+	upgrades.Version31,
+	upgrades.Version32,
+	upgrades.Version33,
+	upgrades.Version34,
+	upgrades.Version35,
+	upgrades.Version36,
+	upgrades.Version37,
+	upgrades.Version38,
+	upgrades.Version39,
+	upgrades.Version40,
+	upgrades.Version41,
+	upgrades.Version42,
+}
+
+// CurrentDatabaseVersion returns the version of a database that has run every upgrade slot
+func CurrentDatabaseVersion() uint {
+	return uint(len(upgradeFns) - 1)
+}
+
 // UpgradeMongoDB runs every schema migration after databaseVersion against a Domain's database, in order
 func UpgradeMongoDB(ctx context.Context, session *mongo.Database, databaseVersion uint) error {
 
 	const location = "queries.UpgradeMongoDB"
 
-	upgradeFns := []func(context.Context, *mongo.Database) error{
-		nil,
-		upgrades.Version1,
-		upgrades.Version2,
-		upgrades.Version3,
-		upgrades.Version4,
-		upgrades.Version5,
-		upgrades.Version6,
-		upgrades.Version7,
-		upgrades.Version8,
-		upgrades.Version9,
-		upgrades.Version10,
-		upgrades.Version11,
-		upgrades.Version12,
-		upgrades.Version13,
-		upgrades.Version14,
-		upgrades.Version15,
-		upgrades.Version16,
-		upgrades.Version17,
-		upgrades.Version18,
-		upgrades.Version19,
-		upgrades.Version20,
-		upgrades.Version21,
-		upgrades.Version22,
-		upgrades.Version23,
-		upgrades.Version24,
-		upgrades.Version25,
-		upgrades.Version26,
-		upgrades.Version27,
-		upgrades.Version28,
-		upgrades.Version29,
-		upgrades.Version30,
-		upgrades.Version31,
-		upgrades.Version32,
-		upgrades.Version33,
-		upgrades.Version34,
-		upgrades.Version35,
-		upgrades.Version36,
-		upgrades.Version37,
-		upgrades.Version38,
-		upgrades.Version39,
-		upgrades.Version40,
-		upgrades.Version41,
-	}
-
 	// If we're already at the target database version or higher, then skip any other work.
 	// This check runs before `session` is touched, so an up-to-date domain costs nothing here.
-	if databaseVersion >= uint(len(upgradeFns)-1) {
+	if databaseVersion >= CurrentDatabaseVersion() {
 		return nil
 	}
 

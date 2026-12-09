@@ -114,6 +114,8 @@ type Factory struct {
 	realtimeBroker          *realtime.Broker
 	userConnectionService   UserConnection
 	userService             User
+	relayService            Relay
+	translateService        Translate
 
 	// real-time watchers
 	refreshContext   context.CancelFunc
@@ -209,6 +211,8 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.privilegeService = NewPrivilege()
 	factory.userConnectionService = NewUserConnection()
 	factory.userService = NewUser()
+	factory.relayService = NewRelay()
+	factory.translateService = NewTranslate(&factory.connectionService)
 
 	// Refresh the configuration with values that (may) change during the lifetime of the factory.
 	// A factory that fails here already runs a broker, and may hold a database client.  Errors
@@ -226,7 +230,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 // service to its dependencies.  It runs once from NewFactory and again on every config reload.
 func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afero.Fs, attachmentCache afero.Fs) error {
 
-	const location = "domain.factory.Refresh"
+	const location = "domain.Factory.Refresh"
 
 	// Track changes for additional steps below.  Both are computed BEFORE the new configuration
 	// is applied, because each compares the incoming values against the current ones.
@@ -296,6 +300,7 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.privilegeService.Refresh(factory)
 	factory.userConnectionService.Refresh(factory)
 	factory.userService.Refresh(factory)
+	factory.relayService.Refresh(factory)
 
 	// The client that a reconnect replaces, closed once the watchers using it have stopped
 	var previous mongodb.Server
@@ -388,6 +393,9 @@ func (factory *Factory) Close() {
 		if factory.realtimeBroker != nil {
 			factory.realtimeBroker.Close()
 		}
+
+		// Stop the translation caches' cleanup
+		factory.translateService.Close()
 
 		// RULE: Never close sseUpdateChannel.  A request still in progress may send on it, and a
 		// send on a closed channel panics.  It is garbage collected with the factory.
@@ -571,6 +579,11 @@ func (factory *Factory) Following() *Following {
 // Folder returns a fully populated Folder service
 func (factory *Factory) Folder() *Folder {
 	return &factory.folderService
+}
+
+// Translate returns this Domain's Translate service
+func (factory *Factory) Translate() *Translate {
+	return &factory.translateService
 }
 
 // GeocodeAddress returns a fully populated Geocode service
@@ -784,6 +797,11 @@ func (factory *Factory) Widget() *Widget {
 	return factory.widgetService
 }
 
+// Relay returns a fully populated Relay service
+func (factory *Factory) Relay() *Relay {
+	return &factory.relayService
+}
+
 /******************************************
  * Render Objects
  ******************************************/
@@ -943,6 +961,7 @@ func (factory *Factory) Steranko(session data.Session) *steranko.Steranko {
 
 	// RULE: This is the ONLY place the password hashing policy is set: BCrypt cost 12 for every
 	// new hash, and a Plaintext fallback that steranko re-hashes on first use (see AGENTS.md).
+	// Plaintext must stay last, or it accepts a stored hash typed in as the password.
 	return steranko.New(
 		factory.SterankoUserService(session),
 		factory.JWT(),
@@ -1251,6 +1270,7 @@ func (factory *Factory) Collections() []string {
 		"Privilege",
 		"Product",
 		"PushSubscription",
+		"Relay",
 		"Response",
 		"Rule",
 		"SearchQuery",

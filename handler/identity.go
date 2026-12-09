@@ -27,7 +27,7 @@ func PostIdentity(ctx *steranko.Context, factory *service.Factory, session data.
 
 // buildIdentity is the common function that handles both GET and POSt requests for the /@guest route.
 func buildIdentity(ctx *steranko.Context, factory *service.Factory, session data.Session, identity *model.Identity, actionMethod build.ActionMethod) error {
-	const location = "handler.GetIdentity"
+	const location = "handler.buildIdentity"
 
 	// Create a builder
 	actionID := getActionID(ctx)
@@ -97,7 +97,7 @@ func GetPrivilegeDelete(ctx *steranko.Context, factory *service.Factory, session
 // PostPrivilegeDelete cancels a guest Privilege, ending any recurring subscription behind it
 func PostPrivilegeDelete(ctx *steranko.Context, factory *service.Factory, session data.Session, identity *model.Identity, privilege *model.Privilege) error {
 
-	const location = "handler.PostPrivilegeCancel"
+	const location = "handler.PostPrivilegeDelete"
 
 	if !privilege.IsRecurring() {
 		return derp.BadRequest(location, "Privilege is not recurring", privilege.PrivilegeID)
@@ -232,7 +232,7 @@ func GetIdentitySigninWithJWT(ctx *steranko.Context, factory *service.Factory, s
 // PostIdentityIdentifier allows guests to edit the identifiers for their Identity.
 func PostIdentityIdentifier(ctx *steranko.Context, factory *service.Factory, session data.Session, identity *model.Identity) error {
 
-	const location = "handler.PostIdentityEditIdentifier"
+	const location = "handler.PostIdentityIdentifier"
 
 	// Get the identifier type and value from the request
 	identifierType := ctx.FormValue("identifierType")

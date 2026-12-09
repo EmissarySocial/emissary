@@ -278,7 +278,7 @@
 				},
 				"hostile": {
 					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -616,6 +616,120 @@
 				}
 			}
 		},
+		"template:admin-relays/add/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"inboxUrl (text, schema.String)",
+				"isActive (toggle, schema.Boolean)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"inboxUrl": "string https://example.com/inboxUrl",
+						"label": "string Sample label",
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				}
+			}
+		},
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Otherwise/1:edit": {
+			"fields": [
+				"isActive (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"empty": {
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"hostile": {
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"typical": {
+					"changes": {
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"isActive": "bool"
+					}
+				}
+			}
+		},
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Then/1:edit": {
+			"fields": [
+				"isActive (toggle, schema.Boolean)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"label": "string Sample label",
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				}
+			}
+		},
 		"template:admin-rules/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"action (select, schema.String)",
@@ -625,6 +739,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -633,6 +750,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -675,6 +795,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -683,6 +806,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -2769,6 +2895,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2783,6 +2910,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2797,6 +2925,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2809,12 +2938,14 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
+						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2831,6 +2962,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2843,6 +2975,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2918,6 +3051,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2932,6 +3066,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2946,6 +3081,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2958,12 +3094,14 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
+						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2980,6 +3118,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2992,6 +3131,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -4143,11 +4283,41 @@
 				}
 			}
 		},
+		"template:atlas-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:atlas-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -4157,7 +4327,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -4167,7 +4336,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -4184,7 +4352,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -4195,7 +4362,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -4203,7 +4369,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -4863,56 +5028,11 @@
 				}
 			}
 		},
-		"template:atlas-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:atlas-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:atlas-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -5258,11 +5378,41 @@
 				}
 			}
 		},
+		"template:base-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:base-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -5272,7 +5422,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -5282,7 +5431,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -5299,7 +5447,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -5310,7 +5457,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -5318,7 +5464,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -6080,7 +6225,6 @@
 				},
 				"hostile": {
 					"error": "varies with map order",
-					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -6346,7 +6490,7 @@
 				}
 			}
 		},
-		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/0:edit": {
+		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/1:edit": {
 			"fields": [
 				"icon (select-icons, schema.String)",
 				"label (text, schema.String)",
@@ -7159,11 +7303,41 @@
 				}
 			}
 		},
+		"template:user-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:user-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -7173,7 +7347,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7183,7 +7356,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7200,7 +7372,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7211,7 +7382,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -7219,7 +7389,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7879,56 +8048,11 @@
 				}
 			}
 		},
-		"template:user-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:user-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:user-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -7979,6 +8103,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -7987,6 +8114,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8321,7 +8451,40 @@
 				"typical": {}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
+			"fields": [
+				"status (hidden, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"status": "string "
+					},
+					"types": {
+						"status": "string"
+					}
+				},
+				"empty": {
+					"changes": {
+						"status": "string "
+					},
+					"types": {
+						"status": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"status": "string"
+					}
+				},
+				"typical": {
+					"types": {
+						"status": "string"
+					}
+				}
+			}
+		},
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
 			"fields": [
 				"behavior (select, schema.String)",
 				"folderId (select, schema.String)",
@@ -8529,6 +8692,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8538,6 +8704,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8586,6 +8755,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8595,6 +8767,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8643,6 +8818,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8652,6 +8830,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -8727,6 +8908,137 @@
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isPublic": "bool"
+					}
+				}
+			}
+		},
+		"template:waitlist-entry/edit/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"data.email (text, schema.String)",
+				"data.fediverse (text, schema.String)",
+				"data.notes (textarea, schema.String)",
+				"data.status (select, schema.String)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"data.fediverse": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 64610dbefd5e)",
+						"data.notes": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)",
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "string",
+						"data.notes": "string",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"data.email": "string visitor@example.com",
+						"data.fediverse": "string Sample data.fediverse",
+						"data.notes": "string Sample data.notes",
+						"data.status": "string WAITING",
+						"label": "string Sample label"
+					},
+					"types": {
+						"data.email": "string",
+						"data.fediverse": "string",
+						"data.notes": "string",
+						"data.status": "string",
+						"label": "string"
+					}
+				}
+			}
+		},
+		"template:waitlist/edit-form/0:edit": {
+			"fields": [
+				"data.buttonLabel (text, schema.String)",
+				"data.promptContent (textarea, schema.String)",
+				"data.successMessage (textarea, schema.String)",
+				"icon (select-icons, schema.String)",
+				"label (text, schema.String)",
+				"token (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"token": "removed"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"empty": {
+					"changes": {
+						"token": "removed"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"data.buttonLabel": "string alert(1)‮\txxxxxxxxxxxxxx",
+						"data.promptContent": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (8194 bytes, sha256 ddc53dd27ee4)",
+						"data.successMessage": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (2050 bytes, sha256 2eaea600e2c2)",
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"data.buttonLabel": "string",
+						"data.promptContent": "string",
+						"data.successMessage": "string",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"data.buttonLabel": "string Sample data.buttonLabel",
+						"data.promptContent": "string Sample data.promptContent",
+						"data.successMessage": "string Sample data.successMessage",
+						"icon": "string sample-token",
+						"label": "string Sample label",
+						"token": "string sample-token"
+					},
+					"types": {
+						"data.buttonLabel": "string",
+						"data.promptContent": "string",
+						"data.successMessage": "string",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
 					}
 				}
 			}
@@ -9180,6 +9492,8 @@
 		"template:user-outbox/settings-images-form/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:user-outbox/settings-images-form/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:user-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
-		"template:user-settings/password-form/1:set-password": "not pinned: hashes and stores a password through the User service"
+		"template:user-settings/password-form/1:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:waitlist/join/1:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
+		"template:waitlist/widgets/1:sort-widgets": "not pinned: POST keys are widget IDs on a stored Stream"
 	}
 }

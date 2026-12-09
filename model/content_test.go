@@ -32,7 +32,7 @@ func TestContentSchema_MaxLength_WithinLimit(t *testing.T) {
 	body := strings.Repeat("a", ContentMaxLength)
 	content := Content{Format: ContentFormatHTML, Raw: body, HTML: body}
 
-	_, err := s.Validate(&content)
+	err := s.Validate(&content)
 	require.Nil(t, err)
 }
 
@@ -44,7 +44,7 @@ func TestContentSchema_MaxLength_RejectsOversize(t *testing.T) {
 	body := strings.Repeat("a", ContentMaxLength+1)
 	content := Content{Format: ContentFormatHTML, Raw: body, HTML: body}
 
-	_, err := s.Validate(&content)
+	err := s.Validate(&content)
 	require.NotNil(t, err)
 }
 

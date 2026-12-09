@@ -1,8 +1,6 @@
 package service
 
 import (
-	"regexp"
-
 	"github.com/EmissarySocial/emissary/model"
 	blocks "github.com/EmissarySocial/emissary/tools/editorjs-blocks"
 	"github.com/EmissarySocial/emissary/tools/markdown"
@@ -112,16 +110,14 @@ func (service *Content) FormatByExtension(extension string) string {
 	}
 }
 
-// ApplyLinks rewrites bare URLs in the rendered HTML as clickable links
+// ApplyLinks rewrites bare URLs in the text of the rendered HTML as clickable links, and sanitizes the result
 func (service *Content) ApplyLinks(content *model.Content) {
 
-	x := regexp.MustCompile(`https?://[^\s]+`)
+	// Link only the text, so that a URL inside a tag can never break out of its attribute
+	content.HTML = replace.LinkURLs(content.HTML)
 
-	newHTML := x.ReplaceAllStringFunc(content.HTML, func(input string) string {
-		return `<a href="` + string(input) + `" target="_blank" rel="noopener noreferrer">` + string(input) + `</a>`
-	})
-
-	content.HTML = string(newHTML)
+	// RULE: Every writer of Content.HTML ends with the sanitizer, whatever it believes about its own output
+	content.HTML = markdown.Sanitize(content.HTML)
 }
 
 // ApplyTags rewrites each hashtag in the rendered HTML as a link back to the Template's tag URL

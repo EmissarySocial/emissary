@@ -24,6 +24,18 @@ func (client testInnerClient) Load(url string, options ...any) (streams.Document
 			},
 		}), nil
 
+	case "http://example.com/actor":
+		return streams.NewDocument(map[string]any{
+			"id":              "http://example.com/actor",
+			"alsoKnownAs":     "http://example.com/actor#key",
+			"assertionMethod": []any{"http://example.com/actor#other", "http://example.com/actor#key"},
+			"authentication":  "http://example.com/actor#key",
+			"verificationMethod": []any{
+				map[string]any{"id": "http://example.com/actor#other", "name": "Other Key"},
+				map[string]any{"id": "http://example.com/actor#key", "name": "The Key"},
+			},
+		}), nil
+
 	case "http://example.com/without-hash":
 		return streams.NewDocument(map[string]any{
 			"id":      "http://example.com/without-hash",

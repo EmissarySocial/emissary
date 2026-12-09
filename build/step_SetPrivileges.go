@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/formdata"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
@@ -156,11 +157,12 @@ func (step StepSetPrivileges) Post(builder Builder, _ io.Writer) PipelineBehavio
 		return Halt().WithError(derp.BadRequest(location, "Invalid builder type"))
 	}
 
-	// Try to parse the form input
-	request := streamBuilder.request()
+	// RULE: Read the author's choices from the body alone, because the form posts back to
+	// the address that opened it, and a query string there could add a grant (BUG-006019)
+	posted, err := formdata.ParseBody(streamBuilder.request())
 
-	if err := request.ParseForm(); err != nil {
-		return Halt().WithError(derp.Wrap(err, "build.StepSetPrivileges", "Parsing form input"))
+	if err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Parsing form input"))
 	}
 
 	// Clear out existing product settings
@@ -169,7 +171,7 @@ func (step StepSetPrivileges) Post(builder Builder, _ io.Writer) PipelineBehavio
 	stream.Products = mapof.NewObject[id.Slice]()
 
 	// Apply new product settings
-	for key, values := range request.Form {
+	for key, values := range posted {
 
 		valueIDs, err := id.ConvertSlice(values)
 

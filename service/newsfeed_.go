@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
@@ -120,7 +121,7 @@ func (service *NewsFeed) Save(session data.Session, message *model.NewsItem, not
 	const location = "service.NewsFeed.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(message); err != nil {
+	if err := service.Schema().Validate(message); err != nil {
 		return derp.Wrap(err, location, "Validating NewsFeed", message)
 	}
 
@@ -653,21 +654,17 @@ func (service *NewsFeed) DeleteByOrigin(session data.Session, internalID primiti
 	return service.DeleteMany(session, exp.Equal("origin.followingId", internalID), note)
 }
 
-// DeleteByFolder marks every NewsItem in the provided Folder as deleted
-func (service *NewsFeed) DeleteByFolder(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) error {
+// MoveByFolder refiles every NewsItem in one Folder into another
+func (service *NewsFeed) MoveByFolder(session data.Session, userID primitive.ObjectID, fromFolderID primitive.ObjectID, toFolderID primitive.ObjectID) error {
 
-	rangeFunc, err := service.RangeByFolder(session, userID, folderID)
+	const location = "service.NewsFeed.MoveByFolder"
 
-	if err != nil {
-		return derp.Wrap(err, "service.NewsFeed", "Listing Activities by folder", userID, folderID)
+	// One statement refiles every post, where load-and-save would cost two round trips each
+	if err := queries.NewsItemsMoveFolder(session.Context(), service.collection(session), userID, fromFolderID, toFolderID, time.Now().UnixMilli()); err != nil {
+		return derp.Wrap(err, location, "Moving NewsFeed records", userID, fromFolderID, toFolderID)
 	}
 
-	for message := range rangeFunc {
-		if err := service.Delete(session, &message, "DeleteByFolder"); err != nil {
-			return derp.Wrap(err, "service.NewsFeed", "Deleting NewsFeed", message)
-		}
-	}
-
+	// Same posts, new drawer.
 	return nil
 }
 

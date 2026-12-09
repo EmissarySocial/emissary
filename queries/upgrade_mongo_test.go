@@ -101,3 +101,23 @@ func TestUpgradeMongoDB_FlattensSyndication(t *testing.T) {
 	// A database that already recorded slot 40 is left alone
 	require.NoError(t, UpgradeMongoDB(ctx, database, domain.DatabaseVersion))
 }
+
+// TestUpgradeMongoDB_EndsAtCurrentDatabaseVersion verifies that a database upgraded from zero
+// records exactly CurrentDatabaseVersion, so the count and the runner cannot be off by one
+func TestUpgradeMongoDB_EndsAtCurrentDatabaseVersion(t *testing.T) {
+
+	database := newSyncTestDatabase(t)
+	ctx := context.Background()
+
+	_, err := database.Collection("Domain").InsertOne(ctx, bson.M{"_id": primitive.NilObjectID, "databaseVersion": 0})
+	require.NoError(t, err)
+
+	require.NoError(t, UpgradeMongoDB(ctx, database, 0))
+
+	var domain struct {
+		DatabaseVersion uint `bson:"databaseVersion"`
+	}
+
+	require.NoError(t, database.Collection("Domain").FindOne(ctx, bson.M{"_id": primitive.NilObjectID}).Decode(&domain))
+	require.Equal(t, CurrentDatabaseVersion(), domain.DatabaseVersion)
+}

@@ -669,7 +669,7 @@ func (w Common) AuthenticatedID() primitive.ObjectID {
 // UserName returns the DisplayName of the user
 func (w Common) UserName() (string, error) {
 
-	const location = "build.Stream.UserName"
+	const location = "build.Common.UserName"
 
 	user, err := w.getUser()
 
@@ -683,7 +683,7 @@ func (w Common) UserName() (string, error) {
 // UserImage returns the avatar image of the signed-in User
 func (w Common) UserImage() (string, error) {
 
-	const location = "build.Stream.UserImage"
+	const location = "build.Common.UserImage"
 
 	user, err := w.getUser()
 
@@ -755,15 +755,19 @@ func (w Common) ActivityStreamCollection(url string) sliceof.String {
 	return result
 }
 
-// ActivityStreamActor returns an ActivityStream actor document for the provided URL.  The
-// returned document uses Emissary's custom ActivityStream service, which uses
-// document values and rules from the server's shared cache.
+// ActivityStreamActor returns the Actor at the provided URL, even when the viewer's rules hide
+// it.  It is for the pages where a User manages an account, never for showing its content.
 func (w Common) ActivityStreamActor(url string) streams.Document {
+
+	const location = "build.Common.ActivityStreamActor"
+
+	// RULE: A block or mute must not hide the account from the pages that undo it, so the
+	// refusal is lifted here.  The verdict is still stamped, so the page can say why.
 	activityService := w._factory.ActivityStream()
-	result, err := activityService.UserClient(w.AuthenticatedID()).Load(url)
+	result, err := activityService.UserClient(w.AuthenticatedID()).Load(url, asrules.WithReveal(true))
 
 	if err != nil {
-		derp.Report(err)
+		derp.Report(derp.Wrap(err, location, "Loading Actor. Returning empty document to template.", url))
 	}
 
 	return result

@@ -27,7 +27,6 @@ func TestFollowingSchema(t *testing.T) {
 		{"status", FollowingStatusSuccess, nil},
 		{"statusMessage", "STATUS-MESSAGE", nil},
 		{"lastPolled", "123", int64(123)},
-		{"pollDuration", "42", 42},
 		{"nextPoll", 424242, int64(424242)},
 		{"purgeDuration", "1", 1},
 		{"errorCount", int64(7), 7},

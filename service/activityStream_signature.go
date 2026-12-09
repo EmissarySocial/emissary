@@ -2,25 +2,28 @@ package service
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/sigs"
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/uri"
 )
 
 // publicKeyLoader loads the document that carries the public key named by a keyID.
 type publicKeyLoader func(keyID string, options ...any) (streams.Document, error)
 
-// PublicKeyFinder returns the PEM-encoded public key named by a keyID, loading it through the app
-// client so that the cache, the blocking rules, and the private-IP policy all apply.
-func (service *ActivityStream) PublicKeyFinder(keyID string) (string, error) {
+// PublicKeyFinder returns the public key named by a keyID, with its owner, loading it through the
+// app client so that the cache, the blocking rules, and the private-IP policy all apply.
+func (service *ActivityStream) PublicKeyFinder(keyID string) (sigs.PublicKey, error) {
 	return findPublicKey(service.loadPublicKey, keyID)
 }
 
 // RefreshPublicKey re-fetches an Actor's public key after a signature has already failed against the
 // copy that PublicKeyFinder returned.
-func (service *ActivityStream) RefreshPublicKey(keyID string) (string, error) {
+func (service *ActivityStream) RefreshPublicKey(keyID string) (sigs.PublicKey, error) {
 	return refreshPublicKey(service.loadPublicKey, keyID)
 }
 
@@ -31,7 +34,12 @@ func (service *ActivityStream) VerifySignature(request *http.Request) (sigs.Sign
 	const location = "service.ActivityStream.VerifySignature"
 
 	// The signed host is the one the server factory reads, as in the inbox validators
-	signature, err := sigs.Verify(request, service.PublicKeyFinder, sigs.WithRefreshKey(service.RefreshPublicKey), sigs.WithHostname(service.RequestHostname(request)))
+	signature, err := sigs.Verify(
+		request,
+		service.PublicKeyFinder,
+		sigs.WithRefreshKey(service.RefreshPublicKey),
+		sigs.WithHostname(service.RequestHostname(request)),
+	)
 
 	if err != nil {
 		return signature, derp.Wrap(err, location, "Verifying HTTP Signature")
@@ -71,24 +79,24 @@ func (service *ActivityStream) loadPublicKey(keyID string, options ...any) (stre
 // Helper functions
 //////////////////////////////////////////
 
-// findPublicKey returns the PEM certificate carried by the document a loader produces.
+// findPublicKey returns the public key carried by the document a loader produces, with its owner.
 // separated for testability.
-func findPublicKey(load publicKeyLoader, keyID string) (string, error) {
+func findPublicKey(load publicKeyLoader, keyID string) (sigs.PublicKey, error) {
 
 	const location = "service.findPublicKey"
 
-	publicKey, err := load(keyID)
+	document, err := load(keyID)
 
 	if err != nil {
-		return "", derp.Wrap(err, location, "Loading public key", keyID)
+		return sigs.PublicKey{}, derp.Wrap(err, location, "Loading public key", keyID)
 	}
 
-	return publicKey.PublicKeyPEM(), nil
+	return publicKeyWithOwner(load, document, keyID), nil
 }
 
 // refreshPublicKey reloads a public key, bypassing the cached copy that a
 // signature has already failed against. separated for testability.
-func refreshPublicKey(load publicKeyLoader, keyID string) (string, error) {
+func refreshPublicKey(load publicKeyLoader, keyID string) (sigs.PublicKey, error) {
 
 	const location = "service.refreshPublicKey"
 
@@ -97,11 +105,84 @@ func refreshPublicKey(load publicKeyLoader, keyID string) (string, error) {
 	// window in which an honest peer's traffic bounces. ascache's default cooldown is what keeps the
 	// same signal from becoming an amplifier: a forged signature naming any keyId host would otherwise
 	// buy the sender one outbound fetch per request, aimed wherever they chose. (BUG-22)
-	publicKey, err := load(keyID, ascache.WithWriteOnly())
+	document, err := load(keyID, ascache.WithWriteOnly())
 
 	if err != nil {
-		return "", derp.Wrap(err, location, "Reloading public key", keyID)
+		return sigs.PublicKey{}, derp.Wrap(err, location, "Reloading public key", keyID)
 	}
 
-	return publicKey.PublicKeyPEM(), nil
+	return publicKeyWithOwner(load, document, keyID), nil
+}
+
+// publicKeyWithOwner returns the public key with the provided ID from a loaded document, and
+// names its owner only when the owner's own document lists the key
+func publicKeyWithOwner(load publicKeyLoader, document streams.Document, keyID string) sigs.PublicKey {
+
+	publicKey := publicKeyFrom(document, keyID)
+	result := sigs.PublicKey{PEM: publicKey.PublicKeyPEM()}
+
+	// A keyID with a fragment names its actor already, so nothing more is loaded for it
+	if strings.Contains(keyID, "#") {
+		return result
+	}
+
+	// Mastodon and GoToSocial write `owner`; a Multikey writes `controller`.  Reading an ID loads nothing.
+	ownerID := publicKey.Get(vocab.PropertyOwner).ID()
+
+	if ownerID == "" {
+		ownerID = publicKey.Controller().ID()
+	}
+
+	// RULE: Only an owner on the key's own origin, so a key cannot aim this load at another server
+	if !uri.IsSameOrigin(ownerID, keyID) {
+		return result
+	}
+
+	// RULE: The owner's own document must list the key.  A key that names its owner proves
+	// one direction only.
+	owner, err := load(ownerID)
+
+	if err != nil {
+		return result
+	}
+
+	if !listsPublicKey(owner, keyID) {
+		return result
+	}
+
+	result.Owner = ownerID
+	return result
+}
+
+// publicKeyFrom returns the public key with the provided ID from a loaded document: the document
+// itself, or the matching `publicKey` of an actor document, which is what a keyID with no fragment loads
+func publicKeyFrom(document streams.Document, keyID string) streams.Document {
+
+	// The document IS the key (e.g. ashash resolves a "#fragment")
+	if document.PublicKeyPEM() != "" {
+		return document
+	}
+
+	// Otherwise, scan all publick keys for the one matching the provided ID
+	for publicKey := range document.PublicKey().Range() {
+		if publicKey.IsMap() && (publicKey.ID() == keyID) {
+			return publicKey
+		}
+	}
+
+	// Not found
+	return streams.NilDocument()
+}
+
+// listsPublicKey returns TRUE if an actor document lists the key with the provided ID, embedded
+// or by URL.  Reading an ID loads nothing.
+func listsPublicKey(actor streams.Document, keyID string) bool {
+
+	for publicKey := range actor.PublicKey().Range() {
+		if publicKey.ID() == keyID {
+			return true
+		}
+	}
+
+	return false
 }

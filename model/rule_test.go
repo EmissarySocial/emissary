@@ -57,12 +57,12 @@ func TestRuleSchema_LabelRequiredForLabelAction(t *testing.T) {
 	rule.Trigger = "@person@other.server"
 	rule.Action = RuleActionLabel
 
-	_, err := s.Validate(&rule)
+	err := s.Validate(&rule)
 	require.Error(t, err)
 
 	// The same rule with label text is accepted
 	rule.Label = "QA flagged"
-	_, err = s.Validate(&rule)
+	err = s.Validate(&rule)
 	require.Nil(t, err)
 
 	// MUTE and BLOCK rules validate without a label
@@ -71,7 +71,22 @@ func TestRuleSchema_LabelRequiredForLabelAction(t *testing.T) {
 		rule.Trigger = "@person@other.server"
 		rule.Action = action
 
-		_, err := s.Validate(&rule)
+		err := s.Validate(&rule)
 		require.Nil(t, err)
 	}
+}
+
+// TestRuleSchema_ActionCanBeCleared confirms that a form can write an empty action, which is
+// how the Allow button tells the actor-rule pipeline to delete a Rule.
+func TestRuleSchema_ActionCanBeCleared(t *testing.T) {
+
+	rule := NewRule()
+	rule.Action = RuleActionMute
+	s := schema.New(RuleSchema())
+
+	require.NoError(t, s.Set(&rule, "action", ""))
+	require.Empty(t, rule.Action)
+
+	// An action nobody defined is still refused
+	require.Error(t, s.Set(&rule, "action", "WAT"))
 }

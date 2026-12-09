@@ -109,7 +109,7 @@ func TestNewURLClient(t *testing.T) {
 
 	valid := func(client model.OAuthClient) {
 		t.Helper()
-		_, err := schema.Validate(&client)
+		err := schema.Validate(&client)
 		require.NoError(t, err)
 	}
 

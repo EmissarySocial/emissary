@@ -3,7 +3,7 @@
 	templateRole:user-outbox
 	category: Special
 	model: Outbox
-	label: Emissary Default
+	label: Emissary (default)
 	description:Profile displays everything about a user, including their inbox and outbox information
 	icon:inbox
 	extends:["base-social", "base-intent", "base-outbox"]
@@ -218,38 +218,24 @@
 			roles: ["self"]
 			steps: [
 				// RULE: ask for a password only when the account has none; set-password never replaces one without the current one
-				{do:"if", condition:"{{.HasPassword}}", then:[
-					{
-						do:edit
-						form: {
-							type:layout-vertical
-							children: [
-								{type:"text", path:"displayName", label:"Full Name", description:"Displayed publicly. The name you want to be known by.", options:{autocomplete:"name", required:true}}
-								{type:"text", path:"username", label:"Username", description:"Displayed publicly. How others will find you online.", options:{autocomplete:"off", required:true, validator:"/.validate/user/username"}}
-								{type:"text", path:"emailAddress", label:"Email Address", description:"Used to sign in, and support your account. Not shared. Not displayed publicly.", options:{autocomplete:"email", required:true}}
-							]
-						}
-						options: ["endpoint:/@{{.UserID}}/wizard-1", "submit-label:Continue >>", "cancel-button:hide"]
+				{
+					do:edit
+					form: {
+						type:layout-vertical
+						children: [
+							{type:"text", path:"displayName", label:"Full Name", description:"Displayed publicly. The name you want to be known by.", options:{autocomplete:"name", required:true}}
+							{type:"text", path:"username", label:"Username", description:"Displayed publicly. How others will find you online.", options:{autocomplete:"username", required:true, validator:"/.validate/user/username"}}
+							{type:"text", path:"emailAddress", label:"Email Address", description:"Used to sign in, and support your account. Not shared. Not displayed publicly.", options:{autocomplete:"email", required:true}}
+							{type:"password", path:"new_password", label:"Choose Your Password", description:"At least 8 characters. Please use a Password Manager.", options:{autocomplete:"new-password", minLength:8, required:true, "hide-if-option":"has-password"}}
+						]
 					}
-				], else:[
-					{
-						do:edit
-						form: {
-							type:layout-vertical
-							children: [
-								{type:"text", path:"displayName", label:"Full Name", description:"Displayed publicly. The name you want to be known by.", options:{autocomplete:"name", required:true}}
-								{type:"text", path:"username", label:"Username", description:"Displayed publicly. How others will find you online.", options:{autocomplete:"off", required:true, validator:"/.validate/user/username"}}
-								{type:"text", path:"emailAddress", label:"Email Address", description:"Used to sign in, and support your account. Not shared. Not displayed publicly.", options:{autocomplete:"email", required:true}}
-								{type:"password", path:"new_password", label:"Choose Your Password", description:"At least 8 characters. Please use a Password Manager.", options:{autocomplete:"new-password", minLength:8, required:true}}
-							]
-						}
-						options: ["endpoint:/@{{.UserID}}/wizard-1", "submit-label:Continue >>", "cancel-button:hide"]
-					}
-				]}
+					options: ["endpoint:/@{{.UserID}}/wizard-1", "submit-label:Continue >>", "cancel-button:hide", "has-password:{{.HasPassword}}"]
+				}
 				{do:"set-state", state:"LIVE"}
 				{do:"save"}
 				{do:"set-password"}
-				{do:"forward-to", url:"/"}
+				// The welcome pages come next when there are interests to pick, or the home page when not
+				{do:"forward-to", url:"/@me/welcome"}
 			]
 		}
 	}

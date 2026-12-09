@@ -12,7 +12,8 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// Import is a part of the "Importable" interface, and saves an imported Attachment to the new profile.
+// Import saves one attachment of an imported Stream to the new profile, and copies its file from
+// the source server.  An Attachment is imported and undone with its Stream, never on its own.
 func (service *Attachment) Import(session data.Session, record *model.Import, importItem *model.ImportItem, objectID primitive.ObjectID, document []byte) (remoteID primitive.ObjectID, remoteURL string, localID primitive.ObjectID, localURL string, err error) {
 
 	const location = "service.Attachment.Import"
@@ -72,22 +73,4 @@ func (service *Attachment) Import(session data.Session, record *model.Import, im
 
 	// A Man, A Plan, A Canal. Panama.
 	return remoteID, remoteURL, localID, localURL, nil
-}
-
-// UndoImport is a part of the "Importable" interface, and deletes imported Attachment from the database
-func (service *Attachment) UndoImport(session data.Session, userID primitive.ObjectID, attachmentID primitive.ObjectID) error {
-
-	const location = "service.Attachment.UndoImport"
-
-	if err := service.HardDeleteByID(session, userID, attachmentID); err != nil {
-		return derp.Wrap(err, location, "Deleting attachment", attachmentID)
-	}
-
-	// Delete uploaded files from MediaServer
-	if err := service.mediaServer.Delete(attachmentID.Hex()); err != nil {
-		derp.Report(derp.Wrap(err, "service.Attachment", "Deleting attached files", attachmentID))
-		// Fail loudly, but do not stop.
-	}
-
-	return nil
 }

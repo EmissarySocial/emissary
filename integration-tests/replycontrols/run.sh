@@ -117,6 +117,9 @@ PORT="$("$HELPER" freeport)"
 A="http://$HOST_A:$PORT"
 B="http://$HOST_B:$PORT"
 MASTER_KEY="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+# The helper opens an actor's sealed signing key with the same master key
+export RC_MASTER_KEY="$MASTER_KEY"
 mkdir -p "$WORK/files"
 
 cat >"$WORK/config.json" <<EOF

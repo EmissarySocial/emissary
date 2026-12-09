@@ -43,11 +43,11 @@ func signedRequest(t *testing.T) (*http.Request, sigs.PublicKeyFinder) {
 
 	publicKeyPEM := sigs.EncodePublicPEM(privateKey)
 
-	finder := func(keyID string) (string, error) {
+	finder := func(keyID string) (sigs.PublicKey, error) {
 		if keyID != testKeyID {
-			return "", derp.NotFound("test.finder", "Unknown key", keyID)
+			return sigs.PublicKey{}, derp.NotFound("test.finder", "Unknown key", keyID)
 		}
-		return publicKeyPEM, nil
+		return sigs.PublicKey{PEM: publicKeyPEM}, nil
 	}
 
 	return request, finder
@@ -59,9 +59,9 @@ func unusedFinder(t *testing.T) sigs.PublicKeyFinder {
 
 	t.Helper()
 
-	return func(keyID string) (string, error) {
+	return func(keyID string) (sigs.PublicKey, error) {
 		t.Fatalf("PublicKeyFinder must not be called; got %q", keyID)
-		return "", nil
+		return sigs.PublicKey{}, nil
 	}
 }
 
@@ -135,8 +135,8 @@ func TestResolveSignedActor_KeyUnresolvable(t *testing.T) {
 
 	request, _ := signedRequest(t)
 
-	finder := func(keyID string) (string, error) {
-		return "", derp.Internal("test.finder", "Remote host unreachable")
+	finder := func(keyID string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{}, derp.Internal("test.finder", "Remote host unreachable")
 	}
 
 	actorID, err := resolveSignedActor(request, verifierFor(finder))
@@ -154,8 +154,8 @@ func TestResolveSignedActor_RefusalLeaksNothing(t *testing.T) {
 
 	request, _ := signedRequest(t)
 
-	finder := func(keyID string) (string, error) {
-		return "", derp.Internal("test.finder", "SECRET-INTERNAL-DETAIL")
+	finder := func(keyID string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{}, derp.Internal("test.finder", "SECRET-INTERNAL-DETAIL")
 	}
 
 	_, err := resolveSignedActor(request, verifierFor(finder))

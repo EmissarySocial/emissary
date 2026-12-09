@@ -200,8 +200,6 @@ func TestFollowerExportDocument_ReturnsTheFollower(t *testing.T) {
 // to the owner, so a valid FollowerID alone is not enough to export it
 func TestFollowerExportDocument_RefusesAnotherUsersFollower(t *testing.T) {
 
-	// ExportDocument's one uncovered branch is its json.Marshal failure, which a Follower
-	// cannot reach -- the struct holds no channels, funcs, or cycles for the encoder to reject.
 	follower := newExportFollower(model.FollowerTypeUser, primitive.NewObjectID(), 100)
 
 	service, session := newFollowerService(follower)
@@ -210,4 +208,22 @@ func TestFollowerExportDocument_RefusesAnotherUsersFollower(t *testing.T) {
 
 	require.NotNil(t, err)
 	require.Empty(t, document)
+}
+
+// TestFollowerExportDocument_ErrorNamesNoSubscriber verifies that a Follower that cannot be
+// encoded is named by ID, and that none of their personal fields reach the error
+func TestFollowerExportDocument_ErrorNamesNoSubscriber(t *testing.T) {
+
+	// A stored Follower cannot hold a channel, but its Data map can, which makes json.Marshal fail
+	follower := newSubscriber(primitive.NewObjectID(), "carol@remote.example", model.FollowerStateActive)
+	follower.Data["unencodable"] = make(chan int)
+
+	service, session := newFollowerService(follower)
+
+	document, err := service.ExportDocument(session, follower.ParentID, follower.FollowerID)
+	require.Empty(t, document)
+
+	// Remove the channel so that every form of the error can be encoded and searched
+	delete(follower.Data, "unencodable")
+	requireNamesOnlyTheFollower(t, err, follower)
 }

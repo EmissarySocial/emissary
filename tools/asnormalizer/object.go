@@ -28,6 +28,12 @@ func Object(rootClient streams.Client, document streams.Document) map[string]any
 
 	actual = unwrapEmptyPages(actual)
 
+	// RULE: A wrapper speaks only for objects on its own host.  A foreign object is kept as a
+	// reference, so that a reader loads the copy its own host serves. (BUG-223)
+	if isForeignObject(document, actual) {
+		return Reference(document, actual)
+	}
+
 	// Special case for Tombstone documents
 	if actual.Type() == vocab.ObjectTypeTombstone {
 		return Tombstone(rootClient, actual)

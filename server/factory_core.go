@@ -119,7 +119,7 @@ func (factory *factoryCore) UpdateConfig(value config.Config) error {
 // conflict to the caller instead of retrying it. Callers must hold reloadLock.
 func (factory *factoryCore) updateConfigLocked(value config.Config) error {
 
-	const location = "server.factory.UpdateConfig"
+	const location = "server.factory.updateConfigLocked"
 
 	// RULE: Write first, publish after, so a rejected save leaves this node unchanged.  The
 	// STORED version is published because it carries the revision the next save must match.
@@ -220,7 +220,7 @@ func (factory *factoryCore) TestConnection(configuration config.Domain) error {
 // testDatabaseConnection pings the domain's database, and fails if it does not answer in `timeout`
 func testDatabaseConnection(configuration config.Domain, timeout time.Duration) error {
 
-	const location = "server.Factory.TestConnection"
+	const location = "server.testDatabaseConnection"
 
 	// Bound server selection so an unreachable host fails in seconds, not the ~30s default.
 	// (`timeout` is a parameter so that tests can drive this failure quickly.)
@@ -253,7 +253,7 @@ func testDatabaseConnection(configuration config.Domain, timeout time.Duration) 
 // PutDomain adds a domain to the Factory
 func (factory *factoryCore) PutDomain(configuration config.Domain) error {
 
-	const location = "server.Factory.PutDomain"
+	const location = "server.factoryCore.PutDomain"
 
 	// RULE: Domain factories keep shared caches in the common database, so no domain is added
 	// until it is connected.  Checked before the save so nothing persists half-added
@@ -310,7 +310,7 @@ func (factory *factoryCore) PutDomain(configuration config.Domain) error {
 // putDomain is a helper for PutDomain that manages the locking
 func (factory *factoryCore) putDomain(configuration config.Domain) error {
 
-	const location = "server.Factory.putDomain"
+	const location = "server.factoryCore.putDomain"
 
 	// RULE: The whole add runs under reloadLock, so a configuration reload cannot interleave
 	// between reading the config and persisting the merged result -- which would silently
@@ -339,7 +339,7 @@ func (factory *factoryCore) putDomain(configuration config.Domain) error {
 // FindDomain finds a domain in the configuration by its ID
 func (factory *factoryCore) FindDomain(domainID string) (config.Domain, error) {
 
-	const location = "server.Factory.FindDomain"
+	const location = "server.factoryCore.FindDomain"
 
 	// If "new" then create a new domain
 	if strings.ToLower(domainID) == "new" {
@@ -358,7 +358,7 @@ func (factory *factoryCore) FindDomain(domainID string) (config.Domain, error) {
 // DeleteDomain removes a domain from the configuration and from the registry
 func (factory *factoryCore) DeleteDomain(domainID string) error {
 
-	const location = "server.Factory.DeleteDomain"
+	const location = "server.factoryCore.DeleteDomain"
 
 	// RULE: The read-modify-write runs under reloadLock; see putDomain
 	factory.reloadLock.Lock()
@@ -498,7 +498,7 @@ func (factory *factoryCore) refreshDomain(domainConfig config.Domain) error {
 // ByDomainID retrieves a Domain factory using a DomainID
 func (factory *factoryCore) ByDomainID(domainID string) (config.Domain, *service.Factory, error) {
 
-	const location = "server.Factory.ByDomainID"
+	const location = "server.factoryCore.ByDomainID"
 
 	// Look up the domain name for this domainID
 	domainConfig, err := factory.FindDomain(domainID)
@@ -525,7 +525,7 @@ func (factory *factoryCore) ByContext(ctx echo.Context) (*service.Factory, error
 // ByRequest retrieves a Domain factory using an http.Request
 func (factory *factoryCore) ByRequest(req *http.Request) (*service.Factory, error) {
 
-	const location = "server.Factory.ByRequest"
+	const location = "server.factoryCore.ByRequest"
 
 	hostname := factory.Hostname(req)
 	result, err := factory.ByHostname(hostname)
@@ -540,7 +540,7 @@ func (factory *factoryCore) ByRequest(req *http.Request) (*service.Factory, erro
 // ByHostname retrieves a Domain factory using a Hostname
 func (factory *factoryCore) ByHostname(hostname string) (*service.Factory, error) {
 
-	const location = "server.Factory.ByHostname"
+	const location = "server.factoryCore.ByHostname"
 
 	// Clean up the hostname before using it
 	hostname = factory.normalizeHostname(hostname)
@@ -558,7 +558,7 @@ func (factory *factoryCore) ByHostname(hostname string) (*service.Factory, error
 // Domain factory that serves its parent hostname, along with the username label it names.
 func (factory *factoryCore) ByPersonalizedHostname(hostname string) (*service.Factory, string, error) {
 
-	const location = "server.Factory.ByPersonalizedHostname"
+	const location = "server.factoryCore.ByPersonalizedHostname"
 
 	// Clean up the hostname before using it
 	hostname = factory.normalizeHostname(hostname)
@@ -684,7 +684,7 @@ func (factory *factoryCore) CommonDatabase() *mongo.Database {
 // Server returns the database server for the named domain
 func (factory *factoryCore) Server(hostname string) (data.Server, error) {
 
-	const location = "server.Factory.Server"
+	const location = "server.factoryCore.Server"
 
 	// Clean up the hostname before using it
 	hostname = factory.normalizeHostname(hostname)
@@ -731,7 +731,7 @@ func (factory *factoryCore) IsReadyForDomains() bool {
 // calcClientIPStrategy returns the strategy used to identify a request's true client IP, per the configuration
 func (factory *factoryCore) calcClientIPStrategy(config config.Config) realclientip.Strategy {
 
-	const location = "server.Factory.ClientIPStrategy"
+	const location = "server.factoryCore.calcClientIPStrategy"
 
 	var strategy realclientip.Strategy
 	var err error
@@ -1072,8 +1072,8 @@ func (factory *factoryCore) refreshQueue(withStorage bool) {
 		}
 	}
 
-	// Stop the queue being replaced.  RULE: Each queue is stopped AT MOST ONCE, because a second
-	// Stop panics; the guard above returns early unless this queue is about to be dropped.
+	// Stop the queue being replaced.  RULE: A queue is stopped only when it is being dropped,
+	// because a stopped queue loses every task still in its buffer.
 	current.queue.Stop()
 
 	// Configure queue options, including task consumers
@@ -1098,6 +1098,12 @@ func (factory *factoryCore) refreshQueue(withStorage bool) {
 	// the inputs that produced it, so the guard above can detect "unchanged"
 	newQueue := queue.New(options...)
 
+	// RULE: The replacement of a running queue starts here, before it is published, because
+	// nothing else will ever start it.  A queue that was never started is left for StartQueue.
+	if current.queueStarted {
+		newQueue.Start()
+	}
+
 	factory.rewireLocked(func(value *wiring) {
 		value.queue = newQueue
 		value.queueReady = true
@@ -1106,10 +1112,29 @@ func (factory *factoryCore) refreshQueue(withStorage bool) {
 	})
 }
 
-// refreshDerpPlugins rebuilds the derp error-reporting plugins named in the configuration
-func (factory *factoryCore) refreshDerpPlugins(config config.Config) {
+// startQueueLocked starts the current task queue, unless this process has already started one.
+// Callers must hold reloadLock.
+func (factory *factoryCore) startQueueLocked() {
 
-	const location = "server.factoryCore.refreshDerpPlugins"
+	current := factory.currentWiring()
+
+	// RULE: Start at most once, because a second Start adds a second set of workers and pollers
+	if current.queueStarted {
+		return
+	}
+
+	current.queue.Start()
+
+	// Record the start, so that refreshQueue starts every queue that replaces this one
+	factory.rewireLocked(func(value *wiring) {
+		value.queueStarted = true
+	})
+}
+
+// refreshDerpReporters rebuilds the derp reporters named in the configuration
+func (factory *factoryCore) refreshDerpReporters(config config.Config) {
+
+	const location = "server.factoryCore.refreshDerpReporters"
 
 	commonDatabase := factory.currentWiring().commonDatabase
 
@@ -1151,7 +1176,7 @@ func (factory *factoryCore) refreshDerpPlugins(config config.Config) {
 	}
 
 	// One swap: no moment ever exists with a partial or empty reporter list
-	derp.SetPlugins(reporters...)
+	derp.SetReporters(reporters...)
 }
 
 // refreshDomains synchronizes the in-memory domain registry with the configuration:

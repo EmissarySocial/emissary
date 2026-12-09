@@ -55,7 +55,7 @@ func TestNewStreamSource_PassesValidationFromTheSettingsScreen(t *testing.T) {
 	streamSource.URL = "https://raw.githubusercontent.com/example/repo/refs/heads/main/README.md"
 
 	s := schema.New(StreamSourceSchema())
-	_, err := s.Validate(&streamSource)
+	err := s.Validate(&streamSource)
 	require.Nil(t, err)
 }
 
@@ -77,35 +77,35 @@ func TestStreamSourceSchema_Rejects(t *testing.T) {
 
 	t.Run("baseline passes", func(t *testing.T) {
 		streamSource := valid()
-		_, err := s.Validate(&streamSource)
+		err := s.Validate(&streamSource)
 		require.Nil(t, err)
 	})
 
 	t.Run("unknown method", func(t *testing.T) {
 		streamSource := valid()
 		streamSource.Method = "FTP"
-		_, err := s.Validate(&streamSource)
+		err := s.Validate(&streamSource)
 		require.NotNil(t, err)
 	})
 
 	t.Run("missing method", func(t *testing.T) {
 		streamSource := valid()
 		streamSource.Method = ""
-		_, err := s.Validate(&streamSource)
+		err := s.Validate(&streamSource)
 		require.NotNil(t, err)
 	})
 
 	t.Run("missing url", func(t *testing.T) {
 		streamSource := valid()
 		streamSource.URL = ""
-		_, err := s.Validate(&streamSource)
+		err := s.Validate(&streamSource)
 		require.NotNil(t, err)
 	})
 
 	t.Run("unknown status", func(t *testing.T) {
 		streamSource := valid()
 		streamSource.Status = "PAUSED"
-		_, err := s.Validate(&streamSource)
+		err := s.Validate(&streamSource)
 		require.NotNil(t, err)
 	})
 }

@@ -8,8 +8,10 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
+	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/steranko"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -266,4 +268,36 @@ func FuzzFollowerPost(f *testing.F) {
 		require.NoError(t, email.Body.Execute(&body, values))
 		require.NotContains(t, body.String(), "<script>")
 	})
+}
+
+// TestSendWelcome_ErrorNamesNoAddress verifies that a welcome email that fails names the new User
+// by username, and never by the address they registered with
+func TestSendWelcome_ErrorNamesNoAddress(t *testing.T) {
+
+	jwtService := NewJWT()
+	jwtService.Refresh(mockdb.New())
+
+	// No welcome email is loaded and no SMTP connection is configured, so the send fails
+	serverEmail := testServerEmail()
+	service := DomainEmail{
+		serverEmail:   &serverEmail,
+		domainService: &Domain{},
+		newSteranko: func(data.Session) *steranko.Steranko {
+			return steranko.New(SterankoUserService{}, &jwtService)
+		},
+	}
+
+	txn := model.NewRegistrationTxn()
+	txn.Username = "sarahconnor"
+	txn.DisplayName = "Sarah Connor"
+	txn.EmailAddress = "sarah@connor.example"
+
+	err := service.SendWelcome(nil, txn)
+	require.Error(t, err)
+	require.Contains(t, derp.Message(err), "Sending welcome email")
+	secretcheck.RequireAbsent(t, err, "sarah@connor.example")
+
+	forms, findErr := secretcheck.Find(err, "sarahconnor")
+	require.NoError(t, findErr)
+	require.NotEmpty(t, forms, "the error names the User by username")
 }

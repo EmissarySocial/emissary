@@ -129,6 +129,10 @@ Vendored `easymde.min.js` still opens three `_blank` links without it; that is u
 
 Rosetta bounds a list's length only through the schema, never in its accessors (decided 2026-10-05; see rosetta's AGENTS.md). An array with no `maxLength` lets one form field such as `feeds.5000000` build a list of 5,000,001 items. Give every array in a template's `schema` or `socialSchema` a `maxLength` sized to its real use.
 
+## A misspelled top-level key in `template.hjson` is ignored without a warning
+
+The loader decodes `template.hjson` into `model.Template` and drops any key the struct does not define. stream-folder declared `childSortOrder: ASC` for months, a key Emissary never reads (BUG-233). Check every top-level key against the field tags in [../../model/template.go](../../model/template.go). `childSortDirection` is case-insensitive, so `ASC`/`DESC` and `asc`/`desc` both work.
+
 ## Profile settings come from the user's outbox, so every outbox extends `base-outbox`
 
 `/@me/settings/general` renders `settings-general` from the user's own outbox template through the Settings builder's `.OutboxView`, so an outbox without `base-outbox` in its `extends` shows only a "not available" notice where the Profile tabs belong. `service.Template.missingProfileTabs` reports such an outbox on every load, and never halts. List `base-outbox` in every outbox's own `extends`, even one that already gets it through `user-outbox`, so a reader sees it without following the chain.

@@ -188,7 +188,7 @@ func TestUserConnection_EveryStatusValidates(t *testing.T) {
 			userConnection.Type = UserConnectionTypeMailchimp
 			userConnection.Status = status
 
-			_, err := s.Validate(&userConnection)
+			err := s.Validate(&userConnection)
 			require.NoError(t, err)
 		})
 	}
@@ -201,7 +201,7 @@ func TestUserConnection_EveryStatusValidates(t *testing.T) {
 		userConnection.Type = UserConnectionTypeMailchimp
 		userConnection.Status = ""
 
-		_, err := s.Validate(&userConnection)
+		err := s.Validate(&userConnection)
 		require.Error(t, err)
 	})
 }

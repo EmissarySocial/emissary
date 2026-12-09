@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/EmissarySocial/emissary/config"
+	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/benpate/hannibal/sigs"
 	"github.com/benpate/hannibal/streams"
@@ -467,6 +469,27 @@ func canReplyResult(document streams.Document, actorID string) string {
 	}
 }
 
+// privatePEM returns the private half of an EncryptionKey, opened from its Vault with the master
+// key that run.sh gives both domains, or read from the plaintext copy of a key not yet sealed
+func privatePEM(key *model.EncryptionKey) string {
+
+	if !key.IsSealed() {
+		return key.PrivatePEM
+	}
+
+	masterKey, err := config.DecodeMasterKey(os.Getenv("RC_MASTER_KEY"))
+	if err != nil {
+		fail("reading RC_MASTER_KEY, which opens the actor's key")
+	}
+
+	values, err := key.Vault.Decrypt(masterKey, model.EncryptionKeyVaultPrivateKey)
+	if err != nil {
+		fail("opening the actor's key")
+	}
+
+	return values[model.EncryptionKeyVaultPrivateKey]
+}
+
 // quoteRequest signs a FEP-044f QuoteRequest with the actor's own key, read from the actor's database, and
 // POSTs it to the quoted note's author.  The quote post is inlined, as Mastodon does, and attributed to
 // attributedTo.  It prints the HTTP status of the delivery.
@@ -476,16 +499,15 @@ func quoteRequest(database string, actorID string, noteURL string, quoteID strin
 	client, ctx := connect()
 	defer client.Disconnect(ctx) //nolint:errcheck
 
-	// Load the actor's private key.  Each domain here has one User, so it has one User key
-	var key struct {
-		PrivatePEM string `bson:"privatePEM"`
-	}
+	// Load the actor's RSA key.  Each domain here has one User, so it has one User key of each algorithm
+	key := model.NewEncryptionKey()
+	filter := bson.M{"parentType": model.EncryptionKeyTypeUser, "algorithm": model.EncryptionKeyAlgorithmRSA, "deleteDate": 0}
 
-	if err := client.Database(database).Collection("EncryptionKey").FindOne(ctx, bson.M{"parentType": "User", "deleteDate": 0}).Decode(&key); err != nil {
+	if err := client.Database(database).Collection("EncryptionKey").FindOne(ctx, filter).Decode(&key); err != nil {
 		fail("loading the actor's key: " + err.Error())
 	}
 
-	block, _ := pem.Decode([]byte(key.PrivatePEM))
+	block, _ := pem.Decode([]byte(privatePEM(&key)))
 	if block == nil {
 		fail("decoding the actor's key")
 	}

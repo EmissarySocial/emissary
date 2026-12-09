@@ -14,6 +14,7 @@ import (
 	builder "github.com/benpate/exp-builder"
 	"github.com/benpate/form"
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
@@ -66,7 +67,7 @@ func (w Settings) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.Settings.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.Settings.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!
@@ -191,6 +192,11 @@ func (w Settings) Username() string {
 	return w._user.Username
 }
 
+// HasPassword returns TRUE if the User whose settings are being built has set a password
+func (w Settings) HasPassword() bool {
+	return w._user.Password != ""
+}
+
 // FollowerCount returns the follower count of the Settings being built
 func (w Settings) FollowerCount() int {
 	return w._user.FollowerCount
@@ -209,6 +215,12 @@ func (w Settings) RuleCount() int {
 // DisplayName returns the display name of the Settings being built
 func (w Settings) DisplayName() string {
 	return w._user.DisplayName
+}
+
+// UserIsPublic returns TRUE if the profile of the User whose Settings page is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Settings) UserIsPublic() bool {
+	return w._user.IsPublic
 }
 
 // ProfileURL returns the profile URL of the Settings being built

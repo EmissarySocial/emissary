@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/service/translator"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
@@ -318,36 +319,41 @@ func DeleteStatus(serverFactory *server.Factory) func(model.Authorization, txn.D
 func PostStatus_Translate(serverFactory *server.Factory) func(model.Authorization, txn.PostStatus_Translate) (object.Translation, error) {
 
 	const location = "handler.mastodon.PostStatus_Translate"
+	getStatus := GetStatus(serverFactory)
 
 	return func(auth model.Authorization, t txn.PostStatus_Translate) (object.Translation, error) {
 
-		// Get the Stream from the URL
-		factory, _, stream, err := getStreamFromURL(serverFactory, t.ID)
+		// RULE: Translations cost the server money, so only signed-in users may ask for one
+		if !auth.IsAuthenticated() {
+			return object.Translation{}, derp.Unauthorized(location, "Sign in to translate posts")
+		}
+
+		// Load the status the same way GetStatus does, which also checks that this user may see it
+		status, err := getStatus(auth, txn.GetStatus{Host: t.Host, ID: t.ID})
 
 		if err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Loading stream")
+			return object.Translation{}, derp.Wrap(err, location, "Loading status", t.ID)
 		}
 
 		// Get a database session for this request
-		session, cancel, err := factory.Session(time.Minute)
+		factory, session, cancel, err := statusSession(serverFactory, t.Host, location)
 
 		if err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Creating session")
+			return object.Translation{}, err
 		}
 
 		defer cancel()
 
-		// Validate that this user is allowed to view this Stream
-		if err := userCanStream(factory, session, &auth, &stream, "view"); err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Viewing stream")
+		// Translate it with this Domain's vendor
+		result, err := translateStatus(status, t.Lang, func(texts []string, source string, target string) (translator.Result, error) {
+			return factory.Translate().Translate(session, texts, source, target)
+		})
+
+		if err != nil {
+			return object.Translation{}, derp.Wrap(err, location, "Translating status", t.ID)
 		}
 
-		result := object.Translation{
-			Content:                stream.Content.HTML,
-			DetectedSourceLanguage: "xx",
-			Provider:               "No Translation Available.",
-		}
-
+		// Bonjour, monde
 		return result, nil
 	}
 }

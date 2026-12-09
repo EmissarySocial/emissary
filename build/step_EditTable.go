@@ -8,6 +8,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/convert"
+	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/table"
 )
 
@@ -23,19 +24,9 @@ func (step StepTableEditor) Get(builder Builder, buffer io.Writer) PipelineBehav
 	const location = "build.StepTableEditor.Get"
 
 	s := builder.schema()
-	factory := builder.factory()
-
-	targetURL := step.getTargetURL(builder)
-	// TODO (ben): table builders now use value receivers and return a modified copy, so
-	// these two calls silently discard their result. Chain them off New (or reassign t):
-	// t := table.New(...).UseLookupProvider(builder.lookupProvider()).AllowAll()
-	t := table.New(&s, &step.Form, builder.object(), step.Path, factory.Icons(), targetURL)
-	t.UseLookupProvider(builder.lookupProvider())
-	t.AllowAll()
-
 	requestURL := builder.request().URL
 
-	if err := t.Draw(requestURL, buffer); err != nil {
+	if err := step.newTable(builder, &s).Draw(requestURL, buffer); err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Building HTML"))
 	}
 
@@ -106,21 +97,20 @@ func (step StepTableEditor) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	}
 
 	// Once we're done, re-build the table and send it back to the client
-	targetURL := step.getTargetURL(builder)
-
-	factory := builder.factory()
-	// TODO (ben): table builders now use value receivers and return a modified copy, so
-	// these two calls silently discard their result. Chain them off New (or reassign t):
-	// t := table.New(...).UseLookupProvider(builder.lookupProvider()).AllowAll()
-	t := table.New(&s, &step.Form, builder.object(), step.Path, factory.Icons(), targetURL)
-	t.UseLookupProvider(builder.lookupProvider())
-	t.AllowAll()
-
-	if err := t.DrawView(builder.response()); err != nil {
+	if err := step.newTable(builder, &s).DrawView(builder.response()); err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Building HTML"))
 	}
 
 	return Continue().WithHeader("Hx-Push-Url", "false")
+}
+
+// newTable returns the table widget for this step, which allows every edit and reads lookups from the builder
+func (step StepTableEditor) newTable(builder Builder, s *schema.Schema) table.Table {
+
+	// RULE: Chain the table's builder methods, because each returns a copy and changes nothing in place
+	return table.
+		New(s, &step.Form, builder.object(), step.Path, builder.factory().Icons(), step.getTargetURL(builder)).
+		UseLookupProvider(builder.lookupProvider())
 }
 
 // getTargetURL returns the URL that the table should use for all of its links

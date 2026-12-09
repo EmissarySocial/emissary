@@ -25,7 +25,7 @@ func PostAdmin(ctx *steranko.Context, factory *service.Factory, session data.Ses
 // buildAdmin renders an admin page, or applies an admin action, for a domain owner
 func buildAdmin(ctx *steranko.Context, factory *service.Factory, session data.Session, actionMethod build.ActionMethod) error {
 
-	const location = "handler.adminBuilder"
+	const location = "handler.buildAdmin"
 
 	if !isOwner(ctx.Authorization()) {
 		return derp.Forbidden(location, "Unauthorized")
@@ -97,6 +97,17 @@ func buildAdmin_GetBuilder(ctx *steranko.Context, factory *service.Factory, sess
 
 		return build.NewGroup(factory, session, ctx.Request(), ctx.Response(), template, &group, actionID)
 
+	case "Relay":
+		relay := model.NewRelay()
+
+		if !objectID.IsZero() {
+			if err := factory.Relay().LoadByID(session, objectID, &relay); err != nil {
+				return nil, derp.Wrap(err, location, "Loading Relay", objectID)
+			}
+		}
+
+		return build.NewRelay(factory, session, ctx.Request(), ctx.Response(), template, &relay, actionID)
+
 	case "Rule":
 
 		rule := model.NewRule()
@@ -155,6 +166,6 @@ func buildAdmin_GetBuilder(ctx *steranko.Context, factory *service.Factory, sess
 		return build.NewUser(factory, session, ctx.Request(), ctx.Response(), template, &user, actionID)
 
 	default:
-		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Rule', 'Domain', 'Syndication', 'Group', 'Stream', 'StarterPack', 'Tag', or 'User'", template.Model)
+		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Domain', 'Search', 'SSO', 'Followers', 'Following', 'Syndication', 'Group', 'Relay', 'Rule', 'StarterPack', 'Stream', 'Tag', or 'User'", template.Model)
 	}
 }

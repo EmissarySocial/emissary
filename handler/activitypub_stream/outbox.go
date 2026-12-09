@@ -25,8 +25,8 @@ func GetOutboxCollection(ctx *steranko.Context, factory *service.Factory, sessio
 		return derp.NotFound(location, "Actor not found")
 	}
 
-	// Retrieve permissions from the request signature, which decide what the count and every page show
-	permissions, err := factory.Permission().ParseHTTPSignature(session, ctx.Request())
+	// Retrieve permissions and the signing actor from the request signature, which decide what the count and every page show
+	permissions, signerURL, err := factory.Permission().ParseHTTPSignatureWithActor(session, ctx.Request())
 
 	if err != nil {
 		return derp.Wrap(err, location, "Invalid HTTP Signature")
@@ -39,7 +39,7 @@ func GetOutboxCollection(ctx *steranko.Context, factory *service.Factory, sessio
 	// If the request is for the collection itself, then return its size and the URLs of its first and last pages
 	if publishDateString == "" {
 
-		totalItems, lastPageDate, err := outboxService.PagingSummary(session, model.ActorTypeStream, stream.StreamID, permissions, activitypub.OutboxPageSize)
+		totalItems, lastPageDate, err := outboxService.PagingSummary(session, model.ActorTypeStream, stream.StreamID, permissions, signerURL, activitypub.OutboxPageSize)
 
 		if err != nil {
 			return derp.Wrap(err, location, "Counting outbox activities")
@@ -55,7 +55,7 @@ func GetOutboxCollection(ctx *steranko.Context, factory *service.Factory, sessio
 	pageID := fullURL(factory, ctx)
 
 	// Retrieve a page of activities from the database
-	items, err := outboxService.QueryByParentAndDate(session, model.ActorTypeStream, stream.StreamID, permissions, publishedDate, activitypub.OutboxPageSize)
+	items, err := outboxService.QueryByParentAndDate(session, model.ActorTypeStream, stream.StreamID, permissions, signerURL, publishedDate, activitypub.OutboxPageSize)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Loading outbox activities")

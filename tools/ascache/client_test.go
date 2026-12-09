@@ -52,6 +52,7 @@ func (client *countingClient) Load(uri string, options ...any) (streams.Document
 	if client.forgeCacheHeader {
 		header.Set(HeaderHannibalCache, "true")
 		header.Set(HeaderHannibalCacheDate, time.Now().Format(time.RFC3339))
+		header.Set(HeaderHannibalSeenBefore, "true")
 	}
 
 	// A custom value is bound to this client, so any load it triggers is counted as a call
@@ -251,6 +252,91 @@ func TestClient_Load_CacheHitIsStamped(t *testing.T) {
 	fromCooldown, err := client.Load("https://remote.example/@alice", WithWriteOnly(), WithMinAge(time.Minute))
 	require.NoError(t, err)
 	require.True(t, FromCache(fromCooldown))
+}
+
+// TestClient_Load_SeenBeforeIsStamped pins the signal the news feed reads: a document fetched to
+// replace an expired copy is marked, and one this server has never held is not.
+func TestClient_Load_SeenBeforeIsStamped(t *testing.T) {
+
+	const url = "https://remote.example/@alice"
+
+	client, origin := newTestClient()
+
+	// A first load is new to this server
+	first, err := client.Load(url)
+	require.NoError(t, err)
+	require.False(t, FromCache(first))
+	require.False(t, SeenBefore(first))
+
+	// A cache hit never reached the origin, so it replaced nothing
+	cached, err := client.Load(url)
+	require.NoError(t, err)
+	require.True(t, FromCache(cached))
+	require.False(t, SeenBefore(cached))
+
+	// An expired copy is fetched again, and the fetch is marked
+	ageCachedValue(t, client, url, 2*time.Hour)
+
+	refetched, err := client.Load(url)
+	require.NoError(t, err)
+	require.Equal(t, 2, origin.calls)
+	require.False(t, FromCache(refetched))
+	require.True(t, SeenBefore(refetched))
+
+	// A forced reload past a copy that has left its cooldown is marked too
+	ageCachedValue(t, client, url, 2*time.Minute)
+
+	forced, err := client.Load(url, WithWriteOnly())
+	require.NoError(t, err)
+	require.Equal(t, 3, origin.calls)
+	require.True(t, SeenBefore(forced))
+
+	// The stamp is never stored
+	session, err := client.commonDatabase.Session(context.Background())
+	require.NoError(t, err)
+
+	value := NewValue()
+	require.NoError(t, client.loadByURL(session, url, &value))
+	require.Empty(t, value.HTTPHeader.Get(HeaderHannibalSeenBefore))
+
+	// Once the copy is deleted, the document is new again
+	require.NoError(t, client.Delete(url))
+
+	afterDelete, err := client.Load(url)
+	require.NoError(t, err)
+	require.False(t, SeenBefore(afterDelete))
+}
+
+// TestStampSeenBefore confirms the stamp is written to a copy, and survives a missing header
+func TestStampSeenBefore(t *testing.T) {
+
+	// A document with no header gets one
+	bare := streams.NewDocument(mapof.Any{"id": "https://remote.example/note/1"})
+	stampSeenBefore(&bare)
+	require.True(t, SeenBefore(bare))
+
+	// The header the document arrived with is left alone
+	original := make(http.Header)
+	original.Set("Etag", "abc")
+
+	document := streams.NewDocument(mapof.Any{"id": "https://remote.example/note/2"}, streams.WithHTTPHeader(original))
+	stampSeenBefore(&document)
+
+	require.True(t, SeenBefore(document))
+	require.Equal(t, "abc", document.HTTPHeader().Get("Etag"))
+	require.Empty(t, original.Get(HeaderHannibalSeenBefore))
+}
+
+// TestClient_Load_ForgedSeenBeforeHeaderIsStripped confirms a remote server cannot mark its own
+// response as already seen, which would keep its thread from ever being crawled
+func TestClient_Load_ForgedSeenBeforeHeaderIsStripped(t *testing.T) {
+
+	client, origin := newTestClient()
+	origin.forgeCacheHeader = true
+
+	fromOrigin, err := client.Load("https://evil.example/@mallory")
+	require.NoError(t, err)
+	require.False(t, SeenBefore(fromOrigin), "a forged header must not be believed")
 }
 
 // TestClient_save_ExpiredContextFails proves the test database honors its context.  Without this,

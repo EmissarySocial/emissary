@@ -379,6 +379,15 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 	status.Filtered = labelFilterResults(document.Metadata.Labels)
 	applyRemoteReply(&status, client, factory, session, document)
 	status.Content = markHashtagLinks(document.Content(), status.Tags)
+	status.Language = documentLanguage(document)
+
+	// RULE: An article shows as a title, teaser and card, and its summary is never a content warning
+	article := isRemoteArticle(document)
+
+	if article {
+		applyRemoteArticle(&status, document)
+	}
+
 	applyLinkCard(factory, session, &status)
 
 	if !fromHashtag && newsItem.Origin.Type != model.OriginTypeAnnounce {
@@ -393,6 +402,11 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 
 	booster := status.Account
 	status.Account = authorAccount(client, factory, session, accounts, authorURL)
+
+	// RULE: A boosted article's card names its author, not the booster
+	if article {
+		setCardAuthor(status.Card, status.Account.DisplayName, status.Account.URL)
+	}
 
 	// A hashtag brought the post here, so there is no booster to show
 	if fromHashtag {

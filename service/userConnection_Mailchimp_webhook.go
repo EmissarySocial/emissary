@@ -131,7 +131,7 @@ func (service *UserConnection) mailchimp_subscribe(session data.Session, userCon
 	// RULE: a payload the Follower schema refuses is DISCARDED, not failed. Every value in it is
 	// attacker-supplied, and an error here would turn one malformed delivery into a 500 that
 	// Mailchimp retries for as long as the webhook is installed.
-	if _, err := service.followerService.Schema().Validate(follower); err != nil {
+	if err := service.followerService.Schema().Validate(follower); err != nil {
 
 		log.Debug().
 			Str("userConnectionId", userConnection.UserConnectionID.Hex()).
@@ -207,7 +207,7 @@ func (service *UserConnection) mailchimp_updateEmail(session data.Session, userC
 	// RULE: an address the Follower schema refuses is DISCARDED, not failed, for the same
 	// reason as in mailchimp_subscribe -- an error here becomes a 500 that Mailchimp retries
 	// for as long as the webhook is installed, and the old record is left untouched.
-	if _, err := service.followerService.Schema().Validate(follower); err != nil {
+	if err := service.followerService.Schema().Validate(follower); err != nil {
 
 		log.Debug().
 			Str("userConnectionId", userConnection.UserConnectionID.Hex()).

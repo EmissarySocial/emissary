@@ -46,6 +46,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "CrawlDownReplyTree":
 		return WithFactory(consumer.serverFactory, args, CrawlDownReplyTree)
 
+	case service.TaskDeleteAttachmentFiles:
+		return WithFactory(consumer.serverFactory, args, DeleteAttachmentFiles)
+
 	case "DeleteEmptySearchQuery":
 		return WithSession(consumer.serverFactory, args, DeleteEmptySearchQuery)
 
@@ -134,6 +137,12 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ReceiveActivityPub-Move":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubMove)
 
+	case service.TaskReceiveReaction:
+		return WithSession(consumer.serverFactory, args, ReceiveActivityPubReaction)
+
+	case service.TaskReceiveSharedInbox:
+		return WithSession(consumer.serverFactory, args, ReceiveActivityPubSharedInbox)
+
 	case "ReconcileStripeSubscriptions":
 		return WithFactory(consumer.serverFactory, args, ReconcileStripeSubscriptions)
 
@@ -202,6 +211,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case service.TaskSyncStreamSourceAttachment:
 		return WithFactory(consumer.serverFactory, args, SyncStreamSourceAttachment)
+
+	case service.EncryptionKeyUpgradeTaskName:
+		return WithFactory(consumer.serverFactory, args, EncryptionKeyUpgrade)
 
 	case service.StreamFillFingerprintsTaskName:
 		return WithSession(consumer.serverFactory, args, StreamFillFingerprints)
