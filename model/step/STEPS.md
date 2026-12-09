@@ -1371,6 +1371,8 @@ Sets a raw HTTP response header.
 
 Reads `new_password` — and optionally `confirm_password` — from the form POST and updates the User's password. An empty `new_password` is a silent no-op; a mismatched confirmation halts with an inline validation error.
 
+The step sets the password on the User the page holds and saves that User, so a `save` before or after it keeps the new password. It works only on a page that holds a User, such as a profile or the settings pages, and refuses a User other than the one signed in, a domain owner included. Place it before `save` when the same form changes other fields, so a refused password halts the action before anything is written.
+
 **Attributes**
 
 *No attributes.*
