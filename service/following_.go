@@ -600,6 +600,9 @@ func (service *Following) MoveByFolder(session data.Session, userID primitive.Ob
 		return derp.Wrap(err, location, "Moving Following records", userID, fromFolderID, to.FolderID)
 	}
 
+	// Notify the user that their Following list has been changed
+	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(userID)
+
 	// Skibidi.
 	return nil
 }

@@ -137,17 +137,17 @@ func (service *Folder) Delete(session data.Session, folder *model.Folder, commen
 	target, err := service.replacementFolder(session, folder)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Finding a Folder to move into", folder)
+		return derp.Wrap(err, location, "Finding a Folder to move into", folder.FolderID)
 	}
 
 	// Refile the follows, so nobody is unfollowed and none is left in a missing Folder
 	if err := service.followingService.MoveByFolder(session, folder.UserID, folder.FolderID, &target); err != nil {
-		return derp.Wrap(err, location, "Moving related `Following` records", folder, target.FolderID)
+		return derp.Wrap(err, location, "Moving related `Following` records", folder.FolderID, target.FolderID)
 	}
 
 	// Move the posts along with them
 	if err := service.newsFeedService.MoveByFolder(session, folder.UserID, folder.FolderID, target.FolderID); err != nil {
-		return derp.Wrap(err, location, "Moving related `NewsFeed Message` records", folder, target.FolderID)
+		return derp.Wrap(err, location, "Moving related `NewsFeed Message` records", folder.FolderID, target.FolderID)
 	}
 
 	// Recount the unread posts in the Folder that received them
@@ -157,7 +157,13 @@ func (service *Folder) Delete(session data.Session, folder *model.Folder, commen
 
 	// Delete the Folder last, so a failure above leaves nothing pointing at it
 	if err := service.collection(session).Delete(folder, comment); err != nil {
-		return derp.Wrap(err, location, "Deleting Folder", folder, comment)
+		return derp.Wrap(err, location, "Deleting Folder", folder.FolderID, comment)
+	}
+
+	// Refile the follows once more, catching any that another server filed here during the delete.
+	// From now on setFolder refuses this Folder, so nothing can follow them in
+	if err := service.followingService.MoveByFolder(session, folder.UserID, folder.FolderID, &target); err != nil {
+		return derp.Wrap(err, location, "Moving late `Following` records", folder.FolderID, target.FolderID)
 	}
 
 	// Nobody got unfollowed. Nobody.
@@ -299,7 +305,7 @@ func (service *Folder) DeleteByUserID(session data.Session, userID primitive.Obj
 	// Delete each Folder record directly, since there is nowhere left to move anything
 	for folder := range rangeFunc {
 		if err := service.collection(session).Delete(&folder, comment); err != nil {
-			return derp.Wrap(err, location, "Deleting folder", folder)
+			return derp.Wrap(err, location, "Deleting folder", folder.FolderID)
 		}
 	}
 
