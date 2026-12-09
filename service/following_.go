@@ -179,7 +179,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// Validate the value before saving
 	if err := service.Schema().Validate(following); err != nil {
-		return derp.Wrap(err, location, "Validating Following record", following)
+		return derp.Wrap(err, location, "Validating Following record", following.FollowingID)
 	}
 
 	// RULE: R11 -- following an actor this User has blocked is refused at creation, and again
@@ -200,7 +200,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// RULE: The Folder MUST belong to this User
 	if err := service.setFolder(session, following); err != nil {
-		return derp.Wrap(err, location, "Setting Folder", following)
+		return derp.Wrap(err, location, "Setting Folder", following.FollowingID)
 	}
 
 	// RULE: IF the Folder changed, then move related inbox items into it
@@ -215,7 +215,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 	if err := service.reconcileAndSave(session, following, func() error {
 		return service.collection(session).Save(following, note)
 	}); err != nil {
-		return derp.Wrap(err, location, "Saving Following", following, note)
+		return derp.Wrap(err, location, "Saving Following", following.FollowingID, note)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -283,7 +283,7 @@ func (service *Following) Delete(session data.Session, following *model.Followin
 	// the Undo. (Previously this line spawned `go service.Disconnect(...)`, a goroutine that
 	// used the request's session after the transaction returned — a use-after-free hazard. F4.)
 	if err := service.deleteNoStats(session, following, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Following", following, note)
+		return derp.Wrap(err, location, "Deleting Following", following.FollowingID, note)
 	}
 
 	// Recalculate the follower count for this user
@@ -309,12 +309,12 @@ func (service *Following) deleteNoStats(session data.Session, following *model.F
 
 	// Remove the Following record
 	if err := service.collection(session).Delete(following, comment); err != nil {
-		return derp.Wrap(err, location, "Deleting Following", following, comment)
+		return derp.Wrap(err, location, "Deleting Following", following.FollowingID, comment)
 	}
 
 	// Remove any messages received from this Following
 	if err := service.newsFeedService.DeleteByOrigin(session, following.FollowingID, "Parent record deleted"); err != nil {
-		return derp.Wrap(err, location, "Deleting streams for Following", following)
+		return derp.Wrap(err, location, "Deleting streams for Following", following.FollowingID)
 	}
 
 	// Disconnect from external services (e.g. Undo/Follow) if necessary. This only ENQUEUES a
@@ -586,7 +586,7 @@ func (service *Following) DeleteByUserID(session data.Session, userID primitive.
 	// Delete each Following record
 	for following := range rangeFunc {
 		if err := service.deleteNoStats(session, &following, comment); err != nil {
-			return derp.Wrap(err, location, "Deleting following", following)
+			return derp.Wrap(err, location, "Deleting following", following.FollowingID)
 		}
 	}
 
@@ -605,7 +605,7 @@ func (service *Following) DeleteByFolder(session data.Session, userID primitive.
 
 	for folder := range rangeFunc {
 		if err := service.Delete(session, &folder, comment); err != nil {
-			return derp.Wrap(err, "service.Folder.DeleteByFolder", "Deleting folder", folder)
+			return derp.Wrap(err, "service.Folder.DeleteByFolder", "Deleting folder", folder.FollowingID)
 		}
 	}
 
@@ -623,7 +623,7 @@ func (service *Following) PurgeNewsFeed(session data.Session, following model.Fo
 	messages, err := service.newsFeedService.RangePurgeable(session, &following)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Querying purgeable items", following)
+		return derp.Wrap(err, location, "Querying purgeable items", following.FollowingID)
 	}
 
 	// Purge each item that has expired
@@ -662,7 +662,7 @@ func (service *Following) Move(session data.Session, following *model.Following,
 
 	// Save the updated Following record
 	if err := service.Save(session, following, "Moving to new URL"); err != nil {
-		return derp.Wrap(err, location, "Saving moved Following", following)
+		return derp.Wrap(err, location, "Saving moved Following", following.FollowingID)
 	}
 
 	// Win!
@@ -683,7 +683,7 @@ func (service *Following) SetStatusLoading(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusLoading", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusLoading", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -702,7 +702,7 @@ func (service *Following) SetStatusPolling(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPolling", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPolling", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -724,7 +724,7 @@ func (service *Following) SetStatusSuccess(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusSuccess", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusSuccess", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -802,7 +802,7 @@ func (service *Following) SetStatusPollSuccess(session data.Session, following *
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPollSuccess", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPollSuccess", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -851,7 +851,7 @@ func (service *Following) SetStatusGone(session data.Session, following *model.F
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusGone", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusGone", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -886,7 +886,7 @@ func (service *Following) SetStatusPollFailure(session data.Session, following *
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPollFailure", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPollFailure", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -926,7 +926,7 @@ func (service *Following) SetStatusFailure(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusFailure", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusFailure", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -955,7 +955,7 @@ func (service *Following) Block(session data.Session, following *model.Following
 
 	// Save the Following to the database (no other business rules)
 	if err := service.collection(session).Save(following, "Blocked by rule"); err != nil {
-		return derp.Wrap(err, location, "Saving Following", following)
+		return derp.Wrap(err, location, "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -1052,7 +1052,7 @@ func (service *Following) reconcileAndSave(session data.Session, following *mode
 	// already-followed actor updates that row instead of inserting a duplicate. (For a brand-new
 	// follow, profileUrl is not resolved until Connect, so this is a no-op here.)
 	if err := service.reconcileDuplicate(session, following); err != nil {
-		return derp.Wrap(err, location, "Reconciling duplicate Following", following)
+		return derp.Wrap(err, location, "Reconciling duplicate Following", following.FollowingID)
 	}
 
 	// First attempt
@@ -1063,15 +1063,15 @@ func (service *Following) reconcileAndSave(session data.Session, following *mode
 		// saves of the same actor converge on one record instead of erroring. Anything else is a
 		// genuine failure.
 		if !derp.IsConflict(err) {
-			return derp.Wrap(err, location, "Saving Following", following)
+			return derp.Wrap(err, location, "Saving Following", following.FollowingID)
 		}
 
 		if err := service.reconcileDuplicate(session, following); err != nil {
-			return derp.Wrap(err, location, "Reconciling duplicate Following after conflict", following)
+			return derp.Wrap(err, location, "Reconciling duplicate Following after conflict", following.FollowingID)
 		}
 
 		if err := save(); err != nil {
-			return derp.Wrap(err, location, "Saving Following after conflict", following)
+			return derp.Wrap(err, location, "Saving Following after conflict", following.FollowingID)
 		}
 	}
 

@@ -77,7 +77,7 @@ func (service *Following) Follow(session data.Session, userID primitive.ObjectID
 	following.URL = actorID
 
 	if err := service.Connect(session, &following); err != nil {
-		return model.NewFollowing(), derp.Wrap(err, location, "Connecting to ActivityPub actor", following)
+		return model.NewFollowing(), derp.Wrap(err, location, "Connecting to ActivityPub actor", following.FollowingID)
 	}
 
 	// Success!
@@ -167,7 +167,7 @@ func (service *Following) connect(session data.Session, following *model.Followi
 	if err := service.reconcileAndSave(session, following, func() error {
 		return service.SetStatusLoading(session, following)
 	}); err != nil {
-		return false, derp.Wrap(err, location, "Setting `Following` status to `Loading`", following)
+		return false, derp.Wrap(err, location, "Setting `Following` status to `Loading`", following.FollowingID)
 	}
 
 	// Prep arguments to send to queue consumers

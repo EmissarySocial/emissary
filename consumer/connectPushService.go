@@ -63,7 +63,7 @@ func ConnectPushService(factory *service.Factory, session data.Session, user *mo
 	// Fall through means that we can't connect to a push service.
 	// Update the status to "POLLING" and report a success because there's nothing more to do.
 	if err := factory.Following().SetStatusPolling(session, following); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Updating Following status", following))
+		return queue.Error(derp.Wrap(err, location, "Updating Following status", following.FollowingID))
 	}
 
 	// Done

@@ -34,7 +34,7 @@ func (service *Following) ExportDocument(session data.Session, userID primitive.
 	result, err := json.Marshal(following)
 
 	if err != nil {
-		return "", derp.Wrap(err, location, "Marshaling Following", following)
+		return "", derp.Wrap(err, location, "Marshaling Following", following.FollowingID)
 	}
 
 	// Success
