@@ -38,7 +38,7 @@ func TestOutboxRouter_Update(t *testing.T) {
 
 			err := outboxRouter.Handle(context, activity)
 			require.Error(t, err)
-			require.Equal(t, wantLocation, derp.Location(derp.RootCause(err)), "unexpected error: %v", err)
+			require.Equal(t, wantLocation, derp.Location(derp.Unwrap(err)), "unexpected error: %v", err)
 		})
 	}
 

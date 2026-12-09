@@ -109,7 +109,7 @@ func (step StepSetData) setFormValues(objectSchema schema.Schema, object any, tr
 
 			// RULE: A value the schema refuses is the visitor's to fix, so it keeps its validation
 			// code and reaches the form inline. Never attach the posted form: it can hold credentials.
-			if derp.IsValidationError(err) {
+			if derp.IsValidation(err) {
 				return derp.Wrap(err, location, "Setting value from user input", path)
 			}
 

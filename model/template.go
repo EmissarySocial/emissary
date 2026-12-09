@@ -593,7 +593,7 @@ func (template Template) UnsupportedSchemaProperties() []string {
 		propertySchema := schema.New(pathToSchema(path, element))
 
 		if _, err := propertySchema.Normalize(template.NewObject()); err != nil {
-			if strings.Contains(derp.Message(derp.RootCause(err)), "does not support this") {
+			if strings.Contains(derp.Message(derp.Unwrap(err)), "does not support this") {
 				result = append(result, path)
 			}
 		}

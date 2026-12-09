@@ -232,7 +232,7 @@ func TestInlineErrorMessage(t *testing.T) {
 		err := derp.Validation("Address not found", "@ghost@nowhere.invalid")
 		wrapped := derp.Wrap(derp.Wrap(derp.Wrap(err, "location", "Resolving actor address"), "location", "Saving model object"), "location", "Executing steps for child")
 
-		require.True(t, derp.IsValidationError(wrapped))
+		require.True(t, derp.IsValidation(wrapped))
 		require.Equal(t, "Address not found", inlineErrorMessage(wrapped))
 	}
 
@@ -251,7 +251,7 @@ func TestInlineErrorMessage(t *testing.T) {
 		cause := derp.Internal("mongo.Session", "no reachable servers")
 		err := derp.Wrap(cause, "location", "Loading user")
 
-		require.False(t, derp.IsValidationError(err))
+		require.False(t, derp.IsValidation(err))
 		require.Equal(t, "Loading user", inlineErrorMessage(err))
 	}
 

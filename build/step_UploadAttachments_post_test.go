@@ -251,7 +251,7 @@ func TestStepUploadAttachments_Minimum(t *testing.T) {
 	result := empty.post(t, fillStep(1, 10))
 	require.NotNil(t, result.Error)
 	require.True(t, result.Halt)
-	require.True(t, derp.IsValidationError(result.Error))
+	require.True(t, derp.IsValidation(result.Error))
 	require.Equal(t, "At least 1 file is required", derp.RootMessage(result.Error))
 
 	// No file on an edit form whose post already holds one
@@ -264,7 +264,7 @@ func TestStepUploadAttachments_Minimum(t *testing.T) {
 	// One file where three are required, with one stored: nothing is written
 	short := newUploadFixture(t, 1)
 	result = short.post(t, fillStep(3, 10), png("a.png"))
-	require.True(t, derp.IsValidationError(result.Error))
+	require.True(t, derp.IsValidation(result.Error))
 	require.Equal(t, "At least 3 files are required", derp.RootMessage(result.Error))
 	require.Len(t, short.photos(t), 1)
 	require.Zero(t, short.storedFiles(t))
@@ -274,7 +274,7 @@ func TestStepUploadAttachments_Minimum(t *testing.T) {
 	step := fillStep(2, 10)
 	step.Action = "replace"
 	result = replacing.post(t, step, png("a.png"))
-	require.True(t, derp.IsValidationError(result.Error))
+	require.True(t, derp.IsValidation(result.Error))
 	require.Len(t, replacing.photos(t), 3)
 	require.Zero(t, replacing.storedFiles(t))
 }

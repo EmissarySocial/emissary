@@ -12,7 +12,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/benpate/redact"
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog"
@@ -39,8 +39,8 @@ func TestErrorHandler_RedactsCredentials(t *testing.T) {
 	// raw header block publishes the caller's cookie and bearer token. (BUG-64)
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/missing", nil)
 	request.Header.Set("Authorization", "Bearer super-secret-token")
@@ -70,8 +70,8 @@ func TestErrorHandler_DoesNotMutateTheRequest(t *testing.T) {
 	// Redacting in place would strip the credential from the live request, which the
 	// rest of the response cycle is still using.
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/missing", nil)
 	request.Header.Set("Authorization", "Bearer still-needed")
@@ -88,8 +88,8 @@ func TestErrorHandler_DoesNotMutateTheRequest(t *testing.T) {
 func TestErrorHandler_ReportsNoQueryValue(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/register/complete?token=SECRET-TOKEN&next=SECRET-NEXT", nil)
 	ctx := echo.New().NewContext(request, httptest.NewRecorder())
@@ -111,8 +111,8 @@ func TestErrorHandler_RedactsACredentialInThePath(t *testing.T) {
 		t.Helper()
 
 		reporter := &capturingReporter{}
-		derp.SetPlugins(reporter)
-		t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+		derp.SetReporters(reporter)
+		t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 		request := httptest.NewRequest(http.MethodGet, "https://example.com"+path, nil)
 		ctx := echo.New().NewContext(request, httptest.NewRecorder())
@@ -135,8 +135,8 @@ func TestErrorHandler_RedactsACredentialInThePath(t *testing.T) {
 func TestErrorHandler_ReportsAnOrdinaryPath(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/@ada/outbox", nil)
 	ctx := echo.New().NewContext(request, httptest.NewRecorder())

@@ -8,7 +8,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/EmissarySocial/emissary/tools/set"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/require"
@@ -19,8 +19,8 @@ import (
 func TestTemplateLoad_ErrorsNameFoldersWithoutCredentials(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	// An adapter that does not exist fails at "Getting filesystem adapter"
 	unknownAdapter := mapof.String{

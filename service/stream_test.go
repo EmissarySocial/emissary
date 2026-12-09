@@ -257,7 +257,7 @@ func TestStream_Save_ErrorsNameOnlyTheStreamID(t *testing.T) {
 		stream := newStream()
 		err := service.Save(brokenSession{}, &stream, "test")
 		requireOnlyTheStreamID(t, err, stream)
-		require.Equal(t, "Synthetic failure", derp.Message(derp.RootCause(err)))
+		require.Equal(t, "Synthetic failure", derp.Message(derp.Unwrap(err)))
 	})
 }
 
@@ -302,7 +302,7 @@ func TestStream_Delete_ErrorNamesOnlyTheStreamID(t *testing.T) {
 
 	err := (&Stream{}).Delete(brokenSession{}, &stream, "test")
 	requireStreamNamedByID(t, err, stream.StreamID)
-	require.Equal(t, "Synthetic failure", derp.Message(derp.RootCause(err)))
+	require.Equal(t, "Synthetic failure", derp.Message(derp.Unwrap(err)))
 }
 
 // TestStream_DeleteMany_ErrorNamesOnlyTheStreamID confirms that a child that fails to delete is named by its ID

@@ -557,7 +557,7 @@ func (service *ActivityStream) documentIterator(ctx context.Context, criteria ex
 	collection, err := service.collection(ctx)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Querying database", criteria, derp.WithInternalError())
+		return nil, derp.Wrap(err, location, "Querying database", criteria, derp.WithInternal())
 	}
 
 	if collection == nil {
@@ -581,7 +581,7 @@ func (service *ActivityStream) collection(ctx context.Context) (data.Collection,
 	session, err := service.getCommonDatabase().Session(ctx)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to database", derp.WithInternalError())
+		return nil, derp.Wrap(err, location, "Connecting to database", derp.WithInternal())
 	}
 
 	// NILCHECK: session cannot be nil.

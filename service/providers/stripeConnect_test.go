@@ -284,10 +284,10 @@ func recordStripeReports(t *testing.T) *stripeReportRecorder {
 	t.Helper()
 
 	recorder := &stripeReportRecorder{}
-	derp.SetPlugins(recorder)
+	derp.SetReporters(recorder)
 
 	t.Cleanup(func() {
-		derp.SetPlugins()
+		derp.SetReporters()
 	})
 
 	return recorder

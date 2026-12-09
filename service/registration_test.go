@@ -11,7 +11,7 @@ import (
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -43,8 +43,8 @@ func newEmptySession(t *testing.T) data.Session {
 func TestRegistration_SetUserData_PasswordIsNeverSet(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	service := Registration{}
 	readOnlyDomain := model.NewDomain()
@@ -60,8 +60,8 @@ func TestRegistration_SetUserData_PasswordIsNeverSet(t *testing.T) {
 func TestRegistration_SetUserData_CopiesOnlyAllowedFields(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	service := Registration{}
 	readOnlyDomain := model.NewDomain()
