@@ -18,7 +18,7 @@
 
 		{{- /* Only People, Search, and External have pages of their own, so only they draw tabs.  On mobile, every
 		       section draws the bar, because its back arrow is the only way to the admin menu. */ -}}
-		{{- $hasTabs := in $token "users" "groups" "search" "followers" "following" "tags" "connections" "mls" "syndication" "sso" -}}
+		{{- $hasTabs := in $token "users" "groups" "starterPacks" "search" "followers" "following" "tags" "connections" "mls" "syndication" "sso" -}}
 		{{- if or $hasTabs .IsMobile -}}
 		<div id="menu-bar" hx-push-url="true">
 			<div class="left">
@@ -27,10 +27,11 @@
 					<a href="/admin/domain/mobile" class="turboclick" hx-boost="true" aria-label="Admin Menu">{{icon "back"}}</a>
 				{{- end -}}
 
-				{{- if in $token "users" "groups" -}}
+				{{- if in $token "users" "groups" "starterPacks" -}}
 
 					<a href="/admin/users/index" hx-boost="true" class="turboclick {{if eq `users` $token}}selected{{end}}">Users</a>
 					<a href="/admin/groups/index" hx-boost="true" class="turboclick {{if eq `groups` $token}}selected{{end}}">Groups</a>
+					<a href="/admin/starterPacks/index" hx-boost="true" class="turboclick {{if eq `starterPacks` $token}}selected{{end}}">Onboarding</a>
 
 				{{- else if in $token "search" "followers" "following" "tags" -}}
 

@@ -1,0 +1,152 @@
+/* The welcome pages a new User sees after signing up (welcome.html, welcome-collections.html) */
+
+.welcome {
+	display: grid;
+	grid-template-columns: minmax(16rem, 1fr) 2fr;
+	grid-template-rows: 1fr auto;
+	min-height: 100vh;
+}
+
+.welcome-intro {
+	padding: 3rem 2rem;
+	background-color: var(--gray10);
+	border-right: solid 1px var(--gray30);
+}
+
+.welcome-icon {
+	font-size: 2rem;
+	margin-bottom: 1rem;
+}
+
+.welcome-body {
+	padding: 3rem 2rem;
+	overflow-y: auto;
+}
+
+.welcome-footer {
+	grid-column: 1 / -1;
+	display: flex;
+	gap: 0.5rem;
+	justify-content: flex-end;
+	align-items: center;
+	padding: 1rem 2rem;
+	border-top: solid 1px var(--gray30);
+}
+
+.welcome-later {
+	margin-right: auto;
+}
+
+/* Interest chips: a checkbox drawn as a pill */
+.welcome-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	border: none;
+	padding: 0;
+	margin: 0 0 1rem 0;
+}
+
+.welcome-chip {
+	cursor: pointer;
+}
+
+.welcome-chip input {
+	position: absolute;
+	opacity: 0;
+}
+
+.welcome-chip span {
+	display: inline-block;
+	padding: 0.4rem 1rem;
+	border: solid 1px var(--gray40);
+	border-radius: 999px;
+	color: var(--gray70);
+}
+
+.welcome-chip input:checked + span {
+	background-color: var(--blue50);
+	border-color: var(--blue60);
+	color: var(--white);
+}
+
+.welcome-chip input:focus-visible + span {
+	outline: solid 2px var(--blue50);
+	outline-offset: 2px;
+}
+
+/* Collection cards */
+.welcome-card {
+	padding: 1rem;
+	margin-bottom: 1rem;
+	border: solid 1px var(--gray30);
+	border-radius: var(--border-radius);
+}
+
+.welcome-card h2 {
+	margin: 0.25rem 0;
+}
+
+.welcome-avatars {
+	display: flex;
+	margin-bottom: 0.5rem;
+}
+
+.welcome-avatars img {
+	width: 2.5rem;
+	height: 2.5rem;
+	margin-right: -0.5rem;
+	border: solid 2px var(--white);
+	object-fit: cover;
+}
+
+.welcome-summary {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.welcome-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+	align-items: flex-start;
+}
+
+.welcome-list ul {
+	list-style: none;
+	padding: 0;
+	max-height: 20rem;
+	overflow-y: auto;
+}
+
+.welcome-list li {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	padding: 0.25rem 0;
+}
+
+.welcome-list img {
+	width: 1.5rem;
+	height: 1.5rem;
+}
+
+@media (max-width: 48rem) {
+
+	.welcome {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto 1fr auto;
+	}
+
+	.welcome-intro {
+		border-right: none;
+		border-bottom: solid 1px var(--gray30);
+		padding: 2rem 1rem 1rem 1rem;
+	}
+
+	.welcome-body {
+		padding: 1rem;
+	}
+}

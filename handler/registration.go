@@ -129,7 +129,8 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 		return derp.Wrap(err, location, "Signing in user")
 	}
 
-	return ctx.Redirect(http.StatusFound, "/@me")
+	// Welcome aboard
+	return ctx.Redirect(http.StatusFound, onboardingNextURL(factory, session))
 }
 
 // PostUpdateRegistration generates an echo.HandlerFunc that handles POST /register requests

@@ -33,6 +33,7 @@ func DomainSchema() schema.Element {
 			"registrationData":     schema.Object{Wildcard: schema.String{Format: "unsafe-any", MaxLength: 8192}}, // verbatim: signup settings and keys
 			"startupTasks":         schema.Array{Items: schema.String{MaxLength: 32}, MaxLength: 16},
 			"stateId":              schema.String{Enum: []string{DomainStateStartup, DomainStateLive}},
+			"starterPacks":         schema.Boolean{},
 		},
 	}
 }

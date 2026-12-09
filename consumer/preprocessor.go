@@ -66,6 +66,14 @@ func PreProcessor(task *queue.Task) error {
 	case service.TaskSyncStreamSourceAttachment:
 		task.Priority = 16
 
+	// A new User clicked "Follow all" and is watching their timeline fill
+	case service.TaskFollowStarterPackAccount:
+		task.Priority = 16
+
+	// An admin just saved a Starter Pack and is waiting to see its accounts
+	case service.TaskSyncStarterPack:
+		task.Priority = 16
+
 	// (32) User-Affecting Tasks That Should Complete Very Quickly
 
 	///////////////////////////////////////////////////

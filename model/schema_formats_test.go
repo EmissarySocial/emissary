@@ -57,6 +57,7 @@ func modelSchemas() map[string]schema.Element {
 		"StreamSchema":           StreamSchema(),
 		"StreamWidgetSchema":     StreamWidgetSchema(),
 		"TagListSchema":          TagListSchema(),
+		"StarterPackSchema":      StarterPackSchema(),
 		"TagSchema":              TagSchema(),
 		"UserSchema":             UserSchema(),
 		"UserConnectionSchema":   UserConnectionSchema(),

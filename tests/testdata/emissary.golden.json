@@ -508,6 +508,36 @@
 				}
 			}
 		},
+		"template:admin-onboarding/index@theme=default/0:edit": {
+			"fields": [
+				"starterPacks (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"empty": {
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"hostile": {
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"typical": {
+					"changes": {
+						"starterPacks": "bool true"
+					},
+					"types": {
+						"starterPacks": "bool"
+					}
+				}
+			}
+		},
 		"template:admin-rules/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"action (select, schema.String)",
@@ -646,6 +676,108 @@
 					"types": {
 						"data.sso_active": "string",
 						"data.sso_secret": "string"
+					}
+				}
+			}
+		},
+		"template:admin-starterPacks/add/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"interests (text, schema.String)",
+				"rank (text, schema.Integer)",
+				"url (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string alert-1-‮",
+						"interestValues[1]": "string \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (462 bytes, sha256 4fd04279c049)",
+						"interests": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (474 bytes, sha256 c5e51f8d156b)"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string sample",
+						"interestValues[1]": "string interests",
+						"interests": "string Sample interests",
+						"rank": "int32 7",
+						"url": "string https://example.com/url"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				}
+			}
+		},
+		"template:admin-starterPacks/edit/0:as-modal.SubSteps/1:edit": {
+			"fields": [
+				"interests (text, schema.String)",
+				"rank (text, schema.Integer)",
+				"url (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"hostile": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string alert-1-‮",
+						"interestValues[1]": "string \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (462 bytes, sha256 4fd04279c049)",
+						"interests": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (474 bytes, sha256 c5e51f8d156b)"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string sample",
+						"interestValues[1]": "string interests",
+						"interests": "string Sample interests",
+						"rank": "int32 7",
+						"url": "string https://example.com/url"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
 					}
 				}
 			}
@@ -2569,6 +2701,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2583,6 +2716,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2597,6 +2731,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2609,12 +2744,14 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
+						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2631,6 +2768,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2643,6 +2781,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2718,6 +2857,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2732,6 +2872,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2746,6 +2887,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2758,12 +2900,14 @@
 				"hostile": {
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
+						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2780,6 +2924,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2792,6 +2937,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",

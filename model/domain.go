@@ -41,6 +41,7 @@ type Domain struct {
 	Syndication          sliceof.Object[form.LookupCode] `json:"syndication"          bson:"syndication"`          // List of external services that this domain can syndicate to
 	Connections          mapof.Matchable[Connection]     `json:"connections"          bson:"connections"`          // Map of external connections for this domain
 	PrivateKey           string                          `json:"-"                    bson:"privateKey"`           // Private key for this domain
+	StarterPacks         bool                            `json:"starterPacks"         bson:"starterPacks"`         // If TRUE, new Users are offered the admin's Starter Packs after signing up
 }
 
 // NewDomain returns a fully initialized Domain record, with every map and slice allocated

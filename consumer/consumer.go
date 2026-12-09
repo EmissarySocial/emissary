@@ -188,6 +188,15 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "Shuffle":
 		return WithFactory(consumer.serverFactory, args, Shuffle)
 
+	case service.TaskSyncStarterPack:
+		return WithFactory(consumer.serverFactory, args, SyncStarterPack)
+
+	case "SyncStarterPacks":
+		return WithSession(consumer.serverFactory, args, SyncStarterPacks)
+
+	case service.TaskFollowStarterPackAccount:
+		return WithSession(consumer.serverFactory, args, FollowStarterPackAccount)
+
 	case service.TaskSyncStreamSource:
 		return WithSession(consumer.serverFactory, args, SyncStreamSource)
 

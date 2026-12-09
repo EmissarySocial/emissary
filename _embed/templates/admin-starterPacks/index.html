@@ -1,0 +1,25 @@
+{{- /* menubar opens .app and .app-content; this page's closing </div> closes .app-content */ -}}
+{{template "menubar" .}}
+
+	{{- /* The page body sets hx-target="main", so each block below must target itself, or loading it replaces the whole page */ -}}
+
+	<div class="info">
+		Starter Packs are lists of Fediverse accounts.  New users pick their interests after signing up,
+		and see the packs that match, with a button to follow everyone in one.  Each pack is copied
+		from its website once a day, so the welcome page stays fast and keeps working if that website is down.
+	</div>
+
+	<div class="margin-vertical" hx-get="/admin/onboarding/index" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></div>
+
+	<table class="table margin-top">
+		<tbody>
+			<tr role="link" class="bold link" hx-get="/admin/starterPacks/add">
+				<td colspan="3">{{icon "add"}} Add a Starter Pack</td>
+			</tr>
+		</tbody>
+		<tbody id="results" hx-get="/admin/starterPacks/list" hx-trigger="refreshPage from:window" hx-target="this" hx-swap="innerHTML" hx-push-url="false">
+			{{- .View "list" -}}
+		</tbody>
+	</table>
+
+</div>

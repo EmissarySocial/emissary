@@ -55,6 +55,8 @@ type Factory interface {
 	Rule() *service.Rule
 	SearchResult() *service.SearchResult
 	SearchTag() *service.SearchTag
+	StarterPack() *service.StarterPack
+	Onboarding() *service.Onboarding
 	Stream() *service.Stream
 	StreamArchive() *service.StreamArchive
 	StreamDraft() *service.StreamDraft
