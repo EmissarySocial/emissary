@@ -66,11 +66,9 @@ func (service *Connection) Load(session data.Session, criteria exp.Expression, r
 		return derp.NotFound(location, "No Connection found matching criteria", criteria)
 	}
 
-	// Clone the maps that callers write into, so an edit never reaches the published Domain record.
-	// The vault's unexported plaintext map is still shared (see AGENTS.md).
+	// Clone the maps that callers write into, so an edit never reaches the published Domain record
 	connection.Data = maps.Clone(connection.Data)
-	connection.Vault.Encrypted = maps.Clone(connection.Vault.Encrypted)
-	connection.Vault.Nonces = maps.Clone(connection.Vault.Nonces)
+	connection.Vault = connection.Vault.Clone()
 
 	*result = connection
 	return nil

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"io"
+	"maps"
 	"slices"
 
 	"github.com/benpate/derp"
@@ -30,7 +31,7 @@ type Vault struct {
 	Encrypted mapof.String `json:"-" bson:"encrypted"` // Encrypted vault data (generated from plaintext when saved)
 	Nonces    mapof.String `json:"-" bson:"nonces"`    // Nonce used to encrypt each value, keyed the same as `Encrypted`
 	Nonce     string       `json:"-" bson:"nonce"`     // DEPRECATED. Shared nonce written by an earlier format; still read, never written.
-	plaintext mapof.String `json:"-" bson:"-"`
+	plaintext mapof.String `json:"-" bson:"-"`         // Values set since the last Encrypt, which drops them once sealed
 }
 
 // NewVault returns a fully initialized Vault object
@@ -41,6 +42,19 @@ func NewVault() Vault {
 		Nonces:    mapof.String{},
 		plaintext: mapof.String{},
 	}
+}
+
+// Clone returns a copy of this Vault that shares no map with the original
+func (vault Vault) Clone() Vault {
+
+	// maps.Clone keeps a nil map nil, so a decoded Vault clones as it was decoded
+	result := vault
+	result.Encrypted = maps.Clone(vault.Encrypted)
+	result.Nonces = maps.Clone(vault.Nonces)
+	result.plaintext = maps.Clone(vault.plaintext)
+
+	// Send in the clones
+	return result
 }
 
 // HasString returns TRUE if the vault has a value for the specified name
@@ -108,14 +122,10 @@ func (vault Vault) NeedsEncryption() bool {
 	return vault.hasEncryptableValues()
 }
 
-// Encrypt seals this Vault's plaintext values using the provided key
+// Encrypt seals this Vault's plaintext values using the provided key, then drops the plaintext
 func (vault *Vault) Encrypt(encryptionKey []byte) error {
 
 	const location = "model.vault.Encrypt"
-
-	if vault.plaintext == nil {
-		vault.plaintext = mapof.NewString()
-	}
 
 	if vault.Encrypted == nil {
 		vault.Encrypted = mapof.NewString()
@@ -171,6 +181,10 @@ func (vault *Vault) Encrypt(encryptionKey []byte) error {
 		vault.Encrypted[property] = hex.EncodeToString(ciphertext)
 		vault.Nonces[property] = hex.EncodeToString(nonce)
 	}
+
+	// Drop the values just sealed.  Assign nil and never clear(), because a published copy
+	// of this record may share the map; SetString allocates a private one on the next write.
+	vault.plaintext = nil
 
 	return nil
 }

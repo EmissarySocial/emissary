@@ -48,6 +48,12 @@ A `schema.String` with no `Format` strips tags and collapses whitespace on the w
 
 Three things to keep. Go's GCM **panics** rather than errors on a wrong-length nonce, so anything read from the database is length-checked in `nonceFor` before it reaches `Open`. `Decrypt` falls back to the legacy single `Nonce` field for records not yet re-saved; the scheme is additive and self-migrating, with no upgrade slot, so do not remove the fallback. And re-saving an unchanged secret now produces different ciphertext every time, where the old format produced identical bytes — a diff between two saves is not evidence that the secret changed.
 
+## A `Vault` keeps a value unencrypted only until `Encrypt` seals it
+
+**`Encrypt` sets the plaintext map to nil once it has sealed it, and `Clone` copies all three maps.** A struct copy of a `Vault` shares its maps, so a copy handed to a cache sees every value the original is given afterwards. The Connection service published its vaults that way, and a secret typed into a save that the provider refused reached every later request and the next save ([BUG-206](../../emissary-specs/bugs/bugboard/BUG-206-Requests-Write-Into-Shared-Cached-State.md) case A). Assign nil, never `clear()`: a published copy may still hold the map, and `SetString` allocates a private one on the next write. A failed `Encrypt` keeps the plaintext, so the caller can retry. Code that hands out a `Vault` it keeps hands out `Clone()`.
+
+The cost is that sealing one in-memory vault twice seals nothing the second time. A value is sealed again, with a fresh nonce, only when it is set again.
+
 ## `Theme.Datasets` and `Template.Datasets` describe one concept and only one of them worked
 
 `Template.Datasets` is a `DatasetMap` (`map[string]form.ReadOnlyLookupGroup`) — an **array** of `form.LookupCode` per dataset, which is what `options:{provider:"x.y"}` resolves against in `service/lookupProvider.go`. `Theme.Datasets` was a plain `mapof.Object[mapof.Any]`, a **map**, so the array spelling a theme author would naturally write parsed into nothing and the dataset was silently inert. It is now the same `DatasetMap` type. Dataset providers remain **Template-only**; a Theme cannot supply one.
