@@ -189,7 +189,7 @@ func (service SterankoUserService) claims(sterankoUser steranko.User) (model.Aut
 	user, isCorrectType := sterankoUser.(*model.User)
 
 	if !isCorrectType {
-		return model.Authorization{}, derp.Internal(location, "Steranko User is not a valid object.  This should never happen", user)
+		return model.Authorization{}, derp.Internal(location, "Steranko User is not a valid object.  This should never happen")
 	}
 
 	// Look up the Identity for this User.  If missing, NBD..
