@@ -6,6 +6,7 @@ import (
 
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"golang.org/x/oauth2"
 )
 
@@ -27,6 +28,51 @@ func TestImportSchema(t *testing.T) {
 	}
 
 	tableTest_Schema(t, &s, &group, table)
+}
+
+// TestImportSchema_EveryStateCanBeSet checks that the schema accepts every Import state, and refuses an empty one
+func TestImportSchema_EveryStateCanBeSet(t *testing.T) {
+
+	// DO-UNDO and DELETED were missing from the enum, so Undo Import answered 400 (BUG-006023)
+	s := schema.New(ImportSchema())
+
+	states := []string{
+		ImportStateNew,
+		ImportStateDoAuthorize,
+		ImportStateAuthorizing,
+		ImportStateAuthorizationError,
+		ImportStateAuthorized,
+		ImportStateDoImport,
+		ImportStateImporting,
+		ImportStateImportError,
+		ImportStateReviewing,
+		ImportStateDoMove,
+		ImportStateDone,
+		ImportStateDoUndo,
+		ImportStateDeleted,
+	}
+
+	for _, state := range states {
+		t.Run(state, func(t *testing.T) {
+
+			record := NewImport()
+			record.UserID = primitive.NewObjectID()
+
+			require.NoError(t, s.Set(&record, "stateId", state))
+			require.Equal(t, state, record.StateID)
+			require.NoError(t, s.Validate(&record))
+		})
+	}
+
+	// The enum admits the empty string, so Required is what refuses it
+	t.Run("empty is not a state", func(t *testing.T) {
+
+		record := NewImport()
+		record.UserID = primitive.NewObjectID()
+		record.StateID = ""
+
+		require.Error(t, s.Validate(&record))
+	})
 }
 
 // newTestImportForOAuth returns an Import whose OAuthConfig can build an authorization URL
