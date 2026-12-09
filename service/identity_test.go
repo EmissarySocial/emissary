@@ -512,7 +512,7 @@ func TestSendGuestCode_ResolvesOnce(t *testing.T) {
 	require.True(t, ok)
 
 	// The code inside the message carries the RESOLVED actor id, not the typed handle
-	match := regexp.MustCompile(`/@guest/signin/([A-Za-z0-9._-]+)`).FindStringSubmatch(content)
+	match := regexp.MustCompile(`/@guest/signin/jwt\?token=([A-Za-z0-9._-]+)`).FindStringSubmatch(content)
 	require.Len(t, match, 2, "the message links to a guest code")
 
 	claims := jwt.MapClaims{}
