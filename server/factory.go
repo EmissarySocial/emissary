@@ -126,7 +126,7 @@ func (factory *Factory) readConfig(config config.Config) error {
 	factory.refreshQueue(factory.IsLiveMode())
 
 	// Derp configuration
-	factory.refreshDerpPlugins(config)
+	factory.refreshDerpReporters(config)
 
 	// Insert/Update/Delete Domains in the domain list
 	factory.refreshDomains(config)
