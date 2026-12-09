@@ -99,7 +99,11 @@ A `{{...}}` inside a form element's `options:{...}` (a `validator` URL, an uploa
 
 ## Never write a remote or user-edited value into a `script` attribute
 
-`html/template` escapes a `script="…"` attribute as plain HTML, not as hyperscript, and the browser decodes that escaping before hyperscript parses it. A URL from a remote document can hold a `'`, so `install refreshPeers(id:'{{$url}}')` let a remote actor's ID end the string and inject hyperscript. A Stream's `Label` and `Summary` are no safer, because any author can type a quote into them. Put the value in a `data-` attribute and have the behavior read it with `@data-…`, as `refreshPeers`, `annotationPeer`, and `Share` in theme-global do. Compare those values in hyperscript rather than building a CSS selector from them, which breaks on `]` and quotes.
+`html/template` escapes a `script="…"` attribute as plain HTML, not as hyperscript, and the browser decodes that escaping before hyperscript parses it. A URL from a remote document can hold a `'`, so `install refreshPeers(id:'{{$url}}')` let a remote actor's ID end the string and inject hyperscript. A Stream's `Label` and `Summary` are no safer, because any author can type a quote into them. Put the value in a `data-` attribute and have the behavior read it with `@data-…`, as `refreshPeers`, `annotationPeer`, `Share`, and `select` in theme-global do. Compare those values in hyperscript rather than building a CSS selector from them, which breaks on `]` and quotes. A query parameter is the same hazard: `install select(value:'{{$groupID}}')` ran a crafted link as script in the owner's session (BUG-299).
+
+**A behavior that declares parameters must be installed with parentheses, even empty ones.** Hyperscript 0.9.93 copies each declared parameter out of the argument object, and `install select` with no parentheses passes `null`, so the behavior throws `Cannot read properties of null` before its first line and does nothing. `install select()` passes an empty object. A behavior with no parameters, such as `refreshPeers`, needs none.
+
+**Build a `<select>` whose options come from data with a behavior, not with `{{range}}`.** The minifier deletes any action written inside a `<select>` (see the first section), so a server-side `{{range}}` of `<option>` elements renders one orphan option. `select` takes `data-options` (JSON of `value`/`label` pairs), `data-value`, and `data-prefix`.
 
 ## A behavior builds an element from data, never an HTML string
 

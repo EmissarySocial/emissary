@@ -15,13 +15,13 @@
             </div>
             <div>
                 <label for="search" class="text-xs text-gray">Group</label>
-                <select name="group" script="install select(value:'{{$groupID}}', options:{{.Groups |json }})">
+                <select name="group" data-value="{{$groupID}}" data-options="{{.Groups | json}}" script="install select()">
 					<option value="">(All Groups)</option>
                 </select>
             </div>
             <div>
                 <label for="search" class="text-xs text-gray">Status</label>
-                <select name="stateId" script="install select(value:'{{$stateID}}', options:{{.States | json}})">
+                <select name="stateId" data-value="{{$stateID}}" data-options="{{.States | json}}" script="install select()">
                     <option value="">(All)</option>
                 </select>
             </div>
