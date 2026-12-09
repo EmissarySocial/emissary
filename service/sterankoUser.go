@@ -192,15 +192,11 @@ func (service SterankoUserService) claims(sterankoUser steranko.User) (model.Aut
 		return model.Authorization{}, derp.Internal(location, "Steranko User is not a valid object.  This should never happen")
 	}
 
-	// Look up the Identity for this User.  If missing, NBD..
-	identity := model.NewIdentity()
-	if err := service.identityService.LoadByEmailAddress(service.session, user.EmailAddress, &identity); err != nil {
-		if !derp.IsNotFound(err) {
-			return model.Authorization{}, derp.Wrap(err, location, "Loading Identity for User")
-		}
-	}
+	identityID, err := service.identityID(user)
 
-	identityID := iif(identity.IsNew(), primitive.NilObjectID, identity.IdentityID)
+	if err != nil {
+		return model.Authorization{}, derp.Wrap(err, location, "Loading Identity for User", user.UserID)
+	}
 
 	// Claims returns all access privileges given to this user.  A part of the "steranko.User" interface.
 	result := model.Authorization{
@@ -217,6 +213,32 @@ func (service SterankoUserService) claims(sterankoUser steranko.User) (model.Aut
 	}
 
 	return result, nil
+}
+
+// identityID returns the guest Identity that this User's session is bound to, or zero when there is none
+func (service SterankoUserService) identityID(user *model.User) (primitive.ObjectID, error) {
+
+	const location = "service.SterankoUserService.identityID"
+
+	// RULE: Only an address the User has proved through a mailed link binds an Identity.  Any
+	// member can type a paying guest's address into a settings form (BUG-006025)
+	if !user.HasVerifiedEmail() {
+		return primitive.NilObjectID, nil
+	}
+
+	identity := model.NewIdentity()
+
+	if err := service.identityService.LoadByEmailAddress(service.session, user.EmailAddress, &identity); err != nil {
+
+		// A User with no guest Identity is the usual case
+		if derp.IsNotFound(err) {
+			return primitive.NilObjectID, nil
+		}
+
+		return primitive.NilObjectID, derp.Wrap(err, location, "Loading Identity by email address", user.UserID)
+	}
+
+	return identity.IdentityID, nil
 }
 
 // Close is required to implement the steranko.UserService interface
