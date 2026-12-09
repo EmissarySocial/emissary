@@ -193,6 +193,11 @@ func (w Outbox) Username() string {
 	return w._user.Username
 }
 
+// HasVerifiedEmail returns TRUE when the User has proved they own their current email address
+func (w Outbox) HasVerifiedEmail() bool {
+	return w._user.HasVerifiedEmail()
+}
+
 // RuleCount returns the number of Rules that the User has defined
 func (w Outbox) RuleCount() int {
 	return w._user.RuleCount

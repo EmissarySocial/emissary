@@ -5590,6 +5590,37 @@
 				}
 			}
 		},
+		"template:bandwagon-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:bandwagon-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.musicbrainzArtistId (text, schema.String)",
@@ -7805,11 +7836,41 @@
 				}
 			}
 		},
+		"template:base-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:base-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -7819,7 +7880,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7829,7 +7889,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7846,7 +7905,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7857,7 +7915,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -7865,7 +7922,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -9705,11 +9761,41 @@
 				}
 			}
 		},
+		"template:user-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:user-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -9719,7 +9805,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -9729,7 +9814,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -9746,7 +9830,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -9757,7 +9840,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -9765,7 +9847,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
