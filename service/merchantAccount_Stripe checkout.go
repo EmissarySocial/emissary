@@ -176,7 +176,7 @@ func (service *MerchantAccount) stripe_getPrivilegeFromCheckoutResponse(session 
 	privilege.IsVisible = true
 
 	if err := service.privilegeService.Save(session, &privilege, "Created via Stripe Checkout"); err != nil {
-		return model.Privilege{}, derp.Wrap(err, location, "Saving Privilege", privilege)
+		return model.Privilege{}, derp.Wrap(err, location, "Saving Privilege", privilege.PrivilegeID)
 	}
 
 	// Success.

@@ -32,7 +32,7 @@ func (service *Privilege) ExportDocument(session data.Session, userID primitive.
 	result, err := json.Marshal(privilege)
 
 	if err != nil {
-		return "", derp.Wrap(err, location, "Marshaling Privilege", privilege)
+		return "", derp.Wrap(err, location, "Marshaling Privilege", privilegeID)
 	}
 
 	// Success

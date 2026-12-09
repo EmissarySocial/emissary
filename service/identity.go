@@ -741,7 +741,7 @@ func (service *Identity) uniquify(session data.Session, identity *model.Identity
 	for privilege := range privileges {
 
 		if err := service.privilegeService.maybeSetIdentity(session, &privilege, identity); err != nil {
-			return derp.Wrap(err, location, "Linking Identity to this Privilege", privilege)
+			return derp.Wrap(err, location, "Linking Identity to this Privilege", privilege.PrivilegeID)
 		}
 	}
 

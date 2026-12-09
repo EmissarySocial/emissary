@@ -108,7 +108,7 @@ func (service *Privilege) Save(session data.Session, privilege *model.Privilege,
 
 	// Validate the value before saving
 	if err := service.Schema().Validate(privilege); err != nil {
-		return derp.Wrap(err, location, "Validating Privilege", privilege)
+		return derp.Wrap(err, location, "Validating Privilege", privilege.PrivilegeID)
 	}
 
 	// If the Identity does not exists, then creat a new Identity for this Privilege
@@ -123,7 +123,7 @@ func (service *Privilege) Save(session data.Session, privilege *model.Privilege,
 
 	// Save the privilege to the database
 	if err := service.collection(session).Save(privilege, note); err != nil {
-		return derp.Wrap(err, location, "Saving Privilege", privilege, note)
+		return derp.Wrap(err, location, "Saving Privilege", privilege.PrivilegeID, note)
 	}
 
 	// Recalculate the privileges for the identityID
@@ -153,7 +153,7 @@ func (service *Privilege) Delete(session data.Session, privilege *model.Privileg
 
 	// Delete this Privilege
 	if err := service.collection(session).Delete(privilege, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Privilege", privilege, note)
+		return derp.Wrap(err, location, "Deleting Privilege", privilege.PrivilegeID, note)
 	}
 
 	// Recalculate the privileges for the identityID
@@ -397,7 +397,7 @@ func (service *Privilege) DeleteByUserID(session data.Session, userID primitive.
 	// Delete each privilege
 	for privilege := range privileges {
 		if err := service.Delete(session, &privilege, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Privilege", privilege)
+			return derp.Wrap(err, location, "Deleting Privilege", privilege.PrivilegeID)
 		}
 	}
 
@@ -486,9 +486,9 @@ func (service *Privilege) maybeCreateIdentity(session data.Session, privilege *m
 		return nil
 	}
 
-	// RULE: IdentifierType MUST be present
+	// RULE: IdentifierValue MUST be present
 	if privilege.IdentifierValue == "" {
-		return derp.BadRequest(location, "Privilege must have an IdentifierValue to create an Identity", privilege)
+		return derp.BadRequest(location, "Privilege must have an IdentifierValue to create an Identity", privilege.PrivilegeID)
 	}
 
 	// Try to guess the IdentifierType if it is not already set
