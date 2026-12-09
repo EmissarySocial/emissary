@@ -46,6 +46,32 @@
 		<div class="rounded card padding flex-row flex-align-start max-width-640" style="overflow-x:hidden;">
 
 			<div class="flex-column flex-align-stretch flex-grow table">
+				{{- if .IsOwned -}}
+					<!-- An owned Identity is filled from the User record, so nothing here is editable (BUG-314) -->
+					<div class="flex-row flex-align-center">
+						<div class="flex-grow bold margin-none margin-right-sm">{{.Name}}</div>
+					</div>
+					<div class="flex-row flex-align-center">
+						<div class="flex-grow margin-right-sm ellipsis">⁂ {{.WebfingerUsername}}</div>
+					</div>
+					<div class="flex-row flex-align-center">
+						<div class="flex-grow margin-right-sm ellipsis">
+							{{icon "email"}}
+							{{ if .HasEmailAddress -}}
+								{{.EmailAddress}}
+							{{- else -}}
+								<span class="text-light-gray">Email Address</span>
+							{{- end -}}
+						</div>
+					</div>
+					{{- $verifyEmailURL := .VerifyEmailURL -}}
+					{{- if ne "" $verifyEmailURL -}}
+						<div class="alert-blue margin-top">
+							<a href="{{$verifyEmailURL}}" class="bold">Verify Email Address</a>
+							to access content purchased by this address.
+						</div>
+					{{- end -}}
+				{{- else -}}
 				<div hx-get="/@guest/edit" class="clickable flex-row flex-align-center turboclick">
 					<div class="flex-grow bold margin-none margin-right-sm">{{.Name}}</div>
 					{{- if $isDesktop -}}
@@ -65,12 +91,12 @@
 					{{- if $isDesktop -}}
 					<span class="button text-xs">
 						{{- if $hasWebfingerUsername -}}
-							change
+							remove
 						{{- else -}}
 							connect
 						{{- end -}}
 					</span>
-					{{- end -}}		
+					{{- end -}}
 				</div>
 
 				<div hx-get="/@guest/email" class="clickable flex-row flex-align-center turboclick">
@@ -86,13 +112,14 @@
 					{{- if $isDesktop -}}
 						<span class="button text-xs">
 							{{- if .HasEmailAddress -}}
-								change
+								remove
 							{{- else -}}
 								connect
-							{{- end -}}							
+							{{- end -}}
 						</span>
 					{{- end -}}
 				</div>
+				{{- end -}}
 
 				{{- if not .IsAuthenticated -}}
 					<div>

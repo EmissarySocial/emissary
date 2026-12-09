@@ -960,7 +960,18 @@ func (w Common) getIdentity() (*model.Identity, error) {
 	// Otherwise, try to load the Identity from the database
 	identity := model.NewIdentity()
 	if err := w._factory.Identity().LoadByID(w._session, w._authorization.IdentityID, &identity); err != nil {
+
+		// RULE: An Identity merged away or deleted grants nothing, and is not an error (BUG-314 §7b)
+		if derp.IsNotFound(err) {
+			return nil, nil
+		}
+
 		return nil, derp.Wrap(err, location, "Loading Identity from database", w._authorization.IdentityID)
+	}
+
+	// RULE: An owned Identity grants its Privileges only to its own User's session (BUG-314 D4)
+	if identity.IsOwned() && (identity.UserID != w._authorization.UserID) {
+		return nil, nil
 	}
 
 	// Save the Identity in the builder to use it later

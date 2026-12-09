@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
+	"net/url"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -72,6 +73,34 @@ func NewIdentity(factory Factory, session data.Session, request *http.Request, r
 /******************************************
  * Custom Methods for Identity builder
  ******************************************/
+
+// IsOwned returns TRUE when a User owns this Identity, so its identifiers are shown read-only (BUG-314)
+func (w Identity) IsOwned() bool {
+	return w._identity.IsOwned()
+}
+
+// VerifyEmailURL returns the page that verifies the signed-in User's address, or "" when there is none to verify (BUG-314 D5)
+func (w Identity) VerifyEmailURL() string {
+
+	// Only an owned Identity with an empty email slot is waiting on a verification
+	if !w._identity.IsOwned() || w._identity.HasEmailAddress() {
+		return ""
+	}
+
+	user, err := w.getUser()
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, "build.Identity.VerifyEmailURL", "Loading signed-in User"))
+		return ""
+	}
+
+	// A verified address left out of the slot is held by another account's Identity
+	if user.HasVerifiedEmail() {
+		return ""
+	}
+
+	return "/signin/verify-email?username=" + url.QueryEscape(user.Username)
+}
 
 // IdentityID returns the IdentityID property of this Identity
 func (w Identity) IdentityID() primitive.ObjectID {

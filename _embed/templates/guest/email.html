@@ -1,11 +1,23 @@
 {{- if .HasEmailAddress -}}
-	<h1>{{icon "email"}} Edit Your Email Address</h1>
+	<!-- A link fills an empty slot and never replaces a filled one, so changing an address is remove, then add (BUG-314) -->
+	<h1>{{icon "email"}} Your Email Address</h1>
 
 	<div class="alert-gray margin-bottom-lg">
-		Enter a new email address to replace your current one.  We'll send you a verification email to complete the change.<br>
+		<b>{{.EmailAddress}}</b><br>
 		<br>
-		This will replace your current address and all purchases made with it.  To access any purchases you've made so far, you'll need to sign in 
-		again with your old address.
+		To use a different address, remove this one and then add the new one.  Purchases made with this address stay with it,
+		so to reach them again you'll need to sign in with this address.
+	</div>
+
+	<div class="margin-top-lg flex-row flex-align-center">
+		<button
+			class="warning"
+			hx-post="/@guest/identifier"
+			hx-vals='{"identifierType": "EMAIL","identifier": ""}'
+			hx-confirm="This will remove your Email Address from this guest identity. Are you sure you want to continue?"
+		>Remove Email</button>
+		<button type="button" script="on click trigger closeModal">Cancel</button>
+		<span id="htmx-response-message" class="flex-grow"></span>
 	</div>
 
 {{- else -}}
@@ -14,39 +26,29 @@
 	<div class="alert-gray margin-bottom-lg">
 		When you add an email address to your guest profile, you'll connect any purchases you made using that address.
 	</div>
-{{- end -}}
 
-<form hx-post="/@guest/identifier" hx-push-url="false">
+	<form hx-post="/@guest/identifier" hx-push-url="false">
 
-	<div class="layout-vertical">
-		<div class="layout-elements">
-			<div class="layout-element">
-				<label for="email">New Email Address</label>
-				<input type="hidden" name="identifierType" value="EMAIL">
-				<input type="email" id="email" name="identifier" value="{{.EmailAddress}}" autocomplete="email" data-1p-ignore="true" autofocus="true" tabindex="0" required="true">
-				<div id="identifier-label" class="text-sm gray40">e.g. user@server.com</div>
+		<div class="layout-vertical">
+			<div class="layout-elements">
+				<div class="layout-element">
+					<label for="email">New Email Address</label>
+					<input type="hidden" name="identifierType" value="EMAIL">
+					<input type="email" id="email" name="identifier" autocomplete="email" data-1p-ignore="true" autofocus="true" tabindex="0" required="true">
+					<div id="identifier-label" class="text-sm gray40">e.g. user@server.com</div>
+				</div>
 			</div>
 		</div>
-	</div>
 
-	<div class="margin-top-lg flex-row flex-align-center">
-		<button type="submit" class="primary htmx-request-hide">Set My Email Address</button>
-		<button type="submit" class="primary htmx-request-show" disabled>
-			<span class="spin">{{icon "loading"}}</span>
-			Sending Code
-		</button>
-		<button type="button" script="on click trigger closeModal">Cancel</button>
+		<div class="margin-top-lg flex-row flex-align-center">
+			<button type="submit" class="primary htmx-request-hide">Set My Email Address</button>
+			<button type="submit" class="primary htmx-request-show" disabled>
+				<span class="spin">{{icon "loading"}}</span>
+				Sending Code
+			</button>
+			<button type="button" script="on click trigger closeModal">Cancel</button>
+			<span id="htmx-response-message" class="flex-grow"></span>
+		</div>
 
-		{{- if ne "" .EmailAddress -}}
-			<span class="align-right flex-grow">
-				<span 
-					class="text-red clickable" 
-					hx-post="/@guest/identifier"
-					hx-vals='{"identifierType": "EMAIL","identifier": ""}'
-					hx-confirm="This will remove your Email Address from this guest identity. Are you sure you want to continue?"
-				>Remove Email</span>
-			</span>
-		{{- end -}}
-	</div>
-
-</form>
+	</form>
+{{- end -}}
