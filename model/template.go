@@ -297,9 +297,10 @@ func (template *Template) Inherit(parent *Template) {
 		template.OutboxMap = parent.OutboxMap
 	}
 
-	// Apply SocialRules
+	// Apply SocialRules.  Concat always allocates, where append would write into spare
+	// capacity in the parent's list that its other children share.
 	if len(parent.SocialRules) > 0 {
-		template.SocialRules = append(parent.SocialRules, template.SocialRules...)
+		template.SocialRules = slices.Concat(parent.SocialRules, template.SocialRules)
 	}
 
 	// Inherit Datasets from the parent
