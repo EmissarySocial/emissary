@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -22,19 +23,13 @@ func TestOutboxBuilder(t *testing.T) {
 	var _ StateSetter = User{}
 }
 
-// TestReportedBug_NonOwnerProfileNo500 is the regression test for the reported HTTP 500
-// ("Unable to create Outbox builder") when viewing another user's profile.
-//
-// Root cause: a pre-LIVE profile rendered the onboarding wizard branch for EVERY viewer, and
-// that branch calls the roles:["self"] "wizard-1" sub-view, which fails to build for non-owners.
-// FIX #1 changed outbox.html's gate to `{{ if and (ne .StateID "LIVE") .IsMyself }}` so only the
-// profile owner is routed into the wizard. This test exercises that exact conditional against real
-// Outbox builders, proving non-owners and anonymous viewers never reach the self-only wizard.
+// TestReportedBug_NonOwnerProfileNo500 verifies that only its owner sees the wizard on a profile
+// that is not LIVE, and that every other viewer sees "Coming Soon", never the self-only wizard
 func TestReportedBug_NonOwnerProfileNo500(t *testing.T) {
 
-	// The literal gate from _embed/templates/user-outbox/outbox.html.
+	// The gate from _embed/templates/user-outbox/outbox.html, which TestOutboxTemplate_Gate compares with the file.
 	gate := template.Must(template.New("gate").Parse(
-		`{{- if and (ne .StateID "LIVE") .IsMyself -}}WIZARD{{- else -}}PROFILE{{- end -}}`))
+		`{{- if eq .StateID "LIVE" -}}PROFILE{{- else if .IsMyself -}}WIZARD{{- else -}}COMING SOON{{- end -}}`))
 
 	render := func(builder Builder) string {
 		var buffer strings.Builder
@@ -56,11 +51,11 @@ func TestReportedBug_NonOwnerProfileNo500(t *testing.T) {
 	// The owner viewing their own pending profile still sees the onboarding wizard.
 	require.Equal(t, "WIZARD", render(pending(ownerID)))
 
-	// The reported bug: another logged-in user must fall through to the profile, NOT the wizard.
-	require.Equal(t, "PROFILE", render(pending(primitive.NewObjectID())))
+	// The reported bug: another signed-in User must NOT reach the wizard, which only its owner can run.
+	require.Equal(t, "COMING SOON", render(pending(primitive.NewObjectID())))
 
-	// An anonymous visitor (zero UserID) must likewise see the profile.
-	require.Equal(t, "PROFILE", render(pending(primitive.NilObjectID)))
+	// An anonymous visitor (zero UserID) likewise sees "Coming Soon".
+	require.Equal(t, "COMING SOON", render(pending(primitive.NilObjectID)))
 
 	// Once activated (StateID == "LIVE"), even the owner sees the normal profile.
 	live := Outbox{
@@ -70,6 +65,27 @@ func TestReportedBug_NonOwnerProfileNo500(t *testing.T) {
 		},
 	}
 	require.Equal(t, "PROFILE", render(live))
+}
+
+// TestOutboxTemplate_Gate verifies that the shipped outbox.html draws the wizard only inside its
+// owner-only branch, after the LIVE check and before the "Coming Soon" message
+func TestOutboxTemplate_Gate(t *testing.T) {
+
+	file, err := os.ReadFile("../_embed/templates/user-outbox/outbox.html")
+	require.NoError(t, err)
+
+	page := string(file)
+
+	live := strings.Index(page, `{{- if eq .StateID "LIVE" -}}`)
+	owner := strings.Index(page, `{{- else if .IsMyself -}}`)
+	wizard := strings.Index(page, `template "wizard-step-1"`)
+	comingSoon := strings.Index(page, "Coming Soon")
+
+	require.Equal(t, 0, live, "the page must open with the LIVE check")
+	require.Greater(t, owner, live)
+	require.Greater(t, wizard, owner, "the wizard must sit inside the owner-only branch")
+	require.Greater(t, comingSoon, wizard)
+	require.Equal(t, 1, strings.Count(page, `template "wizard-step-1"`))
 }
 
 // TestOutbox_HasPassword verifies that HasPassword reports whether any password is stored, and nothing more
