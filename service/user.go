@@ -44,6 +44,7 @@ type User struct {
 	folderService         *Folder
 	followerService       *Follower
 	followingService      *Following
+	jwtService            *JWT
 	keyService            *EncryptionKey
 	newsFeedService       *NewsFeed
 	outboxService         *Outbox
@@ -82,6 +83,7 @@ func (service *User) Refresh(factory *Factory) {
 	service.folderService = factory.Folder()
 	service.followerService = factory.Follower()
 	service.followingService = factory.Following()
+	service.jwtService = factory.JWT()
 	service.newsFeedService = factory.NewsFeed()
 	service.keyService = factory.EncryptionKey()
 	service.outboxService = factory.Outbox()
@@ -955,6 +957,9 @@ func (service *User) MakeNewPasswordResetCode(session data.Session, user *model.
 	// In all cases, refresh the expiration date of the password reset code
 	// so that overlapping requests all share the most recent deadline.
 	user.PasswordReset.RefreshExpireDate(duration)
+
+	// Record where the code is going, so that completing the reset proves the User owns that address (BUG-006025)
+	user.PasswordReset.EmailAddress = user.EmailAddress
 
 	// Try to save the user with the new password reset code.
 	if err := service.Save(session, user, "Create Password Reset Code"); err != nil {

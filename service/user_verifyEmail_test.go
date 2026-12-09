@@ -1,0 +1,114 @@
+package service
+
+import (
+	"testing"
+	"time"
+
+	"github.com/EmissarySocial/emissary/model"
+	mockdb "github.com/benpate/data-mock"
+	"github.com/benpate/derp"
+	"github.com/stretchr/testify/require"
+)
+
+// newVerifyEmailTestService returns a User service that can mint and parse verify-email tokens
+func newVerifyEmailTestService() *User {
+
+	jwtService := NewJWT()
+	jwtService.Refresh(mockdb.New())
+
+	return &User{jwtService: &jwtService}
+}
+
+// TestVerifyEmailClaims pins the shape of a verify-email token: it names the User and the normalized
+// address under claims that steranko does not read as a session, and never carries "sub" (BUG-303)
+func TestVerifyEmailClaims(t *testing.T) {
+
+	user := model.NewUser()
+	user.EmailAddress = " Alice@Example.com "
+
+	claims := verifyEmailClaims(&user, time.Unix(12345, 0))
+
+	require.Equal(t, user.UserID.Hex(), claims[verifyEmailClaimUserID])
+	require.Equal(t, "alice@example.com", claims[verifyEmailClaimAddress])
+	require.Equal(t, int64(12345), claims["exp"])
+	require.NotContains(t, claims, "sub")
+	require.NotContains(t, claims, "U")
+	require.NotContains(t, claims, "I")
+}
+
+// TestParseVerifyEmailToken_RoundTrip pins that a minted token parses back to the same User and address
+func TestParseVerifyEmailToken_RoundTrip(t *testing.T) {
+
+	service := newVerifyEmailTestService()
+
+	user := model.NewUser()
+	user.EmailAddress = "Alice@Example.com"
+
+	token, err := service.jwtService.NewToken(verifyEmailClaims(&user, time.Now().Add(time.Hour)))
+	require.NoError(t, err)
+
+	userID, emailAddress, err := service.parseVerifyEmailToken(token)
+	require.NoError(t, err)
+	require.Equal(t, user.UserID, userID)
+	require.Equal(t, "alice@example.com", emailAddress)
+}
+
+// TestParseVerifyEmailToken_Refusals pins that an expired, altered, or incomplete token is refused as a
+// client error, so the handler shows the "link no longer works" page instead of filing a report
+func TestParseVerifyEmailToken_Refusals(t *testing.T) {
+
+	service := newVerifyEmailTestService()
+
+	user := model.NewUser()
+	user.EmailAddress = "alice@example.com"
+
+	// Expired
+	expired, err := service.jwtService.NewToken(verifyEmailClaims(&user, time.Now().Add(-time.Minute)))
+	require.NoError(t, err)
+	_, _, err = service.parseVerifyEmailToken(expired)
+	require.Error(t, err)
+
+	// Altered
+	token, err := service.jwtService.NewToken(verifyEmailClaims(&user, time.Now().Add(time.Hour)))
+	require.NoError(t, err)
+	_, _, err = service.parseVerifyEmailToken(token + "x")
+	require.Error(t, err)
+
+	// Names no User
+	claims := verifyEmailClaims(&user, time.Now().Add(time.Hour))
+	delete(claims, verifyEmailClaimUserID)
+	token, err = service.jwtService.NewToken(claims)
+	require.NoError(t, err)
+	_, _, err = service.parseVerifyEmailToken(token)
+	require.Error(t, err)
+	require.True(t, derp.IsClientError(err))
+
+	// Names no address
+	claims = verifyEmailClaims(&user, time.Now().Add(time.Hour))
+	delete(claims, verifyEmailClaimAddress)
+	token, err = service.jwtService.NewToken(claims)
+	require.NoError(t, err)
+	_, _, err = service.parseVerifyEmailToken(token)
+	require.Error(t, err)
+	require.True(t, derp.IsClientError(err))
+}
+
+// TestApplyVerifiedEmail pins that a link proves only the address it was mailed to
+func TestApplyVerifiedEmail(t *testing.T) {
+
+	user := model.NewUser()
+	user.EmailAddress = "Alice@Example.com"
+
+	// The address the link was mailed to, in any case
+	require.NoError(t, applyVerifiedEmail(&user, "alice@example.com"))
+	require.True(t, user.HasVerifiedEmail())
+
+	// An address changed after the link went out
+	user = model.NewUser()
+	user.EmailAddress = "guest@example.com"
+	err := applyVerifiedEmail(&user, "mallory@example.com")
+	require.Error(t, err)
+	require.True(t, derp.IsUnauthorized(err))
+	require.False(t, user.HasVerifiedEmail())
+	require.Equal(t, "", user.VerifiedEmailAddress)
+}

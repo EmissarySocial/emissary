@@ -115,7 +115,7 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 
 	// Register the new User
 	registrationService := factory.Registration()
-	user, err := registrationService.Register(session, factory.Group(), factory.User(), readOnlyDomain, txn)
+	user, err := registrationService.Register(session, factory.Group(), factory.User(), readOnlyDomain, txn, true)
 
 	if err != nil {
 		event := map[string]any{"eventValidatorError": "Could not register this account. Please try again."}
