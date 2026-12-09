@@ -276,8 +276,9 @@ func folderLabel(folder mapof.String) string {
 	}
 
 	// RULE: Drop the whole userinfo, not just the password.  Git hosts accept a token as the
-	// username alone (https://TOKEN@host), which url.Redacted would keep.
+	// username alone (https://TOKEN@host), which redact.URL would keep.
 	locationURL.User = nil
 
-	return adapter + " " + locationURL.String()
+	// redact.URL also replaces each query value and removes the fragment
+	return adapter + " " + redact.URL(locationURL)
 }

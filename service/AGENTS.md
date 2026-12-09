@@ -128,6 +128,12 @@ The other trap is a template one: a Go template that renders an optional header 
 
 When reading this dependency, confirm which copy you have: the module cache also holds a stale `go-simple-mail@v2.2.2+incompatible` tree under a different module path. Use `go list -m -f '{{.Dir}}' github.com/xhit/go-simple-mail/v2`.
 
+## A folder is named in an error by `folderLabel`, never by its map
+
+**Pass `folderLabel(folder)` as the detail, never the `mapof.String` itself.** A folder map contains an S3 `accessKey`, `secretKey`, and `token`, and a Git location can embed a token, so an error that attaches the map writes them into `ErrorLog` ([BUG-216](../../emissary-specs/bugs/bugboard/BUG-216-Template-Load-Errors-Carry-The-Folder-Map.md)). `folderLabel` clears the location's whole userinfo before calling `redact.URL`, because `redact.URL` keeps the username and Git hosts accept a token as the username alone (`https://TOKEN@github.com`). `TestTemplateLoad_ErrorsNameFoldersWithoutCredentials` checks the load's errors with secretcheck.
+
+**A failed Git clone still leaks its token, through gitfs's own error.** `GetFS` passes the location to gitfs with its userinfo, and gitfs quotes that URL in full when a clone fails, below any label. Moving the userinfo into `gitfs.BasicAuthenticator` closes it, and is BUG-216's open step 1.
+
 ## A template reload overwrites its libraries, and nothing may empty one
 
 `Template.loadTemplates` fills five libraries from the template folders: templates, themes, widgets, registrations, and server emails. Each load writes every definition over its live copy, and no library is ever reset. Keep it that way. A reset in one place and a refill in another fails silently whenever the refill is skipped. `ServerEmail.Refresh` emptied the email library on every config reload, while `Template.Refresh` skipped the refill whenever the template locations were unchanged, which is almost always. Registration then failed until a restart ([BUG-180](../../emissary-specs/bugs/_done/BUG-180-Config-Reload-Empties-The-Server-Email-Registry.md)). The cost of overwriting is that a definition deleted from disk stays loaded until a restart; that gap is deferred.

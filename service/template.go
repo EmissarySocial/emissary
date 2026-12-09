@@ -173,14 +173,14 @@ func (service *Template) loadTemplates(haltOnError bool) {
 		filesystem, err := service.filesystemService.GetFS(fileLocation)
 
 		if err != nil {
-			maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter", fileLocation), haltOnError)
+			maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter", folderLabel(fileLocation)), haltOnError)
 			continue
 		}
 
 		directories, err := fs.ReadDir(filesystem, ".")
 
 		if err != nil {
-			maybeHalt(derp.Wrap(err, location, "Reading directory", fileLocation), haltOnError)
+			maybeHalt(derp.Wrap(err, location, "Reading directory", folderLabel(fileLocation)), haltOnError)
 			continue
 		}
 
@@ -200,7 +200,7 @@ func (service *Template) loadTemplates(haltOnError bool) {
 			subdirectory, err := fs.Sub(filesystem, directoryName)
 
 			if err != nil {
-				maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter for sub-directory", fileLocation), haltOnError)
+				maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter for sub-directory", folderLabel(fileLocation)), haltOnError)
 				continue
 			}
 
@@ -234,7 +234,7 @@ func (service *Template) loadTemplates(haltOnError bool) {
 				}
 
 			default:
-				log.Debug().Str("location", fileLocation.GetString("location")).Str("directory", directoryName).Msg("No definition file found. Skipping directory.")
+				log.Debug().Str("folder", folderLabel(fileLocation)).Str("directory", directoryName).Msg("No definition file found. Skipping directory.")
 			}
 		}
 	}
