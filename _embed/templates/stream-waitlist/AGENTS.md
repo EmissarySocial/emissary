@@ -14,6 +14,10 @@ See [README.md](README.md) for what the waitlist is. Anyone may create a waitlis
 
 An entry's `create` grants `anonymous` because `add-stream` checks the child's `create` roles for the visitor. Two things keep that grant on this page: `join` names `template: waitlist-entry`, and the entry's `containedBy` names only the `waitlist` role. Any other template that declares `templateRole: waitlist`, here or in another package, could host anonymous entries through its own `add-stream`. The test checks only the templates embedded here.
 
+## `create` runs only on a new entry, so only a domain owner changes a saved one
+
+`create` is an ordinary action, so anyone it grants can also post to `/<entryId>/create` on an entry that already exists. Its first step is `{do:"require", condition:"{{.IsNew}}"}`, which answers 400 there, before `set-data` can replace the address or reset the status. Keep it first. `TestWaitlistEntryTemplate_CreateRefusesASavedEntry` pins it.
+
 ## `join` opens exactly when `view` does
 
 Both grant `anonymous` through `stateRoles` on `published` alone, so an unpublished waitlist takes no signups from the public. Change them together.

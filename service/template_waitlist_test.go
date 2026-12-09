@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -144,6 +146,33 @@ func TestWaitlistTemplate_FormMatchesCreate(t *testing.T) {
 		require.True(t, element.(schema.String).Required, "%s must be required", path)
 	}
 }
+
+// TestWaitlistEntryTemplate_CreateRefusesASavedEntry verifies that create, which anonymous visitors
+// may run, starts by requiring a new entry, so that only a domain owner can change a saved one
+func TestWaitlistEntryTemplate_CreateRefusesASavedEntry(t *testing.T) {
+
+	entry := waitlistTemplate(t, "stream-waitlist-entry", "waitlist-entry")
+	create, exists := entry.Actions["create"]
+	require.True(t, exists)
+	require.NotEmpty(t, create.Steps)
+
+	// RULE: The requirement comes before any step that writes
+	requirement, isRequire := create.Steps[0].(modelStep.Require)
+	require.True(t, isRequire, "the first step of create must be a require step")
+
+	// The condition is true for a new entry and false for a saved one
+	for _, isNew := range []bool{true, false} {
+		var result strings.Builder
+		require.NoError(t, requirement.Condition.Execute(&result, waitlistEntryStub{isNew: isNew}))
+		require.Equal(t, strconv.FormatBool(isNew), result.String())
+	}
+}
+
+// waitlistEntryStub answers IsNew the way the Stream builder does
+type waitlistEntryStub struct{ isNew bool }
+
+// IsNew returns TRUE if the entry has not been saved
+func (stub waitlistEntryStub) IsNew() bool { return stub.isNew }
 
 // TestWaitlistEntryTemplate_OnlyOwnersCanRead verifies that no one but a domain owner can run an action
 // on a saved entry, so that its defaultAllow is empty in every state

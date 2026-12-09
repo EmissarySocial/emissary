@@ -2381,7 +2381,7 @@
 				"POST/typical": {}
 			}
 		},
-		"template:waitlist-entry/create/0:set-data": {
+		"template:waitlist-entry/create/1:set-data": {
 			"fields": [
 				"data.email (from-form, schema.String)",
 				"data.fediverse (from-form, schema.String)",

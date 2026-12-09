@@ -43,6 +43,8 @@
 		create: {
 			roles: ["anonymous"]
 			steps: [
+				// RULE: create never runs on a saved entry, which only a domain owner may change (see AGENTS.md)
+				{do:"require", condition:"{{.IsNew}}"}
 				{do:"set-data", from-form:["label", "data.email", "data.fediverse"], values:{data.status:"WAITING"}}
 				{do:"save", comment:"Joined the waitlist"}
 			]
