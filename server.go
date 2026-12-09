@@ -653,8 +653,9 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/@guest/signin", handler.WithFactory(factory, handler.GetIdentitySignin))
 	e.HEAD("/@guest/signin", handler.WithFactory(factory, handler.GetIdentitySignin))
 	e.POST("/@guest/signin", handler.WithFactory(factory, handler.PostIdentitySignin))
-	e.GET("/@guest/signin/:jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
-	e.HEAD("/@guest/signin/:jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.GET("/@guest/signin/jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.HEAD("/@guest/signin/jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.POST("/@guest/signin/jwt", handler.WithFactory(factory, handler.PostIdentitySigninWithJWT))
 	e.POST("/@guest/identifier", handler.WithIdentity(factory, handler.PostIdentityIdentifier))
 
 	// Global Search Actor (ActivityPub)

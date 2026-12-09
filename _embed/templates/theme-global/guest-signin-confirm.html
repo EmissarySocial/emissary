@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Guest Sign In &middot; {{.DomainLabel}}</title>
+	{{- template "includes-head" . -}}
+</head>
+
+<body>
+
+	<!-- Nothing changes until Continue POSTs back to this address (BUG-314). The form has no action, so the link's code is never repeated here. -->
+	{{- $action := .Action -}}
+	{{- $value := .Value -}}
+	{{- $current := .CurrentAccount -}}
+
+	<main class="flex-justify-center flex-align-center" style="display:flex; height:clamp(400px, 100vh, 1000px);">
+
+		<div class="card" style="width:clamp(540px, 50%, 720px); margin:auto; padding:16px 32px; line-height:150%;">
+
+			<div class="bold text-gray text-lg margin-vertical-none">{{.DomainLabel}}</div>
+
+			{{- if or (eq $action "signin") (eq $action "switch") -}}
+
+				<h1 class="margin-top-none">{{icon "user"}} Sign In as a Guest</h1>
+				<p>This link signs you in as a guest with <b class="nowrap">{{$value}}</b>.</p>
+
+				{{- if eq $action "switch" -}}
+					<p>You are signed in as <b>{{$current}}</b>. Continuing signs you out of that account first.</p>
+				{{- end -}}
+
+				<p>If you did not ask for this link, close this page and nothing will change.</p>
+
+				<form method="post">
+					<button type="submit" class="primary">Continue</button>
+					<a href="/" class="button">Cancel</a>
+				</form>
+
+			{{- else if eq $action "fill" -}}
+
+				<h1 class="margin-top-none">{{icon "user"}} Add to Your Guest Profile</h1>
+				<p>This link adds <b class="nowrap">{{$value}}</b> to your guest profile, along with any purchases made with it.</p>
+
+				<form method="post">
+					<button type="submit" class="primary">Continue</button>
+					<a href="/@guest" class="button">Cancel</a>
+				</form>
+
+			{{- else if eq $action "current" -}}
+
+				<h1 class="margin-top-none">{{icon "user"}} You Are Already Signed In</h1>
+				<p>This browser is already signed in with <b class="nowrap">{{$value}}</b>.</p>
+
+				<form method="post">
+					<button type="submit" class="primary">Continue</button>
+				</form>
+
+			{{- else if eq $action "member" -}}
+
+				<h1 class="margin-top-none">{{icon "user"}} This Belongs to an Account</h1>
+				<p><b class="nowrap">{{$value}}</b> belongs to an account on this site. Sign in to that account instead.</p>
+				<p><a href="/signin" class="button primary">Sign In &rarr;</a></p>
+
+			{{- else if eq $action "masquerade" -}}
+
+				<h1 class="margin-top-none">{{icon "alert-fill"}} Sign Out First</h1>
+				<p>You are acting as another user. Sign out of that session before you use a guest link.</p>
+				<p><a href="/@me" class="button">&larr; Return</a></p>
+
+			{{- else if eq $action "refuse" -}}
+
+				<h1 class="margin-top-none">{{icon "alert-fill"}} This Link Cannot Be Used Here</h1>
+
+				{{- if .Message -}}
+					<p>{{.Message}}</p>
+				{{- else -}}
+					<p>This link adds an address to a guest profile, and works only in the browser that asked for it, while that guest is signed in.</p>
+				{{- end -}}
+
+				<p><a href="/@guest" class="button">&larr; Guest Profile</a></p>
+
+			{{- else -}}
+
+				<h1 class="margin-top-none">{{icon "alert-fill"}} This Link Has Expired</h1>
+				<p>Sign-in links work for one hour. Ask for a new one and try again.</p>
+				<p><a href="/@guest/signin" class="button primary">Get a New Link &rarr;</a></p>
+
+			{{- end -}}
+
+		</div>
+	</main>
+
+	{{template "includes-foot" .}}
+</body>
+</html>

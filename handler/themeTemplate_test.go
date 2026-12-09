@@ -40,6 +40,7 @@ var themeTemplateDots = map[string]any{
 	"user-signin":          build.Theme{},
 	"user-signout":         build.Theme{},
 	"guest-signin":         build.Theme{},
+	"guest-signin-confirm": build.GuestLink{},
 	"reset-password":       build.Theme{},
 	"reset-error":          build.Theme{},
 	"reset-confirm":        build.Theme{},
