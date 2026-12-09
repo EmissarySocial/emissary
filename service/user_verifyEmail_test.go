@@ -112,3 +112,28 @@ func TestApplyVerifiedEmail(t *testing.T) {
 	require.False(t, user.HasVerifiedEmail())
 	require.Equal(t, "", user.VerifiedEmailAddress)
 }
+
+// TestApplyNewPasswordReset_NewCodeForEachRequest verifies that a second request never keeps the
+// first code, so a code mailed to one address cannot prove a later one (BUG-006025)
+func TestApplyNewPasswordReset_NewCodeForEachRequest(t *testing.T) {
+
+	user := model.NewUser()
+	user.EmailAddress = "member@example.com"
+
+	// The first request mails a code to the member's own address
+	applyNewPasswordReset(&user, model.PasswordResetDurationReset)
+	firstCode := user.PasswordReset.AuthCode
+
+	require.NotEmpty(t, firstCode)
+	require.True(t, user.PasswordReset.IsActive())
+	require.True(t, user.PasswordReset.WasSentTo("member@example.com"))
+
+	// The member changes their address to someone else's, and asks again while the first code is active
+	user.EmailAddress = "guest@example.com"
+	applyNewPasswordReset(&user, model.PasswordResetDurationReset)
+
+	// RULE: The code they already hold is gone, and the new one went only to the new address
+	require.NotEqual(t, firstCode, user.PasswordReset.AuthCode)
+	require.True(t, user.PasswordReset.WasSentTo("guest@example.com"))
+	require.False(t, user.PasswordReset.WasSentTo("member@example.com"))
+}

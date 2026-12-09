@@ -948,18 +948,8 @@ func (service *User) NotifySigninLockout(session data.Session, username string) 
 // MakeNewPasswordResetCode generates a new password reset code (valid for the provided duration) for the provided user.
 func (service *User) MakeNewPasswordResetCode(session data.Session, user *model.User, duration time.Duration) error {
 
-	// If the PasswordReset IS NOT active then
-	// create a new password reset code for this user
-	if user.PasswordReset.NotActive() {
-		user.PasswordReset = model.NewPasswordReset(duration)
-	}
-
-	// In all cases, refresh the expiration date of the password reset code
-	// so that overlapping requests all share the most recent deadline.
-	user.PasswordReset.RefreshExpireDate(duration)
-
-	// Record where the code is going, so that completing the reset proves the User owns that address (BUG-006025)
-	user.PasswordReset.EmailAddress = user.EmailAddress
+	// Replace any earlier code with a new one for the User's current address
+	applyNewPasswordReset(user, duration)
 
 	// Try to save the user with the new password reset code.
 	if err := service.Save(session, user, "Create Password Reset Code"); err != nil {
@@ -967,6 +957,16 @@ func (service *User) MakeNewPasswordResetCode(session data.Session, user *model.
 	}
 
 	return nil
+}
+
+// applyNewPasswordReset gives the User a new reset code, and records the address it will be mailed to
+func applyNewPasswordReset(user *model.User, duration time.Duration) {
+
+	// RULE: Every request makes a new code, so that no code outlives the address it was mailed to (BUG-006025)
+	user.PasswordReset = model.NewPasswordReset(duration)
+
+	// Record where the code is going, so that completing the reset proves the User owns that address
+	user.PasswordReset.EmailAddress = user.EmailAddress
 }
 
 /******************************************
