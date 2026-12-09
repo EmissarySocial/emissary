@@ -119,7 +119,7 @@ func (service *Import) Save(session data.Session, record *model.Import, note str
 
 	// Validate the value before saving
 	if err := service.Schema().Validate(record); err != nil {
-		return derp.Wrap(err, location, "Invalid Import record", record)
+		return derp.Wrap(err, location, "Invalid Import record", record.ImportID)
 	}
 
 	// Execute state changes
@@ -129,7 +129,7 @@ func (service *Import) Save(session data.Session, record *model.Import, note str
 
 	// Save the import to the database
 	if err := service.collection(session).Save(record, note); err != nil {
-		return derp.Wrap(err, location, "Saving Import", record, note)
+		return derp.Wrap(err, location, "Saving Import", record.ImportID, note)
 	}
 
 	return nil
@@ -162,7 +162,7 @@ func (service *Import) Delete(session data.Session, record *model.Import, note s
 
 	// Delete this Import
 	if err := service.collection(session).Delete(record, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Import", record, note)
+		return derp.Wrap(err, location, "Deleting Import", record.ImportID, note)
 	}
 
 	// Hallelujah

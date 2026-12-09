@@ -88,11 +88,11 @@ func (service *PushSubscription) Save(session data.Session, sub *model.PushSubsc
 	const location = "service.PushSubscription.Save"
 
 	if err := service.Schema().Validate(sub); err != nil {
-		return derp.Wrap(err, location, "Validating PushSubscription", sub)
+		return derp.Wrap(err, location, "Validating PushSubscription", sub.PushSubscriptionID)
 	}
 
 	if err := service.collection(session).Save(sub, note); err != nil {
-		return derp.Wrap(err, location, "Saving PushSubscription", sub, note)
+		return derp.Wrap(err, location, "Saving PushSubscription", sub.PushSubscriptionID, note)
 	}
 
 	return nil
@@ -107,7 +107,7 @@ func (service *PushSubscription) Delete(session data.Session, sub *model.PushSub
 	// never be resurrected -- it would only retain a device identifier and its secrets after the
 	// User asked us to stop pushing to them.
 	if err := service.collection(session).HardDelete(exp.Equal("_id", sub.PushSubscriptionID)); err != nil {
-		return derp.Wrap(err, location, "Deleting PushSubscription", sub, note)
+		return derp.Wrap(err, location, "Deleting PushSubscription", sub.PushSubscriptionID, note)
 	}
 
 	// This subscription has left the building.
