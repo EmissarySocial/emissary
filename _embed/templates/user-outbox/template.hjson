@@ -232,8 +232,8 @@
 					options: ["endpoint:/@{{.UserID}}/wizard-1", "submit-label:Continue >>", "cancel-button:hide", "has-password:{{.HasPassword}}"]
 				}
 				{do:"set-state", state:"LIVE"}
-				{do:"save"}
 				{do:"set-password"}
+				{do:"save"}
 				{do:"forward-to", url:"/"}
 			]
 		}
