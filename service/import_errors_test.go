@@ -58,6 +58,6 @@ func newTestImport(secrets []string) model.Import {
 	record.SourceURL = "https://source.example/@alice"
 	record.OAuthToken = &oauth2.Token{AccessToken: secrets[0], RefreshToken: secrets[1]}
 	record.OAuthConfig = oauth2.Config{ClientID: "import-client", ClientSecret: secrets[2]}
-	record.OAuthChallenge = []byte(secrets[3])
+	record.OAuthVerifier = []byte(secrets[3])
 	return record
 }

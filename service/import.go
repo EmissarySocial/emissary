@@ -6,7 +6,6 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
-	"github.com/EmissarySocial/emissary/tools/random"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -346,11 +345,9 @@ func (service *Import) doAuthorize(record *model.Import) error {
 		return nil
 	}
 
-	// Generate random OAuth "challenge" data
-	record.OAuthChallenge, err = random.GenerateBytes(64)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Generating random string")
+	// Generate the PKCE code_verifier for this authorization
+	if err := record.NewOAuthVerifier(); err != nil {
+		return derp.Wrap(err, location, "Generating PKCE code_verifier")
 	}
 
 	// Populate the Import record with the new OAuth configuration data
