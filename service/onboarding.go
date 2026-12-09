@@ -55,9 +55,10 @@ func (service *Onboarding) Refresh(factory *Factory) {
 	service.hostname = factory.Hostname()
 }
 
-// IsAvailable returns TRUE if there is anything to show a new User, so signing up can skip the welcome pages when there is not
+// IsAvailable returns TRUE if there are featured interests for a new User to pick from
 func (service *Onboarding) IsAvailable(session data.Session) bool {
 
+	// Signing up skips the welcome pages when there is nothing to pick
 	count, err := service.searchTagService.Count(session, exp.Equal("stateId", model.SearchTagStateFeatured))
 
 	if err != nil {
@@ -78,24 +79,28 @@ func (service *Onboarding) Interests(session data.Session) ([]model.SearchTag, e
 		return nil, derp.Wrap(err, "service.Onboarding.Interests", "Loading featured tags")
 	}
 
+	// Something for everyone
 	return result, nil
 }
 
 // FollowedInterests returns the normalized values of the interests this User follows
 func (service *Onboarding) FollowedInterests(session data.Session, userID primitive.ObjectID) (sliceof.String, error) {
 
+	// Load the tags this User follows
 	tagFollows, err := service.tagFollowService.QueryByUser(session, userID, onboardingMaxInterests)
 
 	if err != nil {
 		return nil, derp.Wrap(err, "service.Onboarding.FollowedInterests", "Loading followed tags", userID)
 	}
 
+	// Keep only their values
 	result := make(sliceof.String, 0, len(tagFollows))
 
 	for _, tagFollow := range tagFollows {
 		result = append(result, tagFollow.Value)
 	}
 
+	// You like what you like
 	return result, nil
 }
 
@@ -180,7 +185,7 @@ func (service *Onboarding) Collections(session data.Session, userID primitive.Ob
 }
 
 // LocalPack returns a collection of the public local Users who share one of the provided interests.
-// It is built on demand and never saved, so its StarterPackID is zero.
+// Its StarterPackID is zero, since it is never saved.
 func (service *Onboarding) LocalPack(session data.Session, userID primitive.ObjectID, interests sliceof.String) (model.StarterPack, error) {
 
 	result := model.NewStarterPack()

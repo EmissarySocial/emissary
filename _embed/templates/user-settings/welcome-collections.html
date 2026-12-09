@@ -1,6 +1,6 @@
-{{- /* The second welcome page: collections that match the new User's interests.  Local Users come first,
+<!-- The second welcome page: collections that match the new User's interests.  Local Users come first,
        then the admin's Starter Packs when they are switched on.  "Follow all" posts to
-       handler.PostOnboardingFollowAll, which queues one follow per account. */ -}}
+       handler.PostOnboardingFollowAll, and each account's "Follow" to handler.PostOnboardingFollowOne. -->
 {{- $collections := .OnboardingCollections -}}
 
 <link rel="stylesheet" href="/.templates/user-settings/stylesheet">

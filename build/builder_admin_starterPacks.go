@@ -145,7 +145,7 @@ func (w StarterPack) debug() {
  * Other Data Accessors
  ******************************************/
 
-// IsAdminBuilder returns TRUE because StarterPack is an admin route
+// IsAdminBuilder returns TRUE, since StarterPacks are edited only in the admin console
 func (w StarterPack) IsAdminBuilder() bool {
 	return true
 }

@@ -132,12 +132,14 @@ func (starterPack *StarterPack) State() string {
 	return "default"
 }
 
-// IsAuthor returns FALSE because no User authors a StarterPack. It is part of the AccessLister interface
+// IsAuthor returns FALSE, since no User authors a StarterPack.
+// It is part of the AccessLister interface
 func (starterPack *StarterPack) IsAuthor(authorID primitive.ObjectID) bool {
 	return false
 }
 
-// IsMyself returns FALSE because a StarterPack never represents a User. It is part of the AccessLister interface
+// IsMyself returns FALSE, since a StarterPack never represents a User.
+// It is part of the AccessLister interface
 func (starterPack *StarterPack) IsMyself(userID primitive.ObjectID) bool {
 	return false
 }

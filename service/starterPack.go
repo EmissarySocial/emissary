@@ -187,7 +187,8 @@ func (service *StarterPack) ObjectDelete(session data.Session, object data.Objec
 	return derp.Internal("service.StarterPack.ObjectDelete", "Invalid Object Type", object)
 }
 
-// ObjectUserCan refuses every action, because only the admin console edits StarterPacks. Implements the ModelService interface.
+// ObjectUserCan refuses every action on a StarterPack outside the admin console.
+// It is part of the ModelService interface
 func (service *StarterPack) ObjectUserCan(object data.Object, authorization model.Authorization, action string) error {
 	return derp.Unauthorized("service.StarterPack", "Not Authorized")
 }
@@ -234,16 +235,19 @@ func (service *StarterPack) QueueSync(session data.Session, starterPackID primit
 // QueueSyncAll asks the queue to copy every StarterPack from its remote Collection
 func (service *StarterPack) QueueSyncAll(session data.Session) error {
 
+	// Load every StarterPack
 	starterPacks, err := service.Query(session, exp.All())
 
 	if err != nil {
 		return derp.Wrap(err, "service.StarterPack.QueueSyncAll", "Loading StarterPacks")
 	}
 
+	// Queue a sync for each one
 	for _, starterPack := range starterPacks {
 		service.QueueSync(session, starterPack.StarterPackID)
 	}
 
+	// Rinse and repeat
 	return nil
 }
 
@@ -304,9 +308,11 @@ func (service *StarterPack) Sync(session data.Session, starterPack *model.Starte
 	return nil
 }
 
-// saveSyncError records why a sync failed and keeps the last good accounts.  It returns an error
-// only when the record cannot be saved, because the admin reads a remote failure on the record.
+// saveSyncError records why a sync failed and keeps the last good accounts.
+// It returns an error only when the record cannot be saved.
 func (service *StarterPack) saveSyncError(session data.Session, starterPack *model.StarterPack, syncError error) error {
+
+	// The admin reads a remote failure on the record, so it is not an error here
 
 	starterPack.SyncError = derp.RootMessage(syncError)
 
@@ -318,8 +324,8 @@ func (service *StarterPack) saveSyncError(session data.Session, starterPack *mod
 	return nil
 }
 
-// starterPackAccounts reads up to starterPackMaxAccounts actors from a Collection.  An actor that
-// cannot be loaded is still listed by its URL, because following it may work later.
+// starterPackAccounts reads up to starterPackMaxAccounts actors from a Collection.
+// An actor that cannot be loaded is still listed by its URL.
 func starterPackAccounts(collection streams.Document) sliceof.Object[model.StarterPackAccount] {
 
 	result := sliceof.NewObject[model.StarterPackAccount]()
@@ -336,7 +342,7 @@ func starterPackAccounts(collection streams.Document) sliceof.Object[model.Start
 
 		seen[actorID] = true
 
-		// Load the actor's name and avatar
+		// Load the actor's name and avatar.  One that fails keeps its URL, since following it may work later
 		account := model.StarterPackAccount{ActorID: actorID, Username: actorID}
 
 		if actor, err := item.Load(); err == nil {

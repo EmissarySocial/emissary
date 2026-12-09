@@ -16,26 +16,29 @@ import (
 // SyncStarterPacks queues a sync of every StarterPack on one Domain
 func SyncStarterPacks(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
 
+	// Queue one sync task per StarterPack
 	if err := factory.StarterPack().QueueSyncAll(session); err != nil {
 		return queue.Error(derp.Wrap(err, "consumer.SyncStarterPacks", "Queuing StarterPack syncs"))
 	}
 
+	// See you tomorrow
 	return queue.Success()
 }
 
-// SyncStarterPack copies one StarterPack from its remote Collection.  It uses a plain session,
-// because loading every account can outlast MongoDB's 60-second transaction limit.
+// SyncStarterPack copies one StarterPack from its remote Collection, using a plain database session
 func SyncStarterPack(factory *service.Factory, args mapof.Any) queue.Result {
 
 	const location = "consumer.SyncStarterPack"
 
+	// RULE: A malformed ID can never succeed, so the task fails for good
 	starterPackID, err := primitive.ObjectIDFromHex(args.GetString("starterPackId"))
 
 	if err != nil {
 		return queue.Failure(derp.Wrap(err, location, "Invalid 'starterPackId' argument", args.GetString("starterPackId")))
 	}
 
-	// A plain session, deliberately NOT a transaction
+	// Open a plain session, deliberately NOT a transaction, because loading every
+	// account can outlast MongoDB's 60-second transaction limit
 	session, err := factory.Server().Session(context.Background())
 
 	if err != nil {
@@ -61,6 +64,7 @@ func SyncStarterPack(factory *service.Factory, args mapof.Any) queue.Result {
 		return queue.Error(derp.Wrap(err, location, "Syncing StarterPack", starterPackID))
 	}
 
+	// Fresh as a daisy
 	return queue.Success()
 }
 
@@ -69,6 +73,7 @@ func FollowStarterPackAccount(factory *service.Factory, session data.Session, ar
 
 	const location = "consumer.FollowStarterPackAccount"
 
+	// RULE: Malformed arguments can never succeed, so the task fails for good
 	userID, actorID, err := followStarterPackAccountArgs(args)
 
 	if err != nil {
@@ -96,18 +101,21 @@ func followStarterPackAccountArgs(args mapof.Any) (primitive.ObjectID, string, e
 
 	const location = "consumer.followStarterPackAccountArgs"
 
+	// RULE: The User must be a real ObjectID
 	userID, err := primitive.ObjectIDFromHex(args.GetString("userId"))
 
 	if err != nil {
 		return primitive.NilObjectID, "", derp.BadRequest(location, "Invalid 'userId' argument", args.GetString("userId"))
 	}
 
+	// RULE: There must be an account to follow
 	actorID := args.GetString("actorId")
 
 	if actorID == "" {
 		return primitive.NilObjectID, "", derp.BadRequest(location, "Missing 'actorId' argument")
 	}
 
+	// Who, and whom
 	return userID, actorID, nil
 }
 
