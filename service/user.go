@@ -565,6 +565,32 @@ func (service *User) LoadByEmail(session data.Session, email string, result *mod
 	return err
 }
 
+// HasVerifiedEmailAddress returns TRUE when any User has proved, through a mailed link, that they hold this address
+func (service *User) HasVerifiedEmailAddress(session data.Session, emailAddress string) (bool, error) {
+
+	const location = "service.User.HasVerifiedEmailAddress"
+
+	// RULE: An empty address belongs to no one
+	if model.NormalizeEmailAddress(emailAddress) == "" {
+		return false, nil
+	}
+
+	// Two Users may share an address, so every User that holds it is checked
+	users, err := service.Range(session, exp.Equal("emailAddress", emailAddress), option.CaseSensitive(false))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Loading Users by email address")
+	}
+
+	for user := range users {
+		if user.HasVerifiedEmail() {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
 // LoadByToken loads the single model.User that matches the provided token, which
 // may be either an ObjectID or a username
 func (service *User) LoadByToken(session data.Session, token string, result *model.User) error {
