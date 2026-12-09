@@ -349,12 +349,12 @@ func (service *Stream) CalcContext(session data.Session, stream *model.Stream) e
 
 	// Save the Context Collection
 	if err := service.collectionService.Save(session, &collection, "Created for new Stream context"); err != nil {
-		return derp.Wrap(err, location, "Saving context collection", stream)
+		return derp.Wrap(err, location, "Saving context collection", stream.StreamID.Hex())
 	}
 
 	// Add this Stream to the Context Collection
 	if err := service.collectionService.AddItem(session, &collection, stream.ActivityPubURL(), stream.InReplyTo); err != nil {
-		return derp.Wrap(err, location, "Adding Stream to context collection", stream)
+		return derp.Wrap(err, location, "Adding Stream to context collection", stream.StreamID.Hex())
 	}
 
 	// Success!

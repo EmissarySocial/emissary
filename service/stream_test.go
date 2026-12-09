@@ -5,8 +5,12 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
+	"github.com/EmissarySocial/emissary/tools/set"
+	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -254,5 +258,104 @@ func TestStream_Save_ErrorsNameOnlyTheStreamID(t *testing.T) {
 		err := service.Save(brokenSession{}, &stream, "test")
 		requireOnlyTheStreamID(t, err, stream)
 		require.Equal(t, "Synthetic failure", derp.Message(derp.RootCause(err)))
+	})
+}
+
+// Values that the private-Stream fixtures hold, none of which an error may report
+const (
+	privateStreamLabel  = "Sarah Connor"
+	privateStreamEmail  = "sarah@connor.mil"
+	privateStreamAuthor = "kyle@resistance.example"
+)
+
+// newPrivateStream returns a Stream that holds a visitor's name and email address, as a waitlist entry does
+func newPrivateStream() model.Stream {
+
+	stream := model.NewStream()
+	stream.TemplateID = "waitlist-entry"
+	stream.Label = privateStreamLabel
+	stream.Data = mapof.Any{"email": privateStreamEmail}
+	stream.AttributedTo = model.PersonLink{Name: "Kyle Reese", EmailAddress: privateStreamAuthor}
+
+	return stream
+}
+
+// requireStreamNamedByID fails unless the error names the Stream by its ID and reports none of its contents
+func requireStreamNamedByID(t *testing.T, err error, streamID primitive.ObjectID) {
+
+	t.Helper()
+	require.Error(t, err)
+
+	secretcheck.RequireAbsent(t, err, privateStreamLabel)
+	secretcheck.RequireAbsent(t, err, privateStreamEmail)
+	secretcheck.RequireAbsent(t, err, privateStreamAuthor)
+
+	forms, findErr := secretcheck.Find(err, streamID.Hex())
+	require.NoError(t, findErr)
+	require.NotEmpty(t, forms, "the error must name the Stream")
+}
+
+// TestStream_Delete_ErrorNamesOnlyTheStreamID confirms that a failed delete names the Stream by its ID
+func TestStream_Delete_ErrorNamesOnlyTheStreamID(t *testing.T) {
+
+	stream := newPrivateStream()
+
+	err := (&Stream{}).Delete(brokenSession{}, &stream, "test")
+	requireStreamNamedByID(t, err, stream.StreamID)
+	require.Equal(t, "Synthetic failure", derp.Message(derp.RootCause(err)))
+}
+
+// TestStream_DeleteMany_ErrorNamesOnlyTheStreamID confirms that a child that fails to delete is named by its ID
+func TestStream_DeleteMany_ErrorNamesOnlyTheStreamID(t *testing.T) {
+
+	stream := newPrivateStream()
+	session := brokenSession{records: map[string][]data.Object{"Stream": {&stream}}}
+
+	err := (&Stream{}).DeleteMany(session, exp.All(), "test")
+	requireStreamNamedByID(t, err, stream.StreamID)
+	require.Equal(t, "Deleting stream", derp.Message(err))
+}
+
+// TestStream_MoveByUserID_ErrorNamesOnlyTheStreamID confirms that a Stream that fails to move is named by its ID.
+// Move clears the label and data first, so the author is what this test would catch.
+func TestStream_MoveByUserID_ErrorNamesOnlyTheStreamID(t *testing.T) {
+
+	stream := newPrivateStream()
+	session := brokenSession{records: map[string][]data.Object{"Stream": {&stream}}}
+
+	err := (&Stream{}).MoveByUserID(session, primitive.NewObjectID(), "https://new.example/@kyle")
+	requireStreamNamedByID(t, err, stream.StreamID)
+	require.Equal(t, "Moving Stream", derp.Message(err))
+}
+
+// TestStream_SetLocationChild_ErrorsNameOnlyTheParentID confirms that both refusals name the parent by its ID
+func TestStream_SetLocationChild_ErrorsNameOnlyTheParentID(t *testing.T) {
+
+	parentTemplate := model.NewTemplate("folder", nil)
+	parentTemplate.TemplateRole = "folder"
+
+	childTemplate := model.NewTemplate("waitlist-entry", nil)
+	childTemplate.ContainedBy = sliceof.String{"waitlist"}
+
+	service := &Stream{templateService: &Template{templates: set.Map[model.Template]{"folder": parentTemplate}}}
+
+	t.Run("missing parent template", func(t *testing.T) {
+		parent := newPrivateStream()
+		parent.TemplateID = "missing"
+		stream := model.NewStream()
+
+		err := service.SetLocationChild(&childTemplate, &stream, &parent)
+		requireStreamNamedByID(t, err, parent.StreamID)
+		require.Equal(t, 404, derp.ErrorCode(err))
+	})
+
+	t.Run("not contained by parent", func(t *testing.T) {
+		parent := newPrivateStream()
+		parent.TemplateID = "folder"
+		stream := model.NewStream()
+
+		err := service.SetLocationChild(&childTemplate, &stream, &parent)
+		requireStreamNamedByID(t, err, parent.StreamID)
+		require.Equal(t, 400, derp.ErrorCode(err))
 	})
 }

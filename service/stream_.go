@@ -176,7 +176,7 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 		// NOT pre-validate, because Validate rejects any value that would be rewritten --
 		// and freshly-rendered article HTML is always rewritten by the "html" sanitizer.
 		if err := service.Save(session, &stream, "Created by Startup"); err != nil {
-			return derp.Wrap(err, location, "Saving startup stream", stream)
+			return derp.Wrap(err, location, "Saving startup stream", stream.Token.Value())
 		}
 
 		created[stream.Token.Value()] = stream
@@ -574,7 +574,7 @@ func (service *Stream) DeleteMany(session data.Session, criteria exp.Expression,
 
 	for stream := model.NewStream(); it.Next(&stream); stream = model.NewStream() {
 		if err := service.Delete(session, &stream, note); err != nil {
-			return derp.Wrap(err, location, "Deleting stream", stream)
+			return derp.Wrap(err, location, "Deleting stream", stream.StreamID.Hex())
 		}
 	}
 
@@ -588,7 +588,7 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 
 	// Delete this Stream
 	if err := service.collection(session).Delete(stream, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Stream from database", stream, note)
+		return derp.Wrap(err, location, "Deleting Stream from database", stream.StreamID.Hex(), note)
 	}
 
 	// RULE: Tell followers and syndication targets who received this Stream that it is gone,
@@ -1383,12 +1383,12 @@ func (service *Stream) SetLocationChild(template *model.Template, stream *model.
 	parentTemplate, err := service.templateService.Load(parent.TemplateID)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Invalid Parent Template", parent)
+		return derp.Wrap(err, location, "Invalid Parent Template", parent.StreamID.Hex(), parent.TemplateID)
 	}
 
 	// RULE: Template must be allowed in the Parent
 	if !template.CanBeContainedBy(parentTemplate.TemplateRole) {
-		return derp.BadRequest(location, "Template cannot be contained by parent", template, parent)
+		return derp.BadRequest(location, "Template cannot be contained by parent", template.TemplateID, parentTemplate.TemplateRole, parent.StreamID.Hex())
 	}
 
 	// Set values in the Stream
@@ -2030,7 +2030,7 @@ func (service *Stream) MoveByUserID(session data.Session, userID primitive.Objec
 	for stream := range streams {
 
 		if err := service.Move(session, &stream, movedTo); err != nil {
-			return derp.Wrap(err, location, "Moving Stream", stream)
+			return derp.Wrap(err, location, "Moving Stream", stream.StreamID.Hex())
 		}
 	}
 

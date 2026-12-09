@@ -1,6 +1,7 @@
 package build
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -9,8 +10,11 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data/option"
 	"github.com/benpate/exp"
+	"github.com/benpate/rosetta/mapof"
 
 	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
@@ -361,4 +365,43 @@ func TestStream_ContentSource(t *testing.T) {
 	builder._stream.Content.Raw = "Hello **world**"
 	require.Equal(t, "Hello **world**", builder.ContentSource())
 	require.Equal(t, "Hello **world**", builder.ContentRaw())
+}
+
+// stubTemplateFactory satisfies the Factory interface by embedding it (nil) and overriding only Template()
+type stubTemplateFactory struct {
+	Factory
+	template *service.Template
+}
+
+// Template returns the Template service under test. Implements the Factory interface.
+func (factory stubTemplateFactory) Template() *service.Template {
+	return factory.template
+}
+
+// TestNewStreamWithoutTemplate_ErrorNamesOnlyTheStreamID confirms that a Stream whose Template is missing
+// is named by its ID, and that none of what it holds reaches the error
+func TestNewStreamWithoutTemplate_ErrorNamesOnlyTheStreamID(t *testing.T) {
+
+	const label = "Sarah Connor"
+	const email = "sarah@connor.mil"
+
+	stream := model.NewStream()
+	stream.TemplateID = "missing"
+	stream.Label = label
+	stream.Data = mapof.Any{"email": email}
+
+	// An empty Template library, which loads nothing because it names no locations
+	factory := stubTemplateFactory{template: service.NewTemplate(service.Filesystem{}, nil, nil, nil, nil, nil, nil)}
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+
+	_, err := NewStreamWithoutTemplate(factory, nil, request, httptest.NewRecorder(), &stream, "view")
+	require.Error(t, err)
+	require.Equal(t, 404, derp.ErrorCode(err))
+
+	secretcheck.RequireAbsent(t, err, label)
+	secretcheck.RequireAbsent(t, err, email)
+
+	forms, findErr := secretcheck.Find(err, stream.StreamID.Hex())
+	require.NoError(t, findErr)
+	require.NotEmpty(t, forms, "the error must name the Stream")
 }
