@@ -118,7 +118,7 @@ func (step StepRequirePassword) Post(builder Builder, writer io.Writer) Pipeline
 
 // error swaps a red error message into the page's htmx response slot, and halts the pipeline
 func (step StepRequirePassword) error(builder Builder, message string) PipelineBehavior {
-	const location = "build.StepRequirePassword.Post"
+	const location = "build.StepRequirePassword.error"
 
 	response := builder.response()
 	response.Header().Set("HX-Reswap", "innerHTML")

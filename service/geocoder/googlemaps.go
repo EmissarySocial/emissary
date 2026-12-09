@@ -58,7 +58,7 @@ func (geocoder GoogleMaps) GeocodeAddress(query string) (geo.Address, error) {
 // GeocodeTimezone fills in the timezone of the provided address. Implements the TimezoneGeocoder interface.
 func (geocoder GoogleMaps) GeocodeTimezone(address *geo.Address) error {
 
-	const location = "service.geocoder.GoogleMaps.GeocodeTimestamp"
+	const location = "service.geocoder.GoogleMaps.GeocodeTimezone"
 
 	latLong := address.GetString("latitude") + "," + address.GetString("longitude")
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)

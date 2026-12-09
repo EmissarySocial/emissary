@@ -102,7 +102,7 @@ func (service *MerchantAccount) stripe_getCheckoutURL(merchantAccount *model.Mer
 // stripe_getPrivilegeFromCheckoutResponse builds a Privilege from the response to a Stripe Checkout Session.
 func (service *MerchantAccount) stripe_getPrivilegeFromCheckoutResponse(session data.Session, merchantAccount *model.MerchantAccount, product *model.Product, transactionID string, queryParams url.Values) (model.Privilege, error) {
 
-	const location = "service.MerchantAccount.stripe_parseCheckoutResponse"
+	const location = "service.MerchantAccount.stripe_getPrivilegeFromCheckoutResponse"
 
 	// Collect the CheckoutSessionID from the request.
 	// This value was passed in a JWT, and unpacked by the WithMerchantAccount middleware, so it can be trusted

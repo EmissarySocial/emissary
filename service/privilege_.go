@@ -365,7 +365,7 @@ func (service *Privilege) RangeByCircle(session data.Session, circleID primitive
 // RangeByProducts returns an iterator over every Privilege granted by the provided Products
 func (service *Privilege) RangeByProducts(session data.Session, productIDs ...primitive.ObjectID) (iter.Seq[model.Privilege], error) {
 
-	const location = "service.Privilege.RangeByProductIDs"
+	const location = "service.Privilege.RangeByProducts"
 
 	// RULE: Must have at least one productIDs
 	if len(productIDs) == 0 {
@@ -440,7 +440,7 @@ func (service *Privilege) LoadByRemotePurchaseID(session data.Session, remotePur
 // DeleteByCircle marks every Privilege that grants access to the provided Circle as deleted
 func (service *Privilege) DeleteByCircle(session data.Session, circleID primitive.ObjectID, note string) error {
 
-	const location = "service.Circle.DeleteByCircle"
+	const location = "service.Privilege.DeleteByCircle"
 
 	// Range all privileges for this circle
 	privileges, err := service.RangeByCircle(session, circleID)
@@ -559,7 +559,7 @@ func (service *Privilege) validateCircle(session data.Session, privilege *model.
 // adding/removing IdentityIDs based on matching identifiers.
 func (service *Privilege) refreshIdentity(session data.Session, identity *model.Identity) error {
 
-	const location = "service.Privilege.RefreshIdentity"
+	const location = "service.Privilege.refreshIdentity"
 
 	// RULE: NPE check
 	if identity == nil {
@@ -614,7 +614,7 @@ func (service *Privilege) refreshIdentity(session data.Session, identity *model.
 // RefreshCircleInfo re-points every Privilege at a Circle whose Products or settings have changed
 func (service *Privilege) RefreshCircleInfo(session data.Session, circle *model.Circle) error {
 
-	const location = "service.Privilege.RefreshCircle"
+	const location = "service.Privilege.RefreshCircleInfo"
 
 	// Set CircleID for all Privileges that match the Products linked to this Circle
 	if circle.ProductIDs.NotEmpty() {
@@ -671,7 +671,7 @@ func (service *Privilege) RefreshCircleInfo(session data.Session, circle *model.
 // maybeSetIdentity bi-directionally links a Privilege to an Identity
 func (service *Privilege) maybeSetIdentity(session data.Session, privilege *model.Privilege, identity *model.Identity) error {
 
-	const location = "service.Privilege.SetIdentityID"
+	const location = "service.Privilege.maybeSetIdentity"
 
 	// RULE: Privilege must not be nil
 	if privilege == nil {
@@ -711,7 +711,7 @@ func (service *Privilege) maybeSetIdentity(session data.Session, privilege *mode
 // maybeRemoveIdentity revokes a guest Identity's membership when they no longer hold any Privilege for it
 func (service *Privilege) maybeRemoveIdentity(session data.Session, privilege *model.Privilege, identity *model.Identity) error {
 
-	const location = "service.Privilege.RemoveIdentity"
+	const location = "service.Privilege.maybeRemoveIdentity"
 
 	// RULE: Privilege must not be nil
 	if privilege == nil {

@@ -237,7 +237,7 @@ func (service *EncryptionKey) DeleteByParentID(session data.Session, parentID pr
 // GetPublicKey returns the RSA public key half of the provided EncryptionKey
 func (service *EncryptionKey) GetPublicKey(encryptionKey *model.EncryptionKey) (*rsa.PublicKey, error) {
 
-	const location = "service.EncryptionKey.PublicKey"
+	const location = "service.EncryptionKey.GetPublicKey"
 
 	privateKey, err := service.GetPrivateKey(encryptionKey)
 

@@ -24,7 +24,7 @@ const signupMaxBodyBytes = 65535
 // PostSignupWebhook receives and verifies a Stripe subscription webhook, then applies it to the signing-up User
 func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session data.Session, readOnlyDomain *model.Domain) error {
 
-	const location = "handler.stripe.PostWebhook"
+	const location = "handler.stripe.PostSignupWebhook"
 
 	//////////////////////////////////////
 	// 1. PREPARE AND VALIDATE THE REQUEST

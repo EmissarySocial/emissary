@@ -228,7 +228,7 @@ func (service *Permission) UserHasRole(session data.Session, authorization *mode
 // hasPrivilege returns TRUE if the user has privileges for the specified role
 func (service *Permission) hasPrivilege(session data.Session, authorization *model.Authorization, accessLister model.AccessLister, requiredRoles ...string) (bool, error) {
 
-	const location = "service.Permission.HasPrivilege"
+	const location = "service.Permission.hasPrivilege"
 
 	// If no roles are provided then the user does not have permission
 	if len(requiredRoles) == 0 {

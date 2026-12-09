@@ -125,7 +125,7 @@ func (vault Vault) NeedsEncryption() bool {
 // Encrypt seals this Vault's plaintext values using the provided key, then drops the plaintext
 func (vault *Vault) Encrypt(encryptionKey []byte) error {
 
-	const location = "model.vault.Encrypt"
+	const location = "model.Vault.Encrypt"
 
 	if vault.Encrypted == nil {
 		vault.Encrypted = mapof.NewString()
@@ -192,7 +192,7 @@ func (vault *Vault) Encrypt(encryptionKey []byte) error {
 // Decrypt opens the named values in this Vault using the provided key
 func (vault Vault) Decrypt(encryptionKey []byte, values ...string) (mapof.String, error) {
 
-	const location = "model.vault.Decrypt"
+	const location = "model.Vault.Decrypt"
 
 	result := make(mapof.String, len(values))
 
@@ -294,7 +294,7 @@ func (vault Vault) hasEncryptableValues() bool {
 // or the shared nonce that an older record wrote for every value
 func (vault Vault) nonceFor(aesgcm cipher.AEAD, property string) ([]byte, error) {
 
-	const location = "model.vault.nonceFor"
+	const location = "model.Vault.nonceFor"
 
 	// This never generates a nonce. Decryption is a read, and a missing nonce is a
 	// fact about the stored record, not something to invent a substitute for.

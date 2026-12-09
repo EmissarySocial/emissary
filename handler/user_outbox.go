@@ -178,7 +178,7 @@ func getUserAttachment(ctx *steranko.Context, factory *service.Factory, user *mo
 // if the username is "me" then this function returns the currently authenticated user's ID.
 func profileUsername(context *steranko.Context) (string, error) {
 
-	const location = "handler.profileUserID"
+	const location = "handler.profileUsername"
 
 	userIDstring := context.Param("userId")
 

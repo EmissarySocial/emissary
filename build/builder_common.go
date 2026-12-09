@@ -664,7 +664,7 @@ func (w Common) AuthenticatedID() primitive.ObjectID {
 // UserName returns the DisplayName of the user
 func (w Common) UserName() (string, error) {
 
-	const location = "build.Stream.UserName"
+	const location = "build.Common.UserName"
 
 	user, err := w.getUser()
 
@@ -678,7 +678,7 @@ func (w Common) UserName() (string, error) {
 // UserImage returns the avatar image of the signed-in User
 func (w Common) UserImage() (string, error) {
 
-	const location = "build.Stream.UserImage"
+	const location = "build.Common.UserImage"
 
 	user, err := w.getUser()
 

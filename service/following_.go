@@ -534,7 +534,7 @@ func (service *Following) LoadByURL(session data.Session, userID primitive.Objec
 // GetFollowingID returns the ID of the User's Following record for the provided URI, if one exists
 func (service *Following) GetFollowingID(session data.Session, userID primitive.ObjectID, uri string) (string, error) {
 
-	const location = "service.Following.IsFollowing"
+	const location = "service.Following.GetFollowingID"
 
 	// Load the ActivityStream document.
 	//
@@ -617,7 +617,7 @@ func (service *Following) DeleteByFolder(session data.Session, userID primitive.
 // TODO: HIGH: This should be rescheduled to run less frequently
 func (service *Following) PurgeNewsFeed(session data.Session, following model.Following) error {
 
-	const location = "service.Following.PurgeFollowing"
+	const location = "service.Following.PurgeNewsFeed"
 
 	// Check each following for expired items.
 	messages, err := service.newsFeedService.RangePurgeable(session, &following)

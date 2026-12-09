@@ -107,7 +107,7 @@ func GetSearchTagAttachment(ctx *steranko.Context, factory *service.Factory, ses
 // GetStreamAttachment serves a file attached to a Stream
 func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, session data.Session, stream *model.Stream) error {
 
-	const location = "handler.GetAttachment"
+	const location = "handler.GetStreamAttachment"
 
 	// Check ETags to see if the browser already has a copy of this
 	if matchHeader := ctx.Request().Header.Get("If-None-Match"); matchHeader == "IMMUTABLE" {

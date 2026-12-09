@@ -220,7 +220,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 // service to its dependencies.  It runs once from NewFactory and again on every config reload.
 func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afero.Fs, attachmentCache afero.Fs) error {
 
-	const location = "domain.factory.Refresh"
+	const location = "domain.Factory.Refresh"
 
 	// Track changes for additional steps below.  Both are computed BEFORE the new configuration
 	// is applied, because each compares the incoming values against the current ones.

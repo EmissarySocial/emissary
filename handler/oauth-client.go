@@ -31,7 +31,7 @@ func GetOAuth(ctx *steranko.Context, factory *service.Factory, session data.Sess
 // GetOAuthCallback receives the OAuth callback from a third-party provider, and exchanges the code for a token
 func GetOAuthCallback(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
-	const location = "handler.OAuthCallback"
+	const location = "handler.GetOAuthCallback"
 
 	// Try to ge the current domain
 	domainService := factory.Domain()

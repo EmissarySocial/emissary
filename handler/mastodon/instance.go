@@ -322,7 +322,7 @@ func GetInstance_ExtendedDescription(serverFactory *server.Factory) func(model.A
 // https://docs.joinmastodon.org/methods/instance/#v1
 func GetInstance_V1(serverFactory *server.Factory) func(model.Authorization, txn.GetInstance_V1) (object.Instance_V1, error) {
 
-	const location = "handler.mastodon.GetInstance"
+	const location = "handler.mastodon.GetInstance_V1"
 
 	return func(auth model.Authorization, t txn.GetInstance_V1) (object.Instance_V1, error) {
 

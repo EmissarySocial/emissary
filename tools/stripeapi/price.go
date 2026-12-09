@@ -15,7 +15,7 @@ import (
 // https://docs.stripe.com/api/prices/list
 func Prices(restrictedKey string, connectedAccountID string, priceIDs ...string) ([]stripe.Price, error) {
 
-	const location = "tools.stripeapi.Products"
+	const location = "tools.stripeapi.Prices"
 
 	result := make([]stripe.Price, 0)
 	last := ""                               // nolint:scopeguard (state used between loop iterations)

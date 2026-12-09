@@ -487,7 +487,7 @@ func (service *Import) doUndo(session data.Session, record *model.Import) error 
 // ImportAttachments copies the attachments of one imported item into the Stream it became
 func (service *Import) ImportAttachments(session data.Session, importRecord *model.Import, importItem *model.ImportItem, stream *model.Stream) error {
 
-	const location = "consumer.importItems_Attachments"
+	const location = "consumer.ImportAttachments"
 
 	// Load the /attachments collection using a default (un-cached) client
 	client := streams.NewDefaultClient(options.BearerAuth(importRecord.OAuthToken.AccessToken))

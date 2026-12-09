@@ -171,7 +171,7 @@ func GetAttachmentsExportDocument(ctx *steranko.Context, factory *service.Factor
 // GetAttachmentsExportOriginal serves the original file associated with the Attachment via HTTP
 func GetAttachmentsExportOriginal(ctx *steranko.Context, factory *service.Factory, session data.Session, oauthUserToken *model.OAuthUserToken, user *model.User, stream *model.Stream) error {
 
-	const location = "handler.GetAttachmentsExportDocument"
+	const location = "handler.GetAttachmentsExportOriginal"
 
 	// Collect the AttachmentID from the URL
 	attachmentID, err := primitive.ObjectIDFromHex(ctx.Param("attachmentId"))

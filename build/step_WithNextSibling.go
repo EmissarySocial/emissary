@@ -26,7 +26,7 @@ func (step StepWithNextSibling) Post(builder Builder, buffer io.Writer) Pipeline
 // Post executes the subSteps on the parent Stream
 func (step StepWithNextSibling) execute(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepWithNextSibling.Post"
+	const location = "build.StepWithNextSibling.execute"
 
 	var sibling model.Stream
 

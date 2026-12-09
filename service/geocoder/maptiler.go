@@ -29,7 +29,7 @@ func NewMaptiler(apiKey string) Maptiler {
 // GeocodeAddress resolves a free-text address into a geo.Address. Implements the AddressGeocoder interface.
 func (geocoder Maptiler) GeocodeAddress(address string) (point geo.Address, err error) {
 
-	const location = "service.geocoder.Maptiler.GeocodeNetwork"
+	const location = "service.geocoder.Maptiler.GeocodeAddress"
 
 	// Request IP address location from Maptiler
 	endpoint := "https://api.maptiler.com/geocoding/" + url.PathEscape(address) + ".json"

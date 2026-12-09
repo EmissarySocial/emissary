@@ -13,7 +13,7 @@ import (
 // GetOAuthImportCallback receives the OAuth callback that authorizes an account import from another server
 func GetOAuthImportCallback(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
-	const location = "handler.OAuthImportCallback"
+	const location = "handler.GetOAuthImportCallback"
 
 	// Collect URL arguents
 	providerID := ctx.Param("provider") // nolint:scopeguard

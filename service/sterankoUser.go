@@ -184,7 +184,7 @@ func (service SterankoUserService) Claims(user steranko.User) (jwt.Claims, error
 // claims is a common method used to create claims for users and administrators
 func (service SterankoUserService) claims(sterankoUser steranko.User) (model.Authorization, error) {
 
-	const location = "service.SterankoUserService.Claims"
+	const location = "service.SterankoUserService.claims"
 
 	user, isCorrectType := sterankoUser.(*model.User)
 

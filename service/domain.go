@@ -848,7 +848,7 @@ func (service *Domain) GetOAuthToken(session data.Session, providerID string) (m
 // LoadWebFinger returns the WebFinger resource that describes this Domain's service Actor
 func (service *Domain) LoadWebFinger(username string) (digit.Resource, error) {
 
-	const location = "service.User.LoadWebFinger"
+	const location = "service.Domain.LoadWebFinger"
 
 	if username != "service@"+service.hostname {
 		return digit.Resource{}, derp.BadRequest(location, "Invalid username", username)

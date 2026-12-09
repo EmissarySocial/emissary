@@ -94,7 +94,7 @@ func (service *Following) Connect(session data.Session, following *model.Followi
 // and that failure has been written to the Following record.
 func (service *Following) connect(session data.Session, following *model.Following) (bool, error) {
 
-	const location = "service.Following.Connect"
+	const location = "service.Following.connect"
 
 	// RULE: A healthy ActivityPub follow is already connected.  One that shows its owner a
 	// problem, or that its owner is resuming, loads the Actor and sends a fresh Follow (D5).

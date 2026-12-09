@@ -27,7 +27,7 @@ func (step StepWithResponse) Post(builder Builder, buffer io.Writer) PipelineBeh
 // execute performs this step's work for either a GET or a POST
 func (step StepWithResponse) execute(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepWithResponse.doStep"
+	const location = "build.StepWithResponse.execute"
 
 	// RULE: User MUST be authenticated to use this step
 	if !builder.IsAuthenticated() {

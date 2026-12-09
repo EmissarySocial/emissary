@@ -26,7 +26,7 @@ func (step StepWithMerchantAccount) Post(builder Builder, buffer io.Writer) Pipe
 // execute performs this step's work for either a GET or a POST
 func (step StepWithMerchantAccount) execute(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepWithMerchantAccount.doStep"
+	const location = "build.StepWithMerchantAccount.execute"
 
 	if !builder.IsAuthenticated() {
 		return Halt().WithError(derp.Unauthorized(location, "Anonymous user is not authorized to perform this action"))

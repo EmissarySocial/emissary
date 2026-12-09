@@ -597,7 +597,7 @@ func (w Stream) Grandparent(actionID string) (Stream, error) {
 // ParentOutbox returns an Outbox builder containing the parent of the current stream
 func (w Stream) ParentOutbox(actionID string) (Outbox, error) {
 
-	const location = "build.Stream.Parent"
+	const location = "build.Stream.ParentOutbox"
 
 	var user model.User
 

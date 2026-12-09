@@ -58,7 +58,7 @@ func TestTemplateLoad_ErrorsNameFoldersWithoutCredentials(t *testing.T) {
 
 	reporter.lock.Lock()
 	for _, err := range reporter.errors {
-		if derp.Location(err) == "service.template.loadTemplates" {
+		if derp.Location(err) == "service.Template.loadTemplates" {
 			reported = append(reported, err)
 		}
 	}

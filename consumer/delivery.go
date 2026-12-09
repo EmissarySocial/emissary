@@ -56,7 +56,7 @@ type emailSender interface {
 // outbox2Email runs one Outbox2-Email task against the provided database and sender
 func outbox2Email(server sessionOpener, sender emailSender, args mapof.Any) queue.Result {
 
-	const location = "consumer.Outbox2Email"
+	const location = "consumer.outbox2Email"
 
 	activityID := "activityId: " + args.GetString("activityId")
 	address := args.GetString("address")

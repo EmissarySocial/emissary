@@ -25,7 +25,7 @@ func PostAdmin(ctx *steranko.Context, factory *service.Factory, session data.Ses
 // buildAdmin renders an admin page, or applies an admin action, for a domain owner
 func buildAdmin(ctx *steranko.Context, factory *service.Factory, session data.Session, actionMethod build.ActionMethod) error {
 
-	const location = "handler.adminBuilder"
+	const location = "handler.buildAdmin"
 
 	if !isOwner(ctx.Authorization()) {
 		return derp.Forbidden(location, "Unauthorized")

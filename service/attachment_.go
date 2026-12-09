@@ -487,7 +487,7 @@ func (service *Attachment) CountByCriteria(session data.Session, objectType stri
 // DeleteByCriteria removes all attachments from the provided object/type within a criteria expression (virtual delete)
 func (service *Attachment) DeleteByCriteria(session data.Session, objectType string, objectID primitive.ObjectID, criteria exp.Expression, note string) error {
 
-	const location = "service.Attachment.DeleteByStream"
+	const location = "service.Attachment.DeleteByCriteria"
 
 	// Append the object/type criteria to the provided criteria
 	criteria = criteria.
