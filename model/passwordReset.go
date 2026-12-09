@@ -16,7 +16,8 @@ const PasswordResetDurationWelcome = 24 * time.Hour
 // PasswordReset represents a single password reset request.
 // Only one password reset request is allowed per user.
 type PasswordReset struct {
-	AuthCode string `json:"-"`
+	AuthCode     string `json:"-"`
+	EmailAddress string `json:"-" bson:"emailAddress,omitempty"` // The address this code was mailed to, which a completed reset proves the User owns (BUG-006025)
 	// NOTE: these are plain fields (NOT the journal), written with time.Now().Unix(), so unlike the
 	// journal's millisecond CreateDate/UpdateDate these are SECONDS.
 	CreateDate int64 `json:"createDate"` // Unix epoch SECONDS when this reset code was created
@@ -74,6 +75,18 @@ func (reset PasswordReset) NotActive() bool {
 // IsValid returns TRUE if the password reset code is valid and has not expired.
 func (reset PasswordReset) IsValid(code string) bool {
 	return (code != "") && (reset.AuthCode == code) && !reset.IsExpired()
+}
+
+// WasSentTo returns TRUE when this code was mailed to the provided address, ignoring case and whitespace
+func (reset PasswordReset) WasSentTo(emailAddress string) bool {
+
+	sentTo := NormalizeEmailAddress(reset.EmailAddress)
+
+	if sentTo == "" {
+		return false
+	}
+
+	return sentTo == NormalizeEmailAddress(emailAddress)
 }
 
 // IsExpired returns TRUE if the password reset has expired
