@@ -169,6 +169,14 @@ func TestOnboarding_Collections_SwitchedOn(t *testing.T) {
 	// A malformed ID is refused
 	_, err = onboarding.FollowAll(session, userID, "nope")
 	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+
+	// One account from each kind of collection can be followed on its own
+	require.NoError(t, onboarding.FollowOne(session, userID, OnboardingLocalPackID, collections[0].Accounts[0].ActorID))
+	require.NoError(t, onboarding.FollowOne(session, userID, collections[1].StarterPackID.Hex(), collections[1].Accounts[0].ActorID))
+
+	// An account that is not in the collection is refused
+	err = onboarding.FollowOne(session, userID, collections[1].StarterPackID.Hex(), "https://elsewhere.social/users/mallory")
+	require.Equal(t, http.StatusNotFound, derp.ErrorCode(err))
 }
 
 // TestOnboarding_Collections_SwitchedOff shows no Starter Packs, and refuses to follow one
@@ -185,5 +193,8 @@ func TestOnboarding_Collections_SwitchedOff(t *testing.T) {
 	require.Empty(t, collections)
 
 	_, err = onboarding.FollowAll(session, userID, starterPack.StarterPackID.Hex())
+	require.Equal(t, http.StatusNotFound, derp.ErrorCode(err))
+
+	err = onboarding.FollowOne(session, userID, starterPack.StarterPackID.Hex(), "https://djs.social/users/a")
 	require.Equal(t, http.StatusNotFound, derp.ErrorCode(err))
 }

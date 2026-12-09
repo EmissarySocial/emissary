@@ -62,6 +62,10 @@
 									<img src="{{.IconURL}}" alt="" loading="lazy" class="circle">
 									<span class="bold">{{.Name}}</span>
 									<span class="text-sm text-gray">{{.Username}}</span>
+									<form class="welcome-follow-one" hx-post="/@me/welcome/follow/{{$packID}}/account" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
+										<input type="hidden" name="actorId" value="{{.ActorID}}">
+										<button type="submit" class="text-sm">Follow</button>
+									</form>
 								</li>
 							{{- end -}}
 						</ul>

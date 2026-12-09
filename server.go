@@ -595,6 +595,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.DELETE("/@me/push-subscriptions", handler.WithAuthenticatedUser(factory, handler.DeletePushSubscription))
 	e.POST("/@me/welcome/interests", handler.WithAuthenticatedUser(factory, handler.PostOnboardingInterests))
 	e.POST("/@me/welcome/follow/:packId", handler.WithAuthenticatedUser(factory, handler.PostOnboardingFollowAll))
+	e.POST("/@me/welcome/follow/:packId/account", handler.WithAuthenticatedUser(factory, handler.PostOnboardingFollowOne))
 	e.GET("/@me/settings", handler.WithAuthenticatedUser(factory, handler.GetSettings))
 	e.HEAD("/@me/settings", handler.WithAuthenticatedUser(factory, handler.GetSettings))
 	e.POST("/@me/settings", handler.WithAuthenticatedUser(factory, handler.PostSettings))

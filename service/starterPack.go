@@ -251,12 +251,17 @@ func (service *StarterPack) QueueSyncAll(session data.Session) error {
 func (service *StarterPack) QueueFollowAll(session data.Session, userID primitive.ObjectID, starterPack *model.StarterPack) {
 
 	for _, actorID := range starterPack.ActorIDs() {
-
-		args := mapof.Any{"hostname": service.hostname, "userId": userID.Hex(), "actorId": actorID}
-
-		// The signature collapses a double click, and two packs that share an account
-		postcommit.Publish(session, service.queue, TaskFollowStarterPackAccount, args, queue.WithSignature(TaskFollowStarterPackAccount+":"+service.hostname+":"+userID.Hex()+":"+actorID))
+		service.QueueFollow(session, userID, actorID)
 	}
+}
+
+// QueueFollow asks the queue to make the User follow one account
+func (service *StarterPack) QueueFollow(session data.Session, userID primitive.ObjectID, actorID string) {
+
+	args := mapof.Any{"hostname": service.hostname, "userId": userID.Hex(), "actorId": actorID}
+
+	// The signature collapses a double click, and two packs that share an account
+	postcommit.Publish(session, service.queue, TaskFollowStarterPackAccount, args, queue.WithSignature(TaskFollowStarterPackAccount+":"+service.hostname+":"+userID.Hex()+":"+actorID))
 }
 
 // Sync copies a StarterPack's name, author, and accounts from its remote Collection.  When the

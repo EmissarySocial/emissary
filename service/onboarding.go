@@ -221,7 +221,46 @@ func (service *Onboarding) FollowAll(session data.Session, userID primitive.Obje
 
 	const location = "service.Onboarding.FollowAll"
 
-	starterPack := model.NewStarterPack()
+	// Load the collection
+	starterPack, err := service.loadPack(session, userID, packID)
+
+	if err != nil {
+		return 0, derp.Wrap(err, location, "Loading collection", packID)
+	}
+
+	// Queue one follow per account
+	service.starterPackService.QueueFollowAll(session, userID, &starterPack)
+	return starterPack.AccountCount(), nil
+}
+
+// FollowOne queues a follow for a single account in one collection.
+// The collection is named the same way as in FollowAll.
+func (service *Onboarding) FollowOne(session data.Session, userID primitive.ObjectID, packID string, actorID string) error {
+
+	const location = "service.Onboarding.FollowOne"
+
+	// Load the collection
+	starterPack, err := service.loadPack(session, userID, packID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading collection", packID)
+	}
+
+	// RULE: Only accounts listed in the collection can be followed from here
+	if !slices.Contains(starterPack.ActorIDs(), actorID) {
+		return derp.NotFound(location, "Account is not in this collection", packID, actorID)
+	}
+
+	// Queue the follow
+	service.starterPackService.QueueFollow(session, userID, actorID)
+	return nil
+}
+
+// loadPack returns the collection named by packID: the local Users who share the User's
+// interests for OnboardingLocalPackID, or a StarterPack otherwise
+func (service *Onboarding) loadPack(session data.Session, userID primitive.ObjectID, packID string) (model.StarterPack, error) {
+
+	const location = "service.Onboarding.loadPack"
 
 	if packID == OnboardingLocalPackID {
 
@@ -229,34 +268,31 @@ func (service *Onboarding) FollowAll(session data.Session, userID primitive.Obje
 		interests, err := service.FollowedInterests(session, userID)
 
 		if err != nil {
-			return 0, derp.Wrap(err, location, "Loading interests", userID)
+			return model.NewStarterPack(), derp.Wrap(err, location, "Loading interests", userID)
 		}
 
-		starterPack, err = service.LocalPack(session, userID, interests)
-
-		if err != nil {
-			return 0, derp.Wrap(err, location, "Loading local Users", userID)
-		}
-
-	} else {
-
-		// RULE: Starter Packs can be followed only while the admin has them switched on
-		if !service.domainService.Cached().StarterPacks {
-			return 0, derp.NotFound(location, "Starter Packs are switched off", packID)
-		}
-
-		starterPackID, err := primitive.ObjectIDFromHex(packID)
-
-		if err != nil {
-			return 0, derp.BadRequest(location, "Invalid Starter Pack ID", packID)
-		}
-
-		if err := service.starterPackService.LoadByID(session, starterPackID, &starterPack); err != nil {
-			return 0, derp.Wrap(err, location, "Loading Starter Pack", starterPackID)
-		}
+		return service.LocalPack(session, userID, interests)
 	}
 
-	// Queue one follow per account
-	service.starterPackService.QueueFollowAll(session, userID, &starterPack)
-	return starterPack.AccountCount(), nil
+	// RULE: Starter Packs can be followed only while the admin has them switched on
+	if !service.domainService.Cached().StarterPacks {
+		return model.NewStarterPack(), derp.NotFound(location, "Starter Packs are switched off", packID)
+	}
+
+	// RULE: The ID must be a real ObjectID
+	starterPackID, err := primitive.ObjectIDFromHex(packID)
+
+	if err != nil {
+		return model.NewStarterPack(), derp.BadRequest(location, "Invalid Starter Pack ID", packID)
+	}
+
+	// Load the Starter Pack
+	starterPack := model.NewStarterPack()
+
+	if err := service.starterPackService.LoadByID(session, starterPackID, &starterPack); err != nil {
+		return model.NewStarterPack(), derp.Wrap(err, location, "Loading Starter Pack", starterPackID)
+	}
+
+	// Pack it up, pack it in
+	return starterPack, nil
 }

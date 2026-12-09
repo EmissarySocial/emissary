@@ -51,6 +51,21 @@ func PostOnboardingFollowAll(ctx *steranko.Context, factory *service.Factory, se
 	return ctx.HTML(http.StatusOK, `<button type="button" class="primary" disabled>Following `+strconv.Itoa(count)+`</button>`)
 }
 
+// PostOnboardingFollowOne queues a follow for one account in a collection, and answers with the updated button
+func PostOnboardingFollowOne(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
+
+	const location = "handler.PostOnboardingFollowOne"
+
+	actorID := ctx.FormValue("actorId")
+
+	if err := factory.Onboarding().FollowOne(session, user.UserID, ctx.Param("packId"), actorID); err != nil {
+		return derp.Wrap(err, location, "Following account", user.UserID, ctx.Param("packId"), actorID)
+	}
+
+	// Done and done
+	return ctx.HTML(http.StatusOK, `<button type="button" class="text-sm" disabled>Following</button>`)
+}
+
 // onboardingNextURL returns where a new User goes after signing up: the welcome pages when there
 // are interests to pick, and their own page otherwise
 func onboardingNextURL(factory *service.Factory, session data.Session) string {
