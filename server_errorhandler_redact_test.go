@@ -261,10 +261,8 @@ func unescapedJSON(t *testing.T, err error) string {
 
 	t.Helper()
 
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	require.NoError(t, encoder.Encode(err))
+	result, encodeErr := secretcheck.UnescapedJSON(err)
+	require.NoError(t, encodeErr)
 
-	return buffer.String()
+	return string(result)
 }
