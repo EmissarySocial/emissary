@@ -20,7 +20,6 @@ import (
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/turbine/queue"
 	"github.com/benpate/uri"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -660,16 +659,8 @@ func (service *NewsFeed) MoveByFolder(session data.Session, userID primitive.Obj
 
 	const location = "service.NewsFeed.MoveByFolder"
 
-	// Find the live posts in the old Folder, and point them at the new one
-	criteria := notDeleted(exp.Equal("userId", userID).AndEqual("folderId", fromFolderID))
-
-	update := bson.M{"$set": bson.M{
-		"folderId":   toFolderID,
-		"updateDate": time.Now().UnixMilli(),
-	}}
-
-	// Refile them in one update
-	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
+	// One statement refiles every post, where load-and-save would cost two round trips each
+	if err := queries.NewsItemsMoveFolder(session.Context(), service.collection(session), userID, fromFolderID, toFolderID, time.Now().UnixMilli()); err != nil {
 		return derp.Wrap(err, location, "Moving NewsFeed records", userID, fromFolderID, toFolderID)
 	}
 
