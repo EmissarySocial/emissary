@@ -50,6 +50,9 @@ func ScheduleDaily(serverFactory ServerFactory) queue.Result {
 
 		// Add "PurgeStagedUploads" tasks to the queue
 		q.NewTask("PurgeStagedUploads", mapof.Any{"hostname": factory.Hostname()})
+
+		// Refresh each Starter Pack from its remote Collection
+		q.NewTask("SyncStarterPacks", mapof.Any{"hostname": factory.Hostname()})
 	}
 
 	// Stupendous.

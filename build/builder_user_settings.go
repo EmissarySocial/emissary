@@ -622,3 +622,43 @@ func (w Settings) HasRule(ruleType string, trigger string) model.Rule {
 func (w Settings) debug() {
 	log.Debug().Interface("object", w.object()).Msg("builder_Settings")
 }
+
+/******************************************
+ * Onboarding
+ ******************************************/
+
+// OnboardingInterests returns the interests that the welcome page offers
+func (w Settings) OnboardingInterests() []model.SearchTag {
+
+	result, err := w._factory.Onboarding().Interests(w._session)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, "build.Settings.OnboardingInterests", "Loading interests"))
+	}
+
+	return result
+}
+
+// OnboardingFollowedInterests returns the normalized values of the interests this User follows
+func (w Settings) OnboardingFollowedInterests() sliceof.String {
+
+	result, err := w._factory.Onboarding().FollowedInterests(w._session, w._user.UserID)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, "build.Settings.OnboardingFollowedInterests", "Loading followed interests", w._user.UserID))
+	}
+
+	return result
+}
+
+// OnboardingCollections returns the collections that match this User's interests
+func (w Settings) OnboardingCollections() []model.StarterPack {
+
+	result, err := w._factory.Onboarding().Collections(w._session, w._user.UserID)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, "build.Settings.OnboardingCollections", "Loading collections", w._user.UserID))
+	}
+
+	return result
+}

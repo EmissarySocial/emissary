@@ -556,6 +556,23 @@
 			]
 		}
 
+		// The welcome pages a new User sees after signing up
+		welcome: {
+			roles:["self"]
+			steps:[
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		welcome-collections: {
+			roles:["self"]
+			steps:[
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
 		// The Images tab moved to base-outbox, so old links land on the Profile shell
 		images: {
 			roles:["self"]

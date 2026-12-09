@@ -78,6 +78,9 @@ func (writableDomain *WritableDomain) GetPointer(name string) (any, bool) {
 	case "defaultOwner":
 		return &writableDomain.DefaultOwner, true
 
+	case "starterPacks":
+		return &writableDomain.StarterPacks, true
+
 	case "startupTasks":
 		return &writableDomain.StartupTasks, true
 

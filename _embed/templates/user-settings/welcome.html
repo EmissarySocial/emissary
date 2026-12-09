@@ -1,0 +1,57 @@
+<!-- The first welcome page: a new User picks interests.  Each pick is followed as a #hashtag, and
+       the next page suggests collections that match.  The form posts to handler.PostOnboardingInterests. -->
+{{- $interests := .OnboardingInterests -}}
+{{- $followed := .OnboardingFollowedInterests -}}
+{{- $minimum := 3 -}}
+{{- if lt (len $interests) 3 -}}{{- $minimum = len $interests -}}{{- end -}}
+
+<link rel="stylesheet" href="/.templates/user-settings/stylesheet">
+<title>Welcome | {{.DomainLabel}}</title>
+
+<form class="welcome" hx-post="/@me/welcome/interests" hx-push-url="false"
+	script="on change
+		set count to (<input[name='interests']:checked/> in me).length
+		put count into #welcome-count
+		if count >= {{$minimum}} remove @disabled from #welcome-continue
+		else add @disabled to #welcome-continue end
+	end
+	init trigger change">
+
+	<div class="welcome-intro">
+		<div class="welcome-icon">{{icon "tag"}}</div>
+		<h1>What are your interests?</h1>
+		<p>Pick a few or more, and we'll suggest people and collections to follow.</p>
+	</div>
+
+	<div class="welcome-body">
+
+		{{- if $interests -}}
+			<fieldset class="welcome-chips" aria-label="Interests">
+				{{- range $interests -}}
+					<label class="welcome-chip">
+						{{- if $followed.Contains .Value -}}
+							<input type="checkbox" name="interests" value="{{.Value}}" checked>
+						{{- else -}}
+							<input type="checkbox" name="interests" value="{{.Value}}">
+						{{- end -}}
+						<span>{{.Name}}</span>
+					</label>
+				{{- end -}}
+			</fieldset>
+			<p class="text-sm text-gray">Pick {{$minimum}} or more &middot; <span id="welcome-count">0</span> picked</p>
+		{{- else -}}
+			<p class="text-gray">This server has no interests to pick from yet.</p>
+		{{- end -}}
+
+	</div>
+
+	<div class="welcome-footer">
+		<a href="/@me" class="welcome-later">Set Up Later</a>
+		{{- if $interests -}}
+			<button type="submit" id="welcome-continue" class="primary" disabled>Continue</button>
+		{{- else -}}
+			<a href="/@me" class="button primary">Continue</a>
+		{{- end -}}
+	</div>
+
+</form>

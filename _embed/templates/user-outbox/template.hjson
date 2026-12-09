@@ -234,7 +234,8 @@
 				{do:"set-state", state:"LIVE"}
 				{do:"save"}
 				{do:"set-password"}
-				{do:"forward-to", url:"/"}
+				// The welcome pages come next when there are interests to pick, or the home page when not
+				{do:"forward-to", url:"/@me/welcome"}
 			]
 		}
 	}

@@ -448,11 +448,12 @@ var templateModelRegistry = map[string]templateModel{
 	"Following":   {schema: DomainSchema, newObject: newObjectPointer(NewWritableDomain)},
 	"Syndication": {schema: DomainSchema, newObject: newObjectPointer(NewWritableDomain)},
 
-	"Group":    {schema: GroupSchema, newObject: newObjectPointer(NewGroup)},
-	"Identity": {schema: IdentitySchema, newObject: newObjectPointer(NewIdentity)},
-	"Relay":    {schema: RelaySchema, newObject: newObjectPointer(NewRelay)},
-	"Rule":     {schema: RuleSchema, newObject: newObjectPointer(NewRule)},
-	"Tag":      {schema: SearchTagSchema, newObject: newObjectPointer(NewSearchTag)},
+	"Group":       {schema: GroupSchema, newObject: newObjectPointer(NewGroup)},
+	"Identity":    {schema: IdentitySchema, newObject: newObjectPointer(NewIdentity)},
+	"Relay":       {schema: RelaySchema, newObject: newObjectPointer(NewRelay)},
+	"Rule":        {schema: RuleSchema, newObject: newObjectPointer(NewRule)},
+	"StarterPack": {schema: StarterPackSchema, newObject: newObjectPointer(NewStarterPack)},
+	"Tag":         {schema: SearchTagSchema, newObject: newObjectPointer(NewSearchTag)},
 }
 
 // templateModelStreamDefault is the entry used for "Stream", "None", the empty string,
