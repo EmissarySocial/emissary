@@ -60,7 +60,7 @@ func (step StepWithCollectionItem) execute(builder Builder, buffer io.Writer, ac
 
 	// Execute the sub-steps on the CollectionItem
 	result := Pipeline(step.SubSteps).Execute(factory, subBuilder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for CollectionItem")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for CollectionItem")
 
 	return UseResult(result)
 }

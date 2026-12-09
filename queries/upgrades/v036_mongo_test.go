@@ -62,24 +62,26 @@ func TestVersion36_HealthyRecordUntouched(t *testing.T) {
 	require.Equal(t, int64(12345), loadDomainCreateDate(t, database), "an intact createDate is never rewritten")
 }
 
-func TestVersion25_KeepsJournal(t *testing.T) {
-
-	database := newUpgradeTestDatabase(t)
-	ctx := context.Background()
-
-	_, err := database.Collection("Domain").InsertOne(ctx, bson.M{"_id": primitive.NilObjectID, "createDate": int64(12345)})
-	require.NoError(t, err)
-
-	_, err = database.Collection("Connection").InsertOne(ctx, bson.M{"_id": primitive.NewObjectID(), "providerId": "STRIPE"})
-	require.NoError(t, err)
-
-	require.NoError(t, Version25(ctx, database))
-	require.Equal(t, int64(12345), loadDomainCreateDate(t, database), "copying connections must not strip the journal")
-
-	var result struct {
-		Connections map[string]any `bson:"connections"`
-	}
-
-	require.NoError(t, database.Collection("Domain").FindOne(ctx, bson.M{}).Decode(&result))
-	require.Contains(t, result.Connections, "STRIPE")
-}
+// Slot 25 is retired, so its test is commented out with it.
+//
+// func TestVersion25_KeepsJournal(t *testing.T) {
+//
+// 	database := newUpgradeTestDatabase(t)
+// 	ctx := context.Background()
+//
+// 	_, err := database.Collection("Domain").InsertOne(ctx, bson.M{"_id": primitive.NilObjectID, "createDate": int64(12345)})
+// 	require.NoError(t, err)
+//
+// 	_, err = database.Collection("Connection").InsertOne(ctx, bson.M{"_id": primitive.NewObjectID(), "providerId": "STRIPE"})
+// 	require.NoError(t, err)
+//
+// 	require.NoError(t, Version25(ctx, database))
+// 	require.Equal(t, int64(12345), loadDomainCreateDate(t, database), "copying connections must not strip the journal")
+//
+// 	var result struct {
+// 		Connections map[string]any `bson:"connections"`
+// 	}
+//
+// 	require.NoError(t, database.Collection("Domain").FindOne(ctx, bson.M{}).Decode(&result))
+// 	require.Contains(t, result.Connections, "STRIPE")
+// }

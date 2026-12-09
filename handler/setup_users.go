@@ -55,7 +55,7 @@ func SetupDomainUsersGet(serverFactory *server.SetupFactory, templates *template
 // SetupDomainUserPost adds or updates an owner on a Domain
 func SetupDomainUserPost(serverFactory *server.SetupFactory, templates *template.Template) echo.HandlerFunc {
 
-	const location = "handler.SetupDomainUsersPost"
+	const location = "handler.SetupDomainUserPost"
 
 	return func(ctx echo.Context) error {
 
@@ -177,7 +177,7 @@ func SetupDomainUserInvite(serverFactory *server.SetupFactory, templates *templa
 // SetupDomainUserDelete removes an owner from a Domain
 func SetupDomainUserDelete(serverFactory *server.SetupFactory, templates *template.Template) echo.HandlerFunc {
 
-	const location = "handler.SetupDomainUsersPost"
+	const location = "handler.SetupDomainUserDelete"
 
 	return func(ctx echo.Context) error {
 

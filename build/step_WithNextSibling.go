@@ -26,7 +26,7 @@ func (step StepWithNextSibling) Post(builder Builder, buffer io.Writer) Pipeline
 // Post executes the subSteps on the parent Stream
 func (step StepWithNextSibling) execute(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepWithNextSibling.Post"
+	const location = "build.StepWithNextSibling.execute"
 
 	var sibling model.Stream
 
@@ -48,7 +48,7 @@ func (step StepWithNextSibling) execute(builder Builder, buffer io.Writer, actio
 
 	// execute the POST build pipeline on the parent
 	result := Pipeline(step.SubSteps).Execute(factory, siblingBuilder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for parent")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for parent")
 
 	return UseResult(result)
 }

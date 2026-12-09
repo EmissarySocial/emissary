@@ -18,6 +18,9 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// propertySensitive is Mastodon's ActivityPub extension that marks a post as hidden behind its summary
+const propertySensitive = "sensitive"
+
 /******************************************
  * ActivityPub API
  ******************************************/
@@ -65,7 +68,12 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 		result[vocab.PropertyUpdated] = datetime.FromUnixSeconds(stream.EditDate)
 	}
 
-	if stream.Label != "" {
+	// Mastodon hides a post behind its "summary" when "sensitive" is set. Other kinds of Stream
+	// use Label as their title.
+	if warning := stream.ContentWarning(); warning != "" {
+		result[vocab.PropertySummary] = warning
+		result[propertySensitive] = true
+	} else if stream.Label != "" {
 		result[vocab.PropertyName] = stream.Label
 	}
 
@@ -207,7 +215,7 @@ func (service *Stream) PrivateKey(session data.Session, streamID primitive.Objec
 
 	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
-	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
+	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, model.EncryptionKeyAlgorithmRSA, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading encryption key", streamID)
 	}
 
@@ -231,7 +239,7 @@ func (service *Stream) ActivityPubActor(session data.Session, streamID primitive
 
 	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
-	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
+	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, model.EncryptionKeyAlgorithmRSA, &encryptionKey); err != nil {
 		return outbox.Actor{}, derp.Wrap(err, location, "Loading encryption key", streamID)
 	}
 
@@ -341,12 +349,12 @@ func (service *Stream) CalcContext(session data.Session, stream *model.Stream) e
 
 	// Save the Context Collection
 	if err := service.collectionService.Save(session, &collection, "Created for new Stream context"); err != nil {
-		return derp.Wrap(err, location, "Saving context collection", stream)
+		return derp.Wrap(err, location, "Saving context collection", stream.StreamID.Hex())
 	}
 
 	// Add this Stream to the Context Collection
 	if err := service.collectionService.AddItem(session, &collection, stream.ActivityPubURL(), stream.InReplyTo); err != nil {
-		return derp.Wrap(err, location, "Adding Stream to context collection", stream)
+		return derp.Wrap(err, location, "Adding Stream to context collection", stream.StreamID.Hex())
 	}
 
 	// Success!
@@ -505,6 +513,47 @@ func (service *Stream) RemoveReply(session data.Session, inReplyToURL string, re
 		return derp.Wrap(err, location, "Refreshing reply count", parent.StreamID.Hex())
 	}
 
+	return nil
+}
+
+// RefreshReplyCount recomputes the ReplyCount of the Stream with the provided ID from its Replies
+// collection.  A Stream that is gone, or that has no Replies collection, is a no-op.
+func (service *Stream) RefreshReplyCount(session data.Session, streamID primitive.ObjectID) error {
+
+	const location = "service.Stream.RefreshReplyCount"
+
+	// Load the Stream that counts the replies
+	parent := model.NewStream()
+
+	if err := service.LoadByID(session, streamID, &parent); err != nil {
+
+		// A deleted Stream counts nothing
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Loading Stream", streamID.Hex())
+	}
+
+	// Locate its Replies collection
+	collection := model.NewCollection()
+
+	if err := service.collectionService.LoadByType(session, parent.StreamID, model.CollectionTypeReplies, &collection); err != nil {
+
+		// No collection means there was never a reply to count
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Loading Replies collection", streamID.Hex())
+	}
+
+	// Count and save
+	if err := service.refreshReplyCount(session, &parent, &collection); err != nil {
+		return derp.Wrap(err, location, "Refreshing reply count", streamID.Hex())
+	}
+
+	// One, two, three... ah ah ah.
 	return nil
 }
 

@@ -120,8 +120,14 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 
 	const location = "service.Rule.Save"
 
+	// RULE: Every stored Rule has an action.  The schema cannot require it, because a form must
+	// be able to clear the action of a Rule that its pipeline is about to delete.
+	if rule.Action == "" {
+		return derp.Validation("Choose Label, Mute, or Block for this rule.")
+	}
+
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(rule); err != nil {
+	if err := service.Schema().Validate(rule); err != nil {
 		return derp.Wrap(err, location, "Validating Rule", rule)
 	}
 
@@ -418,7 +424,8 @@ func (service *Rule) Schema() schema.Schema {
  * Custom Queries
  ******************************************/
 
-// LoadByID retrieves a single Rule using its unique ID
+// LoadByID retrieves one of the provided User's own Rules using its unique ID.
+// Domain-wide Rules are never returned; the admin console uses LoadServerWideByID.
 func (service *Rule) LoadByID(session data.Session, userID primitive.ObjectID, ruleID primitive.ObjectID, rule *model.Rule) error {
 
 	// RULE: UserID cannot be zero
@@ -431,8 +438,9 @@ func (service *Rule) LoadByID(session data.Session, userID primitive.ObjectID, r
 		return derp.Validation("RuleID cannot be zero")
 	}
 
+	// RULE: Only the User's own Rule, because callers may change or delete what they load (BUG-310)
 	criteria := exp.Equal("_id", ruleID).
-		And(service.byUserID(userID))
+		AndEqual("userId", userID)
 
 	return service.Load(session, criteria, rule)
 }
@@ -472,7 +480,7 @@ func (service *Rule) LoadByToken(session data.Session, userID primitive.ObjectID
 	return service.Load(session, criteria, rule)
 }
 
-// LoadByMatchKey retrieves the single Rule for the provided User and RuleType whose derived MatchKey
+// LoadByMatchKey retrieves the provided User's own Rule (never a domain-wide one) whose derived MatchKey
 // equals RuleMatchKey(ruleType, trigger). The caller passes the CANONICAL trigger value -- an actor
 // URL, Mastodon account id, or domain, NEVER a raw @user@host handle. The lookup keys on MatchKey
 // (the rule's identity under the unique {userId, matchKey} index), NOT the stored Trigger, so it finds
@@ -506,7 +514,9 @@ func (service *Rule) LoadByMatchKey(session data.Session, userID primitive.Objec
 		return derp.NotFound(location, "No rule matches the provided trigger", ruleType, trigger)
 	}
 
-	criteria := service.byUserID(userID).AndEqual("matchKey", matchKey)
+	// RULE: Only the User's own Rule. Callers change or delete what they load, and a byUserID filter
+	// would hand them the Domain's Rule instead (BUG-310)
+	criteria := exp.Equal("userId", userID).AndEqual("matchKey", matchKey)
 
 	return service.Load(session, criteria, rule)
 }
@@ -779,9 +789,8 @@ func (service *Rule) reconcileDuplicate(session data.Session, rule *model.Rule) 
 	return nil
 }
 
-// byUserID generates a criteria expression that searches for:
-// 1) Rules that belong to the provided User
-// 2) Rules that belong to no User (i.e. domain-wide/admin rules)
+// byUserID generates a criteria expression that matches the provided User's Rules and the Domain's.
+// It serves rule evaluation only, never a lookup whose caller may change or delete what it finds.
 //
 // Expressed as a single IN (not an OR of equalities) so the query planner sees one bound set against
 // the {userId, matchKey} index instead of an OR-of-ORs.

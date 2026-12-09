@@ -21,3 +21,15 @@ func TestUpgradeMongoDB_UpToDateNeedsNoDatabase(t *testing.T) {
 func TestUpgradeMongoDB_PendingUpgradeRequiresDatabase(t *testing.T) {
 	require.Error(t, UpgradeMongoDB(context.Background(), nil, 0))
 }
+
+// TestCurrentDatabaseVersion verifies that the current version is the last upgrade slot, so a
+// database stamped with it runs nothing and one stamped a version earlier still has work to do
+func TestCurrentDatabaseVersion(t *testing.T) {
+
+	current := CurrentDatabaseVersion()
+
+	require.Equal(t, uint(len(upgradeFns)-1), current)
+	require.NotNil(t, upgradeFns[current])
+	require.NoError(t, UpgradeMongoDB(context.Background(), nil, current))
+	require.Error(t, UpgradeMongoDB(context.Background(), nil, current-1))
+}

@@ -146,7 +146,7 @@ func (service *Annotation) prepare(client streams.Client, annotation *model.Anno
 
 	// RULE: rosetta's validation error quotes every value it rewrote, which here is the User's
 	// private note, so keep only its message
-	if _, err := service.Schema().Validate(annotation); err != nil {
+	if err := service.Schema().Validate(annotation); err != nil {
 		return derp.Wrap(derp.Validation(derp.RootMessage(err)), location, "Validating Annotation", annotation.AnnotationID)
 	}
 

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Verify Your Email &middot; {{.DomainLabel}}</title>
+	{{template "includes-head" .}}
+</head>
+<body>
+
+	<main class="flex-justify-center flex-align-center" style="display:flex; height:clamp(400px, 100vh, 1000px);">
+
+		<div class="card" style="width:clamp(540px, 50%, 720px); margin:auto; padding:16px 32px; line-height:150%;">
+			<div class="bold text-gray text-lg margin-vertical-none">{{.DomainLabel}}</div>
+			<h1 class="margin-top-none">{{icon "alert"}} This Link No Longer Works</h1>
+			<p>Verification links are good for 24 hours, and only for the email address they were sent to. This one has expired, or the account's email address has changed since it was sent.</p>
+			<p>Request a new link and we will send it to the address that is on your account now.</p>
+			<p><a href="/signin/verify-email" class="button">Send a New Link &rarr;</a></p>
+		</div>
+	</main>
+
+	{{template "includes-foot" .}}
+</body>
+</html>

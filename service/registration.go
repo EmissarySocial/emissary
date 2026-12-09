@@ -11,7 +11,6 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
-	"github.com/benpate/steranko"
 	"github.com/hjson/hjson-go/v4"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -39,7 +38,7 @@ func NewRegistration(funcMap template.FuncMap) Registration {
 // Add loads a registration definition from a filesystem, and adds it to the in-memory library.
 func (service *Registration) Add(registrationID string, filesystem fs.FS, definition []byte) error {
 
-	const location = "service.registration.Add"
+	const location = "service.Registration.Add"
 
 	log.Debug().Msg("Registration Service: adding registration: " + registrationID)
 
@@ -130,16 +129,36 @@ func (service *Registration) Load(registrationID string) (model.Registration, er
  * User Registration
  ******************************************/
 
-// Validate confirms that a registration transaction satisfies this Domain's sign-up rules
+// Validate confirms that a registration form satisfies this Domain's sign-up rules, including its secret
 func (service *Registration) Validate(session data.Session, userService *User, readOnlyDomain *model.Domain, txn model.RegistrationTxn) error {
-
-	// TODO: Once we have a single "factory" architecture, we should remove userService as an argument to this function
 
 	const location = "service.Registration.Validate"
 
-	// Validate basic transaction values (name, email, username, userID, secret)
-	if secret := readOnlyDomain.RegistrationData.GetString("secret"); txn.IsInvalid(secret) {
-		return derp.BadRequest(location, "Invalid Registration. Please try again", txn)
+	// RULE: The form must carry the Domain's secret, when the Domain requires one
+	if !txn.MatchesSecret(readOnlyDomain.RegistrationData.GetString("secret")) {
+		return derp.BadRequest(location, "Invalid Registration. Please try again")
+	}
+
+	// Validate everything that a signed welcome token must also satisfy
+	if err := service.ValidateSigned(session, userService, txn); err != nil {
+		return derp.Wrap(err, location, "Validating registration")
+	}
+
+	// This form appears to be valid.
+	return nil
+}
+
+// ValidateSigned confirms that a transaction from a signed welcome token can still create a User.
+// It skips the Domain's secret: the token does not carry it, and its signature proves Validate passed.
+func (service *Registration) ValidateSigned(session data.Session, userService *User, txn model.RegistrationTxn) error {
+
+	// TODO: Once we have a single "factory" architecture, we should remove userService as an argument to this function
+
+	const location = "service.Registration.ValidateSigned"
+
+	// Validate basic transaction values (name, email, username, userID)
+	if txn.IsInvalid() {
+		return derp.BadRequest(location, "Invalid Registration. Please try again")
 	}
 
 	user := model.NewUser()
@@ -161,8 +180,10 @@ func (service *Registration) Validate(session data.Session, userService *User, r
 	return nil
 }
 
-// Register creates a new User from a validated registration transaction, and signs them in
-func (service *Registration) Register(session data.Session, groupService *Group, userService *User, steranko *steranko.Steranko, readOnlyDomain *model.Domain, txn model.RegistrationTxn) (model.User, error) {
+// Register creates a new User from a signed registration transaction. It does not check the Domain's
+// secret, so a caller without a signed token must call Validate first. emailProved says whether the
+// transaction arrived through a link mailed to its address, which is what verifies the User's email.
+func (service *Registration) Register(session data.Session, groupService *Group, userService *User, readOnlyDomain *model.Domain, txn model.RegistrationTxn, emailProved bool) (model.User, error) {
 
 	const location = "service.Registration.Register"
 
@@ -178,14 +199,25 @@ func (service *Registration) Register(session data.Session, groupService *Group,
 	}
 
 	// Validate the transaction
-	if err := service.Validate(session, userService, readOnlyDomain, txn); err != nil {
+	if err := service.ValidateSigned(session, userService, txn); err != nil {
 		return model.User{}, derp.Wrap(err, location, "Invalid Registration Transaction")
 	}
 
 	// Copy Transaction data into a new User object
-	user := model.NewUser()
-	if err := service.setUserData(session, groupService, steranko, readOnlyDomain, &user, txn, registration.AllowedFields); err != nil {
+	user, err := newRegisteredUser(txn)
+
+	if err != nil {
+		return model.User{}, derp.Wrap(err, location, "Creating User from registration")
+	}
+
+	if err := service.setUserData(session, groupService, readOnlyDomain, &user, txn, registration.AllowedFields); err != nil {
 		return model.User{}, derp.Wrap(err, location, "Setting user data")
+	}
+
+	// RULE: Only a welcome link proves the address.  A transaction posted with the Domain's secret
+	// carries an address that nobody has mailed (BUG-006025)
+	if emailProved {
+		user.MarkEmailVerified()
 	}
 
 	// If defined in the registration data, set the User's Inbox Template
@@ -207,8 +239,27 @@ func (service *Registration) Register(session data.Session, groupService *Group,
 	return user, nil
 }
 
+// newRegisteredUser returns a new User that carries the registration transaction's UserID
+func newRegisteredUser(txn model.RegistrationTxn) (model.User, error) {
+
+	const location = "service.newRegisteredUser"
+
+	// RULE: The User takes the token's UserID, so the unique _id refuses a second use of one token
+	userID, err := primitive.ObjectIDFromHex(txn.UserID)
+
+	if err != nil {
+		return model.User{}, derp.BadRequest(location, "Invalid UserID", txn.UserID)
+	}
+
+	result := model.NewUser()
+	result.UserID = userID
+
+	// Wax on, wax off
+	return result, nil
+}
+
 // UpdateRegistration updates an existing User with new data from a Registration Transaction
-func (service *Registration) UpdateRegistration(session data.Session, groupService *Group, userService *User, steranko *steranko.Steranko, readOnlyDomain *model.Domain, source string, sourceID string, txn model.RegistrationTxn) error {
+func (service *Registration) UpdateRegistration(session data.Session, groupService *Group, userService *User, readOnlyDomain *model.Domain, source string, sourceID string, txn model.RegistrationTxn) error {
 
 	const location = "service.Registration.UpdateRegistration"
 
@@ -224,10 +275,18 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 	}
 
 	// Validate the Transaction
-	if secret := readOnlyDomain.RegistrationData.GetString("secret"); secret == "" {
+	secret := readOnlyDomain.RegistrationData.GetString("secret")
+
+	if secret == "" {
 		return derp.NotFound(location, "This registration form requires a secret key")
-	} else if txn.IsInvalid(secret) {
-		return derp.BadRequest(location, "Invalid Registration Transaction", txn)
+	}
+
+	if !txn.MatchesSecret(secret) {
+		return derp.BadRequest(location, "Invalid Registration Transaction")
+	}
+
+	if txn.IsInvalid() {
+		return derp.BadRequest(location, "Invalid Registration Transaction")
 	}
 
 	// Try to locate the user from their remote ID
@@ -236,7 +295,7 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 
 	// If not found, then create a new User
 	if derp.IsNotFound(err) {
-		if _, inner := service.Register(session, groupService, userService, steranko, readOnlyDomain, txn); inner != nil {
+		if _, inner := service.Register(session, groupService, userService, readOnlyDomain, txn, false); inner != nil {
 			return derp.Wrap(inner, location, "Creating new User from registration transaction")
 		}
 		return nil
@@ -248,7 +307,7 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 	}
 
 	// Update user data from the transaction
-	if err := service.setUserData(session, groupService, steranko, readOnlyDomain, &user, txn, registration.AllowedFields); err != nil {
+	if err := service.setUserData(session, groupService, readOnlyDomain, &user, txn, registration.AllowedFields); err != nil {
 		return derp.Wrap(err, location, "Setting user data")
 	}
 
@@ -262,7 +321,7 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 }
 
 // setUserData copies all allowed fields from the Transaction into the User, and silently warns if any field names are not recognized
-func (service *Registration) setUserData(session data.Session, groupService *Group, steranko *steranko.Steranko, readOnlyDomain *model.Domain, user *model.User, txn model.RegistrationTxn, allowedFields []string) error {
+func (service *Registration) setUserData(session data.Session, groupService *Group, readOnlyDomain *model.Domain, user *model.User, txn model.RegistrationTxn, allowedFields []string) error {
 
 	const location = "service.Registration.setUserData"
 
@@ -289,12 +348,8 @@ func (service *Registration) setUserData(session data.Session, groupService *Gro
 			}
 
 		case "password":
-
-			if user.IsNew() && txn.Password != "" {
-				if err := steranko.SetPassword(user, txn.Password); err != nil {
-					return derp.Wrap(err, location, "Setting password")
-				}
-			}
+			// RULE: A welcome token never carries a password, so a new User sets one after the link.
+			// The case stays so that a Template that still lists "password" is not reported.
 
 		case "stateId":
 
@@ -361,7 +416,7 @@ func (service *Registration) setUserData(session data.Session, groupService *Gro
 // addGroups adds a User to each listed Group (using either the group.GroupID or the group.Token)
 func (service *Registration) addGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) error {
 
-	const location = "service.Registration.addGroup"
+	const location = "service.Registration.addGroups"
 
 	if groupIDs == "" {
 		return nil
@@ -369,8 +424,13 @@ func (service *Registration) addGroups(session data.Session, groupService *Group
 
 	for _, token := range strings.Split(groupIDs, ",") {
 
-		// Locate the Group using ID or Token
+		// RULE: Skip the empty entry that a stray comma leaves
 		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
+		}
+
+		// Locate the Group using ID or Token
 		group := model.NewGroup()
 		if err := groupService.LoadByToken(session, token, &group); err != nil {
 			return derp.Wrap(err, location, "Loading group", token)
@@ -386,7 +446,7 @@ func (service *Registration) addGroups(session data.Session, groupService *Group
 // removeGroups removes a User from each listed Group (using either the group.GroupID or the group.Token)
 func (service *Registration) removeGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) error {
 
-	const location = "service.Registration.removeGroup"
+	const location = "service.Registration.removeGroups"
 
 	if groupIDs == "" {
 		return nil
@@ -394,8 +454,13 @@ func (service *Registration) removeGroups(session data.Session, groupService *Gr
 
 	for _, token := range strings.Split(groupIDs, ",") {
 
-		// Locate the Group using ID or Token
+		// RULE: Skip the empty entry that a stray comma leaves
 		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
+		}
+
+		// Locate the Group using ID or Token
 		group := model.NewGroup()
 		if err := groupService.LoadByToken(session, token, &group); err != nil {
 			return derp.Wrap(err, location, "Loading group", token)

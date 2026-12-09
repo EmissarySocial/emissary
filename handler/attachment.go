@@ -107,7 +107,7 @@ func GetSearchTagAttachment(ctx *steranko.Context, factory *service.Factory, ses
 // GetStreamAttachment serves a file attached to a Stream
 func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, session data.Session, stream *model.Stream) error {
 
-	const location = "handler.GetAttachment"
+	const location = "handler.GetStreamAttachment"
 
 	// Check ETags to see if the browser already has a copy of this
 	if matchHeader := ctx.Request().Header.Get("If-None-Match"); matchHeader == "IMMUTABLE" {
@@ -116,7 +116,7 @@ func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 
 	// Try to find the action requested by the user.  This also enforces user permissions...
 	if _, err := build.NewStreamWithoutTemplate(factory, session, ctx.Request(), ctx.Response(), stream, "view"); err != nil {
-		return derp.Wrap(err, location, "Cannot create builder", stream)
+		return derp.Wrap(err, location, "Cannot create builder", stream.StreamID.Hex())
 	}
 
 	// Load the attachment in order to verify that it is valid for this stream

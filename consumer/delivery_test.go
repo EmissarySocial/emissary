@@ -19,6 +19,7 @@ import (
 	"github.com/benpate/turbine/queue"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -183,12 +184,21 @@ func TestDelivery_RunsThePipeline(t *testing.T) {
 // TestOutbox2Email_UsesTheDomain verifies that an email task reaches the domain's own Outbox2
 func TestOutbox2Email_UsesTheDomain(t *testing.T) {
 
-	// An email task with no address is refused before the database is read
 	server := newDomainServer(t)
-	result := Outbox2Email(server.factory, mapof.Any{"actor": "https://example.com/@000000000000000000000001", "address": ""})
 
-	require.Equal(t, queue.ResultStatusError, result.Status)
-	require.True(t, derp.IsBadRequest(result.Error), "the refusal comes from the Follower lookup")
+	t.Run("an address that is blank once trimmed is refused by the domain's Follower lookup", func(t *testing.T) {
+		result := Outbox2Email(server.factory, mapof.Any{"actor": "https://example.com/@000000000000000000000001", "address": "   "})
+
+		require.Equal(t, queue.ResultStatusError, result.Status)
+		require.True(t, derp.IsBadRequest(result.Error), "the refusal comes from the Follower lookup")
+	})
+
+	t.Run("a task that names no Follower is refused before the database is read", func(t *testing.T) {
+		result := Outbox2Email(server.factory, mapof.Any{"actor": "https://example.com/@000000000000000000000001"})
+
+		require.Equal(t, queue.ResultStatusFailure, result.Status)
+		require.True(t, derp.IsBadRequest(result.Error))
+	})
 }
 
 /******************************************
@@ -210,22 +220,29 @@ type recordingSender struct {
 }
 
 // SendEmail records its arguments, and returns the configured failure
-func (sender *recordingSender) SendEmail(session data.Session, actorURL string, address string, activity mapof.Any) error {
+func (sender *recordingSender) SendEmail(session data.Session, actorURL string, followerID primitive.ObjectID, activity mapof.Any) error {
+	sender.calls = append(sender.calls, mapof.Any{"session": session, "actor": actorURL, "followerId": followerID, "activity": activity})
+	return sender.failure
+}
+
+// SendEmailToAddress records its arguments, and returns the configured failure
+func (sender *recordingSender) SendEmailToAddress(session data.Session, actorURL string, address string, activity mapof.Any) error {
 	sender.calls = append(sender.calls, mapof.Any{"session": session, "actor": actorURL, "address": address, "activity": activity})
 	return sender.failure
 }
 
-// TestOutbox2Email verifies that an email task sends one email on a plain session, and is retried
-// when the session or the send fails
+// TestOutbox2Email verifies that an email task sends one email on a plain session, to the Follower
+// it names, and is retried when the session or the send fails
 func TestOutbox2Email(t *testing.T) {
 
 	session, err := mockdb.New().Session(context.Background())
 	require.NoError(t, err)
 
 	opener := openerFunc(func(context.Context) (data.Session, error) { return session, nil })
+	followerID := primitive.NewObjectID()
 	args := mapof.Any{
 		"actor":      "https://example.com/@author",
-		"address":    "carol@remote.example",
+		"followerId": followerID.Hex(),
 		"activityId": "https://example.com/@author/pub/outbox/1",
 		"activity":   mapof.Any{"type": "Create"},
 	}
@@ -239,7 +256,7 @@ func TestOutbox2Email(t *testing.T) {
 		require.Len(t, sender.calls, 1)
 		require.Equal(t, session, sender.calls[0]["session"])
 		require.Equal(t, "https://example.com/@author", sender.calls[0]["actor"])
-		require.Equal(t, "carol@remote.example", sender.calls[0]["address"])
+		require.Equal(t, followerID, sender.calls[0]["followerId"])
 		require.Equal(t, mapof.Any{"type": "Create"}, sender.calls[0]["activity"])
 	})
 
@@ -261,4 +278,60 @@ func TestOutbox2Email(t *testing.T) {
 		require.Equal(t, queue.ResultStatusError, result.Status)
 		require.Empty(t, sender.calls)
 	})
+
+	t.Run("a task that names an address is sent to that address", func(t *testing.T) {
+		sender := &recordingSender{}
+		legacy := mapof.Any{
+			"actor":      "https://example.com/@author",
+			"address":    "carol@remote.example",
+			"activityId": "https://example.com/@author/pub/outbox/1",
+			"activity":   mapof.Any{"type": "Create"},
+		}
+
+		result := outbox2Email(opener, sender, legacy)
+		require.Equal(t, queue.ResultStatusSuccess, result.Status)
+
+		require.Len(t, sender.calls, 1)
+		require.Equal(t, "carol@remote.example", sender.calls[0]["address"])
+		require.NotContains(t, sender.calls[0], "followerId")
+	})
+
+	t.Run("a task that names an address is retried when the send fails", func(t *testing.T) {
+		sender := &recordingSender{failure: derp.Internal("test", "SMTP is down")}
+		legacy := mapof.Any{"actor": "https://example.com/@author", "address": "carol@remote.example"}
+
+		result := outbox2Email(opener, sender, legacy)
+		require.Equal(t, queue.ResultStatusError, result.Status)
+		require.Len(t, sender.calls, 1)
+	})
+
+	t.Run("a FollowerID wins over an address", func(t *testing.T) {
+		sender := &recordingSender{}
+		both := mapof.Any{"actor": "https://example.com/@author", "followerId": followerID.Hex(), "address": "carol@remote.example"}
+
+		result := outbox2Email(opener, sender, both)
+		require.Equal(t, queue.ResultStatusSuccess, result.Status)
+
+		require.Len(t, sender.calls, 1)
+		require.Equal(t, followerID, sender.calls[0]["followerId"])
+	})
+
+	// refused checks that a task naming no valid Follower fails for good, and sends nothing
+	refused := func(name string, args mapof.Any) {
+		t.Run(name, func(t *testing.T) {
+			sender := &recordingSender{}
+
+			result := outbox2Email(opener, sender, args)
+			require.Equal(t, queue.ResultStatusFailure, result.Status)
+			require.True(t, derp.IsBadRequest(result.Error))
+			require.Empty(t, sender.calls)
+		})
+	}
+
+	refused("no followerId and no address", mapof.Any{"actor": "https://example.com/@author"})
+	refused("an empty followerId", mapof.Any{"actor": "https://example.com/@author", "followerId": ""})
+	refused("a followerId that is not hex", mapof.Any{"actor": "https://example.com/@author", "followerId": "carol@remote.example"})
+	refused("a followerId of the wrong length", mapof.Any{"actor": "https://example.com/@author", "followerId": "abc123"})
+	refused("a zero followerId", mapof.Any{"actor": "https://example.com/@author", "followerId": primitive.NilObjectID.Hex()})
+	refused("a followerId that is not a string", mapof.Any{"actor": "https://example.com/@author", "followerId": 42})
 }

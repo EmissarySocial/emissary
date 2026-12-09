@@ -46,6 +46,8 @@ var (
 	_ bson.ValueUnmarshaler = &delta.ObjectID{}
 	_ bson.ValueMarshaler   = delta.Slice[string]{}
 	_ bson.ValueUnmarshaler = &delta.Slice[string]{}
+	_ bson.ValueMarshaler   = delta.String{}
+	_ bson.ValueUnmarshaler = &delta.String{}
 )
 
 // updateGolden rewrites the checked-in fixture instead of asserting against it.
@@ -62,6 +64,7 @@ type bsonWireRecord struct {
 	IsBridged delta.Bool          `bson:"isBridged"`
 	FolderID  delta.ObjectID      `bson:"folderId"`
 	Targets   delta.Slice[string] `bson:"targets"`
+	StateID   delta.String        `bson:"stateId"`
 	Data      mapof.Any           `bson:"data"`
 }
 
@@ -95,6 +98,7 @@ func fullBSONWireRecord(t *testing.T) bsonWireRecord {
 		IsBridged: delta.NewBool(true),
 		FolderID:  delta.NewObjectID(folderID),
 		Targets:   delta.NewSlice("mastodon", "bluesky"),
+		StateID:   delta.NewString("ACCEPTED"),
 		Data: mapof.Any{
 			"scalar": "hello",
 			"number": int64(42),
@@ -205,6 +209,8 @@ func TestBSONWireFormat_RoundTrip(t *testing.T) {
 	require.Equal(t, original.Where, result.Where, "where")
 	require.Equal(t, original.IsBridged.Value(), result.IsBridged.Value(), "isBridged")
 	require.Equal(t, original.FolderID.Value(), result.FolderID.Value(), "folderId")
+	require.Equal(t, original.StateID.Value(), result.StateID.Value(), "stateId")
+	require.Equal(t, original.StateID.Value(), result.StateID.Original(), "stateId must decode as unchanged")
 }
 
 // TestBSONWireFormat_NestedMapAccessors pins the decoded TYPE of a document

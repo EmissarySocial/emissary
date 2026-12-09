@@ -39,3 +39,18 @@ func TestRequirePassword_Defaults(t *testing.T) {
 	require.Equal(t, "warning", step.SubmitClass)
 	require.Equal(t, "Cancel", step.Cancel)
 }
+
+// TestRequirePassword_Method verifies that a "requirePassword" step parses its method and refuses an unknown one
+func TestRequirePassword_Method(t *testing.T) {
+
+	step, err := NewRequirePassword(mapof.Any{}, nil)
+	require.Nil(t, err)
+	require.Equal(t, "both", step.Method)
+
+	step, err = NewRequirePassword(mapof.Any{"method": "post"}, nil)
+	require.Nil(t, err)
+	require.Equal(t, "post", step.Method)
+
+	_, err = NewRequirePassword(mapof.Any{"method": "sometimes"}, nil)
+	require.NotNil(t, err)
+}

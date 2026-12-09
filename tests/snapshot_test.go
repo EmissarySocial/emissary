@@ -51,7 +51,7 @@ func (c postCase) runWith(apply func(object any) error) (output result) {
 
 	if err := apply(object); err != nil {
 		output.Error = err.Error()
-		if root := derp.RootCause(err); root != nil && root.Error() != output.Error {
+		if root := derp.Unwrap(err); root != nil && root.Error() != output.Error {
 			output.Root = root.Error()
 		}
 	}

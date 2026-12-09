@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -29,22 +30,10 @@ func newResponseTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	mongotest.Require(t, responseTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(responseTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + responseTestConnection)
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("Skipping: no MongoDB at " + responseTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(responseTestConnection))
+	require.NoError(t, err)
 
 	// A per-test database name keeps parallel runs (and the real demo data) well clear of this.
 	database := client.Database("emissary_synctest_" + primitive.NewObjectID().Hex())

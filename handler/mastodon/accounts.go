@@ -197,12 +197,13 @@ func movedAccount(host string, document streams.Document) *object.Account {
  * https://docs.joinmastodon.org/methods/accounts/
  *******************************************/
 
-// PostAccount implements the Mastodon "register an account" endpoint
+// PostAccount implements the Mastodon "register an account" endpoint by refusing it,
+// so that every new account goes through this Domain's own registration form
 func PostAccount(serverFactory *server.Factory) func(model.Authorization, txn.PostAccount) (object.Token, error) {
 
 	const location = "handler.mastodon_PostAccount"
 
-	return func(auth model.Authorization, t txn.PostAccount) (object.Token, error) {
+	return func(_ model.Authorization, t txn.PostAccount) (object.Token, error) {
 
 		// Get the Domain factory for this request
 		factory, err := serverFactory.ByHostname(t.Host)
@@ -211,50 +212,24 @@ func PostAccount(serverFactory *server.Factory) func(model.Authorization, txn.Po
 			return object.Token{}, derp.Wrap(err, location, "Unrecognized Domain")
 		}
 
-		// Get a database session for this request
-		session, cancel, err := factory.Session(time.Minute)
-
-		if err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Creating session")
-		}
-
-		defer cancel()
-
-		// Confirm that the domain is accepting new users
-		if !factory.Domain().HasRegistrationForm() {
-			return object.Token{}, derp.Forbidden(location, "Signup is not allowed on this domain")
-		}
-
-		if !t.Agreement {
-			return object.Token{}, derp.Forbidden(location, "You must agree to the terms of service")
-		}
-
-		// Create a new User account
-		userService := factory.User()
-		user := model.NewUser()
-		user.Username = t.Username
-		user.EmailAddress = t.Email
-		user.Locale = t.Locale
-		user.SignupNote = t.Reason
-
-		if err := factory.Steranko(session).SetPassword(&user, t.Password); err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Setting password")
-		}
-
-		if err := userService.Save(session, &user, "Created via Mastodon API"); err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Saving user")
-		}
-
-		// Create a new OAuth token
-		oauthUserTokenService := factory.OAuthUserToken()
-		token, err := oauthUserTokenService.CreateFromUser(session, &user, auth.ClientID, auth.Scope)
-
-		if err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Creating OAuth token")
-		}
-
-		return token.Toot(), nil
+		// RULE: Accounts are only created through the website, where the sign-up rules apply
+		return object.Token{}, signupRefusal(factory.Domain().HasRegistrationForm(), factory.Host())
 	}
+}
+
+// signupRefusal returns the 403 that PostAccount answers with, pointing to the website's
+// registration form when this Domain has one
+func signupRefusal(hasRegistrationForm bool, host string) error {
+
+	const location = "handler.mastodon.signupRefusal"
+
+	// RULE: A Domain without a registration form takes no new accounts at all
+	if !hasRegistrationForm {
+		return derp.Forbidden(location, "Signup is not allowed on this domain")
+	}
+
+	// Invite codes, email confirmation and payment are all checked by the website's form
+	return derp.Forbidden(location, "Please sign up on the website: "+host+"/register")
 }
 
 // GetAccount_VerifyCredentials implements the Mastodon "verify account credentials" endpoint
@@ -664,6 +639,7 @@ func documentToStatus(document streams.Document, account object.Account) object.
 		Visibility:       documentVisibility(document),
 		Account:          account,
 		Content:          markHashtagLinks(document.Content(), tags),
+		Language:         documentLanguage(document),
 		SpoilerText:      summary,
 		Sensitive:        summary != "",
 		MediaAttachments: mapDocumentToMediaAttachments(document),
@@ -671,6 +647,11 @@ func documentToStatus(document streams.Document, account object.Account) object.
 		Mentions:         mentionsForDocument(document),
 		Emojis:           mapDocumentToEmojis(document),
 		Filtered:         labelFilterResults(document.Metadata.Labels),
+	}
+
+	// RULE: An article shows as a title, teaser and card, and its summary is never a content warning
+	if isRemoteArticle(document) {
+		applyRemoteArticle(&status, document)
 	}
 
 	applyDocumentCounts(&status, document)

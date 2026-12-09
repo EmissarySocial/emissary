@@ -53,6 +53,24 @@ func ScheduleStartup(serverFactory ServerFactory) queue.Result {
 		}
 	}
 
+	// Leave each actor one EncryptionKey for each algorithm, and seal every private key that is
+	// still in plaintext.  This runs on every boot, and finds nothing to do once it has run.
+	for factory := range serverFactory.RangeDomains() {
+
+		// RULE: Signed per domain, so that the servers booting together queue one upgrade between them
+		hostname := factory.Hostname()
+
+		task := queue.NewTask(
+			service.EncryptionKeyUpgradeTaskName,
+			mapof.Any{"hostname": hostname},
+			queue.WithSignature(service.EncryptionKeyUpgradeTaskName+":"+hostname),
+		)
+
+		if err := serverFactory.Queue().Publish(task); err != nil {
+			derp.Report(derp.Wrap(err, location, "Queueing EncryptionKey upgrade", hostname))
+		}
+	}
+
 	// Stupendous.
 	return queue.Success()
 }

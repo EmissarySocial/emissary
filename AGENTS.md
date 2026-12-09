@@ -16,6 +16,12 @@ Runtime errors are reported to MongoDB by [tools/derp-mongo](tools/derp-mongo/RE
 
 **One server's restart or config reload leaves the others unchanged.** A stale template, a cached value, or an old setting can keep serving from the servers that were not restarted.
 
+## New behavior goes in the service layer, and a new pipeline step is the last resort
+
+**Add new functionality as a service method, and add a new action step only when a Template cannot reach the behavior any other way.** A service method serves every handler, queue consumer, and step, while logic inside a step serves only Template pipelines. A step also touches four places in two packages plus [STEPS.md](model/step/STEPS.md) (see [build/AGENTS.md](build/AGENTS.md)), and its `do:` name is never private: templates outside this repository use it (qwertylicious uses 63 of them), and a Template that names a removed step fails to load with "Unrecognized step type".
+
+**A step is justified only when the Template author must control something about it:** where it runs in the pipeline, arguments that differ between Templates, or a form it renders on GET. A step whose `Post` would only check the request and call one service method means the behavior belongs in the service, reached through a step that already exists, such as a service `Save` that reacts to a field written by `set-data` and stored by `save`.
+
 ## Never re-purpose an upgrade slot number
 
 [queries/upgrade.go](queries/upgrade.go) holds an ordered slice of `upgrades.VersionN` functions, and **the slice index is the `databaseVersion` written to each Domain record**. A deployed server that already recorded version N will never re-run slot N, so changing what slot N does silently skips the migration on every existing install while running it on new ones. Only ever append a new slot; to fix a bad migration, add the correction as the next slot.
@@ -42,13 +48,21 @@ The route is public, unauthenticated, and authorized only by a per-connection se
 
 ## An error names a record, and never carries one
 
-Every reported error is stored verbatim by [tools/derp-mongo](tools/derp-mongo/README.md) and printed by `derp-console`, details included. The mongo reporter encodes BSON, which follows `bson` tags, so a field hidden with `json:"-"` is still stored: `OAuthClient.ClientSecret`, `Connection.Token`, and every `Vault` reach `ErrorLog` whenever their record rides an error. Other models hide nothing at all: `config.Domain` carries the MasterKey and the database password, and `EncryptionKey` its `PrivatePEM`. So an error attaches the identifier that finds a record (a hostname, DomainID, ClientID, ProviderID, or `_id`), never the record itself, a request that carries credentials, a folder map, or a URL that can embed a token.
+Every reported error is stored verbatim by [tools/derp-mongo](tools/derp-mongo/README.md) and printed by `derp-console`, details included. The mongo reporter encodes BSON, which follows `bson` tags, so a field hidden with `json:"-"` is still stored: `OAuthClient.ClientSecret`, `Connection.Token`, and every `Vault` reach `ErrorLog` whenever their record rides an error. Other models hide nothing at all: `config.Domain` carries the MasterKey and the database password, and `EncryptionKey` its `PrivatePEM`. `Following` (a feed secret), `Identity` (a guest's name, email address, and actor), `Import` (an OAuth bearer token for another server), `Privilege` (the guest's email address or actor it is bound to), `PushSubscription` (a browser's push secret), and `User` (a password hash and any pending reset code) ride no error whole (BUG-191). So an error attaches the identifier that finds a record (a hostname, DomainID, ClientID, ProviderID, or `_id`), never the record itself, a request that carries credentials, a folder map, a URL that can embed a token, or a bare token string such as a sign-in or reset code (BUG-006014).
 
-Two traps sit below the call site. The standard library's `*url.Error` quotes the whole URL it failed to parse, so keep only `errors.Unwrap(err)` when that URL can embed a token. And rosetta's `schema` package attached the whole object it validated or set until BUG-173; it now names the type, but its field-level format, pattern, and enum errors still echo the one field that failed. [tools/secretcheck](tools/secretcheck/doc.go) checks an error in every form a reporter stores it; each fixed site has a test built on it.
+Two traps sit below the call site. The standard library's `*url.Error` quotes the whole URL it failed to parse or fetch, so pass it through `redact.URLError` when that URL can embed a token. And rosetta's `schema` package attached the whole object it validated or set until BUG-173; it now names the type, but its field-level format, pattern, and enum errors still echo the one field that failed. [tools/secretcheck](tools/secretcheck/doc.go) checks an error in every form a reporter stores it; each fixed site has a test built on it.
+
+**A queue task names a record by ID for the same reason.** turbine stores a task's arguments and signature while it waits, and copies a task that fails for good into the common database's `QueueErrors`, which nothing purges. So a task carries the ID that finds a record, never an email address, a name, or a token (BUG-372). `MailingListRemoveMember` is the one exception today: it carries the address, because the Follower it names is soft-deleted before it runs (BUG-372 §12.4).
+
+**`errorHandler` reports a request's path and the names of its query parameters, never their values** ([server.go](server.go), `reportedURL`). It is the one site every route shares, and until BUG-006027 it reported the whole URL, so a welcome link that failed stored its registration token in `ErrorLog`. Where a path parameter is itself a credential, the report names the route's pattern instead (`/@guest/signin/:jwt`). That check reads the parameter's name, so a new route that takes a credential in its path names the parameter `jwt` or `token`, or adds its name to `isCredentialParam`. The cost is that a defect which depends on a query value shows which parameter arrived but not what it held.
 
 ## Local MongoDB requires `?directConnection=true`
 
 A Go client connecting to a single-node replica set from the host will otherwise try to reach the node by its advertised replica-set name and hang until timeout, with no useful error. Every local connect string — config, tests, `mongosh` one-liners — needs the flag.
+
+## A test reaches MongoDB through `tools/mongotest`
+
+CI runs without a MongoDB server, and a probe of an address with nothing behind it waits out its whole five-second timeout before it fails. Every test helper used to probe on its own, so in the CI run of 2026-11-28, 311 tests each waited five seconds: `service` passed its ten-minute limit, and four more packages took three to four minutes each. A helper calls `mongotest.Require` or `mongotest.RequireReplicaSet` before `mongo.Connect`, and that package asks each address once per test binary ([tools/mongotest](tools/mongotest/README.md)). Never write a probe of your own.
 
 ## Never run `go mod tidy` while a local `replace` is in `go.mod`
 
@@ -95,6 +109,16 @@ db.collection("Document").deleteMany({ "object.orderedItems.id": { $regex: "^/pu
 ```
 
 Note that the repair and its cleanup run against two different connections — the records are in the Domain database, the cache and the error log are in the common one.
+
+## A hannibal `Document` list is walked with `Range()`, never with `Next()`
+
+`Document.Next()` reads the ActivityStreams `next` property, which links a collection page to the page after it. It does not move to the next element of a list. On a list it reads `next` from the first element, so a loop built on it stops after one item. On a bare URL it fetches the document first, because every getter on a bare-URL value loads it. Three loops over `tag` and `rel` were written this way (BUG-006028). A tag whose `rel` named a document with `next` pointing at itself made signature verification fetch that document forever, before any key was checked, and a hashtag rule matched a post only when the hashtag was its first tag.
+
+Walk a list with `for item := range document.Range()`, which steps through `Head()` and `Tail()` and fetches nothing. Use `Next()` only to follow a collection's pages, and cap the number of pages, as `collections.RangePages` and `handler/mastodon/remote_accounts.go` do, because the remote server controls the chain.
+
+## A hannibal `Document` is read through its accessors, never through its map
+
+**`document.PublicKeyPEM()`, `document.ID()`, and `document.Get(name)` are always preferred to `document.Map()[name]` or a type assertion on `Value()`** (Ben, 2026-12-02). A map lookup sees one spelling and one shape, so it misses `@id`, a string that stands for an object, and a list whose first item is the value. Where a load must not happen, check `IsMap()` before the accessor, and do not drop to the map to avoid it. Taking the whole map to store or hash a document is not a lookup. The full rule and its one exception are in hannibal's own `AGENTS.md`.
 
 ## The template funcmap has helpers that emit unescaped HTML
 

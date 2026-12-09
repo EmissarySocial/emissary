@@ -29,7 +29,7 @@ func buildNotifications(ctx *steranko.Context, factory *service.Factory, session
 	actionID := first.String(ctx.Param("action"), "index")
 
 	if ok, err := handleJSONLD(ctx, user); ok {
-		return derp.WrapIF(err, location, "Building JSON-LD")
+		return derp.WrapIf(err, location, "Building JSON-LD")
 	}
 
 	builder, err := build.NewNotifications(factory, session, ctx.Request(), ctx.Response(), user, actionID)

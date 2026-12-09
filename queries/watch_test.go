@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
 	mongodb "github.com/benpate/data-mongo"
@@ -297,23 +298,13 @@ func newWatchTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	mongotest.Require(t, watchTestConnection)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	client, err := mongo.Connect(ctx, options.Client().ApplyURI(watchTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + watchTestConnection)
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		_ = client.Disconnect(ctx) // nothing to clean up on a server that never answered
-		t.Skip("Skipping: no MongoDB at " + watchTestConnection)
-	}
+	require.NoError(t, err)
 
 	database := client.Database("emissary_watchtest_" + primitive.NewObjectID().Hex())
 

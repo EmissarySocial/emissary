@@ -2,15 +2,12 @@ package service
 
 import (
 	"strings"
-	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/tools/mailchimp"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/exp"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -150,25 +147,21 @@ func (service *UserConnection) mailchimp_markReconnect(session data.Session, use
 
 	const location = "service.UserConnection.mailchimp_markReconnect"
 
-	// RULE: one field, never Save. Save calls connect(), which would reach for Mailchimp again
-	// with the refused credential, and a full replace would overwrite a concurrent settings edit.
-	var criteria exp.Expression = exp.Equal("_id", userConnection.UserConnectionID)
+	// RULE: A custom query, and not Save.  Save calls connect(), which would reach for Mailchimp
+	// again with the refused credential, and it replaces the whole record, which would write this
+	// copy's refused key back over one the User has entered since.  The query matches the refused
+	// ciphertext, so a key replaced on another server is never flagged.
+	err := queries.UserConnectionSetStatus(
+		session.Context(),
+		service.collection(session),
+		userConnection.UserConnectionID,
+		model.UserConnectionVaultAPIKey,
+		userConnection.Vault.Encrypted.GetString(model.UserConnectionVaultAPIKey),
+		model.UserConnectionStatusReconnect,
+		"Mailchimp rejected these credentials",
+	)
 
-	// RULE: match the refused ciphertext, so a key replaced on another server is never flagged
-	if ciphertext := userConnection.Vault.Encrypted.GetString(model.UserConnectionVaultAPIKey); ciphertext != "" {
-		criteria = criteria.AndEqual("vault.encrypted."+model.UserConnectionVaultAPIKey, ciphertext)
-	}
-
-	update := bson.M{
-		"$set": bson.M{
-			"status":     model.UserConnectionStatusReconnect,
-			"updateDate": time.Now().UnixMilli(),
-			"note":       "Mailchimp rejected these credentials",
-		},
-		"$inc": bson.M{"signature": 1},
-	}
-
-	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
+	if err != nil {
 		return derp.Wrap(err, location, "Unable to save connection status", userConnection.UserConnectionID)
 	}
 

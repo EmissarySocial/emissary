@@ -37,6 +37,7 @@ import (
 	"github.com/benpate/form/widget"
 	"github.com/benpate/hannibal"
 	"github.com/benpate/hannibal/sigs"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/slice"
 	tootecho "github.com/benpate/toot-echo"
@@ -74,7 +75,7 @@ func main() {
 	fmt.Println("")
 
 	// Derp configuration (rewritten once we have a shared database)
-	derp.SetPlugins(derpconsole.New())
+	derp.SetReporters(derpconsole.New())
 
 	// Troubleshoot / Error Reporting
 	spew.Config.DisableMethods = true
@@ -182,7 +183,7 @@ func main() {
 		go startHTTPS(serverFactory, e)
 
 		// Start the task queue after the HTTP server is running
-		go serverFactory.Queue().Start()
+		go serverFactory.StartQueue()
 
 		// Replace the embedded TLD list with IANA's current one. Each node holds its own
 		// copy, so this runs on every boot; a failed fetch keeps the embedded list.
@@ -230,7 +231,6 @@ func makeSetupRoutes(factory *server.SetupFactory, e *echo.Echo) {
 
 	// Setup Routes
 	e.GET("/", handler.SetupPageGet(factory, setupTemplates, "index.html"))
-	e.GET("/config", handler.SetupGetConfig(factory))
 	e.GET("/server", handler.SetupPageGet(factory, setupTemplates, "server.html"))
 	e.POST("/server", handler.SetupServerPost(factory))
 	e.GET("/server/:section", handler.SetupServerGet(factory))
@@ -239,7 +239,6 @@ func makeSetupRoutes(factory *server.SetupFactory, e *echo.Echo) {
 	e.GET("/domains/:domain", handler.SetupDomainGet(factory))
 	e.POST("/domains/:domain", handler.SetupDomainPost(factory))
 	e.DELETE("/domains/:domain", handler.SetupDomainDelete(factory))
-	e.POST("/domains/:domain/signin", handler.SetupDomainSigninPost(factory))
 	e.GET("/domains/:domain/users", handler.SetupDomainUsersGet(factory, setupTemplates))
 	e.POST("/domains/:domain/users", handler.SetupDomainUserPost(factory, setupTemplates))
 	e.POST("/domains/:domain/users/:user/invite", handler.SetupDomainUserInvite(factory, setupTemplates))
@@ -465,6 +464,11 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/signin/reset-code", handler.WithFactory(factory, handler.GetResetCode))
 	e.HEAD("/signin/reset-code", handler.WithFactory(factory, handler.GetResetCode))
 	e.POST("/signin/reset-code", handler.WithFactory(factory, handler.PostResetCode))
+	e.GET("/signin/verify-email", handler.WithFactory(factory, handler.GetVerifyEmail))
+	e.HEAD("/signin/verify-email", handler.WithFactory(factory, handler.GetVerifyEmail))
+	e.POST("/signin/verify-email", handler.WithFactory(factory, handler.PostVerifyEmail))
+	e.GET("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
+	e.HEAD("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
 	e.GET("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.HEAD("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.POST("/signout", handler.WithFactory(factory, handler.PostSignOut))
@@ -481,9 +485,13 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/.domain/attachments/:attachmentId", handler.WithFactory(factory, handler.GetDomainAttachment))
 	e.HEAD("/.domain/attachments/:attachmentId", handler.WithFactory(factory, handler.GetDomainAttachment))
 
-	// Stream Pages
+	// Home Pages
+	// NOTE: these must be direct calls because they look up
+	// custom domains like yomama.myserver.social
 	e.GET("/", handler.GetHome(factory))
 	e.HEAD("/", handler.GetHome(factory))
+
+	// Stream Pages
 	e.HEAD("/:stream", handler.WithStream(factory, handler.HeadStream))
 	e.GET("/:stream", handler.WithTemplate(factory, handler.GetStream))
 	e.GET("/:stream/:action", handler.WithTemplate(factory, handler.GetStreamWithAction))
@@ -534,8 +542,8 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.HEAD("/:stream/pub/shares", handler.WithStream(factory, ap_stream.GetSharesCollection))
 
 	// ActivityPub pages for the application actor
-	e.GET("/@application", handler.WithFactory(factory, handler.GetApplicationActor))
-	e.HEAD("/@application", handler.WithFactory(factory, handler.GetApplicationActor))
+	e.GET("/@application", handler.WithFactory(factory, ap_application.GetJSONLD))
+	e.HEAD("/@application", handler.WithFactory(factory, ap_application.GetJSONLD))
 	e.POST("/@application/inbox", handler.WithFactory(factory, ap_application.PostInbox))
 	e.GET("/@application/inbox", handler.WithFactory(factory, handler.GetEmptyCollection))
 	e.HEAD("/@application/inbox", handler.WithFactory(factory, handler.GetEmptyCollection))
@@ -549,8 +557,8 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.HEAD("/@application/liked", handler.WithFactory(factory, handler.GetEmptyCollection))
 
 	// Aliases for @service even though we use @application instead
-	e.GET("/@service", handler.WithFactory(factory, handler.GetApplicationActor))
-	e.HEAD("/@service", handler.WithFactory(factory, handler.GetApplicationActor))
+	e.GET("/@service", handler.WithFactory(factory, ap_application.GetJSONLD))
+	e.HEAD("/@service", handler.WithFactory(factory, ap_application.GetJSONLD))
 	e.POST("/@service/inbox", handler.WithFactory(factory, ap_application.PostInbox))
 	e.GET("/@service/inbox", handler.WithFactory(factory, handler.GetEmptyCollection))
 	e.HEAD("/@service/inbox", handler.WithFactory(factory, handler.GetEmptyCollection))
@@ -1004,7 +1012,7 @@ func errorHandler(err error, ctx echo.Context) {
 	// Log quietly and move on.
 	if request.Context().Err() != nil {
 		// The cause and the handler's own error tell a dropped connection from a server-side cancel
-		log.Debug().Err(err).AnErr("cause", context.Cause(request.Context())).Str("url", request.URL.String()).Msg("Request canceled by client")
+		log.Debug().Err(err).AnErr("cause", context.Cause(request.Context())).Str("url", reportedURL(ctx)).Msg("Request canceled by client")
 		return
 	}
 
@@ -1067,13 +1075,13 @@ func errorHandler(err error, ctx echo.Context) {
 				err,
 				location,
 				"Generating web page",
-				"url: "+uri.PrependProtocol(request.Host)+request.URL.String(),
+				"url: "+reportedURL(ctx),
 				"method: "+request.Method,
 
 				// RULE: redact before reporting. derp stores details verbatim, and this
 				// report reaches the console AND the durable ErrorLog collection, so a raw
 				// header block publishes the caller's session cookie and bearer token.
-				derp.RedactHeader(request.Header),
+				redact.Header(request.Header),
 			),
 		)
 	}
@@ -1099,6 +1107,17 @@ func errorHandler(err error, ctx echo.Context) {
 
 	// Fall through to general error handler that only returns the error code and message
 	_ = ctx.String(derp.ErrorCode(err), derp.Message(err))
+}
+
+// reportedURL returns the request URL for an error report or log line, with every query
+// value and every credential in the path redacted
+func reportedURL(ctx echo.Context) string {
+
+	// The path is replaced before redact.URL sees it, because redact.URL keeps a path as it is
+	request := ctx.Request()
+	value := url.URL{Path: reportedPath(ctx), RawQuery: request.URL.RawQuery}
+
+	return uri.PrependProtocol(request.Host) + redact.URL(&value)
 }
 
 // apiErrorMessage returns the text an API client is shown for an error: the original message for a
@@ -1134,4 +1153,28 @@ func handleActivityPubError(ctx echo.Context, err error) bool {
 // the path, or the route does not serve the request's method.
 func isRoutingError(err error) bool {
 	return errors.Is(err, echo.ErrNotFound) || errors.Is(err, echo.ErrMethodNotAllowed)
+}
+
+// reportedPath returns the request path, or the route's pattern when a path parameter carries a credential
+func reportedPath(ctx echo.Context) string {
+
+	// RULE: A link that signs someone in or authorizes a webhook is never stored in a log (BUG-006027)
+	for _, name := range ctx.ParamNames() {
+		if isCredentialParam(name) {
+			return ctx.Path()
+		}
+	}
+
+	return ctx.Request().URL.Path
+}
+
+// isCredentialParam returns TRUE if a route's path parameter carries a credential
+func isCredentialParam(name string) bool {
+
+	switch name {
+	case "jwt", "token":
+		return true
+	}
+
+	return false
 }

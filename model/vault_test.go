@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"testing"
 
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )
 
@@ -76,4 +77,124 @@ func TestVault_DecryptEmpty(t *testing.T) {
 	decrypted, err = vault.Decrypt(nil, "other")
 	require.Nil(t, err)
 	require.Empty(t, decrypted)
+}
+
+// TestVault_Encrypt_DropsPlaintext confirms that a sealed value is kept only as ciphertext,
+// and that a failed seal keeps the plaintext so the caller can retry
+func TestVault_Encrypt_DropsPlaintext(t *testing.T) {
+
+	encryptionKey := testEncryptionKey(t)
+
+	t.Run("Sealed", func(t *testing.T) {
+
+		vault := NewVault()
+		vault.SetString("key", "secret")
+		require.NoError(t, vault.Encrypt(encryptionKey))
+
+		require.Nil(t, vault.plaintext)
+		require.False(t, vault.NeedsEncryption())
+		require.True(t, vault.HasString("key"))
+
+		decrypted, err := vault.Decrypt(encryptionKey, "key")
+		require.NoError(t, err)
+		require.Equal(t, "secret", decrypted["key"], "the value now comes from the ciphertext")
+	})
+
+	t.Run("CopyTakenBeforeSealing", func(t *testing.T) {
+
+		// A struct copy shares the plaintext map, so the map is replaced, never cleared
+		vault := NewVault()
+		vault.SetString("key", "secret")
+		published := vault
+
+		require.NoError(t, vault.Encrypt(encryptionKey))
+		require.Equal(t, "secret", published.plaintext["key"])
+	})
+
+	t.Run("NextWriteIsPrivate", func(t *testing.T) {
+
+		vault := NewVault()
+		vault.SetString("key", "secret")
+		require.NoError(t, vault.Encrypt(encryptionKey))
+
+		// A copy made after sealing shares no plaintext, so an edit to one never reaches the other
+		published := vault
+		vault.SetString("key", "edited")
+
+		require.Nil(t, published.plaintext)
+		require.True(t, vault.NeedsEncryption())
+	})
+
+	t.Run("FailedSealKeepsPlaintext", func(t *testing.T) {
+
+		vault := NewVault()
+		vault.SetString("key", "secret")
+		require.Error(t, vault.Encrypt([]byte("too-short")))
+
+		require.Equal(t, "secret", vault.plaintext["key"])
+		require.Empty(t, vault.Encrypted)
+		require.NoError(t, vault.Encrypt(encryptionKey))
+		require.NotEmpty(t, vault.Encrypted["key"])
+	})
+
+	t.Run("NothingToSeal", func(t *testing.T) {
+
+		vault := Vault{}
+		require.NoError(t, vault.Encrypt(encryptionKey))
+		require.Nil(t, vault.plaintext, "a vault with nothing to seal gains no plaintext map")
+		require.Empty(t, vault.Encrypted)
+	})
+}
+
+// TestVault_Clone confirms that a clone shares no map with its original, and keeps a nil map nil
+func TestVault_Clone(t *testing.T) {
+
+	encryptionKey := testEncryptionKey(t)
+
+	t.Run("WritesStayInTheClone", func(t *testing.T) {
+
+		original := NewVault()
+		original.SetString("sealed", "sealed-secret")
+		require.NoError(t, original.Encrypt(encryptionKey))
+		original.SetString("pending", "pending-secret")
+		original.Nonce = "legacy-nonce"
+
+		clone := original.Clone()
+		require.Equal(t, original, clone)
+
+		// Write into every map a caller can reach through the clone
+		clone.SetString("pending", "edited-secret")
+		clone.SetString("added", "added-secret")
+		clone.Encrypted["sealed"] = "edited-ciphertext"
+		clone.Nonces["sealed"] = "edited-nonce"
+		clone.SetString("sealed", "")
+
+		require.Equal(t, mapof.String{"pending": "pending-secret"}, original.plaintext)
+		require.Contains(t, original.Encrypted, "sealed")
+		require.Contains(t, original.Nonces, "sealed")
+		require.NotEqual(t, "edited-ciphertext", original.Encrypted["sealed"])
+		require.Equal(t, "legacy-nonce", original.Nonce)
+
+		decrypted, err := original.Decrypt(encryptionKey)
+		require.NoError(t, err)
+		require.Equal(t, mapof.String{"sealed": "sealed-secret", "pending": "pending-secret"}, decrypted)
+	})
+
+	t.Run("NilMapsStayNil", func(t *testing.T) {
+
+		clone := Vault{}.Clone()
+		require.Nil(t, clone.Encrypted)
+		require.Nil(t, clone.Nonces)
+		require.Nil(t, clone.plaintext)
+	})
+
+	t.Run("EmptyMapsStayEmpty", func(t *testing.T) {
+
+		original := NewVault()
+		clone := original.Clone()
+		require.NotNil(t, clone.plaintext)
+
+		clone.SetString("key", "secret")
+		require.Empty(t, original.plaintext)
+	})
 }

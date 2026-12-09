@@ -13,7 +13,6 @@ import (
 	"github.com/benpate/mediaserver"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/steranko"
-	"github.com/labstack/echo/v4"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -177,9 +176,9 @@ func getUserAttachment(ctx *steranko.Context, factory *service.Factory, user *mo
 
 // profileUsername returns a string version of the UserID.
 // if the username is "me" then this function returns the currently authenticated user's ID.
-func profileUsername(context echo.Context) (string, error) {
+func profileUsername(context *steranko.Context) (string, error) {
 
-	const location = "handler.profileUserID"
+	const location = "handler.profileUsername"
 
 	userIDstring := context.Param("userId")
 
@@ -206,7 +205,7 @@ func profileUsername(context echo.Context) (string, error) {
 
 // AuthenticatedID returns the UserID of the currently authenticated user.
 // If the user is not signed in, then this function returns an error.
-func authenticatedID(ctx echo.Context) (primitive.ObjectID, error) {
+func authenticatedID(ctx *steranko.Context) (primitive.ObjectID, error) {
 
 	if authorization := getAuthorization(ctx); authorization.IsAuthenticated() {
 		return authorization.UserID, nil

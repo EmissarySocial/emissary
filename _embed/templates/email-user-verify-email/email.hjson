@@ -1,0 +1,7 @@
+{
+    emailId: user-verify-email
+    emailRole: user-verify-email
+    model: User
+    to: "{{.Email}}"
+    subject: Verify Your Email Address on {{.Domain_Name}}
+}

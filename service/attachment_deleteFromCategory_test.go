@@ -17,17 +17,20 @@ func TestAttachment_DeleteFromCategory(t *testing.T) {
 
 	fixture := newReorderFixture(t, 1, 2)
 
-	// The service deletes the stored file too, so give it a media server over an in-memory filesystem
+	// The file's removal is queued, so give the service a media server over an in-memory filesystem
 	originals := afero.NewMemMapFs()
 	fixture.service.mediaServer = mediaserver.New(originals, afero.NewMemMapFs(), mediaserver.NewWorkingDirectory(t.TempDir(), time.Minute, 10))
 	require.NoError(t, afero.WriteFile(originals, fixture.byRank[1].Hex(), []byte("file bytes"), 0600))
 
 	require.NoError(t, fixture.service.DeleteFromCategory(fixture.session, "Stream", fixture.objectID, "photo", fixture.byRank[1], "test"))
 
-	// The record is gone, the file is gone, and the other photo stays
+	// The record is gone, and the other photo stays
 	count, err := fixture.service.CountByCategory(fixture.session, "Stream", fixture.objectID, "photo")
 	require.NoError(t, err)
 	require.Equal(t, 1, count)
+
+	// The file goes when the queued task runs
+	require.NoError(t, fixture.service.DeleteFiles(fixture.session, fixture.byRank[1]))
 
 	exists, err := afero.Exists(originals, fixture.byRank[1].Hex())
 	require.NoError(t, err)

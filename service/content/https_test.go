@@ -178,7 +178,7 @@ func TestHTTPS_Fetch_NoContentTypeSaysSo(t *testing.T) {
 	_, err := adapter.Fetch(context.Background(), source, "")
 
 	require.Error(t, err)
-	require.Contains(t, derp.Message(derp.RootCause(err)), "did not declare")
+	require.Contains(t, derp.Message(derp.Unwrap(err)), "did not declare")
 }
 
 // TestHTTPS_Fetch_SizeLimit keeps a body at the cap and refuses one past it

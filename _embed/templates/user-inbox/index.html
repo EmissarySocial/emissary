@@ -83,6 +83,13 @@
 		</div>
 		{{- end -}}
 
+		<!-- A hidden profile's welcome carries the notice itself, so the card is for a list that has posts -->
+		{{- if and (not $isWelcome) (not .UserIsPublic) -}}
+		<div class="card padding margin-bottom-lg">
+			{{- template "newsfeed-hidden" . -}}
+		</div>
+		{{- end -}}
+
 		<div 
 			hx-get="/@me/newsfeed/list?folderId={{$folderID}}&origin.followingId={{$followingID}}{{if $isWelcome}}&welcome={{if $selectedFolder}}folder{{else}}inbox{{end}}{{end}}"
 			hx-trigger="revealed"

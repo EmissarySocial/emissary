@@ -50,7 +50,7 @@ func TestCollectionItemSchema_CollectionTypes(t *testing.T) {
 		collectionItem.CollectionType = collectionType
 		collectionItem.URI = "https://remote.example/notes/1"
 
-		_, err := s.Validate(&collectionItem)
+		err := s.Validate(&collectionItem)
 		require.NoError(t, err, collectionType)
 	}
 

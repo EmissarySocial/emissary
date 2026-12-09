@@ -51,6 +51,13 @@ func (step StepSort) Post(builder Builder, _ io.Writer) PipelineBehavior {
 		}
 	}
 
+	// RULE: Sort only the records that belong to the page this action runs on
+	scope, err := sortScope(builder, modelService)
+
+	if err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Finding the records this action may sort"))
+	}
+
 	// Load every record before saving any, because a descending sort reads their current ranks
 	keys := transaction["keys"]
 	objects := make([]data.Object, len(keys))
@@ -64,7 +71,7 @@ func (step StepSort) Post(builder Builder, _ io.Writer) PipelineBehavior {
 			return Halt().WithError(derp.Wrap(err, location, "Invalid objectId", keyID))
 		}
 
-		object, err := modelService.ObjectLoad(builder.session(), exp.Equal(step.Keys, objectID))
+		object, err := modelService.ObjectLoad(builder.session(), scope.AndEqual(step.Keys, objectID))
 
 		if err != nil {
 			return Halt().WithError(derp.Wrap(err, location, "Loading object", objectID))
@@ -100,6 +107,49 @@ func (step StepSort) Post(builder Builder, _ io.Writer) PipelineBehavior {
 
 	// Done. Do not swap on the client side.  We don't want to reload the entire page.
 	return Continue().WithHeader("HX-Reswap", "none")
+}
+
+// sortScope returns the criteria that limit a sort to the records owned by the page it runs on.
+// A model with no rule here is refused, so a new use of this step cannot sort another owner's records.
+func sortScope(builder Builder, modelService service.ModelService) (exp.Expression, error) {
+
+	const location = "build.sortScope"
+
+	switch modelService.ObjectType() {
+
+	// A User sorts their own Folders
+	case "Folder":
+
+		userID := builder.AuthenticatedID()
+
+		if userID.IsZero() {
+			return nil, derp.Unauthorized(location, "Must be signed in to sort Folders")
+		}
+
+		return exp.Equal("userId", userID), nil
+
+	case "Stream":
+
+		// The admin's navigation page sorts the Streams at the top of the hierarchy
+		if _, isNavigation := builder.(Navigation); isNavigation {
+			return exp.Equal("parentId", primitive.NilObjectID), nil
+		}
+
+		// Any other Stream sorts its own children
+		if builder.objectType() != "Stream" {
+			return nil, derp.Internal(location, "Streams can be sorted only from a Stream", builder.objectType())
+		}
+
+		parentID := builder.objectID()
+
+		if parentID.IsZero() {
+			return nil, derp.Internal(location, "Cannot sort the children of a Stream with no ID")
+		}
+
+		return exp.Equal("parentId", parentID), nil
+	}
+
+	return nil, derp.Internal(location, "The sort step has no ownership rule for this model", modelService.ObjectType())
 }
 
 // sortRanks returns the new rank for each record, given their current ranks in their new order.

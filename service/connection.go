@@ -66,11 +66,9 @@ func (service *Connection) Load(session data.Session, criteria exp.Expression, r
 		return derp.NotFound(location, "No Connection found matching criteria", criteria)
 	}
 
-	// Clone the maps that callers write into, so an edit never reaches the published Domain record.
-	// The vault's unexported plaintext map is still shared (see AGENTS.md).
+	// Clone the maps that callers write into, so an edit never reaches the published Domain record
 	connection.Data = maps.Clone(connection.Data)
-	connection.Vault.Encrypted = maps.Clone(connection.Vault.Encrypted)
-	connection.Vault.Nonces = maps.Clone(connection.Vault.Nonces)
+	connection.Vault = connection.Vault.Clone()
 
 	*result = connection
 	return nil
@@ -117,7 +115,7 @@ func (service *Connection) Save(session data.Session, connection *model.Connecti
 
 	// Validate the value before saving.  Errors name the provider, never the Connection, whose
 	// token and vault are hidden from JSON but not from BSON.
-	if _, err := service.Schema().Validate(connection); err != nil {
+	if err := service.Schema().Validate(connection); err != nil {
 		return derp.Wrap(err, location, "Validating Connection", connection.ProviderID)
 	}
 
@@ -232,7 +230,7 @@ func (service *Connection) ObjectID(object data.Object) primitive.ObjectID {
 
 // ObjectQuery returns every Connection that matches the provided criteria. Implements the ModelService interface.
 func (service *Connection) ObjectQuery(session data.Session, result any, criteria exp.Expression, options ...option.Option) error {
-	return derp.NotImplemented("service.Connection.ObjectQuery", "Not Implemented")
+	return derp.NotImplemented("service.Connection.ObjectQuery", "Querying Connections by criteria is not implemented")
 }
 
 // ObjectLoad retrieves a single Connection as a data.Object. Implements the ModelService interface.

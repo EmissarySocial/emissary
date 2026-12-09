@@ -48,6 +48,7 @@ func everyFollowingStatus() []string {
 		model.FollowingStatusPaused,
 		model.FollowingStatusGone,
 		model.FollowingStatusBlocked,
+		model.FollowingStatusDoResume,
 	}
 }
 

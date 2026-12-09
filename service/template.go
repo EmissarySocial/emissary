@@ -158,7 +158,7 @@ func (service *Template) watch(locations sliceof.Object[mapof.String], done chan
 // Templates if all of them pass validation.  The caller must hold reloadLock.
 func (service *Template) loadTemplates(haltOnError bool) {
 
-	const location = "service.template.loadTemplates"
+	const location = "service.Template.loadTemplates"
 
 	// Each failure is reported and skipped, or exits the process when haltOnError is set.
 	// Nothing returns an error, because nothing abandons the load partway (BUG-180)
@@ -173,14 +173,14 @@ func (service *Template) loadTemplates(haltOnError bool) {
 		filesystem, err := service.filesystemService.GetFS(fileLocation)
 
 		if err != nil {
-			maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter", fileLocation), haltOnError)
+			maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter", folderLabel(fileLocation)), haltOnError)
 			continue
 		}
 
 		directories, err := fs.ReadDir(filesystem, ".")
 
 		if err != nil {
-			maybeHalt(derp.Wrap(err, location, "Reading directory", fileLocation), haltOnError)
+			maybeHalt(derp.Wrap(err, location, "Reading directory", folderLabel(fileLocation)), haltOnError)
 			continue
 		}
 
@@ -200,7 +200,7 @@ func (service *Template) loadTemplates(haltOnError bool) {
 			subdirectory, err := fs.Sub(filesystem, directoryName)
 
 			if err != nil {
-				maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter for sub-directory", fileLocation), haltOnError)
+				maybeHalt(derp.Wrap(err, location, "Getting filesystem adapter for sub-directory", folderLabel(fileLocation)), haltOnError)
 				continue
 			}
 
@@ -234,7 +234,7 @@ func (service *Template) loadTemplates(haltOnError bool) {
 				}
 
 			default:
-				log.Debug().Str("location", fileLocation.GetString("location")).Str("directory", directoryName).Msg("No definition file found. Skipping directory.")
+				log.Debug().Str("folder", folderLabel(fileLocation)).Str("directory", directoryName).Msg("No definition file found. Skipping directory.")
 			}
 		}
 	}
@@ -295,7 +295,7 @@ func maybeHalt(err error, halt bool) {
 // Add parses a template definition and registers it under the provided templateID
 func (service *Template) Add(templateID string, filesystem fs.FS, definition []byte) error {
 
-	const location = "service.template.Add"
+	const location = "service.Template.Add"
 
 	log.Debug().Msg("Template Service: adding " + templateID)
 
@@ -809,7 +809,7 @@ const profileTabsTemplateID = "base-outbox"
 // an action defined by base-outbox.  Run it after inheritance has been calculated.
 func (service *Template) missingProfileTabs() []error {
 
-	const location = "service.template.missingProfileTabs"
+	const location = "service.Template.missingProfileTabs"
 
 	baseOutbox, exists := service.templatePrep[profileTabsTemplateID]
 
@@ -862,7 +862,7 @@ func (service *Template) calculateAllInheritance() error {
 // calculateInheritance recursively calculates the inheritance for a template in the prep area
 func (service *Template) calculateInheritance(template model.Template) (model.Template, error) {
 
-	const location = "service.template.calculateInheritance"
+	const location = "service.Template.calculateInheritance"
 
 	if len(template.Extends) == 0 {
 		return template, nil

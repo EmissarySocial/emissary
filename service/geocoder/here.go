@@ -30,7 +30,7 @@ func NewHere(apiID string, apiKey string) Here {
 // GeocodeAddress resolves a free-text address into a geo.Address. Implements the AddressGeocoder interface.
 func (geocoder Here) GeocodeAddress(q string) (geo.Address, error) {
 
-	const location = "service.geocoder.Geoapify.GeocodeNetwork"
+	const location = "service.geocoder.Here.GeocodeAddress"
 
 	// Request IP address location from Geoapify
 	response := mapof.NewAny()
@@ -57,7 +57,7 @@ func (geocoder Here) GeocodeAddress(q string) (geo.Address, error) {
 // GeocodeTimezone fills in the timezone of the provided address. Implements the TimezoneGeocoder interface.
 func (geocoder Here) GeocodeTimezone(address *geo.Address) error {
 
-	const location = "service.geocoder.Here.GeocodeNetwork"
+	const location = "service.geocoder.Here.GeocodeTimezone"
 
 	// Request IP address location from Here.com
 	response := mapof.NewAny()

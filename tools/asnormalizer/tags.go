@@ -32,9 +32,8 @@ func Tags(document streams.Document) []map[string]any {
 
 		allow := true
 
-		// Do not allow any "internal" tags to be imported from
-		// the open web.
-		// Range walks every rel; rel.Next() would read the "next" property and stop after one
+		// RULE: Do not allow any "internal" tags to be imported from the open web.
+		// Walk with Range: Next() reads the "next" property, and fetches it from a bare URL.
 		for rel := range tag.Rel().Range() {
 			if strings.HasPrefix(rel.String(), "--emissary-") {
 				allow = false

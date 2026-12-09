@@ -22,7 +22,8 @@ func RawUpdate(ctx context.Context, collection data.Collection, criteria exp.Exp
 
 	// Update the database
 	if _, err := mongo.UpdateMany(ctx, mongodb.ExpressionToBSON(criteria), update); err != nil {
-		return derp.Wrap(err, "queries.RawUpdate", "Updating records", criteria, update)
+		// The error names the collection only, because the criteria and the update can hold a secret
+		return derp.Wrap(err, "queries.RawUpdate", "Updating records", mongo.Name())
 	}
 
 	// Silence is golden.

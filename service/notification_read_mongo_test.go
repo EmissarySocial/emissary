@@ -5,6 +5,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -20,7 +21,7 @@ func TestNotification_MarkRead(t *testing.T) {
 	sameType := saveUnread(t, session, userID, model.NotificationTypeLike)
 	otherType := saveUnread(t, session, userID, model.NotificationTypeFollow)
 
-	require.NoError(t, service.MarkRead(session, userID, clicked.NotificationID, 1234))
+	require.NoError(t, markNotificationRead(t, session, userID, clicked.NotificationID, 1234))
 
 	require.Equal(t, int64(1234), readDateOf(t, session, clicked))
 	require.Equal(t, sameType.ReadDate, readDateOf(t, session, sameType), "a second row of the same type stays unread")
@@ -35,12 +36,11 @@ func TestNotification_MarkRead(t *testing.T) {
 func TestNotification_MarkRead_OtherUser(t *testing.T) {
 
 	_, session := newReplicaSetSession(t)
-	service := Notification{}
 
 	notification := saveUnread(t, session, primitive.NewObjectID(), model.NotificationTypeMention)
 
-	// The update matches nothing, which is not an error
-	require.NoError(t, service.MarkRead(session, primitive.NewObjectID(), notification.NotificationID, 1234))
+	// The Notification is not found for that User, which is not an error
+	require.NoError(t, markNotificationRead(t, session, primitive.NewObjectID(), notification.NotificationID, 1234))
 	require.Equal(t, notification.ReadDate, readDateOf(t, session, notification))
 }
 
@@ -48,13 +48,12 @@ func TestNotification_MarkRead_OtherUser(t *testing.T) {
 func TestNotification_MarkRead_KeepsFirstReadDate(t *testing.T) {
 
 	_, session := newReplicaSetSession(t)
-	service := Notification{}
 	userID := primitive.NewObjectID()
 
 	notification := saveUnread(t, session, userID, model.NotificationTypeReply)
 
-	require.NoError(t, service.MarkRead(session, userID, notification.NotificationID, 1000))
-	require.NoError(t, service.MarkRead(session, userID, notification.NotificationID, 2000))
+	require.NoError(t, markNotificationRead(t, session, userID, notification.NotificationID, 1000))
+	require.NoError(t, markNotificationRead(t, session, userID, notification.NotificationID, 2000))
 	require.Equal(t, int64(1000), readDateOf(t, session, notification))
 }
 
@@ -62,9 +61,8 @@ func TestNotification_MarkRead_KeepsFirstReadDate(t *testing.T) {
 func TestNotification_MarkRead_Missing(t *testing.T) {
 
 	_, session := newReplicaSetSession(t)
-	service := Notification{}
 
-	require.NoError(t, service.MarkRead(session, primitive.NewObjectID(), primitive.NewObjectID(), 1234))
+	require.NoError(t, markNotificationRead(t, session, primitive.NewObjectID(), primitive.NewObjectID(), 1234))
 }
 
 // TestNotification_MarkAllRead_ByTab pins that marking a tab leaves the other types unread
@@ -111,4 +109,25 @@ func readDateOf(t *testing.T, session data.Session, notification model.Notificat
 	require.NoError(t, service.LoadByID(session, notification.UserID, notification.NotificationID, &loaded))
 
 	return loaded.ReadDate
+}
+
+// markNotificationRead marks one Notification read the way the mark-notifications-read step does:
+// it loads the Notification for the User, and a Notification that is not found is left alone
+func markNotificationRead(t *testing.T, session data.Session, userID primitive.ObjectID, notificationID primitive.ObjectID, readDate int64) error {
+
+	t.Helper()
+
+	service := Notification{}
+	notification := model.NewNotification()
+
+	if err := service.LoadByID(session, userID, notificationID, &notification); err != nil {
+
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return err
+	}
+
+	return service.MarkRead(session, &notification, readDate)
 }

@@ -4,5 +4,5 @@ import (
 	"github.com/benpate/hannibal/router"
 )
 
-// inboxRouter routes activities sent to the @application inbox
+// inboxRouter defines the package-level router for application/ActivityPub requests
 var inboxRouter = router.New[Context]()

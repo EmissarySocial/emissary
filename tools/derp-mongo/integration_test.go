@@ -3,8 +3,8 @@ package derpmongo
 import (
 	"context"
 	"testing"
-	"time"
 
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/assert"
@@ -24,22 +24,10 @@ func newTestCollection(t *testing.T) *mongo.Collection {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("skipping a test that needs MongoDB")
-	}
+	mongotest.Require(t, testConnectString)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(testConnectString))
-
-	if err != nil {
-		t.Skip("MongoDB is not available:", err)
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("MongoDB is not responding:", err)
-	}
+	client, err := mongo.Connect(t.Context(), options.Client().ApplyURI(testConnectString))
+	require.NoError(t, err)
 
 	database := "derpmongo_test_" + primitive.NewObjectID().Hex()
 	collection := client.Database(database).Collection("ErrorLog")

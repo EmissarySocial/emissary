@@ -55,44 +55,55 @@ func blocklistOf(hosts ...string) floodgate.Blocklist {
 	return result
 }
 
-// TestBlockedHostCache_ReloadDoesNotBlockReaders verifies that a caller answers from the old copy
-// while another caller's reload is still waiting on the database (BUG-381)
-func TestBlockedHostCache_ReloadDoesNotBlockReaders(t *testing.T) {
+// answersWithin returns the result of fn, failing the test when fn takes longer than five seconds
+func answersWithin(t *testing.T, fn func() bool) bool {
+
+	t.Helper()
+
+	answered := make(chan bool, 1)
+	go func() { answered <- fn() }()
+
+	select {
+	case result := <-answered:
+		return result
+	case <-time.After(5 * time.Second):
+		t.Fatal("the caller waited for a reload")
+		return false
+	}
+}
+
+// TestBlockedHostCache_NoCallerWaitsForTheReload verifies that every caller, including the one
+// that starts the reload, answers from the current copy while the database read is held open (BUG-381)
+func TestBlockedHostCache_NoCallerWaitsForTheReload(t *testing.T) {
 
 	cache := blockedHostCache{hosts: blocklistOf("old.example")}
 	started := make(chan struct{})
 	release := make(chan struct{})
-	reloaded := make(chan bool)
 
-	go func() {
-		isBlocked, _ := cache.contains("new.example", func(context.Context) (floodgate.Blocklist, error) {
-			close(started)
-			<-release
-			return blocklistOf("new.example"), nil
-		})
-		reloaded <- isBlocked
-	}()
-
-	<-started
-	answered := make(chan bool)
-
-	go func() {
-		isBlocked, _ := cache.contains("old.example", func(context.Context) (floodgate.Blocklist, error) {
-			t.Error("a second caller must not reload")
-			return nil, nil
-		})
-		answered <- isBlocked
-	}()
-
-	select {
-	case isBlocked := <-answered:
-		require.True(t, isBlocked, "the reader answers from the old copy")
-	case <-time.After(5 * time.Second):
-		t.Fatal("a reader waited for another caller's reload")
+	held := func(context.Context) (floodgate.Blocklist, error) {
+		close(started)
+		<-release
+		return blocklistOf("new.example"), nil
 	}
 
+	unused := func(context.Context) (floodgate.Blocklist, error) {
+		t.Error("a second caller must not reload")
+		return nil, nil
+	}
+
+	// The caller that starts the reload answers from the old copy
+	require.False(t, answersWithin(t, func() bool { return cache.contains("new.example", held) }))
+	<-started
+
+	// Other callers, and a revival, do not wait for the reload either
+	require.True(t, answersWithin(t, func() bool { return cache.contains("old.example", unused) }))
+	answersWithin(t, func() bool { cache.remove("old.example"); return true })
+
+	// Once the read finishes, the new copy replaces the old one
 	close(release)
-	require.True(t, <-reloaded, "the reloading caller answers from the new copy")
+	cache.reloads.Wait()
+	require.True(t, cache.contains("new.example", unused))
+	require.False(t, cache.contains("old.example", unused))
 }
 
 // TestBlockedHostCache_OneReloadAtATime verifies that many callers who find the copy expired
@@ -103,39 +114,99 @@ func TestBlockedHostCache_OneReloadAtATime(t *testing.T) {
 	var loads atomic.Int32
 	var group sync.WaitGroup
 
+	load := func(context.Context) (floodgate.Blocklist, error) {
+		loads.Add(1)
+		return blocklistOf("remote.example"), nil
+	}
+
 	for range 50 {
-		group.Go(func() {
-			_, _ = cache.contains("remote.example", func(context.Context) (floodgate.Blocklist, error) {
-				loads.Add(1)
-				return blocklistOf("remote.example"), nil
-			})
-		})
+		group.Go(func() { cache.contains("remote.example", load) })
 	}
 
 	group.Wait()
+	cache.reloads.Wait()
 	require.Equal(t, int32(1), loads.Load())
+	require.True(t, cache.contains("remote.example", load))
+	require.Equal(t, int32(1), loads.Load(), "the reload leaves the copy fresh")
 }
 
-// TestBlockedHostCache_FailedReloadKeepsOldCopy verifies that a failed reload answers from the
-// old copy, and is not tried again inside the same interval
+// TestBlockedHostCache_FailedReloadKeepsOldCopy verifies that a failed reload keeps the old
+// copy, and is not tried again inside the same interval
 func TestBlockedHostCache_FailedReloadKeepsOldCopy(t *testing.T) {
 
 	cache := blockedHostCache{hosts: blocklistOf("old.example")}
-	loads := 0
+	var loads atomic.Int32
 
 	fail := func(context.Context) (floodgate.Blocklist, error) {
-		loads++
+		loads.Add(1)
 		return nil, errors.New("database is down")
 	}
 
-	isBlocked, err := cache.contains("old.example", fail)
-	require.Error(t, err)
-	require.True(t, isBlocked)
+	require.True(t, cache.contains("old.example", fail))
+	cache.reloads.Wait()
 
-	isBlocked, err = cache.contains("old.example", fail)
-	require.NoError(t, err)
-	require.True(t, isBlocked)
-	require.Equal(t, 1, loads)
+	require.True(t, cache.contains("old.example", fail))
+	require.False(t, cache.contains("other.example", fail))
+	cache.reloads.Wait()
+	require.Equal(t, int32(1), loads.Load())
+}
+
+// TestBlockedHostCache_PanickingReloadKeepsOldCopy verifies that a reload that panics is
+// recovered, keeps the old copy, and is not tried again inside the same interval
+func TestBlockedHostCache_PanickingReloadKeepsOldCopy(t *testing.T) {
+
+	cache := blockedHostCache{hosts: blocklistOf("old.example")}
+	var loads atomic.Int32
+
+	panics := func(context.Context) (floodgate.Blocklist, error) {
+		loads.Add(1)
+		panic("the database driver fell over")
+	}
+
+	require.True(t, cache.contains("old.example", panics))
+	cache.reloads.Wait()
+
+	require.True(t, cache.contains("old.example", panics))
+	cache.reloads.Wait()
+	require.Equal(t, int32(1), loads.Load())
+}
+
+// TestBlockedHostCache_ReloadPassesATimeout verifies that the database read is bounded by
+// blockedHostsTimeout, and not by the request that started it
+func TestBlockedHostCache_ReloadPassesATimeout(t *testing.T) {
+
+	cache := blockedHostCache{}
+	var deadline time.Time
+	var hasDeadline bool
+
+	cache.reload(func(ctx context.Context) (floodgate.Blocklist, error) {
+		deadline, hasDeadline = ctx.Deadline()
+		return blocklistOf("remote.example"), nil
+	})
+
+	require.True(t, hasDeadline)
+	require.WithinDuration(t, time.Now().Add(blockedHostsTimeout), deadline, time.Second)
+	require.Equal(t, blocklistOf("remote.example"), cache.hosts)
+}
+
+// TestBlockedHostCache_EmptyCopyBlocksNothing verifies that no host reads as blocked before
+// the first reload finishes
+func TestBlockedHostCache_EmptyCopyBlocksNothing(t *testing.T) {
+
+	cache := blockedHostCache{}
+	release := make(chan struct{})
+
+	held := func(context.Context) (floodgate.Blocklist, error) {
+		<-release
+		return blocklistOf("remote.example"), nil
+	}
+
+	require.False(t, cache.contains("remote.example", held))
+	require.False(t, cache.contains("", held))
+
+	close(release)
+	cache.reloads.Wait()
+	require.True(t, cache.contains("remote.example", held))
 }
 
 // TestBlockedHostCache_RemoveDoesNotForceReload verifies that a revived host stops reading as
@@ -143,26 +214,25 @@ func TestBlockedHostCache_FailedReloadKeepsOldCopy(t *testing.T) {
 func TestBlockedHostCache_RemoveDoesNotForceReload(t *testing.T) {
 
 	cache := blockedHostCache{}
-	loads := 0
+	var loads atomic.Int32
 
 	load := func(context.Context) (floodgate.Blocklist, error) {
-		loads++
+		loads.Add(1)
 		return blocklistOf("paused.example", "other.example"), nil
 	}
 
-	isBlocked, err := cache.contains("paused.example", load)
-	require.NoError(t, err)
-	require.True(t, isBlocked)
+	cache.contains("paused.example", load)
+	cache.reloads.Wait()
+	require.True(t, cache.contains("paused.example", load))
 
 	for range 10 {
 		cache.remove("paused.example")
-		isBlocked, _ = cache.contains("paused.example", load)
-		require.False(t, isBlocked)
+		require.False(t, cache.contains("paused.example", load))
 	}
 
-	isBlocked, _ = cache.contains("other.example", load)
-	require.True(t, isBlocked, "the other hosts are kept")
-	require.Equal(t, 1, loads)
+	require.True(t, cache.contains("other.example", load), "the other hosts are kept")
+	cache.reloads.Wait()
+	require.Equal(t, int32(1), loads.Load())
 }
 
 // TestBlockedHostCache_RemoveFromEmptyCopy verifies that removing a host before the first reload is harmless
@@ -171,4 +241,26 @@ func TestBlockedHostCache_RemoveFromEmptyCopy(t *testing.T) {
 	cache := blockedHostCache{}
 	cache.remove("remote.example")
 	require.Empty(t, cache.hosts)
+}
+
+// TestBlockedHostCache_RemoveDuringReload verifies that a revival can remove a host while
+// another caller reloads the copy, with no unguarded access to the map (BUG-411)
+func TestBlockedHostCache_RemoveDuringReload(t *testing.T) {
+
+	load := func(context.Context) (floodgate.Blocklist, error) {
+		return blocklistOf("a.example", "b.example"), nil
+	}
+
+	for range 200 {
+		cache := blockedHostCache{}
+		var group sync.WaitGroup
+
+		group.Go(func() { cache.contains("a.example", load) })
+		group.Go(func() { cache.remove("b.example") })
+		group.Go(func() { cache.contains("b.example", load) })
+		group.Wait()
+		cache.reloads.Wait()
+
+		require.True(t, cache.contains("a.example", load), "a host nobody removed stays blocked")
+	}
 }

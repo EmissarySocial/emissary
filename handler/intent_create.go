@@ -70,7 +70,7 @@ func GetIntent_Create(ctx *steranko.Context, factory *service.Factory, session d
 // PostIntent_Create publishes the post composed on the Create Activity Intent form
 func PostIntent_Create(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
-	const location = "handler.GetIntent_Create"
+	const location = "handler.PostIntent_Create"
 
 	// Collect values from the Form post
 	var transaction camper.CreateIntent

@@ -32,7 +32,12 @@
 					{{- end -}}
 					<div class="flex-grow nowrap text-light-gray ellipsis">
 						<b class="text-nocolor">{{ $attributedTo.Name }}</b>
-						<span class="margin-left">{{ $document.Content | summary | html }}</span>
+						<!-- A sensitive reply shows only its warning ("summary") while collapsed -->
+						{{- if ($document.Get "sensitive").Bool -}}
+							<span class="margin-left bold">{{template "content-warning" $document}}</span>
+						{{- else -}}
+							<span class="margin-left">{{ $document.Content | summary | html }}</span>
+						{{- end -}}
 					</div>
 				</div>
 			</div>
@@ -55,8 +60,17 @@
 					</div>
 				</div>
 
-				<div script="install ShowMore">
-					<div class="ShowMore-content" style="max-height:320px; overflow-y:hidden;">
+				<!-- A sensitive reply shows only its warning ("summary") until opened.
+				     ShowMore measures again once it can see the reply. -->
+				{{- $sensitive := ($document.Get "sensitive").Bool -}}
+
+				<div class="ShowMore" script="install ShowMore">
+					{{- if $sensitive -}}
+						<details script="on toggle send measure to closest <.ShowMore/>">
+							<summary class="bold">{{template "content-warning" $document}}</summary>
+					{{- end -}}
+
+					<div class="ShowMore-content" style="max-height:480px; overflow-y:hidden;">
 						{{ $document.Content | htmlMinimal }}
 
 						{{- $documentImage := $document.Image -}}
@@ -66,6 +80,10 @@
 							</div>
 						{{- end -}}
 					</div>
+
+					{{- if $sensitive -}}
+						</details>
+					{{- end -}}
 
 					<div class="ShowMore-button padding-vertical" hidden>
 						<button class="text-xs">show more &downarrow;</button>

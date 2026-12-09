@@ -43,7 +43,7 @@ func TestSchemaFormat_RefusesWithTheRuleItBreaks(t *testing.T) {
 	err := stylesheetSchema(SchemaFormat).Set(&object, "stylesheet", "a {\n\tbackground: url(https://example.com/a.png);\n}")
 
 	require.Error(t, err)
-	require.True(t, derp.IsValidationError(err))
+	require.True(t, derp.IsValidation(err))
 	require.Equal(t, "stylesheet: The stylesheet cannot load files from other websites (line 2).", derp.RootMessage(err))
 	require.Empty(t, object["stylesheet"])
 }

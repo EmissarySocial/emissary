@@ -175,7 +175,7 @@ func WithActorAndStream(serverFactory *server.Factory, fn WithFunc2[string, mode
 // WithAuthenticatedAPI handles boilerplate code for requests that require a signed-in user (but does not load the User from the database)
 func WithAuthenticatedAPI(serverFactory *server.Factory, fn WithFunc0) echo.HandlerFunc {
 
-	const location = "handler.WithAuthenticatedUser"
+	const location = "handler.WithAuthenticatedAPI"
 
 	return WithFactory(serverFactory, func(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
@@ -389,6 +389,12 @@ func WithIdentity(serverFactory *server.Factory, fn WithFunc1[model.Identity]) e
 					return derp.Wrap(err, location, "Loading signed-in user")
 				}
 
+				// RULE: Only an address the User proved through a mailed link may bind an Identity, because
+				// any member can type a paying guest's address into their settings (BUG-006025)
+				if !user.HasVerifiedEmail() {
+					return ctx.Redirect(http.StatusSeeOther, verifyEmailURL(user.Username))
+				}
+
 				// Load/Create an Identity for the signed-in User
 				identityService := factory.Identity()
 				identity, err := identityService.LoadOrCreate(session, user.DisplayName, model.IdentifierTypeEmail, user.EmailAddress)
@@ -443,7 +449,7 @@ func WithMerchantAccount(serverFactory *server.Factory, fn WithFunc1[model.Merch
 // WithMerchantAccountJWT handles boilerplate code for requests that name their Product inside a signed JWT
 func WithMerchantAccountJWT(serverFactory *server.Factory, fn WithFunc2[model.MerchantAccount, model.Product]) echo.HandlerFunc {
 
-	const location = "handler.WithProductJWT"
+	const location = "handler.WithMerchantAccountJWT"
 
 	return WithFactory(serverFactory, func(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
@@ -859,7 +865,7 @@ func canonicalProfileURL(username string, action string, rawQuery string) string
 // and validates that the Stream is a profile post of the User
 func WithOAuthUserStream(serverFactory *server.Factory, fn WithFunc3[model.OAuthUserToken, model.User, model.Stream]) echo.HandlerFunc {
 
-	const location = "handler.WithUser"
+	const location = "handler.WithOAuthUserStream"
 
 	return WithOAuthUser(serverFactory, func(ctx *steranko.Context, factory *service.Factory, session data.Session, oauthUserToken *model.OAuthUserToken, user *model.User) error {
 

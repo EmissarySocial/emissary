@@ -8,6 +8,7 @@ import (
 	"time"
 
 	querysync "github.com/EmissarySocial/emissary/queries/sync"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
@@ -78,32 +79,18 @@ func newSaveTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: The write runs in a transaction, which a standalone server refuses
+	mongotest.RequireReplicaSet(t, saveTestConnection)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	client, err := mongo.Connect(ctx, options.Client().ApplyURI(saveTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + saveTestConnection)
-	}
+	require.NoError(t, err)
 
 	t.Cleanup(func() {
 		_ = client.Disconnect(context.Background())
 	})
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("Skipping: no MongoDB at " + saveTestConnection)
-	}
-
-	// RULE: The write runs in a transaction, which a standalone server refuses
-	var hello bson.M
-	if err := client.Database("admin").RunCommand(ctx, bson.M{"hello": 1}).Decode(&hello); err != nil || hello["setName"] == nil {
-		t.Skip("Skipping: MongoDB at " + saveTestConnection + " is not a replica set")
-	}
 
 	// A per-test database name keeps parallel runs (and the real cache) well clear of this
 	database := client.Database("ascache_test_" + primitive.NewObjectID().Hex())

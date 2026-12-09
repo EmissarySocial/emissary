@@ -63,6 +63,79 @@ func TestSteranko_PlaintextFallback(t *testing.T) {
 	require.True(t, rehash, "plaintext matches must be flagged for upgrade")
 }
 
+// TestSteranko_StoredHashIsNotAPassword pins that a User's stored hash, typed in as the password,
+// never matches through the real wiring, while the password itself still does (BUG-006026).
+func TestSteranko_StoredHashIsNotAPassword(t *testing.T) {
+
+	factory := Factory{}
+	steranko := factory.Steranko(nil)
+
+	// check stores one password, then types its hash in as the password
+	check := func(name string, password string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+
+			user := model.NewUser()
+			require.Nil(t, steranko.SetPassword(&user, password))
+
+			ok, rehash := steranko.ComparePassword(user.Password, user.Password)
+			require.False(t, ok, "the stored hash must not work as the password")
+			require.False(t, rehash)
+
+			ok, rehash = steranko.ComparePassword(password, user.Password)
+			require.True(t, ok, "the password itself must still work")
+			require.False(t, rehash)
+		})
+	}
+
+	check("ordinary", "TestPass123!")
+	check("looks like a hash", "$2a$12$")
+	check("72 bytes", strings.Repeat("a", 72))
+}
+
+// TestSteranko_StoredHashAtAnotherCostIsNotAPassword pins that a hash stored before a cost change
+// is still refused when typed in as the password, even though its real password is flagged for re-hashing.
+func TestSteranko_StoredHashAtAnotherCostIsNotAPassword(t *testing.T) {
+
+	factory := Factory{}
+	steranko := factory.Steranko(nil)
+
+	stored, err := bcrypt.GenerateFromPassword([]byte("TestPass123!"), bcrypt.MinCost)
+	require.Nil(t, err)
+
+	ok, _ := steranko.ComparePassword(string(stored), string(stored))
+	require.False(t, ok, "the stored hash must not work as the password")
+
+	ok, rehash := steranko.ComparePassword("TestPass123!", string(stored))
+	require.True(t, ok)
+	require.True(t, rehash, "a hash at another cost must be flagged for re-hashing at cost 12")
+}
+
+// TestSteranko_EmptyPasswordNeverMatches pins that an empty password matches nothing, whether the
+// User has no stored password, or a stored hash of the empty string.
+func TestSteranko_EmptyPasswordNeverMatches(t *testing.T) {
+
+	factory := Factory{}
+	steranko := factory.Steranko(nil)
+
+	blank, err := bcrypt.GenerateFromPassword([]byte(""), bcrypt.MinCost)
+	require.Nil(t, err)
+
+	// check confirms that one stored value refuses an empty password
+	check := func(name string, stored string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			ok, rehash := steranko.ComparePassword("", stored)
+			require.False(t, ok)
+			require.False(t, rehash)
+		})
+	}
+
+	check("nothing stored", "")
+	check("bcrypt of the empty string", string(blank))
+	check("legacy plaintext", "legacy-password")
+}
+
 /******************************************
  * Lifecycle
  *

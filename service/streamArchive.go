@@ -208,7 +208,7 @@ func (service *StreamArchive) Delete(streamID primitive.ObjectID, token string) 
 // The options say how many levels to traverse, and how to map attachment metadata.
 func (service *StreamArchive) writeToZip(session data.Session, zipWriter *zip.Writer, parent *model.Stream, stream *model.Stream, prefix string, options StreamArchiveOptions) error {
 
-	const location = "service.StreamArchive.ExportZip"
+	const location = "service.StreamArchive.writeToZip"
 
 	// Determine the filename of the root item
 	filename := list.ByDot(prefix)

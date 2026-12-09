@@ -15,8 +15,11 @@ import (
 // blockedHostsMaxAge is how long one server trusts its copy of the blocked hosts before reloading it
 const blockedHostsMaxAge = time.Minute
 
-// blockedHostsTimeout bounds the database calls that a request waits for on behalf of Floodgate
+// blockedHostsTimeout bounds each database call made on behalf of Floodgate
 const blockedHostsTimeout = 5 * time.Second
+
+// blockedHostsLoader reads the hosts that Floodgate has blocked from the common database
+type blockedHostsLoader func(context.Context) (floodgate.Blocklist, error)
 
 // blockedHostCache is one server's short-lived copy of the hosts that Floodgate has blocked.
 // It only saves database reads: the records in the common database are what every server obeys.
@@ -24,6 +27,7 @@ type blockedHostCache struct {
 	mutex   sync.Mutex
 	hosts   floodgate.Blocklist
 	expires time.Time
+	reloads sync.WaitGroup // the background reloads that have not finished yet
 }
 
 // Floodgate returns the circuit breaker for outbound deliveries, which every domain on this server shares
@@ -65,55 +69,59 @@ func (factory *factoryCore) ReviveHost(actorURL string) {
 }
 
 // isBlockedHost returns TRUE if this server's copy of the blocked hosts includes the host,
-// reloading the copy when it is older than blockedHostsMaxAge
+// and starts a reload in the background when the copy is older than blockedHostsMaxAge
 func (factory *factoryCore) isBlockedHost(host string) bool {
-
-	const location = "server.factoryCore.isBlockedHost"
-
-	isBlocked, err := factory.blockedHosts.contains(host, factory.Floodgate().Blocked)
-
-	if err != nil {
-		derp.Report(derp.Wrap(err, location, "Loading blocked hosts"))
-	}
-
-	return isBlocked
+	return factory.blockedHosts.contains(host, factory.Floodgate().Blocked)
 }
 
-// contains returns TRUE if the copy includes the host. The one caller that finds the copy expired
-// reloads it, and a failed reload returns its error with the answer from the old copy.
-func (cache *blockedHostCache) contains(host string, load func(context.Context) (floodgate.Blocklist, error)) (bool, error) {
+// contains returns TRUE if the current copy includes the host. The one caller that finds the
+// copy expired starts a reload in the background, and no caller waits for it.
+func (cache *blockedHostCache) contains(host string, load blockedHostsLoader) bool {
 
-	// RULE: Push the expiry forward before unlocking. That lets one caller reload while the rest
-	// answer from the old copy, and a failed reload is not tried again for a full interval.
 	cache.mutex.Lock()
-	isBlocked := cache.hosts.Contains(host)
-	mustReload := !time.Now().Before(cache.expires)
+	defer cache.mutex.Unlock()
 
-	if mustReload {
+	// RULE: Push the expiry forward before the reload starts. That makes this caller the only one
+	// to reload, and a failed reload is not tried again for a full interval (BUG-381).
+	if !time.Now().Before(cache.expires) {
 		cache.expires = time.Now().Add(blockedHostsMaxAge)
+		cache.reloads.Go(func() { cache.reload(load) })
 	}
 
-	cache.mutex.Unlock()
+	// RULE: Read the map under the mutex, because remove deletes from it in place (BUG-411)
+	return cache.hosts.Contains(host)
+}
 
-	if !mustReload {
-		return isBlocked, nil
-	}
+// reload replaces the copy with the hosts in the common database,
+// and keeps the old copy when the read fails
+func (cache *blockedHostCache) reload(load blockedHostsLoader) {
 
-	// RULE: The database is read with the mutex unlocked, so no other request waits on it (BUG-381)
+	const location = "server.blockedHostCache.reload"
+
+	// RULE: No request sits under this goroutine, so an unrecovered panic would end the process
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			derp.Report(derp.Internal(location, "Recovered from panic", recovered))
+		}
+	}()
+
+	// Read the blocked hosts with the mutex unlocked
 	ctx, cancel := context.WithTimeout(context.Background(), blockedHostsTimeout)
 	defer cancel()
 
 	hosts, err := load(ctx)
 
 	if err != nil {
-		return isBlocked, err
+		derp.Report(derp.Wrap(err, location, "Loading blocked hosts"))
+		return
 	}
 
+	// Replace the copy
 	cache.mutex.Lock()
 	cache.hosts = hosts
 	cache.mutex.Unlock()
 
-	return hosts.Contains(host), nil
+	// Another one bites the dust
 }
 
 // remove takes one host out of the copy and leaves its expiry alone

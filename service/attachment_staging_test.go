@@ -111,9 +111,10 @@ func TestAttachment_PurgeStaged(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, count)
 
-	// The two old staged files are gone, record and file
+	// The two old staged records are gone, and the file goes when the queued task runs
 	require.False(t, fixture.exists(t, old))
 	require.False(t, fixture.exists(t, oldElsewhere))
+	require.NoError(t, fixture.service.DeleteFiles(fixture.session, old))
 
 	stored, err := afero.Exists(originals, old.Hex())
 	require.NoError(t, err)

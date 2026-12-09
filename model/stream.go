@@ -124,6 +124,19 @@ func (stream Stream) Name() string {
 	return stream.Label
 }
 
+// ContentWarning returns the warning that a Note is hidden behind, or "" for other kinds of Stream.
+// A Note keeps its warning in Label, which other kinds of Stream use as their title.
+func (stream Stream) ContentWarning() string {
+
+	// Mastodon apps store their spoiler text in Label, and only ever create Notes.
+	// TODO(BUG-08): give Stream a ContentWarning field of its own, and move Notes' Label into it
+	if stream.SocialRole != vocab.ObjectTypeNote {
+		return ""
+	}
+
+	return stream.Label
+}
+
 // Permalink returns the canonical URL of this Stream
 func (stream Stream) Permalink() string {
 	return stream.URL
@@ -565,8 +578,8 @@ func (stream Stream) Toot(host string) object.Status {
 		Account:     stream.AttributedTo.Toot(host),
 		Content:     stream.Content.HTML,
 		Visibility:  "public",
-		SpoilerText: stream.Label,
-		Sensitive:   stream.Label != "",
+		SpoilerText: stream.ContentWarning(),
+		Sensitive:   stream.ContentWarning() != "",
 		URL:         stream.URL,
 		InReplyToID: stream.InReplyTo,
 		Pinned:      stream.IsFeatured,

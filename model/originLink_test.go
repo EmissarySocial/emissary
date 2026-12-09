@@ -34,7 +34,7 @@ func TestOriginLink_Hashtag(t *testing.T) {
 	origin.Label = "#Cats"
 
 	s := schema.New(OriginLinkSchema())
-	_, err := s.Validate(&origin)
+	err := s.Validate(&origin)
 	require.NoError(t, err)
 	require.Equal(t, "hash", origin.Icon())
 }

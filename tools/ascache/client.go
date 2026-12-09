@@ -108,6 +108,9 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 
 	defer cancel()
 
+	// Remember whether the cache already holds a copy, even one too old to serve
+	seenBefore := false
+
 	// There are multiple reasons we might try the cache (minAge or isReadAllowed)
 	if config.tryCache() {
 
@@ -115,6 +118,8 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 		value := NewValue()
 
 		if err := client.loadByURL(session, url, &value); err == nil {
+
+			seenBefore = true
 
 			// RULE: The cooldown answers only for a caller that has opted OUT of the TTL. For a normal
 			// read the TTL is the authority -- a cooldown that outranked it would silently extend every
@@ -196,6 +201,12 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 		}
 
 		client.countRelatedDocuments(result)
+	}
+
+	// RULE: The stamp goes on a copy of the header, so it is never stored.  A caller reads it
+	// to tell a refetched document from one that is new to this server (BUG-183).
+	if seenBefore {
+		stampSeenBefore(&result)
 	}
 
 	// Return the result (streams.Document) to the caller

@@ -139,22 +139,22 @@ func (collection *fakeCollection) HardDelete(criteria exp.Expression) error {
 
 // Delete removes a Value outright.  The cache's soft-delete path is not under test.
 func (collection *fakeCollection) Delete(object data.Object, note string) error {
-	return derp.NotImplemented("ascache.fakeCollection.Delete", "Not needed by these tests")
+	return derp.NotImplemented("ascache.fakeCollection.Delete", "Delete is not needed by these tests")
 }
 
 // Count satisfies data.Collection.  Unused by the cache read/write path.
 func (collection *fakeCollection) Count(criteria exp.Expression, options ...option.Option) (int64, error) {
-	return 0, derp.NotImplemented("ascache.fakeCollection.Count", "Not needed by these tests")
+	return 0, derp.NotImplemented("ascache.fakeCollection.Count", "Count is not needed by these tests")
 }
 
 // Query satisfies data.Collection.  Unused by the cache read/write path.
 func (collection *fakeCollection) Query(target any, criteria exp.Expression, options ...option.Option) error {
-	return derp.NotImplemented("ascache.fakeCollection.Query", "Not needed by these tests")
+	return derp.NotImplemented("ascache.fakeCollection.Query", "Query is not needed by these tests")
 }
 
 // Iterator satisfies data.Collection.  Unused by the cache read/write path.
 func (collection *fakeCollection) Iterator(criteria exp.Expression, options ...option.Option) (data.Iterator, error) {
-	return nil, derp.NotImplemented("ascache.fakeCollection.Iterator", "Not needed by these tests")
+	return nil, derp.NotImplemented("ascache.fakeCollection.Iterator", "Iterator is not needed by these tests")
 }
 
 // contextErr reports whether this collection's context has expired or been cancelled.

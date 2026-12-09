@@ -81,7 +81,7 @@ func newOutboxSyncTestOn(t *testing.T, database *mongo.Database) outboxSyncTest 
 	service.domainService = &Domain{}
 	service.draftService = &StreamDraft{}
 	service.locatorService = locator
-	service.outboxService = &Outbox{userService: &User{keyService: &EncryptionKey{}}, outbox2Service: outbox2}
+	service.outboxService = &Outbox{userService: &User{keyService: &EncryptionKey{masterKey: ed25519TestMasterKey}}, outbox2Service: outbox2}
 	service.outbox2Service = outbox2
 	service.searchResultService = &SearchResult{}
 	service.streamSourceService = &StreamSource{}

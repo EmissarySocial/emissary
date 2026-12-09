@@ -46,10 +46,8 @@ func describeMemberError(err error, location string, message string) error {
 		return derp.BadGateway(location, message)
 	}
 
-	// RULE: the status code is the whole point here, and `describeError` would erase it.
-	// `requeue` reads it to tell a rate limit (retry) from a bad request (give up), and
-	// `mailchimp_reportMemberError` reads 401/403 to tell a revoked key from a blip.
-	// The failed transaction is deliberately left out: it carries an Authorization header,
-	// and nobody who reads this path would benefit from the detail.
+	// RULE: keep the status code, which `requeue` and `mailchimp_reportMemberError` read, and
+	// drop the failed transaction: its URL contains the SubscriberHash, and its response body
+	// can quote the member's email address. The README has the details.
 	return derp.Internal(location, message, derp.WithCode(statusCode))
 }

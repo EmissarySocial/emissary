@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/rosetta/translate"
 	"github.com/hjson/hjson-go/v4"
 	"github.com/stretchr/testify/require"
 )
@@ -137,4 +138,44 @@ func executeNamed(t *testing.T, template *Template, name string) string {
 	var buffer strings.Builder
 	require.Nil(t, template.HTMLTemplate.ExecuteTemplate(&buffer, name, nil))
 	return buffer.String()
+}
+
+// TestTemplate_Inherit_SocialRules_SiblingsDoNotShare confirms that two children of one parent
+// each keep their own rules, when the parent's list has room to grow in place
+func TestTemplate_Inherit_SocialRules_SiblingsDoNotShare(t *testing.T) {
+
+	// A parent that has itself inherited rules can hold spare capacity
+	parent := NewTemplate("parent", nil)
+	parent.SocialRules = make(translate.Pipeline, 1, 8)
+	parent.SocialRules[0] = testSocialRule(t, "parent")
+
+	first := NewTemplate("first", nil)
+	first.SocialRules = translate.Pipeline{testSocialRule(t, "first")}
+
+	second := NewTemplate("second", nil)
+	second.SocialRules = translate.Pipeline{testSocialRule(t, "second")}
+
+	first.Inherit(&parent)
+	second.Inherit(&parent)
+
+	require.Equal(t, []any{"parent", "first"}, testRuleTargets(first.SocialRules))
+	require.Equal(t, []any{"parent", "second"}, testRuleTargets(second.SocialRules))
+	require.Equal(t, []any{"parent"}, testRuleTargets(parent.SocialRules))
+}
+
+// testSocialRule returns a social rule that copies "label" into the named target
+func testSocialRule(t *testing.T, target string) translate.Rule {
+	t.Helper()
+	pipeline, err := translate.NewFromMap(map[string]any{"path": "label", "target": target})
+	require.NoError(t, err)
+	return pipeline[0]
+}
+
+// testRuleTargets returns the target of each rule, in order
+func testRuleTargets(pipeline translate.Pipeline) []any {
+	result := make([]any, 0, len(pipeline))
+	for _, rule := range pipeline.MarshalSliceOfMap() {
+		result = append(result, rule["target"])
+	}
+	return result
 }

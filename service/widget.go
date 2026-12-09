@@ -33,7 +33,7 @@ func NewWidget(funcMap template.FuncMap) Widget {
 // Add loads a widget definition from a filesystem, and adds it to the in-memory library.
 func (service *Widget) Add(widgetID string, filesystem fs.FS, definition []byte) error {
 
-	const location = "service.widget.Add"
+	const location = "service.Widget.Add"
 
 	log.Debug().Msg("Widget Service: adding widget: " + widgetID)
 

@@ -15,6 +15,7 @@ type RequirePassword struct {
 	Submit      string
 	SubmitClass string
 	Cancel      string
+	Method      string
 }
 
 // NewRequirePassword returns a fully populated RequirePassword object
@@ -23,7 +24,7 @@ func NewRequirePassword(stepInfo mapof.Any, funcMap template.FuncMap) (RequirePa
 	const location = "model.step.NewRequirePassword"
 
 	// Validate the step configuration
-	if _, err := schema.New(StepRequirePasswordSchema()).Validate(stepInfo); err != nil {
+	if err := schema.New(StepRequirePasswordSchema()).Validate(stepInfo); err != nil {
 		return RequirePassword{}, derp.Wrap(err, location, "Invalid step configuration", stepInfo)
 	}
 
@@ -41,12 +42,19 @@ func NewRequirePassword(stepInfo mapof.Any, funcMap template.FuncMap) (RequirePa
 		return RequirePassword{}, derp.Wrap(err, location, "Invalid 'message' template", stepInfo)
 	}
 
+	method, err := parseMethod(stepInfo, "both")
+
+	if err != nil {
+		return RequirePassword{}, derp.Wrap(err, location, "Invalid 'method'", stepInfo)
+	}
+
 	return RequirePassword{
 		Title:       titleTemplate,
 		Message:     messageTemplate,
 		Submit:      first(stepInfo.GetString("submit"), "Confirm"),
 		SubmitClass: first(stepInfo.GetString("submitClass"), "warning"),
 		Cancel:      first(stepInfo.GetString("cancel"), "Cancel"),
+		Method:      method,
 	}, nil
 }
 
@@ -79,6 +87,7 @@ func StepRequirePasswordSchema() schema.Element {
 			"message": schema.String{MaxLength: 256, Format: "html"},
 			"submit":  schema.String{MaxLength: 32, Format: "text"},
 			"cancel":  schema.String{MaxLength: 32, Format: "text"},
+			"method":  schema.String{Enum: []string{"get", "post", "both"}, Default: "both"},
 		},
 	}
 }

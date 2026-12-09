@@ -27,7 +27,7 @@ func (step StepWithResponse) Post(builder Builder, buffer io.Writer) PipelineBeh
 // execute performs this step's work for either a GET or a POST
 func (step StepWithResponse) execute(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepWithResponse.doStep"
+	const location = "build.StepWithResponse.execute"
 
 	// RULE: User MUST be authenticated to use this step
 	if !builder.IsAuthenticated() {
@@ -67,7 +67,7 @@ func (step StepWithResponse) execute(builder Builder, buffer io.Writer, actionMe
 
 	// Execute the POST build pipeline on the child
 	result := Pipeline(step.SubSteps).Execute(factory, subBuilder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for child")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for child")
 
 	return UseResult(result)
 }

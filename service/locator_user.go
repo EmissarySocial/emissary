@@ -15,7 +15,7 @@ func (service *Locator) UserURL(userID primitive.ObjectID) string {
 // ParseUser parses the userID from the specified URL
 func (service *Locator) ParseUser(url string) (primitive.ObjectID, error) {
 
-	const location = "locator.ParseUser"
+	const location = "Locator.ParseUser"
 
 	// Verify that the URL looks correct
 	if !strings.HasPrefix(url, service.host+"/@") {

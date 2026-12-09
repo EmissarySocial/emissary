@@ -198,7 +198,7 @@ func TestFollowWidget_ClassFormatBoundsTheAttribute(t *testing.T) {
 	}
 
 	for _, class := range rejected {
-		_, err := widget.Schema.Validate(mapof.Any{"class": class})
+		err := widget.Schema.Validate(mapof.Any{"class": class})
 		require.Error(t, err, "class %q must be rejected by the schema", class)
 	}
 
@@ -211,7 +211,7 @@ func TestFollowWidget_ClassFormatBoundsTheAttribute(t *testing.T) {
 	}
 
 	for _, class := range accepted {
-		_, err := widget.Schema.Validate(mapof.Any{"class": class})
+		err := widget.Schema.Validate(mapof.Any{"class": class})
 		require.NoError(t, err, "class %q must be accepted by the schema", class)
 	}
 }
@@ -389,11 +389,11 @@ func TestFollowWidget_UsernameFormatGuardsTheURL(t *testing.T) {
 
 	for _, username := range tests {
 		value := mapof.Any{"username": username}
-		_, err := widget.Schema.Validate(value)
+		err := widget.Schema.Validate(value)
 		require.Error(t, err, "username %q must be rejected by the schema", username)
 	}
 
 	// ...and an ordinary username still passes
-	_, err := widget.Schema.Validate(mapof.Any{"username": "ben_pate99", "label": "Follow Me"})
+	err := widget.Schema.Validate(mapof.Any{"username": "ben_pate99", "label": "Follow Me"})
 	require.NoError(t, err)
 }

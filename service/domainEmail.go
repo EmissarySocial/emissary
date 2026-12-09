@@ -141,7 +141,7 @@ func (service *DomainEmail) SendWelcome(session data.Session, txn model.Registra
 			"Token":    token,
 		},
 	); err != nil {
-		return derp.Wrap(err, location, "Sending welcome email to user", txn.EmailAddress)
+		return derp.Wrap(err, location, "Sending welcome email to user", "username: "+txn.Username)
 	}
 
 	// Woot!
@@ -169,6 +169,30 @@ func (service *DomainEmail) SendPasswordReset(user *model.User) error {
 		},
 	); err != nil {
 		return derp.Wrap(err, location, "Sending password reset email to user", user.Username)
+	}
+
+	return nil
+}
+
+// SendVerifyEmail mails the User a link that proves they own their current email address
+func (service *DomainEmail) SendVerifyEmail(user *model.User, token string) error {
+
+	const location = "service.DomainEmail.SendVerifyEmail"
+
+	// RULE: The body names the Username AND the address, because several Users may share one
+	// address, and the mailbox owner must see which account is asking (BUG-006025)
+	if err := service.sendModel(
+		"user-verify-email",
+		"User",
+		mapof.Any{
+			"UserID":   user.UserID.Hex(),
+			"Username": user.Username,
+			"Name":     user.DisplayName,
+			"Email":    user.EmailAddress,
+			"Token":    token,
+		},
+	); err != nil {
+		return derp.Wrap(err, location, "Sending verify-email to user", user.UserID)
 	}
 
 	return nil
@@ -241,7 +265,7 @@ func (service *DomainEmail) SendGuestCode(identifier string, token string) error
 			"Token": token,
 		},
 	); err != nil {
-		return derp.Wrap(err, location, "Sending guest code to: "+identifier)
+		return derp.Wrap(err, location, "Sending guest code")
 	}
 
 	// Woot!

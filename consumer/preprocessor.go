@@ -86,6 +86,10 @@ func PreProcessor(task *queue.Task) error {
 	case "ReceiveActivityPub-Add":
 		task.Priority = 64
 
+	// A boost or like whose post could not be loaded on delivery. Signed, so it waits in storage.
+	case service.TaskReceiveReaction:
+		task.Priority = 64
+
 	case "RepairStripeConnect", "ReconcileStripeSubscriptions":
 		task.Priority = 64
 
@@ -102,6 +106,10 @@ func PreProcessor(task *queue.Task) error {
 	case service.StreamFillFingerprintsTaskName:
 		task.Priority = 256
 
+	// Another one-time repair, which finds nothing to do once it has run
+	case service.EncryptionKeyUpgradeTaskName:
+		task.Priority = 256
+
 	case "Outbox:SendToAllRecipients":
 		task.Priority = 256
 
@@ -116,6 +124,11 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 256
 
 	// (512) System Tasks that should happen mostly on time
+	// Nothing serves a deleted Attachment's files, so removing them can wait.  The priority also
+	// keeps the task in the database, where a restart cannot lose it.
+	case service.TaskDeleteAttachmentFiles:
+		task.Priority = 512
+
 	case "DeleteStream":
 		task.Priority = 512
 
@@ -144,6 +157,11 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 512
 
 	case "ReceiveActivityPub-Delete":
+		task.Priority = 512
+
+	// A relay sends every post it carries, and nobody is waiting on any one of them, so they
+	// run behind deliveries.  The priority also keeps each one in the database.
+	case service.TaskReceiveSharedInbox:
 		task.Priority = 512
 
 	// 1024: Daily/Hourly Tasks that can happen whenever it's convenient

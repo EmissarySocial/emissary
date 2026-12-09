@@ -1092,6 +1092,7 @@ Interposes a password-confirmation dialog before a sensitive action. The `title`
 | submit | Label on the confirm button. Defaults to `Confirm`. Max 32 characters |
 | submitClass | CSS class on the confirm button. Defaults to `warning` |
 | cancel | Label on the cancel button. Defaults to `Cancel`. Max 32 characters |
+| method | `get`, `post`, or `both`. Defaults to `both`. With `post`, the step draws no dialog and checks the `confirm_password` field that the form before it posted |
 
 <br>
 
@@ -1105,6 +1106,8 @@ Interposes a password-confirmation dialog before a sensitive action. The `title`
 	submit: "Verify"
 }
 ```
+
+A form that asks for the password itself puts `require-password` after its `edit` step with `method: "post"`, and gives the form a `{type:"password", path:"confirm_password"}` field; the step then runs only on the POST, and halts it when the password is wrong.
 
 ---
 
@@ -1613,6 +1616,8 @@ Re-ranks a set of records from a form POST containing a `keys` array of ObjectID
 
 With `direction: "asc"`, the posted records are numbered 1, 2, 3, and so on. With `direction: "desc"`, they are numbered down from the highest rank among them, so the first record keeps the top rank. That lets a list shown highest-rank-first post only its loaded pages, as an infinite scroll does, without moving the records below them.
 
+The step sorts only records that belong to the page it runs on. On a Stream it sorts that Stream's children, on the admin navigation page it sorts the top-level Streams, and for Folders it sorts the signed-in User's own. A posted key outside that set halts the step with a 404 before anything is saved, and any other model is refused.
+
 **Attributes**
 
 | Attribute | Description |
@@ -1678,6 +1683,8 @@ Seeds a Domain that has no Groups with the Groups its Theme declares in `startup
 Seeds an empty Domain with every Stream its Theme declares in `startupStreams`, on `POST`, then sets the Domain's three start pages from the Theme's `startupDefaultPages`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin`. A Domain that already has Streams is left as it is: no Stream is created, and no start page is changed.
 
 An entry with `parentToken` is created as a sub-page of the entry with that token, which must come before it in the list and whose Template role must be in the sub-page's `containedBy`. Every other entry is created at the top level.
+
+An entry starts in its Template's `default` State with no sharing, so an article it creates is a draft that only an owner can open. To make the page public, name its State with `stateId` and the role that anonymous visitors hold with `anonymous`, which takes one role or a list: `{templateId:"article-editorjs", token:"home", label:"Home", stateId:"published", anonymous:"viewer"}`. `anonymous` grants whatever role it names, so `anonymous:"editor"` makes the page publicly editable. A `stateId` or an `anonymous` role that the Template does not define, including a built-in role such as `owner`, fails the step.
 
 A start page is stored only when it is a path on this website, such as `/home`. A page the Theme leaves out keeps the Domain's own value.
 

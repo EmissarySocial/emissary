@@ -12,6 +12,17 @@ const FollowingMethodActivityPub = "ACTIVITYPUB"
 const FollowingMethodPoll = "POLL"
 
 /******************************************
+ * Following Poll Intervals
+ ******************************************/
+
+// FollowingPollHoursActivityPub is the number of hours between polls of an ActivityPub
+// Following (30 days).  Its posts arrive through the inbox, so the poll is only a backstop.
+const FollowingPollHoursActivityPub = 24 * 30
+
+// FollowingPollHoursPoll is the number of hours between polls of a Following that must be polled
+const FollowingPollHoursPoll = 24
+
+/******************************************
  * Following Statuses
  ******************************************/
 
@@ -36,6 +47,10 @@ const FollowingStatusFailure = "FAILURE"
 // FollowingStatusBlocked represents a following whose actor the user has blocked (R8).  It has
 // sent its Undo/Follow and is never polled; only an explicit re-follow resumes it.
 const FollowingStatusBlocked = "BLOCKED"
+
+// FollowingStatusDoResume is a request, not a resting state: a form writes it to ask that a
+// Following be connected again, and saving the record replaces it with the result
+const FollowingStatusDoResume = "DO-RESUME"
 
 // FollowingStatusPaused represents a following that has failed for so long (30+ days without a
 // successful retrieval, and at least 5 consecutive failures) that polling has backed off to

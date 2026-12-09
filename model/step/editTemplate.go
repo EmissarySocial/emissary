@@ -14,7 +14,7 @@ type EditTemplate struct {
 // NewEditTemplate returns a fully initialized EditTemplate step, or an error if its configuration is invalid
 func NewEditTemplate(stepInfo mapof.Any) (EditTemplate, error) {
 
-	const location = "model.step.EditTemplate.NewEditTemplate"
+	const location = "model.step.NewEditTemplate"
 
 	result := EditTemplate{
 		Title: stepInfo.GetString("title"),

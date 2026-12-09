@@ -97,7 +97,7 @@ func TestOutbox2_QueryByParentAndDate(t *testing.T) {
 	test.save(t, model.ActorTypeUser, userID, 150, anonymous, func(item *model.OutboxItem) { item.DeleteDate = 999 })
 
 	query := func(permissions model.Permissions, maxDate int64, maxRows int) []primitive.ObjectID {
-		result, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, permissions, maxDate, maxRows)
+		result, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, permissions, "", maxDate, maxRows)
 		require.NoError(t, err)
 		return activityIDs(result)
 	}
@@ -137,7 +137,7 @@ func TestOutbox2_CountByParent(t *testing.T) {
 	test.save(t, model.ActorTypeStream, userID, 600, anonymous, nil)
 
 	count := func(permissions model.Permissions) int64 {
-		result, err := test.service.CountByParent(test.session, model.ActorTypeUser, userID, permissions)
+		result, err := test.service.CountByParent(test.session, model.ActorTypeUser, userID, permissions, "")
 		require.NoError(t, err)
 		return result
 	}
@@ -160,7 +160,7 @@ func TestOutbox2_PagingSummary(t *testing.T) {
 	members := model.Permissions{model.MagicGroupIDAnonymous, groupID}
 
 	summary := func(permissions model.Permissions, pageSize int) (int64, int64) {
-		totalItems, lastPageDate, err := test.service.PagingSummary(test.session, model.ActorTypeUser, userID, permissions, pageSize)
+		totalItems, lastPageDate, err := test.service.PagingSummary(test.session, model.ActorTypeUser, userID, permissions, "", pageSize)
 		require.NoError(t, err)
 		return totalItems, lastPageDate
 	}
@@ -196,7 +196,7 @@ func TestOutbox2_PagingSummary(t *testing.T) {
 	walk := func(permissions model.Permissions, pageSize int) int64 {
 
 		for cursor := int64(math.MaxInt64); ; {
-			page, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, permissions, cursor, pageSize)
+			page, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, permissions, "", cursor, pageSize)
 			require.NoError(t, err)
 
 			if len(page) < pageSize {
@@ -206,7 +206,7 @@ func TestOutbox2_PagingSummary(t *testing.T) {
 			next := page[len(page)-1].CreateDate
 
 			// A full last page links to an empty one, which is not the last page
-			following, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, permissions, next, pageSize)
+			following, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, permissions, "", next, pageSize)
 			require.NoError(t, err)
 
 			if len(following) == 0 {
@@ -231,10 +231,95 @@ func TestOutbox2_PagingSummary(t *testing.T) {
 
 	// RULE: a page must hold at least one item
 	for _, pageSize := range []int{0, -1} {
-		_, _, err := test.service.PagingSummary(test.session, model.ActorTypeUser, userID, anonymous, pageSize)
+		_, _, err := test.service.PagingSummary(test.session, model.ActorTypeUser, userID, anonymous, "", pageSize)
 		require.Error(t, err)
-		require.True(t, derp.IsInternalServerError(err))
+		require.True(t, derp.IsInternal(err))
 	}
+}
+
+// TestOutbox2_VisibleToSigner verifies that a signing actor lists what it published and what names it as a
+// recipient, that the count and last-page cursor agree with the pages, and that no other caller gains anything
+func TestOutbox2_VisibleToSigner(t *testing.T) {
+
+	test := newOutbox2QueryTest(t)
+
+	userID := primitive.NewObjectID()
+	anonymous := model.NewAnonymousPermissions()
+	author := "https://example.test/@" + userID.Hex()
+	alice := "https://remote.test/@alice"
+	bob := "https://remote.test/@bob"
+	followers := author + "/pub/followers"
+
+	// addressed returns a mutation that gives an item its actor and its recipients, as Publish records them
+	addressed := func(recipients ...string) func(*model.OutboxItem) {
+		return func(item *model.OutboxItem) {
+			item.Activity = mapof.Any{vocab.PropertyActor: author, vocab.PropertyTo: recipients}
+			item.Recipients = recipients
+		}
+	}
+
+	public := test.save(t, model.ActorTypeUser, userID, 100, anonymous, addressed(vocab.NamespaceActivityStreamsPublic))
+	toAlice := test.save(t, model.ActorTypeUser, userID, 200, model.NewPermissions(), addressed(alice))
+	toBoth := test.save(t, model.ActorTypeUser, userID, 300, model.NewPermissions(), addressed(alice, bob))
+	toFollowers := test.save(t, model.ActorTypeUser, userID, 400, model.NewPermissions(), addressed(followers))
+
+	// Rows that no signer may gain: another actor's outbox, a Stream with the same ID, and a deleted row
+	test.save(t, model.ActorTypeUser, primitive.NewObjectID(), 150, model.NewPermissions(), addressed(alice))
+	test.save(t, model.ActorTypeStream, userID, 150, model.NewPermissions(), addressed(alice))
+	test.save(t, model.ActorTypeUser, userID, 150, model.NewPermissions(), func(item *model.OutboxItem) {
+		addressed(alice)(item)
+		item.DeleteDate = 999
+	})
+
+	query := func(signerURL string) []primitive.ObjectID {
+		result, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, anonymous, signerURL, 1000, 60)
+		require.NoError(t, err)
+		return activityIDs(result)
+	}
+
+	expected := map[string][]primitive.ObjectID{
+		"":                              {public.ActivityID},
+		"https://remote.test/@stranger": {public.ActivityID},
+		bob:                             {toBoth.ActivityID, public.ActivityID},
+		alice:                           {toBoth.ActivityID, toAlice.ActivityID, public.ActivityID},
+		author:                          {toFollowers.ActivityID, toBoth.ActivityID, toAlice.ActivityID, public.ActivityID},
+
+		// RULE: Only an exact match counts. Signing as a collection's URL reads what names that
+		// collection, and a member of the collection does not.
+		followers: {toFollowers.ActivityID, public.ActivityID},
+	}
+
+	for signerURL, items := range expected {
+
+		// Every page a signer can walk holds exactly what it may read, newest first
+		require.Equal(t, items, query(signerURL), "signer: %q", signerURL)
+
+		// RULE: The collection lists exactly what the single-item route would serve to the same caller
+		for _, item := range []model.OutboxItem{public, toAlice, toBoth, toFollowers} {
+			require.Equal(t, slices.Contains(items, item.ActivityID), item.IsVisibleTo(anonymous, signerURL), "signer: %q", signerURL)
+		}
+
+		// RULE: The count matches the pages, so totalItems reveals nothing the pages withhold
+		count, err := test.service.CountByParent(test.session, model.ActorTypeUser, userID, anonymous, signerURL)
+		require.NoError(t, err)
+		require.Equal(t, int64(len(items)), count, "signer: %q", signerURL)
+
+		// The last page of single-item pages is the one that holds the oldest item
+		totalItems, lastPageDate, err := test.service.PagingSummary(test.session, model.ActorTypeUser, userID, anonymous, signerURL, 1)
+		require.NoError(t, err)
+		require.Equal(t, int64(len(items)), totalItems, "signer: %q", signerURL)
+
+		if len(items) > 1 {
+			lastPage, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, anonymous, signerURL, lastPageDate, 1)
+			require.NoError(t, err)
+			require.Equal(t, items[len(items)-1:], activityIDs(lastPage), "signer: %q", signerURL)
+		}
+	}
+
+	// RULE: A caller with no permissions sees nothing, whoever signed
+	result, err := test.service.QueryByParentAndDate(test.session, model.ActorTypeUser, userID, model.NewPermissions(), alice, 1000, 60)
+	require.NoError(t, err)
+	require.Empty(t, result)
 }
 
 // TestOutbox2_RangeByObjectID verifies that only the actor's own items for that object are returned
