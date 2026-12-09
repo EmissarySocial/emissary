@@ -30,7 +30,12 @@ func GetDomainAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 
 	// Load the attachment in order to verify that it is valid for this stream
 	attachmentService := factory.Attachment()
-	attachmentIDString := list.Dot(ctx.Param("attachmentId")).First()
+	attachmentIDString, err := attachmentToken(ctx, location)
+
+	if err != nil {
+		return err
+	}
+
 	attachmentID, err := primitive.ObjectIDFromHex(attachmentIDString)
 
 	if err != nil {
@@ -121,9 +126,14 @@ func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 
 	// Load the attachment in order to verify that it is valid for this stream
 	attachmentService := factory.Attachment()
-	attachmentToken := list.Dot(ctx.Param("attachmentId")).First()
+	token, err := attachmentToken(ctx, location)
+
+	if err != nil {
+		return err
+	}
+
 	attachment := model.NewEmptyAttachment()
-	if err := attachmentService.LoadByToken(session, model.AttachmentObjectTypeStream, stream.StreamID, attachmentToken, &attachment); err != nil {
+	if err := attachmentService.LoadByToken(session, model.AttachmentObjectTypeStream, stream.StreamID, token, &attachment); err != nil {
 		return derp.Wrap(err, location, "Loading attachment")
 	}
 
@@ -168,7 +178,12 @@ func GetUserAttachment(ctx *steranko.Context, factory *service.Factory, session 
 
 	// Load the attachment from the database
 	attachmentService := factory.Attachment()
-	token := list.Dot(ctx.Param("attachmentId")).First()
+	token, err := attachmentToken(ctx, location)
+
+	if err != nil {
+		return err
+	}
+
 	attachment := model.NewEmptyAttachment()
 
 	if err := attachmentService.LoadByToken(session, model.AttachmentObjectTypeUser, user.UserID, token, &attachment); err != nil {
@@ -187,6 +202,21 @@ func GetUserAttachment(ctx *steranko.Context, factory *service.Factory, session 
 
 	// Successfully delivered the Attachments
 	return nil
+}
+
+// attachmentToken returns the token before the first dot of the route's attachmentId parameter.
+// It refuses a parameter that contains a slash or a percent-escape (BUG-308).
+func attachmentToken(ctx *steranko.Context, location string) (string, error) {
+
+	param := ctx.Param("attachmentId")
+
+	// RULE: Echo routes on the raw path, so "%2F" stays inside the parameter
+	// while the decoded URL.Path splits there into a second filename.
+	if strings.ContainsAny(param, "/%") {
+		return "", derp.NotFound(location, "Invalid attachmentId")
+	}
+
+	return list.Dot(param).First(), nil
 }
 
 // setAttachmentHeaders writes the headers that tell a browser how to treat an Attachment.
