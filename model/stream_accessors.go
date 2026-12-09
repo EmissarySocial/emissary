@@ -168,7 +168,7 @@ func (stream *Stream) GetPointer(name string) (any, bool) {
 		return &stream.TemplateID, true
 
 	case "parentTemplateId":
-		return &stream.TemplateID, true
+		return &stream.ParentTemplateID, true
 
 	case "token":
 		return stream.Token.Pointer(), true

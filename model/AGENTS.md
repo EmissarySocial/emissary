@@ -113,6 +113,8 @@ A required field whose enum holds one value reads like something the schema hand
 
 A property declared in a schema is only as good as its accessors. rosetta skips a declared property that the getter cannot read, with no error, so a new property and its `GetStringOK`/`SetString` (or `GetPointer`) cases go in together. `SetString` must return TRUE for every write it makes; `streamWidgetId` once wrote the ID and returned FALSE, so `schema.Set` reported a failure that had actually succeeded. `TestStreamSchema_WidgetsAreNormalized` proves that a Stream's Normalize reaches every widget, and `TestStreamWidget_SetString` that every write is reported.
 
+**Two properties share a field only as a declared alias.** `Stream.GetPointer` once returned `&stream.TemplateID` for `parentTemplateId`, so a schema write of the parent's template replaced the Stream's own (BUG-262). The round-trip table in `TestStreamSchema` could not see it, because it writes and reads each property through the same pointer. `TestStream_GetPointerFieldsAreDistinct` fails when two `StreamSchema` properties return the same field. A deliberate alias, such as `name` for `label`, goes in that test's `aliases` map.
+
 ## `publishDateTime` must stay a lossless view of `PublishDate`
 
 It is a virtual string over `Stream.PublishDate` (Unix seconds), so a `datetime` widget can edit a publish date. It reads as RFC 3339 in UTC, which is the zone `longDate` and `shortDate` display in. It writes a posted time back as Unix seconds. An edit form posts the field back on every save, so three rules keep that round trip from moving the date:
