@@ -174,6 +174,30 @@ func (service *DomainEmail) SendPasswordReset(user *model.User) error {
 	return nil
 }
 
+// SendVerifyEmail mails the User a link that proves they own their current email address
+func (service *DomainEmail) SendVerifyEmail(user *model.User, token string) error {
+
+	const location = "service.DomainEmail.SendVerifyEmail"
+
+	// RULE: The body names the Username AND the address, because several Users may share one
+	// address, and the mailbox owner must see which account is asking (BUG-006025)
+	if err := service.sendModel(
+		"user-verify-email",
+		"User",
+		mapof.Any{
+			"UserID":   user.UserID.Hex(),
+			"Username": user.Username,
+			"Name":     user.DisplayName,
+			"Email":    user.EmailAddress,
+			"Token":    token,
+		},
+	); err != nil {
+		return derp.Wrap(err, location, "Sending verify-email to user", user.UserID)
+	}
+
+	return nil
+}
+
 // SendPasswordResetConfirmation sends a password reset confirmation email to the user.  This method
 // swallows errors so that it can be run asynchronously.
 func (service *DomainEmail) SendPasswordResetConfirmation(session data.Session, user *model.User) error {
