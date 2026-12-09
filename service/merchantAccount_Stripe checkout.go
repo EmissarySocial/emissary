@@ -149,7 +149,7 @@ func (service *MerchantAccount) stripe_getPrivilegeFromCheckoutResponse(session 
 	)
 
 	if err != nil {
-		return model.Privilege{}, derp.Wrap(err, location, "Saving Identity", identity)
+		return model.Privilege{}, derp.Wrap(err, location, "Saving Identity")
 	}
 
 	// Create a privilege for this Identity

@@ -568,7 +568,7 @@ func (service *Privilege) refreshIdentity(session data.Session, identity *model.
 
 	// RULE: IdentityID must not be zero
 	if identity.IdentityID.IsZero() {
-		return derp.BadRequest(location, "IdentityID cannot be empty.  This should never happen.", identity)
+		return derp.BadRequest(location, "IdentityID cannot be empty.  This should never happen.")
 	}
 
 	//////////////////////////
@@ -597,7 +597,7 @@ func (service *Privilege) refreshIdentity(session data.Session, identity *model.
 	privilegesToAssign, err := service.RangeByIdentifiers(session, identity.EmailAddress, identity.WebfingerUsername, identity.ActivityPubActor)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Loading Privileges by identifiers", identity)
+		return derp.Wrap(err, location, "Loading Privileges by identifiers", identity.IdentityID)
 	}
 
 	for privilege := range privilegesToAssign {
@@ -685,7 +685,7 @@ func (service *Privilege) maybeSetIdentity(session data.Session, privilege *mode
 
 	// If the identifier does not match, then do not reassign (but this should never happen)
 	if identity.Identifier(privilege.IdentifierType) != privilege.IdentifierValue {
-		return derp.BadRequest(location, "Privilege must match the identifier in the Identity. This shoulld never happen.", privilege.IdentifierType, privilege.IdentifierValue, identity)
+		return derp.BadRequest(location, "Privilege must match the identifier in the Identity. This shoulld never happen.", privilege.PrivilegeID, privilege.IdentifierType, identity.IdentityID)
 	}
 
 	// Make sure that the Identity includes a link to the Privilege
