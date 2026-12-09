@@ -59,63 +59,103 @@ func newClaimsTestService(guestEmail string) (SterankoUserService, model.Identit
 	return service, guest
 }
 
-// TestSterankoUserService_Claims_UnverifiedAddressBindsNothing pins BUG-006025: a User whose
-// address matches a guest Identity, but who has not proved that address, gets no IdentityID.
-// On 93a322d55 the session was bound by the address alone, so this fails there.
-func TestSterankoUserService_Claims_UnverifiedAddressBindsNothing(t *testing.T) {
-
-	service, _ := newClaimsTestService("guest@example.com")
+// newClaimsTestUser returns a User of this test server, the way User.Save leaves one
+func newClaimsTestUser(emailAddress string) model.User {
 
 	user := model.NewUser()
-	user.EmailAddress = "guest@example.com"
+	user.Username = "alice"
+	user.DisplayName = "Alice"
+	user.EmailAddress = emailAddress
+	user.ProfileURL = "https://a.example/@" + user.UserID.Hex()
+
+	return user
+}
+
+// TestSterankoUserService_Claims_UnverifiedAddressBindsNothing pins BUG-006025 under BUG-314: a User whose
+// address matches a guest Identity, but who has not proved that address, owns a new Identity that holds
+// only their own actor, and the guest Identity is untouched
+func TestSterankoUserService_Claims_UnverifiedAddressBindsNothing(t *testing.T) {
+
+	service, guest := newClaimsTestService("guest@example.com")
+
+	user := newClaimsTestUser("guest@example.com")
 
 	authorization, err := service.claims(&user)
 	require.NoError(t, err)
 	require.Equal(t, user.UserID, authorization.UserID)
-	require.True(t, authorization.IdentityID.IsZero(), "an unproved address must bind no Identity")
+	require.NotEqual(t, guest.IdentityID, authorization.IdentityID, "an unproved address must not adopt the guest")
+
+	session := service.session.(identityFakeSession)
+	owned := session.identities.find(t, authorization.IdentityID)
+	require.Equal(t, user.UserID, owned.UserID)
+	require.Empty(t, owned.EmailAddress, "an unproved address never fills the email slot")
+	require.Equal(t, user.ProfileURL, owned.ActivityPubActor)
+	require.Equal(t, "@alice@a.example", owned.WebfingerUsername)
+
+	stored := session.identities.find(t, guest.IdentityID)
+	require.Equal(t, "guest@example.com", stored.EmailAddress)
+	require.True(t, stored.IsGuest())
 }
 
 // TestSterankoUserService_Claims_ChangedAddressBindsNothing pins that a proof of one address does
 // not carry over to the next: the attacker verifies their own address, then types the guest's
 func TestSterankoUserService_Claims_ChangedAddressBindsNothing(t *testing.T) {
 
-	service, _ := newClaimsTestService("guest@example.com")
+	service, guest := newClaimsTestService("guest@example.com")
 
-	user := model.NewUser()
-	user.EmailAddress = "mallory@example.com"
+	user := newClaimsTestUser("mallory@example.com")
 	user.MarkEmailVerified()
 	user.EmailAddress = "guest@example.com"
 
 	authorization, err := service.claims(&user)
 	require.NoError(t, err)
-	require.True(t, authorization.IdentityID.IsZero(), "a proof of another address must bind no Identity")
+	require.NotEqual(t, guest.IdentityID, authorization.IdentityID, "a proof of another address must not adopt the guest")
+
+	session := service.session.(identityFakeSession)
+	require.Empty(t, session.identities.find(t, authorization.IdentityID).EmailAddress)
 }
 
-// TestSterankoUserService_Claims_VerifiedAddressBinds pins that the fix does not remove legitimate
-// access: a User who proved the address is bound to the Identity that holds it
+// TestSterankoUserService_Claims_VerifiedAddressBinds pins adoption (BUG-314 D3): a User who proved
+// the address takes over the unowned guest Identity that holds it
 func TestSterankoUserService_Claims_VerifiedAddressBinds(t *testing.T) {
 
 	service, guest := newClaimsTestService("guest@example.com")
 
-	user := model.NewUser()
-	user.EmailAddress = "guest@example.com"
+	user := newClaimsTestUser("guest@example.com")
 	user.MarkEmailVerified()
 
 	authorization, err := service.claims(&user)
 	require.NoError(t, err)
 	require.Equal(t, guest.IdentityID, authorization.IdentityID)
+
+	session := service.session.(identityFakeSession)
+	adopted := session.identities.find(t, guest.IdentityID)
+	require.Equal(t, user.UserID, adopted.UserID)
+	require.Equal(t, "guest@example.com", adopted.EmailAddress)
+	require.Equal(t, user.ProfileURL, adopted.ActivityPubActor)
 }
 
-// TestSterankoUserService_Claims_NoIdentity pins that a verified User with no guest Identity still signs in
+// TestSterankoUserService_Claims_NoIdentity pins that a verified User with no guest Identity gets a new one, full
 func TestSterankoUserService_Claims_NoIdentity(t *testing.T) {
 
-	service, _ := newClaimsTestService("someone-else@example.com")
+	service, guest := newClaimsTestService("someone-else@example.com")
 
-	user := model.NewUser()
-	user.EmailAddress = "alice@example.com"
+	user := newClaimsTestUser("alice@example.com")
 	user.MarkEmailVerified()
 
 	authorization, err := service.claims(&user)
 	require.NoError(t, err)
-	require.True(t, authorization.IdentityID.IsZero())
+	require.False(t, authorization.IdentityID.IsZero())
+	require.NotEqual(t, guest.IdentityID, authorization.IdentityID)
+
+	session := service.session.(identityFakeSession)
+	owned := session.identities.find(t, authorization.IdentityID)
+	require.Equal(t, "alice@example.com", owned.EmailAddress)
+	require.Equal(t, user.ProfileURL, owned.ActivityPubActor)
+
+	// A second sign-in finds the same Identity and writes nothing new
+	again, err := service.claims(&user)
+	require.NoError(t, err)
+	require.Equal(t, authorization.IdentityID, again.IdentityID)
+	require.Len(t, session.identities.records, 2)
 }

@@ -177,7 +177,7 @@ func (c *identityFakeCollection) find(t *testing.T, identityID primitive.ObjectI
 }
 
 // matchesIdentity reports whether an Identity satisfies a criteria on _id, emailAddress,
-// webfingerUsername, activityPubActor, or deleteDate. Anything else conservatively does not match.
+// webfingerUsername, activityPubActor, userId, or deleteDate. Anything else conservatively does not match.
 func matchesIdentity(criteria exp.Expression, record model.Identity) bool {
 
 	return criteria.Match(func(predicate exp.Predicate) bool {
@@ -203,6 +203,10 @@ func matchesIdentity(criteria exp.Expression, record model.Identity) bool {
 		case "activityPubActor":
 			value, ok := predicate.Value.(string)
 			return ok && record.ActivityPubActor == value
+
+		case "userId":
+			value, ok := predicate.Value.(primitive.ObjectID)
+			return ok && record.UserID == value
 
 		case "deleteDate":
 			value, ok := predicate.Value.(int)
@@ -375,6 +379,7 @@ func (it *identityFakeIterator[T]) Error() error { return nil }
 type identityFakeSession struct {
 	identities *identityFakeCollection
 	privileges *privilegeFakeCollection
+	users      *userFakeCollection
 	ctx        context.Context
 }
 
@@ -383,6 +388,10 @@ func (s identityFakeSession) Collection(name string) data.Collection {
 
 	if name == "Privilege" {
 		return s.privileges
+	}
+
+	if (name == "User") && (s.users != nil) {
+		return s.users
 	}
 
 	return s.identities
@@ -422,12 +431,14 @@ func newIdentityTestService(loader *stubActorLoader) (*Identity, identityFakeSes
 		activityService:  loader,
 		jwtService:       &jwtService,
 		privilegeService: &privilegeService,
+		userService:      &User{},
 		host:             "https://a.example",
 	}
 
 	session := identityFakeSession{
 		identities: &identityFakeCollection{},
 		privileges: &privilegeFakeCollection{},
+		users:      &userFakeCollection{},
 		ctx:        postcommit.WithContext(context.Background(), postcommit.NewTasks()),
 	}
 

@@ -215,27 +215,14 @@ func (service SterankoUserService) claims(sterankoUser steranko.User) (model.Aut
 	return result, nil
 }
 
-// identityID returns the guest Identity that this User's session is bound to, or zero when there is none
+// identityID returns the Identity this User owns, creating it full on first use (BUG-314 §8)
 func (service SterankoUserService) identityID(user *model.User) (primitive.ObjectID, error) {
 
-	const location = "service.SterankoUserService.identityID"
+	// RULE: The Identity's email slot is filled only from an address a mailed link proved (BUG-006025)
+	identity, err := service.identityService.LoadOrCreateForUser(service.session, user)
 
-	// RULE: Only an address the User has proved through a mailed link binds an Identity.  Any
-	// member can type a paying guest's address into a settings form (BUG-006025)
-	if !user.HasVerifiedEmail() {
-		return primitive.NilObjectID, nil
-	}
-
-	identity := model.NewIdentity()
-
-	if err := service.identityService.LoadByEmailAddress(service.session, user.EmailAddress, &identity); err != nil {
-
-		// A User with no guest Identity is the usual case
-		if derp.IsNotFound(err) {
-			return primitive.NilObjectID, nil
-		}
-
-		return primitive.NilObjectID, derp.Wrap(err, location, "Loading Identity by email address", user.UserID)
+	if err != nil {
+		return primitive.NilObjectID, derp.Wrap(err, "service.SterankoUserService.identityID", "Loading Identity for User", user.UserID)
 	}
 
 	return identity.IdentityID, nil
