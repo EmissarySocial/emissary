@@ -153,23 +153,37 @@ func (service *DomainEmail) SendPasswordReset(user *model.User) error {
 	const location = "service.DomainEmail.SendPasswordReset"
 
 	// Send the password reset email
-	if err := service.sendModel(
-		"user-password-reset",
-		"User",
-		mapof.Any{
-			// User info available to the template
-			"UserID":     user.UserID.Hex(),
-			"Username":   user.Username,
-			"Name":       user.DisplayName,
-			"Email":      user.EmailAddress,
-			"ResetCode":  user.PasswordReset.AuthCode,
-			"ExpireDate": user.PasswordReset.ExpireDate,
-		},
-	); err != nil {
+	if err := service.sendModel("user-password-reset", "User", resetCodeValues(user)); err != nil {
 		return derp.Wrap(err, location, "Sending password reset email to user", user.Username)
 	}
 
 	return nil
+}
+
+// SendInvitation emails a new User the link that lets them choose their first password.
+func (service *DomainEmail) SendInvitation(user *model.User) error {
+
+	const location = "service.DomainEmail.SendInvitation"
+
+	// Send the invitation email
+	if err := service.sendModel("user-invitation", "User", resetCodeValues(user)); err != nil {
+		return derp.Wrap(err, location, "Sending invitation email to user", user.Username)
+	}
+
+	// You're invited!
+	return nil
+}
+
+// resetCodeValues returns the values that an email carrying the User's reset code can read
+func resetCodeValues(user *model.User) mapof.Any {
+	return mapof.Any{
+		"UserID":     user.UserID.Hex(),
+		"Username":   user.Username,
+		"Name":       user.DisplayName,
+		"Email":      user.EmailAddress,
+		"ResetCode":  user.PasswordReset.AuthCode,
+		"ExpireDate": user.PasswordReset.ExpireDate,
+	}
 }
 
 // SendVerifyEmail mails the User a link that proves they own their current email address
