@@ -1,154 +1,70 @@
 # theme-global — Agent Notes
 
-See [README.md](README.md) for what the theme is and what each numbered stylesheet covers. These are the rules behind it that look removable and are not.
+See [README.md](README.md) for what each stylesheet covers. Every rule here fails silently.
 
-## Every dark-mode gray is hue 0, and a one-digit slip is invisible until it is ugly
+## Colors
 
-The gray ramp in [stylesheet/01-colors.css](stylesheet/01-colors.css) is IBM's **warm gray**, not IBM's neutral gray, and the dark block inverts it. Warm gray is defined by red sitting above green and blue while **green and blue stay equal** — hue 0 in HSL. That equality is the whole rule: it is the only way a 17-step ramp reads as one family, and at these saturations (2% to 7%) it is also the only property a reader can perceive. Brightness differences look intentional; hue differences look like dirt.
+- **Every dark-mode gray in [01-colors.css](stylesheet/01-colors.css) keeps green equal to blue (`G == B`).** The dark ramp is IBM warm gray, hue 0; a one-digit slip reads as a dirty background beside the next step, and no test checks it. Light mode is IBM neutral gray, which is intended.
+- **`--white` and `--black` do not flip in dark mode.** Use them only on something that keeps its color in both schemes; page surfaces and their text use `--gray00` and `--gray100`.
+- **`--button-primary-color` stays a literal `#ffffff`.** Some outside themes still redefine `--white` per scheme.
+- **[01-more-colors.css](stylesheet/01-more-colors.css) is a second, neutral ramp.** Do not mix `--color-gray-*` and `--gray*` on one surface.
+- **The reduced-motion reset in `02-accessibility.css` uses `0s`, not a tiny duration.** A non-zero `transition-duration` on `*` transitions every property of every element, which left stale colors on iOS Safari.
 
-A wrong digit in the green channel does not break the ramp visibly on its own step. It breaks the *transition* to the steps beside it, and only where two of them meet on screen. `#171714` instead of `#171414` moves gray00 from hue 0 to hue 60, which is olive, and at 8% lightness nothing about it reads as "green" in isolation; it reads as a smudge next to gray05. Six steps drifted this way before anyone could name what was wrong with the backgrounds, and gray60 had separately been filled from the neutral ramp (`#a8a8a8`, the light-mode gray40) instead of warm-gray-40, putting a colorless hole in the middle of a warm scale.
+## JavaScript bundle
 
-So: when you add or edit a dark gray, check `G == B` before checking anything else, and take new values from IBM warm gray rather than IBM gray. Eight of the steps are IBM warm gray exactly (`#ada8a8`, `#8f8b8b`, `#726e6e`, `#565151`, `#3c3838`, `#272525`, `#171414` and the three light steps rounded to hue 0), and the in-between steps (gray01 through gray05, gray15) are interpolations along the same line. Light mode is the opposite convention and is correct as it stands: it is IBM's **neutral** gray, every step fully desaturated, and warming it would be a separate design decision rather than a fix.
+- **Every file in `javascript/` ends with a semicolon.** The bundle joins files with no separator, so `})()` followed by `(function` becomes a call that throws and stops every later script. `service/theme_javascript_bundle_test.go` checks it.
 
-Nothing catches a violation. CSS has no notion of a palette, the ramp is not covered by a test, and the defect only shows up as an unpleasant page that no one can quite diagnose.
+## Hyperscript
 
-## `--white` and `--black` are pure white and pure black in both schemes
+- **A `js` block in a `._hs` file ends at the first bare `end` token.** Hyperscript's tokenizer reads `/* */` as code, so use only `//` comments there, and do not name a variable or property `end`.
+- **Every function in a top-level `js` block is global to the whole bundle.** Prefix it with its behavior's name (`listWidget…`); `showIf._hs` already declares `parse` and `split`.
+- **A `def` that contains `wait` is async, and an `on` handler that calls it queues every later event behind it.** 0.9.93 cannot detach the wait, so `highlight._hs` does not wait at all.
+- **`wait for animationend or 3s` parses but does not time out.** The timeout works only with an argument list: `wait for animationend(animationName) or 3s`.
+- **`TabContainer` focuses the panel only on a click or key (`moveFocus`), not on `init` or a tap.** A modal keeps its own focus, and a tap does not open the keyboard. The flag is not named `focus`, which is a command.
 
-`--white` is always `#ffffff` and `--black` always `#000000`; the dark block does not redefine either. Use them only for color on something that keeps its color in both schemes: a photo, a map, or an accent that stays saturated in dark mode. The page's own surfaces and the text on them use `--gray00` and `--gray100`, which flip.
+## The `list` widget
 
-- **The color ramps flip unevenly.** In dark mode the -70 steps turn light, `--blue50` and `--red50` turn darker, and `--blue60` stays the same, so check a background's dark value before choosing `--white` or `--gray00` for the text on it.
-- **The dark ramp's top is `#fffafa`, not pure white.** Pure white is the only color at L\* 100, so carrying the ramp's warmth all the way up costs a little brightness. `#fffafa` spends 1.4 L\* to land at chroma 1.76, matching `--gray90`'s 1.77 exactly, and the contrast against the page only moves from 18.3:1 to 17.7:1.
-- **`--button-primary-color` stays a literal `#ffffff`.** Some themes outside Emissary still redefine `--white` per scheme, and `var(--white)` there would turn the label dark on a saturated button.
+- **`list._hs` marks a repeat by `toLowerCase()`, matching `cleanList` in benpate/form.** Change both together.
+- **The widget checks `minLength` in the browser.** On a short Array, `SetURLValues` logs at debug level and drops the field.
+- **A list inside a hidden tab must not use `required`, `minLength`, or an item `pattern`.** The browser cannot focus an invalid control in a hidden panel, so Save fails with no message.
+- **Rows are found from `me`, not by a document-wide query.** `listWidgetRowOf` refuses a row from a table around the widget.
 
-## The extended palette is a second, unrelated ramp
+## Buttons inside widgets
 
-[stylesheet/01-more-colors.css](stylesheet/01-more-colors.css) defines `--color-gray-50`…`--color-gray-900` in a Spectrum-style scale, and those grays are **neutral in both schemes**. They are not the same family as `--gray00`…`--gray100` and do not follow the warm-gray rule above. Mixing the two ramps in one component is what makes a panel look subtly cold against its own page; pick one ramp per surface.
+- **The `list` and `upload-multiple` X set their colors with `!important`.** qwerty-theme nests `&:hover` under a selector list that includes `#menu-bar button`, so its hover applies to every button with an ID's weight.
+- **The `upload-multiple` X is `.hover-show`, so it sets no `display`.** The utility's `display: initial` on hover would win; the `<i>` centers the glyph. The tile shows its X on `:focus-within`, and a browser test hovers the tile before clicking the X.
 
-## Every file in `javascript/` ends with a semicolon
+## `upload-multiple`
 
-The `javascript` bundle joins its files with nothing between them, and the minifier then reads the result as one program. A file ending in `})()` followed by one starting with `(function` becomes `…})()(function…`, a call on the first file's return value: it throws, and every script after it in the bundle (turboclick, for one) silently never runs. `prism.js` was first written this way during EMISSARY-DEV-WEBSITE §1.7, and only running the minified bundle caught it. [service/theme_javascript_bundle_test.go](../../../service/theme_javascript_bundle_test.go) checks every bundled javascript file under `_embed/templates`.
+- **Every X is held (disabled) while any request from its zone is in flight.** The row and its Xs use `hx-sync="closest .upload-multiple:queue all"`, and htmx drops a queued request whose element the response removed. A release enables only buttons the script disabled.
+- **The Save does not wait for an upload.** The queue is the zone's, not the form's.
+- **`guardSubmit` stops the Save only when the count of saved tiles is outside the limits.** It shows its message in the status line and in `#htmx-response-message`, since the zone may sit in a hidden tab. Its wording copies `minimumMessage` and `maximumMessage` in `build/`; change both.
+- **A staged tile's X does not lock at the minimum, and the widget's own requests ignore the limits.** The create form's Save enforces them.
+- **`onAfterRequest` calls `applyLimits` after a delete.** A staged delete swaps in no content, so no `onLoad` runs.
+- **Only the form's own request marks its zones busy, on `htmx:beforeSend`.** A request cancelled at `beforeRequest` fires no `afterRequest`, so a mark set there would stay.
+- **A cancel triggers `htmx:abort` on the zone.** htmx keeps the `xhr` on the `hx-sync` element and aborts only the one on the element the event reaches.
+- **The zone is the grid, and `.upload-multiple > .upload-multiple-tiles` is `display: contents`.** The step replaces the row on every change, and the plus tile after it must flow in after the last tile.
+- **The plus needs its own `[hidden]` rule.** Its `display: flex` outranks normalize's.
+- **A browser test waits for `data-upload-multiple-ready`.** The zone arrives with its row and is wired only after the swap settles.
+- **An empty status line is `position: absolute`, not `display: none`.** A live region that is not rendered when its text arrives is not announced.
 
-## A `js` block in a `._hs` file ends at the first bare `end`, and only `//` comments are safe inside it
+## `upload-single`
 
-Hyperscript 0.9.93 does not parse the JavaScript in a `js` block. It runs its own tokenizer over it and stops at the first identifier token `end`, then hands everything before it to `new Function`. Its tokenizer knows `--` and `//` comments, and reads `/* */` as code, so an apostrophe inside a slash-star comment opens a string that swallows the rest of the block, and the word `end` inside one closes it early. Either way the whole hyperscript bundle fails, and every behavior on the page stops installing.
+- **`.upload-single` reuses the `upload-multiple-*` tile, plus, X, preview, and status rules.** A change to one of them changes both widgets.
+- **The tile's height is fixed, and the status line sits beside it.** The zone stays one height empty, loading, and full.
+- **The file input is hidden by the stylesheet, not a `hidden` attribute.** benpate/form is used where this stylesheet is absent.
+- **The input is the only state.** `upload-single.js` redraws from `input.files` and does not upload.
+- **Each script's drop guard skips both kinds of zone.** Otherwise one widget refuses drops on the other.
 
-- **Use `//` comments only** inside a `js` block, and plain quoted strings. The tokenizer reads `'…'` and `"…"` as strings, as JavaScript does; template and regex literals have not been checked, and `list._hs` uses neither.
-- **Never name anything `end`,** a variable or a property (`x.end`). `selectionEnd` is safe, because it is one identifier.
-- **Every function declared in a top-level `js` block becomes global,** for every behavior in the bundle. `showIf._hs` declares `parse` and `split`, so a new block prefixes its functions with its behavior's name, as `list._hs` does with `listWidget`. A `const` in the block stays private to it.
+## Sortable loads once per page
 
-## The `list` widget's rules are shared with the form library
+- **A template installs `sortContainer` instead of its own `<script src>`.** htmx re-runs a swapped-in `<script src>`, adding another copy of Sortable and its listeners. `loadSortable()` adds it once and fires `sortableReady`.
+- **`sortContainer` takes no arguments.** Hyperscript throws when a behavior with parameters is installed without parentheses; options go in `data-sortable-handle` and `data-sortable-draggable`.
+- **`upload-multiple`'s `withSortable` waits on the `load` of any Sortable `<script>` already on the page.** A template's own script fires no `sortableReady`.
 
-[hyperscript/list._hs](hyperscript/list._hs) drives the `list` widget that `benpate/form` draws, with the styles in [stylesheet/03-widgets-list.css](stylesheet/03-widgets-list.css).
+## Modals and `show-if`
 
-- **The repeat mark mirrors the server's cleanup.** The form library's `cleanList` trims each value, drops blanks, and drops a repeat by `strings.ToLower`, keeping the first, and the behavior marks a repeat by `toLowerCase()` and counts kept values the same way. Change both together (form's AGENTS.md has the same rule). The two folds differ for a few characters, such as the Turkish dotted İ, where the server decides.
-- **The minimum is checked in the browser, because the server would drop the field.** rosetta refuses an Array short of its `minLength` or `required`, and `SetURLValues` logs that at debug level and saves nothing for the field. So the behavior sets a custom validity on the first row whenever the kept values fall short, and clears it on every change.
-- **A list inside a hidden tab must not use `required`, `minLength`, or an item `pattern`.** The browser cannot focus an invalid control in a `hidden` tab panel, and `TabContainer` does not reveal one, so the Save does nothing and shows no message. Qwertylicious' featured hashtags sit in a tab and set none of the three.
-- **Its rows are found from the widget, never by a document-wide query.** Each handler starts from `me`, and `listWidgetRowOf` refuses a row whose table is not the widget's own, so a list inside a table cell never reaches the table around it.
-- **The focus ring is the row's, not the input's.** `tr.grid-row:has(input:focus)` draws `.input`'s ring around the whole row, grip and X included, and red while the row is invalid, and the grid's own ring on the focused cell is turned off. An outline on a `<tr>` draws in Chromium and WebKit; `.input` itself cannot go on the row, because a table row takes no padding or radius.
-- **The X is a round button in the host theme's colors, named with `!important`.** `.grid button` strips the theme's look from every button in a grid, so the X sets its own from `--button-background`, `--button-background-hover`, and `--button-color`, which qwerty-theme defines, falling back to theme-global's grays. The `!important` is for the reason in "The `upload-multiple` X names its colors with `!important`" below.
-
-## A chosen tab takes the focus into its panel, and the tab chosen on load never does
-
-`TabContainer` ([hyperscript/tabs._hs](hyperscript/tabs._hs)) sends `selectTab(moveFocus:true)` for a click, or for Enter or Space on a focused tab, which the browser turns into a click, and `selectTab` then focuses the first control in the panel it shows: the first enabled input, select, textarea, button, link, or element with a `tabindex` that has a box (`tabContainerFocusFirst`). `init` sends `selectTab` with no `moveFocus`, so a page or a modal keeps its own focus when its tabs install; `Modal` focuses the modal's first input, and a tab that took the focus on load would fight it.
-
-- **A tap never moves the focus** (`touchstart`), because a focused text field opens the on-screen keyboard over the panel the person just asked to see.
-- **The flag is `moveFocus`, never `focus`,** which is a hyperscript command.
-
-## A `def` that waits makes its caller wait, and an `on` handler queues behind it
-
-Hyperscript's `call` awaits an async `def`, and a `def` becomes async as soon as it contains `wait`. An `on click` handler that calls one stays busy until the wait ends, and hyperscript queues every later click on that element behind it, so a second click looks ignored for seconds. 0.9.93 has no `async` command to detach the wait. [hyperscript/highlight._hs](hyperscript/highlight._hs) avoids waiting at all: its animation runs once and ends on the normal background, so `.flash-highlight` can stay on the element, and removing and re-adding it (with a layout read between) replays the flash.
-
-Two more traps found on the way. `wait for animationend or 3s from node` parses without error but never times out; the timeout works only with an argument list, as in `wait for animationend(animationName) or 3s from node`. And `02-accessibility.css` shortens every animation to 0.01ms under `prefers-reduced-motion`, so an animation that carries meaning needs its own reduced-motion rule: `.flash-highlight` uses a class selector with `!important`, which outranks the universal one, and a `step-end` timing that holds the color without fading.
-
-## The reduced-motion reset sets transitions to `0s`, never to a tiny duration
-
-`transition-property` defaults to `all`, so a non-zero `transition-duration` on `*` gives every element a transition on every property, including the elements that never declared one. Most of them finish unseen. But Safari on iOS drew theme-minimal's mobile menu links in a stale, dark color on the dark background, until a scroll forced a repaint, while Web Inspector reported the correct white. It happened only in dark mode with Reduce Motion on, and removing the 0.01ms duration fixed it (*Ben, 2026-11-02*). Nothing in this repo listens for `transitionend`, and hyperscript's `transition` command stops waiting after 100ms when no transition starts, so no script waits on a transition that `0s` stops from running. Animations keep 0.01ms, because `animation-name` defaults to `none` and the same trap cannot occur.
-
-## A request queued by `hx-sync` is dropped when its element leaves the document
-
-htmx issues a queued request as a closure over the element that made it, and when its turn comes it first checks that the element is still in the document; one that is not is dropped, with no event and nothing in the console. The `upload-multiple` row and every X in it carry `hx-sync="closest .upload-multiple:queue all"`, and every response replaces the row, so an X clicked while a sort or an upload is in flight queues a delete that belongs to a button the response removes, and the delete never happens. The spec in qwertylicious found it by clicking an X right after a keyboard move (UPLOAD-MULTIPLE-WIDGET §1.10, 2026-11-04). [javascript/upload-multiple.js](javascript/upload-multiple.js) therefore holds every saved tile's X for the length of any request the zone makes, marks the zone `data-upload-multiple-busy`, and releases both when the zone is idle. Two rules keep the hold safe: a button is marked when the script disables it, so a release never enables one that is disabled for another reason, and `applyLimits`, which runs when a swapped-in row settles, leaves a held X alone and lets the minimum own a disabled X outright. Something that queues on a container the response replaces needs the same care, or its own queue, as the script's uploads have.
-
-On a new object the row posts to the staging route instead and the response is one tile appended to the row (`beforeend`), so a queued delete there would survive; the hold is kept in both modes because one rule is easier to keep than two. The queue is the zone's, never the form's, and the form's Save is never held (Ben, 2026-11-04). The widget adds attachments to a saved object and touches no form data, so an upload must not depend on the form being saved, and the Save must not wait for an upload. The first build synced the row on `closest form` and held the Save with a "Wait for the files to finish" message, which made the two look coupled when they are not.
-
-## The `upload-multiple` Save is stopped for the count, never for an upload
-
-`guardSubmit` in [javascript/upload-multiple.js](javascript/upload-multiple.js) listens for `submit` on the document in the capture phase, so it runs before htmx's listener on the form, and stops a Save while a zone inside the form holds fewer files than its minimum or more than its maximum (Ben, 2026-11-04). This does not break the rule above that the Save is never held: that rule is about waiting for an upload, and this one is about the count. The guard counts the tiles with a `data-value`, the files the Save would leave in place, so a file still uploading is not counted and nothing waits for it.
-
-- **It says why in two places.** The zone's status line shows the message, and so does `#htmx-response-message`, where `WrapInlineError` would put the server's refusal, because the zone may be on a tab that is hidden. The text is the step's own (`minimumMessage` and `maximumMessage`), so the browser and the server refuse in the same words.
-- **The limits come from the row in both modes.** A saved object's row carries the step's limits, and a new object's row, which the same step draws when it is reached through the parent's add, carries them too; the zone carries nothing, since the widget became a loader on 2026-11-04.
-- **A staged tile's X never locks at the minimum.** A create form's minimum is enforced at its Save, so removing the only staged file must still work. Only a saved object's Xs lock, because the step refuses a delete below the minimum there.
-- **The widget's own requests ignore the count.** On a saved object an upload short of the minimum and a sort over the maximum both go through, because the step allows them, so a post outside its limits can be brought back within them.
-- **The guard's message beside the Save goes once the count is back within the limits.** The span clears itself only on a submit, and the guard stops the submit before it arrives, so until BUG-006051 its message stayed for the rest of the session. The guard marks its message `data-upload-multiple-guard`, and `applyLimits` removes it once every zone in the form is within its limits. A message the server sent carries no mark and stays until the next submit.
-
-## A staged delete swaps in nothing, so `onAfterRequest` applies the limits itself
-
-`applyLimits` shows and hides the plus, and it usually runs from `initRow`, which `htmx.onLoad` calls when a row is swapped in. A saved tile's X answers with a new row, so the limits follow the delete for free. A staged tile's X replaces the tile with an empty answer, so nothing loads and no `onLoad` fires. Until BUG-006051 the plus that a full zone hid then stayed hidden at any count. `onAfterRequest` now calls `applyLimits` after every successful delete, before focus moves, because focus may move to the plus. Anything else that depends on the tile count must not wait for a swap either.
-
-## An `upload-multiple` zone takes no file while its form's Save is in flight
-
-`onFormSending` in [javascript/upload-multiple.js](javascript/upload-multiple.js) marks every zone inside a form when that form's `htmx:beforeSend` fires, and `onFormSettled` clears the mark on its `htmx:afterRequest`. While a zone is marked, its plus is disabled, a drop is refused with a message, and a queued file waits. A file staged during a create form's Save is never adopted, because the Save has already posted its IDs. On a saved object, the widget's action can save the object while the form's Save writes it too: qwerty-photo's `photos` ends in `save`. The Save still never waits for an upload, as the rule above requires: an upload already in flight when the Save starts runs to the end.
-
-- **Only the form's own request marks its zones.** The listeners sit on the document and check that `detail.elt` is a form, because every request made inside the form, the zone's own uploads included, names its own element (see the root AGENTS.md on a listener that hears every htmx request inside a form).
-- **`htmx:beforeSend`, never `htmx:beforeRequest`.** A listener can cancel a request at `beforeRequest`, and a cancelled request never fires `afterRequest`, so a mark set there could refuse files until the page reloads. `beforeSend` fires only for a request that is sent, and `afterRequest` follows it on success, refusal, error, abort, and timeout.
-- **A Save whose response removes the form clears nothing, and needs to clear nothing.** The `afterRequest` of a removed form never reaches the document, and its zones are gone with it.
-
-## `htmx:abort` must reach the element that `hx-sync` keeps the request on
-
-htmx keeps a request's `xhr` on the element named by `hx-sync`, not on the element that made the request, and its `htmx:abort` listener aborts only the `xhr` kept on the element the event reaches. The `upload-multiple` row syncs on `closest .upload-multiple`, so an abort triggered on the row aborted nothing: the upload finished, its tile arrived, and the "cancelled" file was there after all. The harness found it on 2026-11-04, as soon as a cancel on a new object left no row swap to hide it. `cancelUpload` in [javascript/upload-multiple.js](javascript/upload-multiple.js) triggers the abort on the zone, and anything else that cancels a synced request must trigger it on the sync element.
-
-## The `upload-multiple` X is `.hover-show`, so nothing about it may depend on `display`
-
-`.hover-show` in [stylesheet/03-widgets-hover.css](stylesheet/03-widgets-hover.css) hides an element with `display: none` on a device with a pointer, and shows it with `display: initial` while its `.hover-trigger` is hovered. `initial` is `inline`, which an absolutely positioned button blockifies to `block`, so a `display: inline-flex` on the X would lose to the utility's higher specificity on hover and its glyph would drop out of center. The X in [stylesheet/03-widgets-upload-multiple.css](stylesheet/03-widgets-upload-multiple.css) therefore sets no `display`, and the `<i>` inside it centers the glyph: an absolutely positioned flex box that fills the circle. The theme's buttons align their contents left and Bootstrap Icons nudge each glyph 0.125em below its line, which put the X near the circle's left edge until 2026-11-04. A hidden element cannot take focus either, so the tile shows its X on `:focus-within`, and [javascript/upload-multiple.js](javascript/upload-multiple.js) moves focus to a tile after a delete or a sort, never to an X; the tile is its own handle, with `tabindex="0"`, since Ben removed the handle buttons on 2026-11-04. A test that clicks an X in a browser with a pointer hovers its tile first.
-
-The zone's status line is a `role="status"` live region, and an empty one used to hold a row of its own under the tiles, so the space below them was the padding plus the grid gap plus a line of text while the other three sides were the padding alone (Ben, 2026-11-04). `.upload-multiple-status:empty` is now `position: absolute`, which takes it out of the grid without taking it out of the page: an absolutely positioned child of a grid container makes no track and no gap, and the zone is `position: relative` to keep it inside. Do not hide it with `display: none` instead. A live region that is not rendered when its text arrives is not announced, so the sort and skip messages for keyboard users would go silent.
-
-## The `upload-multiple` X names its colors with `!important`, because a theme's hover can outrank any class
-
-The X is a black circle with a white glyph in every state (Ben, 2026-11-04), and no class selector can hold that on a qwertylicious page. qwerty-theme's `02-forms.css` styles buttons in one block whose selector list includes `#menu-bar button`, and nests `&:hover` inside it. A nested `&` resolves as `:is(...)`, which takes the specificity of its most specific argument, so that hover rule weighs one ID, one class, and one element for every button on the page, not only those in the menu bar. It turned the X light gray with a dark glyph under the mouse. [stylesheet/03-widgets-upload-multiple.css](stylesheet/03-widgets-upload-multiple.css) gives the X's `background-color` and `color` `!important`, the only weight a widget can count on against any theme. Its hover and focus ring is a `box-shadow`, which none of the global, default, or qwertylicious themes sets on a plain button (checked 2026-11-04).
-
-## The `upload-multiple` zone is the grid, and its tile row has no box of its own
-
-The zone is `display: grid`, and the row inside it, `.upload-multiple-tiles`, is `display: contents`, so the tiles are laid out as the zone's grid items and the plus tile, which the step draws right after the row, flows in after the last tile (Ben's sketch, 2026-11-04). The form library's `html-remote` draws only an empty shell that loads from the step, and the step draws the zone inside it (Ben, 2026-11-04). The zone keeps a tile's `min-height`, but the shell has no height of its own and no class to give it one, so the form grows when the zone arrives; the shell was the zone until 2026-11-04, when the `upload-multiple` widget that drew it left the form library. Because the zone now arrives in the same swap as its row, the script wires it only when htmx's `onLoad` runs after that swap settles, and marks it `data-upload-multiple-ready="true"`; a browser test that acts the instant the row is in the DOM lands on a zone with no listeners, so wait for the flag, as the qwertylicious spec does. The plus has to live outside the row because the step's response replaces the row with `outerHTML` on every change, and a row that was a grid of its own would push the plus onto a line of its own. Sortable still sorts the row's children with no box on the container, because it measures the tiles and not the row; verified in Chromium and WebKit in `pwtest2/probe` before the change. In a read-only view the row stands alone and is a grid itself, which is why the `display: contents` rule is scoped to `.upload-multiple > .upload-multiple-tiles`. The plus also needs its own `[hidden]` rule: its `display: flex` comes later in the cascade than normalize's `[hidden]`, so without it the script's `hidden` at the maximum would change nothing.
-
-## The `upload-single` zone shares the multi-file zone's parts, and keeps one height
-
-The form library's `upload` widget draws `.upload-single`, and [stylesheet/03-widgets-upload-multiple.css](stylesheet/03-widgets-upload-multiple.css) draws it with the multi-file zone's own tile, plus, X, preview, and status rules, overriding only the layout (Ben, 2026-11-23). A change to an `upload-multiple-*` rule therefore changes both widgets.
-
-- **The tile's height is fixed at 12 rhythm (96px), and its width follows the image.** Ben asked for the image's own proportions inside a maximum height and width, in place of the multi-file zone's cropped square. The height is fixed rather than a maximum so that the zone is the same height empty, loading, full, and with a newly picked file; an image shorter than that is scaled up. Ben set 96px and 640px on 2026-11-23, down from a first build at 160px and 600px. The width runs from 12 rhythm to `min(100%, 640px)`, and the image is `object-fit: contain`, so only a very wide or very narrow image letterboxes on the tile's gray.
-- **The status line sits beside the tile, never under it,** for the same reason: a message must not change the zone's height. It wraps under the tile only when the zone is too narrow.
-- **The file input is hidden by `display: none` in the stylesheet, never by a `hidden` attribute.** The form library is used outside Emissary, and a page with no stylesheet must still have a working picker. A file input that is not displayed still posts its file, and a `label for` still opens it.
-- **The input is the only state.** [javascript/upload-single.js](javascript/upload-single.js) redraws the zone from the input's files after every pick, drop, and removal, so what the zone shows is what the Save carries. It uploads nothing, so none of the multi-file zone's queueing, Save guard, or busy mark applies to it.
-- **Both scripts' drop guards skip both kinds of zone.** Each script stops a file dropped outside its zones from replacing the page, and sets `dropEffect` to `none` there. A guard that knew only its own zones would refuse every drop on the other widget whenever both are on one page.
-- **The saved tile's X is htmx's own request, with `hx-swap="none"`.** Most delete actions end in `refresh-page`; for one that does not, the script removes the tile and shows the plus when the request succeeds, and leaves the tile when it fails.
-
-## Sortable loads once per page, through `sortContainer`
-
-**A template installs `sortContainer` instead of loading Sortable with its own `<script src>`.** htmx runs every `<script src>` in swapped content again, so a list that carries one reloads Sortable.js whenever it is swapped back in: a tab opened a second time, or a form that answers each reorder with itself. Each run adds another copy of the library and another set of its page-wide listeners. `loadSortable()` in [hyperscript/sortcontainer._hs](hyperscript/sortcontainer._hs) adds the library to `<head>` once and fires `sortableReady` when it arrives. The `#sortable-library` id stops a second list from starting a second download while the first is still on its way.
-
-**The `list` widget uses the same loader.** `ListWidget` calls `loadSortable()` when `window.Sortable` is missing, and attaches when `sortableReady` arrives.
-
-**The `upload-multiple` widget loads its own copy, and waits on any copy already on its way.** `withSortable` in [javascript/upload-multiple.js](javascript/upload-multiple.js) adds Sortable only when no `<script>` with its URL is on the page. When one is, the widget listens for that element's own `load`, because only that event says when that copy lands. A template's own `<script src>` fires no `sortableReady`, so waiting for that event alone would hang the same way. Until 2026-12-09 the widget queued its row and returned, and only its own copy's `load` ran the queue. So an editor opened from a Custom gallery while `sortContainer`'s copy was still downloading never sorted, until an add or a delete redrew the row (found alongside BugBoard BUG-006054). `tests/playwright/photo-gallery.spec.mjs` in qwertylicious checks it by delaying Sortable by 1.5 seconds.
-
-**The loader lives in the hyperscript bundle, because both bundles load after `</body>`.** On a full page load, an inline `<script>` in the content runs before either bundle, so it cannot call a helper from them. Hyperscript initializes only once the page has parsed, so `sortContainer`'s `init` can always reach `loadSortable()`.
-
-**`sortContainer` takes no arguments, and must keep taking none.** Hyperscript 0.9.93 throws when a behavior that declares parameters is installed without parentheses, so every bare `install sortContainer` would stop working, including any in a database-stored theme. Options travel as attributes instead: `data-sortable-handle` and `data-sortable-draggable`. An attribute left out keeps Sortable's own default, which matters for `draggable`: an undefined value would replace the default, and nothing would drag.
-
-**Nine templates still load Sortable themselves, and install it their own way.** They are `user-inbox/newsfeed-menu.html`, `admin-navigation/index.html`, `stream-article-base/children-sort.html`, `base-widget-editor/widgets-list.html`, and five admin `index.html` pages (groups, syndication, users, domain, and connections), which load it for `multiselect`. A page that mixes the two still works, because `loadSortable()` finds `window.Sortable` once any copy has run.
-
-## A modal that replaces another animates through a view transition, and its snapshots must keep their own size
-
-htmx swaps the whole `<aside>` when one modal opens over another, so the old `#modal-window` is removed and a new one drawn, and a `transition: width` has no single element to animate. Every modal therefore answers `HX-Reswap: innerHTML transition:true` (`modalSwap` in [build/utilities.go](../../../build/utilities.go)), htmx wraps that swap in `document.startViewTransition`, and the browser morphs `#modal-window` and `#modal-header`, which carry a `view-transition-name`, from the old box to the new one. Tabs inside a modal are modal actions too, so they animate the same way. A browser without the API swaps instantly, as before.
-
-The default snapshot is stretched to the box as the box animates, so the text visibly shrinks or grows. The `::view-transition-old/new` rules in [03-widgets-modal.css](stylesheet/03-widgets-modal.css) size each snapshot's box to the group (`width` and `height` both `100%`) and draw the snapshot inside it unscaled (`object-fit: none`), centered and from the top, and the group clips it. Writing `width: auto` there instead keeps the snapshot's aspect ratio, so its box narrows with the group's height and the content slides sideways (found in Safari, 2026-12-09).
-
-**While a modal is open, nothing on the page is named but the modal.** A named element is lifted out of the page into the transition's own layer, which is drawn above everything, the modal's underlay included. The themes name page elements for their page-to-page transitions (`app-sidebar` and `app-content` in theme-default, qwertylicious, and atlas, and each settings menu link), so during a modal swap the sidebar showed bright above the dimmed page (found in Safari, 2026-12-09). The page itself is named `root` by default and crossfaded, and Safari's snapshot of it drops the underlay. So `html:has(#modal)` sets `view-transition-name: none` on the page and, with `!important` to outrank the inline names, on every element but `#modal-window` and `#modal-header`; the page beneath the animating window then stays live, underlay included. The rule is scoped to an open modal so that page-to-page transitions keep their names and their crossfade.
-
-**The first modal opened over the page skips the transition.** Its old state has no `#modal`, so the page's names are still on and would be lifted above the new backdrop. [javascript/modal-transition.js](javascript/modal-transition.js) cancels `htmx:beforeTransition` for a swap into `<aside>` while no `#modal` exists, and that open keeps the `Modal` behavior's own scale-and-fade. Closing is not an htmx swap, so it never transitions.
-
-## A `show-if` element is hidden by the stylesheet until `showIf` has checked it once
-
-benpate/form draws a `show-if` field as a `layout-element` carrying `data-script="install showIf(…)"`, and a radio group's per-option description with `script=`. Until hyperscript installs the behavior and its first `recalcShowIf` runs, the field was drawn whatever its condition, so a modal such as the Rule tab flashed every option before hiding most of them. [02-forms.css](stylesheet/02-forms.css) now hides any element whose script installs `showIf` and that lacks `.show-if-checked`, and `recalcShowIf` adds that class.
-
-The class is added **before** the check, not after. The handler runs in one task, so the browser cannot paint between the class and the `hide me` that follows it, and a check that throws (a `show-if` drawn outside any `<form>`, where `:form` is null) still leaves the field visible, as it was before this rule. Added after the check, the same error would hide the field forever.
-
-`show me` only clears the inline `display` that `hide me` set, so a stylesheet `display: none` with no class to lift it would keep a matching field hidden for good. That is why the rule keys on a class the behavior adds, rather than on the inline style. The stylesheet and the hyperscript bundle must ship together, which is what the `?v=` bump in [../AGENTS.md](../AGENTS.md) is for: a new stylesheet beside a cached old bundle hides every `show-if` field for up to an hour.
+- **A modal's view-transition snapshots use `width` and `height` `100%` with `object-fit: none`.** The default stretches the text; `width: auto` slides it sideways in Safari.
+- **`html:has(#modal)` removes every `view-transition-name` but `#modal-window` and `#modal-header`.** A named page element is drawn above the modal's underlay.
+- **`modal-transition.js` cancels the transition for the first modal opened over a page.** The page's names are still on in the old state.
+- **A `show-if` element is hidden by `02-forms.css` until `showIf` adds `.show-if-checked`.** The class is added before the check, so a check that throws leaves the field visible; `show me` cannot lift a stylesheet `display: none`.
