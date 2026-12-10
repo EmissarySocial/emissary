@@ -41,6 +41,7 @@ type Domain struct {
 	Syndication          sliceof.Object[form.LookupCode] `json:"syndication"          bson:"syndication"`          // List of external services that this domain can syndicate to
 	Connections          mapof.Matchable[Connection]     `json:"connections"          bson:"connections"`          // Map of external connections for this domain
 	PrivateKey           string                          `json:"-"                    bson:"privateKey"`           // Private key for this domain
+	host                 string                          // Protocol, hostname, and port, set by service.Domain. Never stored.
 }
 
 // NewDomain returns a fully initialized Domain record, with every map and slice allocated
@@ -153,8 +154,13 @@ func (domain Domain) HasPrimaryUser() bool {
 	return !domain.PrimaryUserID.IsZero()
 }
 
-// Host returns a usable URL for this domain, including the HTTP(S) protocol and hostname
+// Host returns a usable URL for this domain, including the HTTP(S) protocol, hostname, and any port
 func (domain Domain) Host() string {
+
+	if domain.host != "" {
+		return domain.host
+	}
+
 	return uri.GuessProtocolForHostname(domain.Hostname) + domain.Hostname
 }
 

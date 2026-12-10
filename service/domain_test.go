@@ -395,6 +395,76 @@ func TestDomain_Publish_Concurrent(t *testing.T) {
 	require.Equal(t, uint(999), service.Cached().DatabaseVersion)
 }
 
+// TestDomain_StampsHost pins that every Domain the service hands out builds its URLs from
+// the server's host, port included (BUG-006063)
+func TestDomain_StampsHost(t *testing.T) {
+
+	const host = "http://localhost:8080"
+
+	t.Run("Publish", func(t *testing.T) {
+		service := NewDomain()
+		service.host = host
+
+		writableDomain := model.NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.IconID = primitive.NewObjectID()
+		service.publish(writableDomain)
+
+		require.Equal(t, host+"/.domain/attachments/"+writableDomain.IconID.Hex(), service.Cached().IconURL())
+	})
+
+	t.Run("BlankCache", func(t *testing.T) {
+		service := NewDomain()
+		service.host = host
+
+		require.Equal(t, host, service.Cached().Host())
+	})
+
+	t.Run("Load", func(t *testing.T) {
+		service, session := newTestDomainService(t, "localhost")
+		service.host = host
+		storeTestDomain(t, session, "localhost")
+
+		writableDomain := model.NewWritableDomain()
+		require.NoError(t, service.Load(session, &writableDomain))
+		require.Equal(t, host, writableDomain.Host())
+	})
+
+	t.Run("RestampAfterTheHostChanges", func(t *testing.T) {
+		service := NewDomain()
+		service.host = "http://localhost:8080"
+
+		writableDomain := model.NewWritableDomain()
+		writableDomain.Label = "Kept"
+		service.publish(writableDomain)
+
+		service.host = "http://localhost:9090"
+		service.restampCachedHost()
+
+		require.Equal(t, "http://localhost:9090", service.Cached().Host())
+		require.Equal(t, "Kept", service.Cached().Label)
+	})
+
+	t.Run("NoRestampWhenTheHostIsUnchanged", func(t *testing.T) {
+		service := NewDomain()
+		service.host = host
+		service.publish(model.NewWritableDomain())
+
+		before := service.Cached()
+		service.restampCachedHost()
+
+		require.Same(t, before, service.Cached())
+	})
+
+	t.Run("NoRestampOfAnEmptyCache", func(t *testing.T) {
+		service := NewDomain()
+		service.host = host
+		service.restampCachedHost()
+
+		require.Nil(t, service.cache.Load())
+	})
+}
+
 // TestDomain_ObjectLoad pins that ObjectLoad returns a copy of the stored record, whatever the
 // criteria, and never the cached one
 func TestDomain_ObjectLoad(t *testing.T) {

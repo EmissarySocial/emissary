@@ -21,6 +21,11 @@ func NewWritableDomain() WritableDomain {
 	}
 }
 
+// SetHost sets the protocol, hostname, and port that Host and every derived URL begin with
+func (writableDomain *WritableDomain) SetHost(host string) {
+	writableDomain.host = host
+}
+
 /********************************
  * Getter/Setter Interfaces
  ********************************/

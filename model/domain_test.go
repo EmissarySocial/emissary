@@ -172,6 +172,51 @@ func TestDomainURLs_RequireHostname(t *testing.T) {
 	})
 }
 
+// TestDomain_SetHost pins that a stamped host, port included, begins every derived URL (BUG-006063)
+func TestDomain_SetHost(t *testing.T) {
+
+	t.Run("StampedHostKeepsThePort", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.IconID = primitive.NewObjectID()
+		writableDomain.SetHost("http://localhost:8080")
+
+		require.Equal(t, "http://localhost:8080", writableDomain.Host())
+		require.Equal(t, "http://localhost:8080/.domain/attachments/"+writableDomain.IconID.Hex(), writableDomain.IconURL())
+		require.Equal(t, "http://localhost:8080/.themes/global/resources/emissary/Emissary-Icon-Black.svg", writableDomain.ImageURL())
+		require.Equal(t, "http://localhost:8080/.domain/attachments/"+writableDomain.IconID.Hex(), writableDomain.Summary().IconURL)
+	})
+
+	t.Run("UnstampedHostIsGuessedFromTheHostname", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+
+		require.Equal(t, "http://localhost", writableDomain.Host())
+	})
+
+	t.Run("CloneKeepsTheStampedHost", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.SetHost("http://localhost:8080")
+
+		require.Equal(t, "http://localhost:8080", writableDomain.Clone().Host())
+	})
+
+	t.Run("ReadThroughTheVirtualFields", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.SetHost("http://localhost:8080")
+
+		iconURL, ok := writableDomain.GetStringOK("iconUrl")
+		require.True(t, ok)
+		require.Equal(t, writableDomain.IconURL(), iconURL)
+
+		imageURL, ok := writableDomain.GetStringOK("imageUrl")
+		require.True(t, ok)
+		require.Equal(t, writableDomain.ImageURL(), imageURL)
+	})
+}
+
 // Every map and slice field starts out allocated, including any field added to Domain later, so a
 // record built from the constructor never needs a nil guard before a write.
 func TestNewDomain_InitializesEveryMapAndSlice(t *testing.T) {
