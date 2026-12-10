@@ -7,7 +7,7 @@ import (
 )
 
 // GuestLink is a Builder for the page that a guest sign-in link opens. The page names what the link
-// will do, and nothing changes until the visitor presses Continue (BUG-314)
+// will do, and nothing changes until the visitor presses Continue
 type GuestLink struct {
 	_action         string
 	_value          string

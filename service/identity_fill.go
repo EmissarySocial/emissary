@@ -11,7 +11,7 @@ import (
 	"github.com/benpate/uri"
 )
 
-// FillIdentifier binds a proved identifier into a guest Identity's empty slot, under the controls in BUG-314 §7.
+// FillIdentifier binds a proved identifier into a guest Identity's empty slot, and refuses any slot it may not fill.
 // It does nothing when the slot already holds the value.
 func (service *Identity) FillIdentifier(session data.Session, identity *model.Identity, identifierType string, value string) error {
 

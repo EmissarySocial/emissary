@@ -10,8 +10,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
-// Version44 marks every Stripe Connect MerchantAccount saved before accounts had a state as READY
-// (BUG-006128).  A row that already has a state is left alone, so it is safe to run more than once.
+// Version44 marks every Stripe Connect MerchantAccount saved before accounts had a state as READY.
+// A row that already has a state is left alone, so it is safe to run more than once.
 func Version44(ctx context.Context, session *mongo.Database) error {
 
 	const location = "queries.upgrades.Version44"

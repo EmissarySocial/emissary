@@ -205,7 +205,7 @@ func GetUserAttachment(ctx *steranko.Context, factory *service.Factory, session 
 }
 
 // attachmentToken returns the token before the first dot of the route's attachmentId parameter.
-// It refuses a parameter that contains a slash or a percent-escape (BUG-308).
+// It refuses a parameter that contains a slash or a percent-escape.
 func attachmentToken(ctx *steranko.Context, location string) (string, error) {
 
 	param := ctx.Param("attachmentId")

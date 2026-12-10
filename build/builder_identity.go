@@ -74,12 +74,12 @@ func NewIdentity(factory Factory, session data.Session, request *http.Request, r
  * Custom Methods for Identity builder
  ******************************************/
 
-// IsOwned returns TRUE when a User owns this Identity, so its identifiers are shown read-only (BUG-314)
+// IsOwned returns TRUE when a User owns this Identity, so its identifiers are shown read-only
 func (w Identity) IsOwned() bool {
 	return w._identity.IsOwned()
 }
 
-// VerifyEmailURL returns the page that verifies the signed-in User's address, or "" when there is none to verify (BUG-314 D5)
+// VerifyEmailURL returns the page that verifies the signed-in User's address, or "" when there is none to verify
 func (w Identity) VerifyEmailURL() string {
 
 	// Only an owned Identity with an empty email slot is waiting on a verification

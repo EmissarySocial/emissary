@@ -150,7 +150,7 @@ func PostIdentitySignin(ctx *steranko.Context, factory *service.Factory, session
 }
 
 // GetIdentitySigninWithJWT renders the page a guest link opens. It changes nothing: the visitor's
-// Continue button POSTs back to the same address (BUG-314 D1, BUG-219)
+// Continue button POSTs back to the same address
 func GetIdentitySigninWithJWT(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
 	const location = "handler.GetIdentitySigninWithJWT"
