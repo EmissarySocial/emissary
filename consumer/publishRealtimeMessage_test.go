@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/realtime"
+	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -70,4 +72,18 @@ func TestMessageForTopic_Unrecognized(t *testing.T) {
 
 	_, err = messageForTopic(999, primitive.NewObjectID(), "")
 	require.Error(t, err)
+}
+
+// TestPublishRealtimeMessage_ErrorsOmitPayload confirms a refused task names its arguments without carrying the message body
+func TestPublishRealtimeMessage_ErrorsOmitPayload(t *testing.T) {
+
+	const payload = "private-direct-message-body"
+
+	badObjectID := PublishRealtimeMessage(&service.Factory{}, mapof.Any{"objectId": "not-an-id", "topic": realtime.TopicInboxActivity, "data": payload})
+	require.Error(t, badObjectID.Error)
+	secretcheck.RequireAbsent(t, badObjectID.Error, payload)
+
+	badTopic := PublishRealtimeMessage(&service.Factory{}, mapof.Any{"objectId": primitive.NewObjectID().Hex(), "topic": -1, "data": payload})
+	require.Error(t, badTopic.Error)
+	secretcheck.RequireAbsent(t, badTopic.Error, payload)
 }
