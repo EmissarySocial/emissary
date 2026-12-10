@@ -90,6 +90,7 @@ The packages under `tools/` are small, self-contained leaf libraries — see [RE
 ## stripeapi
 
 - **stripeapi calls the Stripe REST API through `benpate/remote` and imports `stripe-go` only for its response structs.** Keep new endpoint wrappers on that pattern so they inherit remote's transport policies instead of stripe-go's own client. `ConnectedAccount("")` is a deliberate no-op, letting direct-key and connected-account calls share one code path.
+- **`AccountCreate` takes an idempotency key, and its caller must pass one that names the local record.** `service.MerchantAccount` passes `merchantAccount-<ID>`, so a retry after a failed save gets back the Stripe account it already made instead of a second one (BUG-006128). Stripe remembers a key for 24 hours, so a retry after that creates a new account.
 
 ## honeypot
 
