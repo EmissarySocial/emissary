@@ -66,7 +66,7 @@ The absence of a `json` tag is not a decision — it is the default, and the def
 
 The mirror-image rule is that **not every secret-shaped field is one to suppress**. The export's consumer is the server a User is migrating TO, which needs their records whole: `Following.Secret` and `MerchantAccount.Plaintext` travel on purpose. Decide by asking whether the destination server needs the value and whether it is the User's to take, not by the field's name. `service/export_credentials_test.go` pins both directions, so a new `json:"-"` on an allowed field fails there rather than silently breaking a migration.
 
-The `MerchantAccount` vault fails the second question, so it never travels. `handler.GetStripeConnect` copies the domain's Stripe Connect platform key into every merchant's vault as `restrictedKey`, and that key belongs to the operator: with it and a `Stripe-Account` header, the holder can act on every other merchant's connected account. `MerchantAccount.ExportDocument` therefore builds an explicit map with no `Vault` entry, and `service/merchantAccount_export_test.go` pins that against a sealed vault (BUG-303, Defect D). The per-merchant copy itself is still stored; nothing reads it from anywhere but the server.
+The `MerchantAccount` vault fails the second question, so it never travels. `service.MerchantAccount.BeginStripeConnect` copies the domain's Stripe Connect platform key into every merchant's vault as `restrictedKey`, and that key belongs to the operator: with it and a `Stripe-Account` header, the holder can act on every other merchant's connected account. `MerchantAccount.ExportDocument` therefore builds an explicit map with no `Vault` entry, and `service/merchantAccount_export_test.go` pins that against a sealed vault (BUG-303, Defect D). The per-merchant copy itself is still stored; nothing reads it from anywhere but the server.
 
 ## `model.DetectContentType` may use the filename to disambiguate, never to promote
 
@@ -155,6 +155,15 @@ The actor uses no `mls:` terms, so dropping the context costs nothing. Restore i
 ## A field that says what state a record is in is a `delta.String` named `StateID`
 
 **A record's state is tracked, so that its service's `Save` can see the change it is asked to make** (Ben, 2026-12-02). The model holds the field and the constants, and names no rule about which moves are legal: the service's `Save` decides that, with a switch over `StateID.Transition()`. `Relay.StateID` and `UserConnection.StateID` are the pattern. The schema marks the field `Required` with an `Enum`, because an enum alone admits the empty string, and reads it through `GetStringOK` with no setter, so no form can write it. `UserConnection.Status` became `StateID` in BUG-006079, and upgrade slot 43 renamed the stored `status` field.
+
+## A MerchantAccount with an empty state is a finished account
+
+`MerchantAccount.StateID` is `PENDING` while onboarding at the payment provider is unfinished, and `READY` once it is done (BUG-006128). An empty state is neither: it belongs to a record saved before states existed, and every such record had finished whatever setup it ever would. So `IsPending()` tests for `PENDING` alone, and every list of usable accounts filters with `NotEqual("stateId", PENDING)`, which MongoDB also matches on a record with no `stateId`. Upgrade slot 44 writes `READY` on every Stripe Connect record without a state, but slot upgrades run after the domain is already serving, so the readers must not depend on it.
+
+- **`NewMerchantAccount` leaves the state empty.** Every load decodes into it, and a document with no `stateId` leaves the field as the constructor set it, so a `PENDING` default would make every older record read as unfinished. The service sets `PENDING` itself when it creates a Stripe Connect record.
+- **`Save` stores an empty state as `READY`.** Slot 44 covers only Stripe Connect, and a direct-Stripe record has no onboarding, so nothing else would give it a state, and the schema's `Required` would refuse every save of it.
+- **The schema marks `stateId` `Required` with an `Enum`, and has no setter,** so no form can write it. Only `service.MerchantAccount` writes it, and `Save` refuses any move but empty to either state and `PENDING` to `READY`.
+- **An import keeps `PENDING` only when the export says so,** and marks everything else `READY`, because an older server exports no state.
 
 ## A `Relay` built without `NewRelay` reads as switched on
 
