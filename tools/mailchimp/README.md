@@ -68,25 +68,17 @@ Two things about members are easy to get wrong and silent when you do.
 
 Optional fields are **omitted rather than blanked**. A Follower with no name or no signup IP sends neither, because an empty string would overwrite whatever the User's own signup forms had already collected.
 
-## Errors are written for the person reading the form
+## Errors keep Mailchimp's status, with a sentence for the User at the root
 
-A failed request comes back through `describeError`, and the split it makes is deliberate.
+A failed request comes back through `describeError` or `describeMemberError`, and both keep Mailchimp's own status code, because a queue task reads every one of them. Until BUG-006079 the setup calls answered a settings form directly, and `describeError` rewrote four statuses into 422s for it; now the form only stores, and the `UserConnection-Connect` task makes these calls after the commit.
 
-The four statuses a User can *act on* -- 401, 403, 404, 429 -- become **validation (422) errors whose message is the root of the chain**. That placement is what makes them survive: `build.inlineErrorMessage` reads the root message of a 422 and the outermost message of anything else, and these errors travel up through a service and a pipeline step that each wrap them. A sentence written anywhere but the root would be replaced by "Unable to connect to Mailchimp" before anyone saw it.
+`describeError` is for the **setup** path (`Ping`, `GetAudience`, the webhook calls). The four statuses a User can *act on* keep their codes and put a sentence for the User at the **root** of the chain: 401 and 403 (the key), 404 (the data center), and 429 (wait). `GetAudience` answers its own 404, because there it is the Audience ID that is wrong, not the data center. The service's `recordConnectError` reads the code to choose the connection's state, and stores the root message for the settings page, so a sentence anywhere but the root would be replaced by a wrapper's "Unable to connect" before anyone saw it. Any other 4xx keeps its code and its cause, and is not retried; anything else is a 502 and is retried.
 
-Everything else -- a 500, a timeout, a DNS failure -- keeps its cause and stays non-422, because it is not the User's input being wrong and no instruction would help them.
+Those four also do **not** wrap the failed transaction. `derp` redacts credential-bearing headers when it records one, so the leak this originally guarded against is closed at the source; not wrapping is now belt-and-braces, and `TestPing_DoesNotCarryTheCredential` keeps it honest. The other 4xx do wrap it, which is why the service never shows their messages to the User.
 
-Those four also do **not** wrap the failed transaction. `derp` redacts credential-bearing headers when it records one, so the leak this originally guarded against is closed at the source; not wrapping is now belt-and-braces, and `TestPing_DoesNotCarryTheCredential` keeps it honest.
+`describeMemberError` is for the **member** path (`SetMember`, `TagMember`, `UnsubscribeMember`), and it keeps the status with a generic message. Two readers depend on the code:
 
-## Member calls keep Mailchimp's status code — form calls do not
-
-There are two error paths here, and routing a call through the wrong one fails silently.
-
-`describeError` is for the **setup/form** path (`GetAudience`, `CreateWebhook`). It rewrites the four actionable statuses into 422s so the sentence survives to the form, as described above.
-
-`describeMemberError` is for the **queue** path (`SetMember`, `TagMember`, `UnsubscribeMember`), and it keeps Mailchimp's own status code instead. Nothing on that path is shown to a User, and two readers depend on the code:
-
-- `requeue` tells a retry from a permanent failure by status. As a 422, a **429 rate limit** read as a client error and the queue gave up for good — silently dropping that subscriber from the mailing list. A bulk sync is exactly what provokes a 429, so this is the busiest path, not the rarest.
+- `requeue` tells a retry from a permanent failure by status. As a 422, a **429 rate limit** read as a client error and the queue gave up for good, silently dropping that subscriber from the mailing list. A bulk sync is exactly what provokes a 429, so this is the busiest path, not the rarest.
 - `mailchimp_reportMemberError` flags a connection `RECONNECT` when it sees a **401/403**. As a 422 that check never fired, so a revoked key left the connection reading `READY` while every push failed in silence.
 
 The rule generalizes: **a 422 is a message for a human, so it is only correct where a human reads it.** Anything a queue interprets must keep its transport semantics. The member path also leaves the failed transaction out of the chain. derp redacts its `Authorization` header, but its URL contains the member's `SubscriberHash`, which anyone can recompute from a guessed address, and derp keeps the first 4 KB of Mailchimp's response, which can quote the address itself ("sarah@connor.mil is already a list member"). `TestMember_ErrorOmitsTheAddress` pins this.
