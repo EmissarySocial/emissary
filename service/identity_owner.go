@@ -12,7 +12,7 @@ import (
 )
 
 // LoadOrCreateForUser returns the Identity this User owns, adopting or creating it on first use, with both
-// slots filled from the User record (BUG-314 §8). It writes only when something changed.
+// slots filled from the User record. It writes only when something changed.
 func (service *Identity) LoadOrCreateForUser(session data.Session, user *model.User) (model.Identity, error) {
 
 	const location = "service.Identity.LoadOrCreateForUser"
@@ -29,6 +29,19 @@ func (service *Identity) LoadOrCreateForUser(session data.Session, user *model.U
 
 	if err != nil {
 		return model.Identity{}, derp.Wrap(err, location, "Locating Identity", user.UserID)
+	}
+
+	// RULE: Claim a new or adopted Identity before Save settles its Privileges, so idx_Identity_UserID
+	// picks one winner first, and a server that lost the race has written nothing
+	if !found {
+		if err := service.claimForUser(session, &identity); err != nil {
+
+			if derp.ErrorCode(err) == http.StatusConflict {
+				return service.loadOwnedIdentity(session, user.UserID)
+			}
+
+			return model.Identity{}, derp.Wrap(err, location, "Claiming Identity", user.UserID)
+		}
 	}
 
 	// Only the email slot needs a lookup to decide
@@ -58,7 +71,7 @@ func (service *Identity) LoadOrCreateForUser(session data.Session, user *model.U
 	return identity, nil
 }
 
-// locateOwnedIdentity loads the User's own Identity, or adopts an unowned guest Identity that holds what they proved (D3).
+// locateOwnedIdentity loads the User's own Identity, or adopts an unowned guest Identity that holds what they proved.
 // It returns FALSE for an adopted or new Identity, which the caller must save.
 func (service *Identity) locateOwnedIdentity(session data.Session, user *model.User) (model.Identity, bool, error) {
 
@@ -110,6 +123,17 @@ func (service *Identity) locateOwnedIdentity(session data.Session, user *model.U
 	identity = model.NewIdentity()
 	identity.UserID = user.UserID
 	return identity, false, nil
+}
+
+// claimForUser stores a new or adopted Identity as it stands, with only its owner set
+func (service *Identity) claimForUser(session data.Session, identity *model.Identity) error {
+
+	// The raw write skips Save's settlement, which only the winner may run
+	if err := service.collection(session).Save(identity, "Claimed by User"); err != nil {
+		return derp.Wrap(err, "service.Identity.claimForUser", "Saving Identity", identity.IdentityID)
+	}
+
+	return nil
 }
 
 // locateGuestIdentity loads the first unowned Identity that matches the criteria, reporting FALSE when there is none
