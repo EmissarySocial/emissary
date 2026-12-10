@@ -392,3 +392,53 @@ func TestSendInvitation_RefusesAnEmailForAnotherModel(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, derp.Message(err), "Sending invitation email")
 }
+
+// TestPasswordSetEmail_ConfirmsANewAccount verifies that the shipped password-set email names the
+// account and never mentions a reset
+func TestPasswordSetEmail_ConfirmsANewAccount(t *testing.T) {
+
+	email := loadEmbeddedEmail(t, "email-user-password-set", "user-password-set")
+
+	values := mapof.Any{
+		"UserID":      primitive.NewObjectID().Hex(),
+		"Username":    "sarahconnor",
+		"Name":        "Sarah Connor",
+		"Email":       "sarah@connor.example",
+		"Domain_Name": "Example",
+		"Domain_Icon": "",
+	}
+
+	var body strings.Builder
+	require.NoError(t, email.Body.Execute(&body, values))
+
+	var subject strings.Builder
+	require.NoError(t, email.Subject.Execute(&subject, values))
+
+	require.Equal(t, "Your password on Example is set", subject.String())
+	require.Contains(t, body.String(), "Hi Sarah Connor,")
+	require.Contains(t, body.String(), "<b>sarahconnor</b>")
+	require.NotContains(t, strings.ToLower(body.String()), "reset")
+}
+
+// TestSendPasswordSetConfirmation_ErrorCarriesNoAddress verifies that a failed send names the User
+// by username, and never by their address
+func TestSendPasswordSetConfirmation_ErrorCarriesNoAddress(t *testing.T) {
+
+	// The email is loaded, but no SMTP connection is configured, so the send fails
+	serverEmail := testServerEmail()
+	serverEmail.emails["user-password-set"] = loadEmbeddedEmail(t, "email-user-password-set", "user-password-set")
+
+	service := DomainEmail{
+		serverEmail:   &serverEmail,
+		domainService: &Domain{},
+	}
+
+	user := model.NewUser()
+	user.Username = "sarahconnor"
+	user.EmailAddress = "sarah@connor.example"
+
+	err := service.SendPasswordSetConfirmation(&user)
+	require.Error(t, err)
+	require.Contains(t, derp.Message(err), "Sending password set email")
+	secretcheck.RequireAbsent(t, err, "sarah@connor.example")
+}

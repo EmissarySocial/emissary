@@ -18,6 +18,9 @@
 					{{- if eq (.QueryParam "message") "password-reset" -}}
 						<div class="text-green margin-bottom-lg">{{icon "thumbs-up-fill"}} <b>Your password has been updated.</b> To continue, please sign in with your new password below.</div>
 						<div script="on load focus the #password"></div>
+					{{- else if eq (.QueryParam "message") "password-set" -}}
+						<div class="text-green margin-bottom-lg">{{icon "thumbs-up-fill"}} <b>Your password is set.</b> Sign in below to get started.</div>
+						<div script="on load focus the #password"></div>
 					{{- else if eq (.QueryParam "message") "email-verified" -}}
 						<div class="text-green margin-bottom-lg">{{icon "thumbs-up-fill"}} <b>Your email address is verified.</b> To continue, please sign in below.</div>
 						<div script="on load focus the #password"></div>

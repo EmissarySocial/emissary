@@ -238,6 +238,9 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 		return derp.Wrap(err, location, "Loading user")
 	}
 
+	// A User with no password followed an invitation, as build.PasswordReset.IsInvitation decides
+	isInvitation := (user.Password == "")
+
 	// Update the user with the new password (hashed; never stored as plaintext)
 	if err := factory.Steranko(session).SetPassword(&user, txn.Password); err != nil {
 		return derp.Wrap(err, location, "Setting password")
@@ -262,8 +265,17 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 		derp.Report(derp.Wrap(err, location, "Clearing signin attempts for user", user.UserID))
 	}
 
-	// Try to send the password reset confirmation email.  If it fails, then log the error and move on.
+	// Confirm a chosen first password or a reset by email.  If it fails, then log the error and move on.
 	emailService := factory.Email()
+
+	if isInvitation {
+		if err := emailService.SendPasswordSetConfirmation(&user); err != nil {
+			derp.Report(derp.Wrap(err, location, "Sending password set email to user", user.Username))
+		}
+
+		return ctx.Redirect(http.StatusSeeOther, "/signin?message=password-set&username="+user.Username)
+	}
+
 	if err := emailService.SendPasswordResetConfirmation(session, &user); err != nil {
 		derp.Report(derp.Wrap(err, location, "Sending password reset confirmation email to user", user.Username))
 	}

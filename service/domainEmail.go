@@ -236,6 +236,29 @@ func (service *DomainEmail) SendPasswordResetConfirmation(session data.Session, 
 	return nil
 }
 
+// SendPasswordSetConfirmation tells a new User that the password they chose from their invitation is saved.
+func (service *DomainEmail) SendPasswordSetConfirmation(user *model.User) error {
+
+	const location = "service.DomainEmail.SendPasswordSetConfirmation"
+
+	// Send the password set email
+	if err := service.sendModel(
+		"user-password-set",
+		"User",
+		mapof.Any{
+			"UserID":   user.UserID.Hex(),
+			"Username": user.Username,
+			"Name":     user.DisplayName,
+			"Email":    user.EmailAddress,
+		},
+	); err != nil {
+		return derp.Wrap(err, location, "Sending password set email to user", user.Username)
+	}
+
+	// All set
+	return nil
+}
+
 // SendUserLockout sends a lockout notification email to the user.  This method
 // swallows errors so that it can be run asynchronously.
 func (service *DomainEmail) SendUserLockout(session data.Session, user *model.User) error {
