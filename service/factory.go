@@ -150,7 +150,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 
 	// Each domain signs with keys shared in the common database, and names itself in every token.
 	// The closure reads the common database through the factory, so a reload never strands it.
-	jwtService := NewJWT(func() data.Server { return factory.CommonDatabase() }, domain.Hostname, domain.DomainID)
+	jwtService := NewJWT(factory.commonServer, domain.Hostname, domain.DomainID)
 	factory.jwtService = &jwtService
 
 	// Create empty services, which Refresh populates.  This resolves circular dependencies, and lets
@@ -473,6 +473,18 @@ func (factory *Factory) CommonDatabase() mongodb.Server {
 	}
 
 	return mongodb.NewServer(commonDatabase)
+}
+
+// commonServer returns the CURRENT shared database as a data.Server, or nil while it is disconnected
+func (factory *Factory) commonServer() data.Server {
+
+	// RULE: A nil interface, never the zero Server, so that a caller's nil check holds.
+	// The zero Server opens a session on a nil database, which panics at its first Collection.
+	if factory.serverFactory.CommonDatabase() == nil {
+		return nil
+	}
+
+	return factory.CommonDatabase()
 }
 
 // Server returns the connection to this domain's OWN database (not the shared common database)
