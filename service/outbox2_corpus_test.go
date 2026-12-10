@@ -235,7 +235,22 @@ func TestOutbox2_Corpus_PutUserActivity(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			require.Len(t, tasks, 1)
+
+			// One delivery, plus the inline realtime nudges that an activity addressed to its own author queues
+			fanOuts := 0
+
+			for _, task := range tasks {
+
+				if task.Name == delivery.TaskFanOut {
+					fanOuts++
+					continue
+				}
+
+				require.Equal(t, "PublishRealtimeMessage", task.Name)
+				require.True(t, task.Inline, "a realtime nudge is never stored or retried")
+			}
+
+			require.Equal(t, 1, fanOuts)
 
 			// RULE: The server assigns the id, whatever the client sent
 			require.True(t, strings.HasPrefix(activityURL, test.world.Actor+"/pub/outbox/"), activityURL)

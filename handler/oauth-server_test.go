@@ -130,11 +130,13 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 		}
 	}
 
-	// A confidential client whose stored secret is the one the form presents, so a request passes client authentication
+	// A confidential client whose stored secret is the one the form presents, so a request passes client
+	// authentication, and whose code is bound to oauthValidVerifier, so presenting that verifier passes PKCE
 	authenticated := func() (*model.OAuthClient, *model.OAuthUserToken) {
 		client := newOAuthClient(oauthPresentedSecret)
 		grant := newOAuthGrant(client)
 		grant.SetRedirectURI("https://client.example/callback")
+		grant.SetPKCEChallenge(oauthValidVerifier, model.PKCEMethodPlain)
 		return client, grant
 	}
 
@@ -189,7 +191,6 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 
 	t.Run("WrongVerifier", func(t *testing.T) {
 		client, grant := authenticated()
-		grant.SetPKCEChallenge(oauthValidVerifier, model.PKCEMethodPlain)
 		session := oauthSession{client: client, grant: grant}
 		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_grant", "Invalid PKCE code_verifier")
 	})
@@ -198,6 +199,7 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 		client, grant := authenticated()
 		session := oauthSession{client: client, grant: grant}
 		values := form(client.ClientID.Hex(), "authorization_code", grant.Code())
+		values.Set("code_verifier", oauthValidVerifier)
 		values.Set("redirect_uri", "https://evil.example/callback")
 		requireOAuthRefusal(t, session, values, "invalid_grant", "Invalid redirect_uri")
 	})
@@ -217,7 +219,9 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 	t.Run("UnknownUser", func(t *testing.T) {
 		client, grant := authenticated()
 		session := oauthSession{client: client, grant: grant}
-		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_grant", "Loading User")
+		values := form(client.ClientID.Hex(), "authorization_code", grant.Code())
+		values.Set("code_verifier", oauthValidVerifier)
+		requireOAuthRefusal(t, session, values, "invalid_grant", "Loading User")
 	})
 
 	t.Run("NoScopeForAUserTheDomainDoesNotVouchFor", func(t *testing.T) {
@@ -229,7 +233,9 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 		session := oauthSession{client: client, grant: grant, user: &user}
 
 		// Refused before the code is spent: redeeming it would reach the database, which this session lacks
-		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_grant", "This code carries no scope, and this server vouches for no identity to return")
+		values := form(client.ClientID.Hex(), "authorization_code", grant.Code())
+		values.Set("code_verifier", oauthValidVerifier)
+		requireOAuthRefusal(t, session, values, "invalid_grant", "This code carries no scope, and this server vouches for no identity to return")
 	})
 
 	t.Run("WrongSecretForRefresh", func(t *testing.T) {

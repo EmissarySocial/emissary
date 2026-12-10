@@ -107,10 +107,8 @@ func (token *OAuthUserToken) HasPKCEChallenge() bool {
 	return token.Data.GetString(pkceDataChallenge) != ""
 }
 
-// VerifyPKCE enforces the PKCE binding (RFC 7636) at code-exchange time.
-//
-// A token with no stored challenge accepts only an empty verifier; a token with
-// one accepts only a well-formed verifier that transforms to it.
+// VerifyPKCE checks a code_verifier against this token's PKCE challenge (RFC 7636). A token with no
+// challenge accepts only an empty verifier, and a token with one accepts only a verifier that matches it.
 func (token *OAuthUserToken) VerifyPKCE(verifier string) error {
 
 	const location = "model.OAuthUserToken.VerifyPKCE"
