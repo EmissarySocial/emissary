@@ -120,7 +120,7 @@ A copy control installs the `Clipboard` behavior ([hyperscript/clipboard._hs](hy
 
 ### HTMX integration
 
-`.htmx-request-show` / `.htmx-request-hide` toggle content while an HTMX request is in flight, and `.spin` (plus the `spin` keyframes) drive loading spinners. Emissary is an HTMX-driven app, so these appear frequently.
+`.htmx-request-show` / `.htmx-request-hide` toggle content while an HTMX request is in flight, and `.spin` (plus the `spin` keyframes) drive loading spinners. `.reveal-after-delay` keeps a loading placeholder invisible for its first second on screen, then fades it in, so a fast load does not flash it. Emissary is an HTMX-driven app, so these appear frequently.
 
 ## Widgets
 

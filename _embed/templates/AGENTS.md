@@ -23,6 +23,12 @@ See [build/README.md](../../build/README.md) for how templates and action pipeli
 
 htmx does not use `FormData`. `processInputValue` iterates `form.elements` and rejects anything whose `elt.name` is empty or null. `form.elements` does contain form-associated custom elements (`static formAssociated = true`), but a custom element has no `name` IDL property unless its class defines one — so its value never reaches the server, with no error anywhere. Put the `name` on a real input inside the element, or define a `name` property on the class.
 
+## A loading placeholder shows itself with `.reveal-after-delay`, not with a hyperscript `init`
+
+**Give a lazy-list placeholder `hx-trigger="load"` and `class="reveal-after-delay"`, and do not hide it with `display:none` for hyperscript to show.** hyperscript runs no `init` until it has downloaded every `<script type="text/hyperscript" src>` on the page, while htmx sends the request as soon as it processes the element. On a slow connection the list replaced the placeholder before `init wait 1s then show me` could run, so the inbox and notification pages showed a blank area for seconds and no indicator (BUG-006084). The class is a CSS animation delay, so it starts at first paint.
+
+**`revealed` fires at once on a hidden element.** htmx 1.9.12 tests it with `getBoundingClientRect()`, and the all-zero box of a `display:none` element passes. That is why the old placeholders loaded without being on screen. A visible placeholder below the fold waits for a scroll, so use `load` for a list that should load at once.
+
 ## An unset hyperscript `:var` is `undefined`, and `is nil` only compares against `null`
 
 In hyperscript 0.9.93, on a fresh element `:foo is nil` is FALSE and `:foo is not nil` is TRUE — the opposite of what you would expect. **Use `exists` / `does not exist` for presence guards.** This silently broke `saveButton._hs`, whose `if :message is not nil then exit end` init-guard fired on every fresh button: width was never set, `.success` was never removed, and the button stuck green. The `no` operator is the other safe choice; it covers null, undefined, and empty at once. A value read from `getAttribute` is a real `null`, so `is null` is correct there.

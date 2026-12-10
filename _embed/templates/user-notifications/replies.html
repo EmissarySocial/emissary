@@ -37,12 +37,11 @@
 		<div class="table notification-list-target">
 			<div
 				hx-get="/@me/notifications/replies-list"
-				hx-trigger="revealed"
+				hx-trigger="load"
 				hx-target="this"
 				hx-swap="outerHTML"
 				hx-push-url="false"
-				script="init wait 1s then show me"
-				style="display:none;">
+				class="reveal-after-delay">
 
 				<div class="card padding flex-row flex-align-center">
 					<div class="width-32">
