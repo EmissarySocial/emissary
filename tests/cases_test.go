@@ -556,6 +556,10 @@ func setURLValuesInOrder(s schema.Schema, object any, values url.Values, order [
 		return derp.Wrap(err, location, "Validating values")
 	}
 
+	if err := s.ValidateValidIf(object); err != nil {
+		return derp.Wrap(err, location, "Validating conditions")
+	}
+
 	return nil
 }
 
