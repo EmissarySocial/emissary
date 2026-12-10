@@ -64,9 +64,19 @@ A Go client connecting to a single-node replica set from the host will otherwise
 
 CI runs without a MongoDB server, and a probe of an address with nothing behind it waits out its whole five-second timeout before it fails. Every test helper used to probe on its own, so in the CI run of 2026-11-28, 311 tests each waited five seconds: `service` passed its ten-minute limit, and four more packages took three to four minutes each. A helper calls `mongotest.Require` or `mongotest.RequireReplicaSet` before `mongo.Connect`, and that package asks each address once per test binary ([tools/mongotest](tools/mongotest/README.md)). Never write a probe of your own.
 
+## Every AGENTS.md needs a CLAUDE.md beside it, and both stay short
+
+Claude Code loads `CLAUDE.md`, not `AGENTS.md`, so each folder's `CLAUDE.md` holds only `@AGENTS.md`. Use real files, not symlinks, because Dropbox does not sync symlinks reliably. The file loads into every session that touches its folder, so write rules, not history.
+
+## Fix a defect in the library that owns it
+
+When the cause is in a `benpate/*` or `EmissarySocial/*` module, fix it there and develop through a local `replace`, rather than working around it in Emissary. Put the `replace` at the top of `go.mod`, under the `go` line, so it is hard to miss; `go mod edit -replace` appends it at the bottom.
+
 ## Never run `go mod tidy` while a local `replace` is in `go.mod`
 
 Emissary regularly consumes `benpate/*` and `EmissarySocial/*` libraries from local working copies while a fix waits for a tag. `go mod tidy` rewrites `go.sum` and the require block against those local trees, which produces a `go.mod` that cannot build for anyone else and is easy to commit by accident. If tidy is genuinely needed, drop the replaces first — and never keep its rewrite silently.
+
+Run module queries such as `go list -m all` and `go mod graph` without `-mod=mod`, which lets them rewrite `go.sum`.
 
 ## A local `replace` is a debt, and the commit that depends on it is not finished
 
@@ -162,6 +172,8 @@ Navigation links routinely carry **both** attributes (`<a href="/x" hx-get="/x">
 ## Templates are data, not code — a stale copy will not announce itself
 
 Templates in [_embed/templates](_embed/templates/) are embedded at build time, but a server can also load template folders from Git or disk. Those copies are cached, so an edit to a template's actions, states, or roles may need a restart before it takes effect, and a stale external copy silently keeps serving the old pipeline. When a template change appears to do nothing, confirm which copy is actually being served before debugging the Go code.
+
+**Template locations load in order and are keyed by `templateId`, so a later location silently replaces any Template with the same ID.** A local page that differs from production is often a different Template, so check the `templates` list in `config.json` before debugging CSS.
 
 **Template folders on disk are watched only when `hotReloadTemplates` is on.** It is a server setting (the setup console's General tab, under Testing and Development), off by default, and meant for development machines only. With it off, every template edit needs a restart or a change to the template locations. Toggling it takes effect on the next config reload: `Template.Refresh` counts the flag as a change, so it starts or stops the watcher without reloading any templates.
 
