@@ -13,8 +13,7 @@ import (
 // newVerifyEmailTestService returns a User service that can mint and parse verify-email tokens
 func newVerifyEmailTestService() *User {
 
-	jwtService := NewJWT()
-	jwtService.Refresh(mockdb.New())
+	jwtService := newTestJWT(mockdb.New())
 
 	return &User{jwtService: &jwtService}
 }
@@ -136,4 +135,22 @@ func TestApplyNewPasswordReset_NewCodeForEachRequest(t *testing.T) {
 	require.NotEqual(t, firstCode, user.PasswordReset.AuthCode)
 	require.True(t, user.PasswordReset.WasSentTo("guest@example.com"))
 	require.False(t, user.PasswordReset.WasSentTo("member@example.com"))
+}
+
+// TestParseVerifyEmailToken_OtherDomain pins BUG-305: a verify-email link works only on the domain that sent it
+func TestParseVerifyEmailToken_OtherDomain(t *testing.T) {
+
+	service := newVerifyEmailTestService()
+
+	user := model.NewUser()
+	user.EmailAddress = "alice@example.com"
+
+	token, err := service.jwtService.NewToken(verifyEmailClaims(&user, time.Now().Add(time.Hour)))
+	require.NoError(t, err)
+
+	other := NewJWT(service.jwtService.getCommonDatabase, otherJWTHostname, otherDomainID)
+	otherService := &User{jwtService: &other}
+
+	_, _, err = otherService.parseVerifyEmailToken(token)
+	require.Error(t, err)
 }

@@ -54,7 +54,6 @@ type factoryCore struct {
 	contentService      service.Content
 	emailService        service.ServerEmail
 	iconService         service.Icons
-	jwtService          service.JWT
 	registrationService service.Registration
 	themeService        service.Theme
 	templateService     service.Template
@@ -469,7 +468,6 @@ func (factory *factoryCore) refreshDomain(domainConfig config.Domain) error {
 		domainConfig,
 		factory.port(domainConfig),
 		&factory.contentService,
-		&factory.jwtService,
 		&factory.registrationService,
 		&factory.templateService,
 		&factory.themeService,
@@ -1225,7 +1223,6 @@ func (factory *factoryCore) init(storage config.Storage, embeddedFiles embed.FS)
 	factory.storage = storage
 	factory.domains = xsync.NewMap[string, *service.Factory]()
 	factory.embeddedFiles = embeddedFiles
-	factory.jwtService = service.NewJWT()
 
 	// RULE: One Carpool for the whole process, never rebuilt on reload, or concurrent Loads split
 	// between the old and new Carpool and are fetched twice.

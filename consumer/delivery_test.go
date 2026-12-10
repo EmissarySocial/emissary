@@ -90,7 +90,7 @@ func newDomainServer(t *testing.T) *domainServer {
 		return nil
 	}))
 
-	factory, err := service.NewFactory(server, config.Domain{Hostname: "example.com"}, "", nil, nil, nil, nil, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
+	factory, err := service.NewFactory(server, config.Domain{Hostname: "example.com"}, "", nil, nil, nil, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(factory.Close)
 

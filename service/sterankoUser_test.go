@@ -4,8 +4,10 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
 	"github.com/benpate/steranko"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 )
 
@@ -51,12 +53,52 @@ func newClaimsTestService(guestEmail string) (SterankoUserService, model.Identit
 	guest.EmailAddress = guestEmail
 	session.identities.records = append(session.identities.records, guest)
 
+	jwtService := newTestJWT(mockdb.New())
+
 	service := SterankoUserService{
 		identityService: identityService,
+		jwtService:      &jwtService,
 		session:         session,
 	}
 
 	return service, guest
+}
+
+// TestSterankoUserService_Claims_NameThisDomain pins BUG-305: every session steranko signs, a
+// masquerade included, names this domain as its issuer and audience
+func TestSterankoUserService_Claims_NameThisDomain(t *testing.T) {
+
+	service, _ := newClaimsTestService("guest@example.com")
+	user := newClaimsTestUser("alice@example.com")
+
+	session, err := service.Claims(&user)
+	require.NoError(t, err)
+
+	masquerade, err := service.MasqueradeAs(&user)
+	require.NoError(t, err)
+
+	for _, claims := range []jwt.Claims{session, masquerade} {
+
+		issuer, err := claims.GetIssuer()
+		require.NoError(t, err)
+		require.Equal(t, testJWTHostname, issuer)
+
+		audience, err := claims.GetAudience()
+		require.NoError(t, err)
+		require.Equal(t, jwt.ClaimStrings{testDomainID}, audience)
+	}
+}
+
+// TestSterankoUserService_Claims_RequireADomain pins that a session is never signed without naming its domain
+func TestSterankoUserService_Claims_RequireADomain(t *testing.T) {
+
+	service, _ := newClaimsTestService("guest@example.com")
+	service.jwtService = nil
+
+	user := newClaimsTestUser("alice@example.com")
+
+	_, err := service.Claims(&user)
+	require.Error(t, err)
 }
 
 // newClaimsTestUser returns a User of this test server, the way User.Save leaves one

@@ -272,6 +272,11 @@ func signInGuest(ctx *steranko.Context, factory *service.Factory, session data.S
 	authorization := model.NewAuthorization()
 	authorization.IdentityID = identity.IdentityID
 
+	// Every session names the domain that signed it (BUG-305)
+	if err := factory.JWT().Stamp(&authorization); err != nil {
+		return derp.Wrap(err, location, "Naming this domain in the guest session")
+	}
+
 	if err := factory.Steranko(session).SetCookie(ctx, authorization); err != nil {
 		return derp.Wrap(err, location, "Setting authorization cookie")
 	}

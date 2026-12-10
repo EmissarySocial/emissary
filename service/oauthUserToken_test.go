@@ -28,8 +28,7 @@ func newTestOAuthUserTokenService(t *testing.T) (*OAuthUserToken, data.Session) 
 	session, err := server.Session(context.Background())
 	require.Nil(t, err)
 
-	jwtService := NewJWT()
-	jwtService.Refresh(server)
+	jwtService := newTestJWT(server)
 
 	tokenService := NewOAuthUserToken()
 	tokenService.jwtService = &jwtService
@@ -64,8 +63,7 @@ func newReplicaSetOAuthUserTokenService(t *testing.T) (*OAuthUserToken, data.Ser
 
 	server, session := newReplicaSetSession(t)
 
-	jwtService := NewJWT()
-	jwtService.Refresh(server)
+	jwtService := newTestJWT(server)
 
 	tokenService := NewOAuthUserToken()
 	tokenService.jwtService = &jwtService
@@ -598,4 +596,21 @@ func TestCreate_ImplicitGrantHasNoCode(t *testing.T) {
 	err = service.ExchangeCode(session, &grant)
 	require.True(t, derp.IsBadRequest(err))
 	require.Empty(t, grant.RefreshToken)
+}
+
+// TestOAuthUserToken_JWT_NamesThisDomain pins BUG-305: an access token verifies on the domain that
+// issued it, and on no other domain that reads the same keys
+func TestOAuthUserToken_JWT_NamesThisDomain(t *testing.T) {
+
+	service, _ := newTestOAuthUserTokenService(t)
+
+	token, err := service.JWT(primitive.NewObjectID(), primitive.NewObjectID(), "read", time.Hour)
+	require.NoError(t, err)
+
+	_, err = service.jwtService.ParseString(token)
+	require.NoError(t, err)
+
+	other := NewJWT(service.jwtService.getCommonDatabase, otherJWTHostname, otherDomainID)
+	_, err = other.ParseString(token)
+	require.Error(t, err)
 }

@@ -12,8 +12,7 @@ import (
 // TestJWT_ParseErrorsOmitTheToken confirms a token that fails to parse or verify never appears in the error
 func TestJWT_ParseErrorsOmitTheToken(t *testing.T) {
 
-	service := NewJWT()
-	service.Refresh(mockdb.New())
+	service := newTestJWT(mockdb.New())
 
 	tokens := map[string]string{
 		"malformed":      "eyJhbGciOiJIUzUxMiJ9.bm90LWpzb24tc2VjcmV0LXBheWxvYWQ.c2lnbmF0dXJl",

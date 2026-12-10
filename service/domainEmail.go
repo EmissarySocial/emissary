@@ -13,7 +13,6 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/rosetta/mapof"
-	"github.com/benpate/steranko"
 	"github.com/benpate/uri"
 )
 
@@ -31,7 +30,7 @@ type DomainEmail struct {
 	owner         config.Owner
 	label         string
 	hostname      string
-	newSteranko   func(session data.Session) *steranko.Steranko
+	jwtService    *JWT
 }
 
 // NewDomainEmail returns an empty DomainEmail service, which Refresh populates
@@ -52,7 +51,7 @@ func (service *DomainEmail) Refresh(factory *Factory) {
 	service.owner = factory.config.Owner
 	service.label = factory.config.Label
 	service.hostname = factory.config.Hostname
-	service.newSteranko = factory.Steranko
+	service.jwtService = factory.JWT()
 }
 
 /******************************************
@@ -122,8 +121,7 @@ func (service *DomainEmail) SendWelcome(session data.Session, txn model.Registra
 	const location = "service.DomainEmail.SendWelcome"
 
 	// Create a JWT with the registration information, and populate it into the Token
-	sterankoService := service.newSteranko(session)
-	token, err := sterankoService.CreateJWT(txn.Claims())
+	token, err := service.jwtService.NewToken(txn.Claims())
 
 	if err != nil {
 		return derp.Wrap(err, location, "Creating JWT")

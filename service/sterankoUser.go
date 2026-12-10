@@ -16,15 +16,17 @@ type SterankoUserService struct {
 	identityService *Identity
 	userService     *User
 	domainEmail     *DomainEmail
+	jwtService      *JWT
 	session         data.Session
 }
 
 // NewSterankoUserService returns a fully populated SterankoUserService.
-func NewSterankoUserService(identityService *Identity, userService *User, domainEmail *DomainEmail, session data.Session) SterankoUserService {
+func NewSterankoUserService(identityService *Identity, userService *User, domainEmail *DomainEmail, jwtService *JWT, session data.Session) SterankoUserService {
 	return SterankoUserService{
 		identityService: identityService,
 		userService:     userService,
 		domainEmail:     domainEmail,
+		jwtService:      jwtService,
 		session:         session,
 	}
 }
@@ -210,6 +212,11 @@ func (service SterankoUserService) claims(sterankoUser steranko.User) (model.Aut
 			IssuedAt:  jwt.NewNumericDate(time.Now()),                   // Current create date.  (Used by Steranko to refresh tokens)
 			ExpiresAt: jwt.NewNumericDate(time.Now().AddDate(10, 0, 0)), // Expires ten years from now (but re-validated sooner by Steranko)
 		},
+	}
+
+	// Every session names the domain that signed it (BUG-305)
+	if err := service.jwtService.Stamp(&result); err != nil {
+		return model.Authorization{}, derp.Wrap(err, location, "Naming this domain in the session", user.UserID)
 	}
 
 	return result, nil

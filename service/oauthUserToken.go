@@ -548,6 +548,11 @@ func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.
 		claims["exp"] = jwt.NewNumericDate(now.Add(lifetime))
 	}
 
+	// Every token names the domain that signed it (BUG-305)
+	if err := service.jwtService.Stamp(claims); err != nil {
+		return "", derp.Wrap(err, "service.OAuthUserToken.JWT", "Naming this domain in the token")
+	}
+
 	// Create the token
 	result := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 

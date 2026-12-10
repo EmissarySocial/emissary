@@ -209,14 +209,13 @@ func TestFactory_StopWatchers(t *testing.T) {
 }
 
 // newClosableFactory returns a factory holding everything Close releases: a broker, a lazy database
-// client that never contacts a server, and a shared JWT service whose cache is already in use.
+// client that never contacts a server, and a JWT service whose cache is already in use.
 func newClosableFactory(t *testing.T) *Factory {
 
 	t.Helper()
 
-	jwtService := NewJWT()
-	jwtService.Refresh(nil)
-	jwtService.cache.Set("shared-key", []byte("shared-value"))
+	jwtService := newTestJWT(nil)
+	jwtService.cacheKey("cached-key", []byte("cached-value"))
 
 	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(lazyConnection))
 	require.NoError(t, err)
@@ -297,14 +296,14 @@ func TestFactory_Close(t *testing.T) {
 		require.NotPanics(t, func() { factory.sseUpdateChannel <- realtime.NewMessage_Updated(primitive.NewObjectID()) })
 	})
 
-	t.Run("LeavesTheSharedJWTServiceOpen", func(t *testing.T) {
+	t.Run("LeavesTheJWTServiceUsable", func(t *testing.T) {
 		factory := newClosableFactory(t)
 
 		factory.Close()
 
-		value, found := factory.jwtService.cache.Get("shared-key")
-		require.True(t, found, "closing one domain must not clear the JWT cache every domain shares")
-		require.Equal(t, []byte("shared-value"), value)
+		value, found := factory.jwtService.cache.Load("cached-key")
+		require.True(t, found, "a request still in progress may verify a token after Close")
+		require.Equal(t, []byte("cached-value"), value)
 	})
 
 	t.Run("IsSafeToCallTwice", func(t *testing.T) {

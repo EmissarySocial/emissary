@@ -424,8 +424,7 @@ func newIdentityTestService(loader *stubActorLoader) (*Identity, identityFakeSes
 
 	privilegeService := NewPrivilege()
 
-	jwtService := NewJWT()
-	jwtService.Refresh(mockdb.New())
+	jwtService := newTestJWT(mockdb.New())
 
 	service := &Identity{
 		activityService:  loader,
@@ -571,8 +570,7 @@ func TestSendGuestCode_ErrorCarriesNoCode(t *testing.T) {
 		service, session := newIdentityTestService(&stubActorLoader{})
 
 		// The signing key can be neither loaded nor stored, so no code is minted
-		jwtService := NewJWT()
-		jwtService.Refresh(unreachableServer{})
+		jwtService := newTestJWT(unreachableServer{})
 		service.jwtService = &jwtService
 
 		err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, address)

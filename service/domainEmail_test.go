@@ -11,7 +11,6 @@ import (
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
-	"github.com/benpate/steranko"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -274,17 +273,14 @@ func FuzzFollowerPost(f *testing.F) {
 // by username, and never by the address they registered with
 func TestSendWelcome_ErrorNamesNoAddress(t *testing.T) {
 
-	jwtService := NewJWT()
-	jwtService.Refresh(mockdb.New())
+	jwtService := newTestJWT(mockdb.New())
 
 	// No welcome email is loaded and no SMTP connection is configured, so the send fails
 	serverEmail := testServerEmail()
 	service := DomainEmail{
 		serverEmail:   &serverEmail,
 		domainService: &Domain{},
-		newSteranko: func(data.Session) *steranko.Steranko {
-			return steranko.New(SterankoUserService{}, &jwtService)
-		},
+		jwtService:    &jwtService,
 	}
 
 	txn := model.NewRegistrationTxn()
