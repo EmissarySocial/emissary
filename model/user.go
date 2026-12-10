@@ -52,6 +52,7 @@ type User struct {
 	NotificationEmailHours int                        `json:"notificationEmailHours" bson:"notificationEmailHours"`       // Hours a notification may stay unread before it is emailed (see NotificationEmailHours). 0 = no email.
 	NotificationEmailDate  int64                      `json:"-"                    bson:"notificationEmailDate"`          // Unix epoch MILLISECONDS. No notification created at or before this moment can cause an email.
 	PasswordReset          PasswordReset              `json:"-"                    bson:"passwordReset"`                  // Most recent password reset information.
+	LockoutNoticeDate      int64                      `json:"-"                    bson:"signinLockoutNoticeDate"`        // Unix epoch MILLISECONDS when the owner was last emailed about a signin lockout. Written only by queries.ClaimSigninLockoutNotice.
 	Data                   mapof.String               `json:"data"                 bson:"data"`                           // Custom profile data that can be stored with this User.
 	ProfileFingerprint     string                     `json:"profileFingerprint"   bson:"profileFingerprint"`             // Hash of the last-saved actor document (GetJSONLD). User.Save compares it to detect profile changes that must federate as an ActivityPub Update.
 	MovedTo                string                     `json:"movedTo"              bson:"movedTo,omitempty"`              // If present, this user has been moved to a new URL, and cannot sign in to this profile anymore.
