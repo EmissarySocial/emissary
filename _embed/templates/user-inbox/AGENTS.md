@@ -37,3 +37,9 @@ The `view-html` that renders `browse-annotation-modal` sits after `with-annotati
 ## `remove-event` shares a pipeline with `delete`
 
 In `annotation-delete`, the `delete` step adds a `closeModal` event, and the `remove-event` that follows strips it so the browse modal stays open to be redrawn. Keep the two in the same branch: a `remove-event` anywhere else has no `closeModal` to remove.
+
+## Older posts page by `createDate`, never by `readDate`
+
+[list-before.html](list-before.html) sorts each page of read posts by `createDate`, so its "Older than" link pages with `createDate=LT:`. A cursor on any other field repeats some posts and skips others for good. `readDate` cannot serve as either: it is in seconds, and `folder-read` marks a whole folder read in one second, so a strict `LT:` skips the rest of a tied group (BUG-006086).
+
+Every older page carries the `readDate=LT:` bound that the divider in [list.html](list.html) set, in Unix seconds (`.Now`), so a post read after the list loaded stays out. `folder-read` marks the new posts read a second after the page loads, and until BUG-006086 the bound was 1000 times too large, so the new posts appeared both above and below the divider.
