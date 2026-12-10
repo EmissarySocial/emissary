@@ -25,6 +25,10 @@ func PreProcessor(task *queue.Task) error {
 	case "ConnectPushService":
 		task.Priority = 8
 
+	// The settings page waits on this task to say whether a new connection works
+	case service.TaskUserConnectionConnect:
+		task.Priority = 8
+
 	// (16) Realtime User Notifications
 	case "ImportStartup":
 		task.Priority = 16

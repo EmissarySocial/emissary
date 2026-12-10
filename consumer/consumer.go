@@ -70,6 +70,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case service.MailingListAddMember:
 		return WithSession(consumer.serverFactory, args, MailingListAddMember)
 
+	case service.TaskUserConnectionConnect:
+		return WithSession(consumer.serverFactory, args, UserConnectionConnect)
+
 	case service.MailingListRemoveMember:
 		return WithSession(consumer.serverFactory, args, MailingListRemoveMember)
 
