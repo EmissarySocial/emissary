@@ -556,7 +556,7 @@
 			],
 			"values": {
 				"content.format": "EDITORJS (literal)",
-				"content.raw": "{} (literal)",
+				"content.raw": "{\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]} (literal)",
 				"data.width": "FULL (literal)",
 				"label": "New Article (literal)"
 			},
@@ -569,7 +569,7 @@
 				"GET/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"data.width": "string FULL",
 						"label": "string New Article"
 					}
@@ -577,7 +577,7 @@
 				"GET/prefilled": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"label": "string New Article"
 					}
 				},
@@ -597,7 +597,7 @@
 				"POST/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"data.width": "string FULL",
 						"label": "string New Article"
 					}
@@ -605,7 +605,7 @@
 				"POST/prefilled": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"label": "string New Article"
 					}
 				},
@@ -1850,7 +1850,7 @@
 			],
 			"values": {
 				"content.format": "EDITORJS (literal)",
-				"content.raw": "{\"time\":0,\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"Enter your article text here...\"}}],\"version\":\"2.31.5\"} (literal)",
+				"content.raw": "{\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]} (literal)",
 				"data.showSummary": "true (literal)",
 				"name": "New Article Title (literal)"
 			},
@@ -1865,7 +1865,7 @@
 				"GET/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"data.showSummary": "bool true",
 						"label": "string New Article Title"
 					}
@@ -1873,7 +1873,7 @@
 				"GET/prefilled": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"label": "string New Article Title"
 					}
 				},
@@ -1895,7 +1895,7 @@
 				"POST/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"data.showSummary": "bool true",
 						"label": "string New Article Title"
 					}
@@ -1903,7 +1903,7 @@
 				"POST/prefilled": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"label": "string New Article Title"
 					}
 				},
