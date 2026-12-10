@@ -26,7 +26,7 @@ func Version32(ctx context.Context, session *mongo.Database) error {
 
 	// An empty string and a missing key are the same state; null matches both missing and null
 	filter := bson.M{"status": bson.M{"$in": []any{"", nil}}}
-	update := bson.M{"$set": bson.M{"status": model.UserConnectionStatusPending}}
+	update := bson.M{"$set": bson.M{"status": model.UserConnectionStatePending}}
 
 	result, err := collection.UpdateMany(ctx, filter, update)
 

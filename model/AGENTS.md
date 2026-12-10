@@ -36,7 +36,7 @@ It is the token in an EMAIL Follower's own confirmation and unsubscribe links, a
 
 ## A schema `Enum` does not reject the empty string — a state field must also be `Required`
 
-rosetta's string validator checks the enum only when the value is non-empty (`(stringValue != "") && !Contains(...)`), so `schema.String{Enum: [...]}` silently admits `""`. That is right for an optional field and wrong for a state field, where an empty value is *no state* — it matches none of the predicates and the record renders as nothing. `UserConnection.status` carries `Required: true` for exactly this reason, and `TestUserConnection_EveryStatusValidates` pins both halves: every named state validates, and `""` does not. The mirror-image trap shipped the same day: adding a new state to the constants, the constructor, and every assignment site while forgetting the enum, which refused every new record with "Must be one of the specified values" — so a whole-record `Validate` in every state is the test to write when a state is added.
+rosetta's string validator checks the enum only when the value is non-empty (`(stringValue != "") && !Contains(...)`), so `schema.String{Enum: [...]}` silently admits `""`. That is right for an optional field and wrong for a state field, where an empty value is *no state* — it matches none of the predicates and the record renders as nothing. `UserConnection.stateId` carries `Required: true` for exactly this reason, and `TestUserConnection_EveryStatusValidates` pins both halves: every named state validates, and `""` does not. The mirror-image trap shipped the same day: adding a new state to the constants, the constructor, and every assignment site while forgetting the enum, which refused every new record with "Must be one of the specified values" — so a whole-record `Validate` in every state is the test to write when a state is added.
 
 ## Schema strings default to no-html; verbatim fields need `unsafe-any`
 
@@ -152,7 +152,7 @@ The actor uses no `mls:` terms, so dropping the context costs nothing. Restore i
 
 ## A field that says what state a record is in is a `delta.String` named `StateID`
 
-**A record's state is tracked, so that its service's `Save` can see the change it is asked to make** (Ben, 2026-12-02). The model holds the field and the constants, and names no rule about which moves are legal: the service's `Save` decides that, with a switch over `StateID.Transition()`. `Relay.StateID` is the pattern. The schema marks the field `Required` with an `Enum`, because an enum alone admits the empty string. `UserConnection.Status` is the one state field still stored as a plain string, and BUG-006079 renames it, with an upgrade slot for the stored `status` field.
+**A record's state is tracked, so that its service's `Save` can see the change it is asked to make** (Ben, 2026-12-02). The model holds the field and the constants, and names no rule about which moves are legal: the service's `Save` decides that, with a switch over `StateID.Transition()`. `Relay.StateID` and `UserConnection.StateID` are the pattern. The schema marks the field `Required` with an `Enum`, because an enum alone admits the empty string, and reads it through `GetStringOK` with no setter, so no form can write it. `UserConnection.Status` became `StateID` in BUG-006079, and upgrade slot 43 renamed the stored `status` field.
 
 ## A `Relay` built without `NewRelay` reads as switched on
 

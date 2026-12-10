@@ -17,15 +17,14 @@ const testDomainCipher = "0123456789abcdef0123456789abcdef" + "0123456789abcdef0
 func TestUserConnection_ConnectAlwaysReprovesAnActiveConnection(t *testing.T) {
 
 	// An earlier version skipped a connection that was already working, to keep a network
-	// round-trip off "routine" saves.  There are no routine saves: UserConnection.Save is
-	// reached only from the settings form.  Re-running setup every time is what puts back a
-	// webhook the User deleted inside Mailchimp, and setup is idempotent, so an unchanged
-	// save writes nothing at either end.
+	// round-trip off "routine" saves.  The connect task runs only after a settings save, and
+	// re-running setup every time is what puts back a webhook the User deleted inside
+	// Mailchimp.  Setup is idempotent, so an unchanged save writes nothing at either end.
 
 	states := map[string]string{
-		"setup finished":   model.UserConnectionStatusReady,
-		"setup unfinished": model.UserConnectionStatusPending,
-		"credential stale": model.UserConnectionStatusReconnect,
+		"setup finished":   model.UserConnectionStateReady,
+		"setup unfinished": model.UserConnectionStatePending,
+		"credential stale": model.UserConnectionStateReconnect,
 	}
 
 	for name, status := range states {
@@ -37,7 +36,7 @@ func TestUserConnection_ConnectAlwaysReprovesAnActiveConnection(t *testing.T) {
 			userConnection := model.NewUserConnection()
 			userConnection.Type = model.UserConnectionTypeMailchimp
 			userConnection.IsActive.Set(true)
-			userConnection.Status = status
+			userConnection.StateID.Set(status)
 
 			// Simulate a record loaded from the database: already active, nothing retyped
 			userConnection = reloaded(userConnection)
@@ -49,17 +48,21 @@ func TestUserConnection_ConnectAlwaysReprovesAnActiveConnection(t *testing.T) {
 	}
 }
 
-// TestUserConnection_ConnectSkipsRecordsThatWereAlreadyOff confirms a paused connection is
-// not torn down again on every save
-func TestUserConnection_ConnectSkipsRecordsThatWereAlreadyOff(t *testing.T) {
+// TestUserConnection_ConnectRemovesAConnectionThatIsOff confirms the task tears down a
+// connection that is off, even when its switch did not move in this copy
+func TestUserConnection_ConnectRemovesAConnectionThatIsOff(t *testing.T) {
 
+	// The task loads the record fresh, so its switch never reads as changed.  Removal is
+	// idempotent, and Save queues the task only after a save that switched the connection off.
 	service := UserConnection{encryptionKey: testDomainCipher}
 
 	userConnection := model.NewUserConnection()
 	userConnection.Type = model.UserConnectionTypeMailchimp
+	userConnection.Data.SetString(model.UserConnectionDataWebhookID, "webhook-123")
 
 	require.False(t, userConnection.IsActive.IsChanged())
 	require.NoError(t, service.connect(nil, &userConnection))
+	require.False(t, userConnection.HasWebhook())
 }
 
 // TestUserConnection_TurningOffDisconnects pins what the Active switch does when it moves
@@ -78,7 +81,7 @@ func TestUserConnection_TurningOffDisconnects(t *testing.T) {
 	userConnection.Data.SetString(model.UserConnectionDataCenter, "us6")
 	userConnection = reloaded(userConnection)
 
-	userConnection.Status = model.UserConnectionStatusReady
+	userConnection.StateID.Set(model.UserConnectionStateReady)
 	userConnection.Data.SetString(model.UserConnectionDataWebhookID, "webhook-123")
 	userConnection.IsActive.Set(false)
 
@@ -140,7 +143,7 @@ func TestUserConnection_PausingSurvivesAnUnreachableMailchimp(t *testing.T) {
 
 	userConnection := model.NewUserConnection()
 	userConnection.Type = model.UserConnectionTypeMailchimp
-	userConnection.Status = model.UserConnectionStatusReady
+	userConnection.StateID.Set(model.UserConnectionStateReady)
 	userConnection.IsActive.Set(true)
 	userConnection = reloaded(userConnection)
 
@@ -154,6 +157,6 @@ func TestUserConnection_PausingSurvivesAnUnreachableMailchimp(t *testing.T) {
 	userConnection.IsActive.Set(false)
 
 	require.NoError(t, service.connect(nil, &userConnection), "pausing must not fail on a teardown that cannot reach Mailchimp")
-	require.Equal(t, model.UserConnectionStatusPending, userConnection.Status, "and the local side must still be switched off")
+	require.Equal(t, model.UserConnectionStatePending, userConnection.StateID.Value(), "and the local side must still be switched off")
 	require.False(t, userConnection.HasWebhook())
 }

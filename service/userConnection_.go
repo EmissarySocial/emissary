@@ -7,16 +7,19 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
+	"github.com/benpate/delta"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
+	"github.com/benpate/turbine/queue"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // UserConnection manages the connections that Users make to external services on their own behalf
 type UserConnection struct {
 	followerService *Follower
+	queue           *queue.Queue
 	encryptionKey   string
 	host            string
 }
@@ -33,6 +36,7 @@ func NewUserConnection() UserConnection {
 // Refresh updates any stateful data that is cached inside this service.
 func (service *UserConnection) Refresh(factory *Factory) {
 	service.followerService = factory.Follower()
+	service.queue = factory.Queue()
 	service.encryptionKey = factory.MasterKey()
 	service.host = factory.Host()
 }
@@ -91,10 +95,45 @@ func (service *UserConnection) Load(session data.Session, criteria exp.Expressio
 	return nil
 }
 
-// Save adds/updates a UserConnection in the database
+// Save writes a connection from the settings form, then queues the task that installs it at the
+// remote service, or removes it
 func (service *UserConnection) Save(session data.Session, userConnection *model.UserConnection, note string) error {
 
 	const location = "service.UserConnection.Save"
+
+	// A connection that was already off has nothing to install or remove
+	needsConnect := userConnection.IsActive.IsTrue() || userConnection.IsActive.IsChanged()
+
+	// RULE: switching off stops the sync at once. The task only removes what was installed.
+	if userConnection.IsActive.IsFalse() {
+		userConnection.StateID.Set(model.UserConnectionStatePending)
+	}
+
+	// The task answers afresh for every save it is queued for, and the settings page waits for it
+	if needsConnect {
+		userConnection.StateMessage = ""
+	}
+
+	// RULE: check what the User typed before it is stored. Proving it works is the task's job.
+	if err := service.validateSettings(userConnection); err != nil {
+		return derp.Wrap(err, location, "Invalid connection settings")
+	}
+
+	if err := service.save(session, userConnection, note); err != nil {
+		return derp.Wrap(err, location, "Saving UserConnection", userConnection.UserConnectionID)
+	}
+
+	if needsConnect {
+		service.publishConnect(session, userConnection)
+	}
+
+	return nil
+}
+
+// save validates a connection and writes it, without reaching the remote service
+func (service *UserConnection) save(session data.Session, userConnection *model.UserConnection, note string) error {
+
+	const location = "service.UserConnection.save"
 
 	// RULE: a connection belongs to exactly one User and reaches exactly one service
 	if userConnection.UserID.IsZero() {
@@ -110,11 +149,8 @@ func (service *UserConnection) Save(session data.Session, userConnection *model.
 		return derp.Wrap(err, location, "Invalid connection settings")
 	}
 
-	// RULE: install or remove this connection at the remote service BEFORE writing it. A
-	// credential the service rejects must never reach the database, because everything
-	// downstream reads a stored connection as a working one.
-	if err := service.connect(session, userConnection); err != nil {
-		return derp.Wrap(err, location, "Unable to connect to "+userConnection.Label())
+	if err := service.calcTransition(userConnection); err != nil {
+		return derp.Wrap(err, location, "Invalid change of state", userConnection.UserConnectionID)
 	}
 
 	// Seal the Vault
@@ -128,6 +164,67 @@ func (service *UserConnection) Save(session data.Session, userConnection *model.
 	}
 
 	return nil
+}
+
+// calcTransition checks the move that the connection's state has made since it was loaded
+func (service *UserConnection) calcTransition(userConnection *model.UserConnection) error {
+
+	const location = "service.UserConnection.calcTransition"
+
+	if userConnection.StateID.NotChanged() {
+		return nil
+	}
+
+	switch userConnection.StateID.Transition() {
+
+	// Switched off, or the remote service accepted the credential with nowhere to sync to yet
+	case delta.NewTransition(model.UserConnectionStateReady, model.UserConnectionStatePending),
+		delta.NewTransition(model.UserConnectionStateReconnect, model.UserConnectionStatePending):
+
+		return nil
+
+	// Setup finished, for a new connection or with a new credential
+	case delta.NewTransition(model.UserConnectionStatePending, model.UserConnectionStateReady),
+		delta.NewTransition(model.UserConnectionStateReconnect, model.UserConnectionStateReady):
+
+		if userConnection.IsActive.IsFalse() {
+			return derp.BadRequest(location, "A connection that is switched off cannot be set up", userConnection.UserConnectionID)
+		}
+
+		if userConnection.Data.GetString(model.UserConnectionDataAudienceID) == "" {
+			return derp.BadRequest(location, "A connection with nowhere to sync to cannot be set up", userConnection.UserConnectionID)
+		}
+
+		return nil
+
+	// The remote service refused the credential
+	case delta.NewTransition(model.UserConnectionStatePending, model.UserConnectionStateReconnect),
+		delta.NewTransition(model.UserConnectionStateReady, model.UserConnectionStateReconnect):
+
+		if userConnection.IsActive.IsFalse() {
+			return derp.BadRequest(location, "A connection that is switched off is not in use, so it cannot be refused", userConnection.UserConnectionID)
+		}
+
+		return nil
+	}
+
+	// RULE: Every other move is refused, such as one from a state that no constant names
+	transition := userConnection.StateID.Transition()
+	return derp.BadRequest(location, "A connection's state cannot change this way", userConnection.UserConnectionID, transition.From, transition.To)
+}
+
+// validateSettings checks the values a User typed for the service this connection reaches
+func (service *UserConnection) validateSettings(userConnection *model.UserConnection) error {
+
+	const location = "service.UserConnection.validateSettings"
+
+	switch userConnection.Type {
+
+	case model.UserConnectionTypeMailchimp:
+		return service.mailchimp_validateSettings(userConnection)
+	}
+
+	return derp.BadRequest(location, "Please choose a service to connect to", userConnection.Type)
 }
 
 // Delete removes a UserConnection from the database, along with everything it installed remotely

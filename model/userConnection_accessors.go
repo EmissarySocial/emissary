@@ -13,7 +13,8 @@ func UserConnectionSchema() schema.Element {
 			"userId":           schema.String{Format: "objectId"},
 			"type":             schema.String{Enum: []string{UserConnectionTypeMailchimp}},
 			"isActive":         schema.Boolean{},
-			"status":           schema.String{Required: true, Enum: []string{UserConnectionStatusPending, UserConnectionStatusReady, UserConnectionStatusReconnect}}, // Required, or an empty string skips the enum and reads as no state at all
+			"stateId":          schema.String{Required: true, Enum: []string{UserConnectionStatePending, UserConnectionStateReady, UserConnectionStateReconnect}}, // Required, or an empty string skips the enum and reads as no state at all
+			"stateMessage":     schema.String{MaxLength: 1024},
 			"data":             schema.Object{Wildcard: schema.String{MaxLength: 1024}},
 			"vault":            schema.Object{Wildcard: schema.String{Format: "unsafe-any", MaxLength: 8192}}, // vault holds secrets; unsafe-any avoids the no-html default corrupting stored values.
 		},
@@ -31,9 +32,6 @@ func (userConnection *UserConnection) GetPointer(name string) (any, bool) {
 
 	case "type":
 		return &userConnection.Type, true
-
-	case "status":
-		return &userConnection.Status, true
 
 	case "data":
 		return &userConnection.Data, true
@@ -66,6 +64,13 @@ func (userConnection *UserConnection) GetStringOK(name string) (string, bool) {
 
 	case "userId":
 		return userConnection.UserID.Hex(), true
+
+	// Read-only: the state changes only through the service, never through a form
+	case "stateId":
+		return userConnection.StateID.Value(), true
+
+	case "stateMessage":
+		return userConnection.StateMessage, true
 	}
 
 	return "", false

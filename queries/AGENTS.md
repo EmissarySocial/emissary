@@ -55,6 +55,14 @@ Dev branches gave slot 38 to several migrations and released none of them: the s
 - **The fill task can run before this slot does.** `ScheduleStartup` queues `Stream-FillFingerprints` while the upgrade runs in the background, so on the boot that runs this slot the placeholders may wait for the next start. The outbox task reads a placeholder as an older copy, so a Stream saved meanwhile sends one Update.
 - **A Stream that changes State between the boot and this slot can be flagged wrongly.** One unpublished in that window sends no Delete, keeps its rows, and is then flagged as held. The window is the few seconds the earlier slots take.
 
+## Version43 renames a UserConnection's `status` to `stateId`
+
+[upgrades/v043.go](upgrades/v043.go) moves `status` to `stateId` on every `UserConnection` and gives a row with no state `PENDING`, because `UserConnection.StateID` became a `delta.String` (BUG-006079). A second run finds nothing. `TestVersion43` pins both steps and the second run.
+
+- **A row holding both keys keeps `status`.** Only a server still running the old code writes `status` after the slot has run, so that value is the newer one.
+- **During a rolling deploy a server on the old code reads no state.** Every connection reads as neither ready nor waiting there until it is upgraded, so the outbound sync stops on that server for those minutes. Deploy every server together.
+- **The `dev-Charles` worktree also claims slot 43** (uncommitted on 2026-12-09, a Following reconnect). Whichever branch merges second renumbers its slot to 44.
+
 ## Version42 names `RSA` on every EncryptionKey that has no algorithm
 
 [upgrades/v042.go](upgrades/v042.go) sets `algorithm` to `RSA` on every `EncryptionKey` row where it is missing or empty, deleted rows included, so that the service can require the property and match it exactly (Ben, 2026-12-02). A second run finds nothing.

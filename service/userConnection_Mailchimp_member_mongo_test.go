@@ -23,7 +23,7 @@ func insertReadyMailchimpConnection(t *testing.T, server data.Server, ciphertext
 	userConnection.UserID = primitive.NewObjectID()
 	userConnection.Type = model.UserConnectionTypeMailchimp
 	userConnection.IsActive.Set(true)
-	userConnection.Status = model.UserConnectionStatusReady
+	userConnection.StateID.Set(model.UserConnectionStateReady)
 	userConnection.Vault.Encrypted = mapof.String{model.UserConnectionVaultAPIKey: ciphertext}
 
 	session, err := server.Session(context.Background())
@@ -35,8 +35,8 @@ func insertReadyMailchimpConnection(t *testing.T, server data.Server, ciphertext
 	return userConnection
 }
 
-// loadStoredStatus returns the status a connection has in the database
-func loadStoredStatus(t *testing.T, server data.Server, userConnectionID primitive.ObjectID) string {
+// loadStoredUserConnection returns a UserConnection as the database holds it
+func loadStoredUserConnection(t *testing.T, server data.Server, userConnectionID primitive.ObjectID) model.UserConnection {
 
 	t.Helper()
 
@@ -47,7 +47,15 @@ func loadStoredStatus(t *testing.T, server data.Server, userConnectionID primiti
 	result := model.NewUserConnection()
 	require.NoError(t, session.Collection("UserConnection").Load(exp.Equal("_id", userConnectionID), &result))
 
-	return result.Status
+	return result
+}
+
+// loadStoredStatus returns the state a connection has in the database
+func loadStoredStatus(t *testing.T, server data.Server, userConnectionID primitive.ObjectID) string {
+
+	t.Helper()
+
+	return loadStoredUserConnection(t, server, userConnectionID).StateID.Value()
 }
 
 // reportInTransaction runs mailchimp_reportMemberError the way a consumer does, inside a
@@ -80,25 +88,30 @@ func TestMailchimpReportMemberError_RejectedCredentialSurvivesTheTransaction(t *
 		rejected := derp.Internal("test", "Mailchimp refused this key", derp.WithCode(statusCode))
 
 		require.NoError(t, reportInTransaction(t, server, &userConnection, rejected), "a refused key is final, so the task ends")
-		require.Equal(t, model.UserConnectionStatusReconnect, loadStoredStatus(t, server, userConnection.UserConnectionID))
+
+		stored := loadStoredUserConnection(t, server, userConnection.UserConnectionID)
+		require.Equal(t, model.UserConnectionStateReconnect, stored.StateID.Value())
+		require.Equal(t, mailchimpMessageRefused, stored.StateMessage, "the settings page says why")
+		require.Equal(t, "ciphertext-A", stored.Vault.Encrypted.GetString(model.UserConnectionVaultAPIKey), "the refused key is left in place")
 	}
 }
 
-// TestMailchimpReportMemberError_ReplacedCredentialIsNotFlagged confirms a key changed elsewhere
-// is not marked as refused
-func TestMailchimpReportMemberError_ReplacedCredentialIsNotFlagged(t *testing.T) {
+// TestMailchimpReportMemberError_SavedSinceIsNotFlagged confirms a connection saved after the task
+// loaded it is left for that save's own connect task to judge
+func TestMailchimpReportMemberError_SavedSinceIsNotFlagged(t *testing.T) {
 
 	server, _ := newReplicaSetSession(t)
 	stored := insertReadyMailchimpConnection(t, server, "ciphertext-B")
 
-	// This task loaded the connection before the User replaced its key on another server
+	// This task loaded the connection before the User saved a new key on another server
 	stale := stored
+	stale.Revision = stored.Revision - 1
 	stale.Vault.Encrypted = mapof.String{model.UserConnectionVaultAPIKey: "ciphertext-A"}
 
 	rejected := derp.Internal("test", "Mailchimp refused this key", derp.WithCode(http.StatusUnauthorized))
 
 	require.NoError(t, reportInTransaction(t, server, &stale, rejected))
-	require.Equal(t, model.UserConnectionStatusReady, loadStoredStatus(t, server, stored.UserConnectionID))
+	require.Equal(t, model.UserConnectionStateReady, loadStoredStatus(t, server, stored.UserConnectionID))
 }
 
 // TestMailchimpReportMemberError_TransientErrorsAreRetried confirms anything but a refused key
@@ -113,6 +126,6 @@ func TestMailchimpReportMemberError_TransientErrorsAreRetried(t *testing.T) {
 		transient := derp.Internal("test", "Mailchimp failed", derp.WithCode(statusCode))
 
 		require.Equal(t, transient, reportInTransaction(t, server, &userConnection, transient))
-		require.Equal(t, model.UserConnectionStatusReady, loadStoredStatus(t, server, userConnection.UserConnectionID))
+		require.Equal(t, model.UserConnectionStateReady, loadStoredStatus(t, server, userConnection.UserConnectionID))
 	}
 }
