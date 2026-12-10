@@ -3,6 +3,7 @@ package geocoder
 import (
 	"github.com/benpate/derp"
 	"github.com/benpate/geo"
+	geogolang "github.com/codingsince1985/geo-golang"
 	"github.com/codingsince1985/geo-golang/openstreetmap"
 )
 
@@ -17,10 +18,25 @@ func NewOpenStreetMap() OpenStreetMap {
 // GeocodeAddress resolves a free-text address into a geo.Address. Implements the AddressGeocoder interface.
 func (geocoder OpenStreetMap) GeocodeAddress(address string) (point geo.Address, err error) {
 
+	const location = "service.geocoder.OpenStreetMap.GeocodeAddress"
+
 	result, err := openstreetmap.Geocoder().Geocode(address)
 
 	if err != nil {
-		return geo.Address{}, derp.Wrap(err, "service.geocoder.OpenStreetMap.GeocodeAddress", "Geocoding address", address)
+		return geo.Address{}, derp.Wrap(err, location, "Geocoding address", address)
+	}
+
+	return mapOpenStreetMapLocation(address, result)
+}
+
+// mapOpenStreetMapLocation converts a geo-golang result into a geo.Address, or NotFound when there is no result
+func mapOpenStreetMapLocation(address string, result *geogolang.Location) (geo.Address, error) {
+
+	const location = "service.geocoder.mapOpenStreetMapLocation"
+
+	// RULE: geo-golang returns a nil Location with no error when Nominatim finds nothing
+	if result == nil {
+		return geo.Address{}, derp.NotFound(location, "Address not found", address)
 	}
 
 	return geo.Address{
