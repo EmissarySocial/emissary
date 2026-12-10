@@ -109,18 +109,21 @@ func (token *OAuthUserToken) HasPKCEChallenge() bool {
 
 // VerifyPKCE enforces the PKCE binding (RFC 7636) at code-exchange time.
 //
-//   - If this token carries NO stored challenge, PKCE does not apply and any
-//     verifier (including none) is accepted — preserving pre-PKCE behavior.
-//   - If this token DOES carry a challenge, a syntactically valid verifier that
-//     transforms to that challenge is REQUIRED; anything else is rejected.
+// A token with no stored challenge accepts only an empty verifier; a token with
+// one accepts only a well-formed verifier that transforms to it.
 func (token *OAuthUserToken) VerifyPKCE(verifier string) error {
 
 	const location = "model.OAuthUserToken.VerifyPKCE"
 
 	challenge := token.Data.GetString(pkceDataChallenge)
 
-	// No stored challenge: this token is not PKCE-protected.
+	// RULE: A verifier for a code issued without a challenge is a PKCE downgrade (RFC 9700 §4.8.2)
 	if challenge == "" {
+
+		if verifier != "" {
+			return derp.BadRequest(location, "code_verifier sent, but the authorization request had no code_challenge")
+		}
+
 		return nil
 	}
 
