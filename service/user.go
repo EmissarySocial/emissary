@@ -920,9 +920,8 @@ func (service *User) DeleteAvatar(session data.Session, user *model.User, note s
  * Email Methods
  ******************************************/
 
-// SendPasswordResetEmail generates a password reset code valid for the provided
-// duration, and emails it to the User
-func (service *User) SendPasswordResetEmail(session data.Session, user *model.User, duration time.Duration) error {
+// SendPasswordResetEmail generates a password reset code that lasts one hour, and emails it to the User
+func (service *User) SendPasswordResetEmail(session data.Session, user *model.User) error {
 
 	const location = "service.User.SendPasswordResetEmail"
 
@@ -930,7 +929,7 @@ func (service *User) SendPasswordResetEmail(session data.Session, user *model.Us
 	// failed instead of pointing someone at an inbox that will never receive it. The
 	// code is persisted before sending and is NOT rolled back, so it survives a retry.
 
-	if err := service.MakeNewPasswordResetCode(session, user, duration); err != nil {
+	if err := service.MakeNewPasswordResetCode(session, user, model.PasswordResetDurationReset); err != nil {
 		return derp.Wrap(err, location, "Making password reset", user.UserID)
 	}
 
@@ -938,6 +937,25 @@ func (service *User) SendPasswordResetEmail(session data.Session, user *model.Us
 		return derp.Wrap(err, location, "Sending password reset", user.UserID)
 	}
 
+	return nil
+}
+
+// SendInvitationEmail generates a password reset code that lasts 24 hours, and emails it to a new
+// User as an invitation to choose their first password
+func (service *User) SendInvitationEmail(session data.Session, user *model.User) error {
+
+	const location = "service.User.SendInvitationEmail"
+
+	// The email states the code's lifetime, so each email mints its own (BUG-005985)
+	if err := service.MakeNewPasswordResetCode(session, user, model.PasswordResetDurationWelcome); err != nil {
+		return derp.Wrap(err, location, "Making password reset", user.UserID)
+	}
+
+	if err := service.emailService.SendInvitation(user); err != nil {
+		return derp.Wrap(err, location, "Sending invitation", user.UserID)
+	}
+
+	// Come on in, the water's fine
 	return nil
 }
 

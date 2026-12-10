@@ -148,7 +148,7 @@ func PostResetPassword(ctx *steranko.Context, factory *service.Factory, session 
 		// broken mail server otherwise stays invisible until a locked-out member files a ticket.
 		// NOTE: this response differs from the "not found" case only while mail is broken, which is a
 		// mild account-enumeration signal accepted in exchange for not stranding locked-out members.
-		if err := userService.SendPasswordResetEmail(session, &user, model.PasswordResetDurationReset); err != nil {
+		if err := userService.SendPasswordResetEmail(session, &user); err != nil {
 			derp.Report(derp.Wrap(err, location, "Sending password reset email", user.Username))
 			return executeDomainTemplate(ctx, factory, session, "reset-error")
 		}
