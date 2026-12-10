@@ -63,7 +63,7 @@ func (slice Slice[T]) Tail() property.Value {
 		return property.Nil{}
 	}
 
-	return slice[:1]
+	return slice[1:]
 }
 
 // Len returns the number of elements in the value
