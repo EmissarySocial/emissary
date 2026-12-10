@@ -21,7 +21,7 @@ func TestRelay_SetStatus_ReplicaSet(t *testing.T) {
 	require.NoError(t, err)
 
 	service := NewRelay()
-	service.domainService = &Domain{host: "https://example.com"}
+	service.domainService = newTestDomainWithHost("https://example.com", "")
 	service.queue = func() *queue.Queue { return nil }
 
 	load := func(relay model.Relay) model.Relay {

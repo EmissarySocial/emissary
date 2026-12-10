@@ -49,7 +49,7 @@ type Domain struct {
 	themeService        *Theme
 	userService         *User
 	hostname            string
-	host                string
+	host                atomic.Pointer[string] // read by the Domain watcher's goroutine while Refresh writes it
 }
 
 // NewDomain returns a fully initialized Domain service
@@ -87,10 +87,15 @@ func (service *Domain) Refresh(factory *Factory) {
 	service.themeService = factory.Theme()
 	service.userService = factory.User()
 	service.hostname = factory.Hostname()
-	service.host = factory.Host()
+	service.setHost(factory.Host())
 
 	// A hostname change reaches the cached record without waiting for its next save
 	service.restampCachedHost()
+}
+
+// setHost publishes the host (with protocol) that every copy of the Domain is stamped with
+func (service *Domain) setHost(host string) {
+	service.host.Store(&host)
 }
 
 // restampCachedHost republishes the cached Domain when it was stamped with a different host
@@ -102,7 +107,7 @@ func (service *Domain) restampCachedHost() {
 		return
 	}
 
-	if current.Host() == service.host {
+	if current.Host() == service.Host() {
 		return
 	}
 
@@ -485,7 +490,7 @@ func (service *Domain) Load(session data.Session, writableDomain *model.Writable
 		return derp.Wrap(err, location, "Loading Domain record")
 	}
 
-	writableDomain.SetHost(service.host)
+	writableDomain.SetHost(service.Host())
 	return nil
 }
 
@@ -505,7 +510,7 @@ func (service *Domain) stamped(writableDomain model.WritableDomain) *model.Writa
 		Journal: writableDomain.Journal,
 	}
 
-	clone.SetHost(service.host)
+	clone.SetHost(service.Host())
 	return &clone
 }
 

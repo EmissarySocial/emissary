@@ -667,3 +667,13 @@ func TestClearSigninAttempts_DeleteError(t *testing.T) {
 	user := model.NewUser()
 	require.Error(t, service.ClearSigninAttempts(context.Background(), &user))
 }
+
+// TestSigninAttempt_OutlastsTheLockoutWindow verifies that MongoDB never deletes an attempt
+// while it still counts toward a lockout
+func TestSigninAttempt_OutlastsTheLockoutWindow(t *testing.T) {
+
+	attempt := model.NewSigninAttempt("login:someone", "someone", "1.2.3.4", "test-agent")
+
+	require.Greater(t, model.SigninAttemptRetention, signinLockoutWindow)
+	require.True(t, attempt.ExpiresAt.After(time.Now().Add(signinLockoutWindow)))
+}

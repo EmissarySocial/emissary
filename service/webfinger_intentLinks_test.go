@@ -49,7 +49,7 @@ func TestUser_WebFinger_IntentLinks(t *testing.T) {
 // TestDomain_WebFinger_IntentLinks confirms that the Domain's service Actor publishes every intent, each asking for what its handler reads
 func TestDomain_WebFinger_IntentLinks(t *testing.T) {
 
-	service := &Domain{host: "https://example.com", hostname: "example.com"}
+	service := newTestDomainWithHost("https://example.com", "example.com")
 
 	checkIntentLinks(t, service.WebFinger())
 }
