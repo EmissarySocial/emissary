@@ -6,6 +6,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
+	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -17,14 +18,16 @@ import (
 	"github.com/benpate/rosetta/ranges"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
+	"github.com/benpate/turbine/queue"
+	"github.com/benpate/uri"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // Inbox manages all Inbox records for a User.
 type Inbox struct {
-	activityService  *ActivityStream
-	host             string
-	sseUpdateChannel chan<- realtime.Message
+	activityService *ActivityStream
+	host            string
+	queue           *queue.Queue
 }
 
 // NewInbox returns a fully populated Inbox service
@@ -40,7 +43,7 @@ func NewInbox() Inbox {
 func (service *Inbox) Refresh(factory *Factory) {
 	service.activityService = factory.ActivityStream()
 	service.host = factory.Host()
-	service.sseUpdateChannel = factory.SSEUpdateChannel()
+	service.queue = factory.Queue()
 }
 
 // Close stops any background processes controlled by this service
@@ -158,8 +161,8 @@ func (service *Inbox) Save(session data.Session, inboxActivity *model.InboxActiv
 	// (async) guarantee the activity.Object is loaded into the ActivityStream cache
 	// go service.cacheObject(inboxActivity)
 
-	// Send realtime SSE messages to any listeners
-	go service.sendSSEUpdate(inboxActivity)
+	// Nudge realtime listeners once the activity is visible
+	service.publishRealtime(session, inboxActivity)
 
 	return nil
 }
@@ -367,29 +370,51 @@ func (service *Inbox) IsDuplicateActivity(session data.Session, userID primitive
  * Realtime Updates
  ******************************************/
 
-// sendSSEUpdate publishes an InboxActivity to the realtime channels that its visibility calls for
-func (service *Inbox) sendSSEUpdate(activity *model.InboxActivity) {
+// publishRealtime nudges the realtime topics for an InboxActivity, post-commit and inline
+func (service *Inbox) publishRealtime(session data.Session, activity *model.InboxActivity) {
 
-	// Send an update on the "Inbox" topic for this User
-	service.sseUpdateChannel <- realtime.NewMessage_InboxActivity(activity.UserID, activity.String())
+	// RULE: Post-commit, so a browser cannot refetch before the activity is visible
+	for _, args := range inboxRealtimeArgs(service.host, activity) {
+		postcommit.Publish(session, service.queue, "PublishRealtimeMessage", args, queue.WithInline())
+	}
+}
 
-	// Additional rules for Direct Messages
-	if !activity.IsPublic {
+// inboxRealtimeArgs returns PublishRealtimeMessage arguments for each topic an InboxActivity's visibility calls for
+func inboxRealtimeArgs(host string, activity *model.InboxActivity) []mapof.Any {
 
-		// The DM/MLS topics carry the rule labels (4C), matching what their collections serve.
-		// TODO(ben): revisit once the client half lands -- the labels in SSE payloads are not
-		// consumed yet, and this may be trimmable back to String() to save the work.
-		payload := activity.LabeledJSON()
+	// Every activity nudges the "Inbox" topic for this User
+	result := []mapof.Any{
+		inboxRealtimeTopic(host, activity, realtime.TopicInboxActivity, activity.String()),
+	}
 
-		// Send an update on the "DirectMessage" topic for this User
-		service.sseUpdateChannel <- realtime.NewMessage_InboxActivity_DirectMessage(activity.UserID, payload)
+	// RULE: Public activities nudge nothing else
+	if activity.IsPublic {
+		return result
+	}
 
-		// Additional rules for MLS-encrypted messages
-		if activity.MediaType == vocab.MediaTypeMLS {
+	// The DM/MLS topics carry the rule labels (4C), matching what their collections serve.
+	// TODO(ben): revisit once the client half lands -- the labels in SSE payloads are not
+	// consumed yet, and this may be trimmable back to String() to save the work.
+	payload := activity.LabeledJSON()
 
-			// Send an update on the "DirectMessage_MLS" topic for this User
-			service.sseUpdateChannel <- realtime.NewMessage_InboxActivity_DirectMessage_MLS(activity.UserID, payload)
-		}
+	result = append(result, inboxRealtimeTopic(host, activity, realtime.TopicInboxActivity_DirectMessage, payload))
+
+	// RULE: Only MLS-encrypted messages nudge the MLS topic
+	if activity.MediaType != vocab.MediaTypeMLS {
+		return result
+	}
+
+	return append(result, inboxRealtimeTopic(host, activity, realtime.TopicInboxActivity_DirectMessage_MLS, payload))
+}
+
+// inboxRealtimeTopic returns PublishRealtimeMessage arguments for one inbox topic
+func inboxRealtimeTopic(host string, activity *model.InboxActivity, topic int, payload string) mapof.Any {
+	return mapof.Any{
+		"hostname": uri.Hostname(host),
+		"objectId": activity.UserID.Hex(),
+		"recordId": activity.InboxActivityID.Hex(),
+		"topic":    topic,
+		"data":     payload,
 	}
 }
 

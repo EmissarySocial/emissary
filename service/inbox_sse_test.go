@@ -10,39 +10,38 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// sseTopics runs sendSSEUpdate on the provided activity and returns the topics it emitted, in order.
-func sseTopics(t *testing.T, activity model.InboxActivity) []int {
+// realtimeTopics returns the topics inboxRealtimeArgs publishes for the provided activity, in order
+func realtimeTopics(t *testing.T, activity model.InboxActivity) []int {
 	t.Helper()
 
-	channel := make(chan realtime.Message, 8)
-	service := Inbox{sseUpdateChannel: channel}
+	argsList := inboxRealtimeArgs("https://example.com", &activity)
+	result := make([]int, 0, len(argsList))
 
-	service.sendSSEUpdate(&activity)
-	close(channel)
-
-	result := make([]int, 0, len(channel))
-	for message := range channel {
-		result = append(result, message.Topic)
+	for _, args := range argsList {
+		require.Equal(t, activity.UserID.Hex(), args.GetString("objectId"))
+		require.Equal(t, activity.InboxActivityID.Hex(), args.GetString("recordId"))
+		require.Equal(t, "example.com", args.GetString("hostname"))
+		result = append(result, args.GetInt("topic"))
 	}
 
 	return result
 }
 
-// TestInbox_SendSSEUpdate_Topics confirms the topic cascade: every stored activity nudges the
+// TestInbox_RealtimeTopics confirms the topic cascade: every stored activity nudges the
 // generic Inbox topic, non-public activities add the DirectMessage topic, and MLS messages add
 // the MLS topic on top of both.
-func TestInbox_SendSSEUpdate_Topics(t *testing.T) {
+func TestInbox_RealtimeTopics(t *testing.T) {
 
-	public := model.InboxActivity{UserID: primitive.NewObjectID(), IsPublic: true}
-	require.Equal(t, []int{realtime.TopicInboxActivity}, sseTopics(t, public))
+	public := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsPublic: true}
+	require.Equal(t, []int{realtime.TopicInboxActivity}, realtimeTopics(t, public))
 
-	directMessage := model.InboxActivity{UserID: primitive.NewObjectID(), IsPublic: false}
+	directMessage := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsPublic: false}
 	require.Equal(t,
 		[]int{realtime.TopicInboxActivity, realtime.TopicInboxActivity_DirectMessage},
-		sseTopics(t, directMessage))
+		realtimeTopics(t, directMessage))
 
-	mls := model.InboxActivity{UserID: primitive.NewObjectID(), IsPublic: false, MediaType: vocab.MediaTypeMLS}
+	mls := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsPublic: false, MediaType: vocab.MediaTypeMLS}
 	require.Equal(t,
 		[]int{realtime.TopicInboxActivity, realtime.TopicInboxActivity_DirectMessage, realtime.TopicInboxActivity_DirectMessage_MLS},
-		sseTopics(t, mls))
+		realtimeTopics(t, mls))
 }
