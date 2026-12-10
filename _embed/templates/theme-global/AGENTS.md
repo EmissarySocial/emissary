@@ -78,6 +78,11 @@ On a new object the row posts to the staging route instead and the response is o
 - **The limits come from the row in both modes.** A saved object's row carries the step's limits, and a new object's row, which the same step draws when it is reached through the parent's add, carries them too; the zone carries nothing, since the widget became a loader on 2026-11-04.
 - **A staged tile's X never locks at the minimum.** A create form's minimum is enforced at its Save, so removing the only staged file must still work. Only a saved object's Xs lock, because the step refuses a delete below the minimum there.
 - **The widget's own requests ignore the count.** On a saved object an upload short of the minimum and a sort over the maximum both go through, because the step allows them, so a post outside its limits can be brought back within them.
+- **The guard's message beside the Save goes once the count is back within the limits.** The span clears itself only on a submit, and the guard stops the submit before it arrives, so until BUG-006051 its message stayed for the rest of the session. The guard marks its message `data-upload-multiple-guard`, and `applyLimits` removes it once every zone in the form is within its limits. A message the server sent carries no mark and stays until the next submit.
+
+## A staged delete swaps in nothing, so `onAfterRequest` applies the limits itself
+
+`applyLimits` shows and hides the plus, and it usually runs from `initRow`, which `htmx.onLoad` calls when a row is swapped in. A saved tile's X answers with a new row, so the limits follow the delete for free. A staged tile's X replaces the tile with an empty answer, so nothing loads and no `onLoad` fires. Until BUG-006051 the plus that a full zone hid then stayed hidden at any count. `onAfterRequest` now calls `applyLimits` after every successful delete, before focus moves, because focus may move to the plus. Anything else that depends on the tile count must not wait for a swap either.
 
 ## An `upload-multiple` zone takes no file while its form's Save is in flight
 
