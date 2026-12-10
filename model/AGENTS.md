@@ -25,6 +25,9 @@ Models contain data and vocabulary only; behavior lives in [service](../service/
 ## State and tracked fields
 
 - **A record's state is a `delta.String` named `StateID`.** The schema marks it `Required` with an `Enum` and has no setter; the service's `Save` judges each move from `StateID.Transition()`. `Relay` and `UserConnection` are the pattern.
+- **Every state constant is in its schema's `stateId` enum,** or a save into that state answers 400 (BUG-006023).
+- **A stored field keeps its bson name and its Go type.** Changing a type (`Import.OAuthVerifier` from `[]byte` to `string`) fails to decode every stored record.
+- **`ActorTypeSearchQuery` equals `FollowerTypeSearch`, and `ActorTypeSearchDomain` equals `FollowerTypeSearchDomain`.** Code that uses the wrong one works only by coincidence, so never change one value alone.
 - **An empty `MerchantAccount.StateID` means a finished account.** Records saved before states existed have none, so `NewMerchantAccount` leaves it empty, `IsPending()` tests `PENDING` alone, usable-account queries filter `NotEqual("stateId", PENDING)`, and `Save` stores empty as `READY`. An import keeps `PENDING` only when the export says so.
 - **A `Relay` literal reads as switched on.** `IsActive` means "not `OFF`", and only `NewRelay` sets `OFF`. A new catalog field goes into `SetCatalogDetails`, `HasCatalogDetails`, and `RelayFields()` together.
 - **Only the service writes `Stream.IsOutbox` and `Stream.Fingerprint`.** Neither is in `StreamSchema`, and `fingerprint` is `json:"-"`. `IsPublished` returns the flag and does not read a date.

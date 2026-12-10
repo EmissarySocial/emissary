@@ -14,6 +14,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 
 ## Rendering and headers
 
+- **Read a visitor's IP with `factory.ClientIP(request)`, never `ctx.RealIP()`.** Emissary sets no Echo `IPExtractor`, so `RealIP` returns the load balancer's address.
 - **A handler that renders a Theme template passes a `build.Theme` (or a type embedding it) to `executeThemeTemplate`, not a map.** A map fails only at render time. Add a row to [themeTemplate_test.go](themeTemplate_test.go).
 - **Pages that serve HTML and ActivityStreams from one URL set headers through `headers.SetAll` or `headers.SetVariant`** ([../tools/headers](../tools/headers/headers.go)), so HEAD matches GET ([headers_parity_test.go](headers_parity_test.go)).
 - **A confirmation form posts every value its POST reads,** because intent pages and the OAuth consent page post to a fixed path without a query string. A new parameter needs a hidden input and a case in `checkConfirmationPage` ([intent_confirmation_test.go](intent_confirmation_test.go)) or `TestReportedBug_ConsentFormPostsPKCE`.

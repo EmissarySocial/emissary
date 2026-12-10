@@ -24,6 +24,8 @@ Builders wrap model objects for templates; steps here are the execute side of th
 
 - **Read form fields with `formdata.ParseBody` and control parameters with `QueryParam`.** `formdata.Parse` appends the query string, so a crafted link can add values to a save (BUG-006019).
 - **Request data reaches a model object only through `builder.schema()`.** It is the only validation gate.
+- **A message for the visitor is the root of a 422 chain: raise `derp.Validation` at the source, don't wrap the cause.** `inlineErrorMessage` shows a 422's root message and any other error's outermost one, so a misplaced message shows "Executing steps for child".
+- **`Common`'s `Client*` accessors are a closed set; never add a general request-header accessor.** Cookie and Authorization are headers too, and `send-email` renders whatever a Template asks for (`TestCommon_ClientHeadersCannotReachCredentials`).
 - **A field the form shows but the schema does not declare is dropped silently.** `SetURLValues` logs the refusal at debug level. Code that turns an outside `form.Form` into an editor calls `form.Form.Validate` first, as `providerSettingsForm` does.
 - **A hidden element is not written, nor is anything inside it.** This covers `ReadOnly`, a failing `show-if`, `show-if-option` not TRUE, and `hide-if-option` TRUE. A value that must always save goes outside the conditional container or in the provider's `BeforeSave`. A visible field absent from the POST is written as empty.
 - **`edit` saves through the same options it draws with (`getOptions`).** Other `SetURLValues` callers build forms without options and need the same before using `show-if-option` (BUG-334).
