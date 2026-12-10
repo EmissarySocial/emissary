@@ -516,7 +516,6 @@ func (service *Import) ImportAttachments(session data.Session, importRecord *mod
 		document := make([]byte, 0)
 		txn := remote.Get(attachment.ID()).
 			With(options.BearerAuth(importRecord.OAuthToken.AccessToken)).
-			With(options.Debug()).
 			Result(&document)
 
 		if err := txn.Send(); err != nil {
