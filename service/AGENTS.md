@@ -13,7 +13,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 
 ## Several servers
 
-- **Where two servers can create one record, a unique index decides and the loser reloads the winner.** `idx_OAuthClient_ClientURL`, `idx_Identity_UserID`, `idx_EncryptionKey_OnePerAlgorithm`, `idx_JWT_KeyName_Unique`, `idx_Stream_Token`, `idx_User_Username_Folded`, `idx_User_Primary`, and the relay inbox index. Do not remove one as redundant with the read-before-write check beside it.
+- **Where two servers can create one record, a unique index decides and the loser reloads the winner.** `idx_OAuthClient_ClientURL`, `idx_Identity_UserID`, `idx_EncryptionKey_OnePerAlgorithm`, `idx_JWT_KeyName_Unique`, `idx_Stream_Token`, `idx_User_Username_Folded`, `idx_User_Primary`, `idx_Privilege_RemotePurchase_Unique`, and the relay inbox index. Do not remove one as redundant with the read-before-write check beside it.
 - **The reload after a duplicate key works only outside a transaction,** because inside one the error aborts it.
 - **A send that must happen once is claimed first with one conditional update:** `RedeemOAuthCode`, `ClaimStreamFingerprint`, `ClaimNotificationEmail`, `ClaimSigninLockoutNotice`. A whole-record `Save` of a copy loaded before the claim writes the old value back.
 
@@ -31,6 +31,12 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **`Connection.Save` seals the vault after `provider.Connect`,** because Connect can add a secret (Stripe's webhook secret). `MerchantAccount.Save` still seals first.
 - **A value a `show-if` hides is set in the provider's `BeforeSave`,** which runs after the form and before validation (`GeocodeTiles`).
 - **Replacing a lost Stripe webhook secret deletes the old endpoint and cancels its retries,** so it is followed by `ReconcileStripeSubscriptions`, outside a transaction.
+- **A change to `stripeConnectWebhookEvents` reaches existing endpoints only through `RepairStripeConnect` at the next boot,** which updates the endpoint in place and keeps its secret.
+
+## Stripe checkout
+
+- **The webhook reads a Checkout Session from Stripe by ID, never from the event body,** because a test-mode event is unsigned (BUG-003347). The session's `metadata` names its MerchantAccount and Product, and `stripe_loadCheckoutMetadata` checks both against the sending account.
+- **A purchase ID that was granted is never granted again, even after it is revoked** (`LoadByRemotePurchaseIDWithDeleted`). Revoking a Privilege is how an owner ends a purchase, so a replayed return URL must not undo it (BUG-003345).
 
 ## Templates and themes
 
