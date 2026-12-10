@@ -5110,7 +5110,6 @@
 		},
 		"template:atlas-post/create/0:as-modal.SubSteps/2:edit": {
 			"fields": [
-				"circles (hidden, schema.Object)",
 				"content.raw (textarea, schema.String)",
 				"data.deleteAfter (select, schema.String)",
 				"iconUrl (upload, schema.String)",
@@ -5123,7 +5122,6 @@
 			"scenarios": {
 				"absent": {
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "unreadable",
 						"iconUrl": "string",
@@ -5138,7 +5136,6 @@
 					"error": "form.Form.SetURLValues: Unable to set form values",
 					"root": ": data.deleteAfter: Value is required",
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "unreadable",
 						"iconUrl": "string",
@@ -5156,7 +5153,6 @@
 						"location.formatted": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "unreadable",
 						"iconUrl": "string",
@@ -5168,8 +5164,6 @@
 					}
 				},
 				"typical": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": circles: Expected a map, found a list",
 					"changes": {
 						"content.raw": "string Sample content.raw",
 						"data.deleteAfter": "string Sample data.deleteAfter",
@@ -5180,7 +5174,6 @@
 						"startDate": "datetime 2026-10-02T15:04:00Z"
 					},
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "string",
 						"iconUrl": "string",
@@ -5195,7 +5188,6 @@
 		},
 		"template:atlas-post/edit/0:as-modal.SubSteps/1:edit": {
 			"fields": [
-				"circles (hidden, schema.Object)",
 				"content.raw (textarea, schema.String)",
 				"data.deleteAfter (select, schema.String)",
 				"iconUrl (upload, schema.String)",
@@ -5208,7 +5200,6 @@
 			"scenarios": {
 				"absent": {
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "unreadable",
 						"iconUrl": "string",
@@ -5223,7 +5214,6 @@
 					"error": "form.Form.SetURLValues: Unable to set form values",
 					"root": ": data.deleteAfter: Value is required",
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "unreadable",
 						"iconUrl": "string",
@@ -5241,7 +5231,6 @@
 						"location.formatted": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "unreadable",
 						"iconUrl": "string",
@@ -5253,8 +5242,6 @@
 					}
 				},
 				"typical": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": circles: Expected a map, found a list",
 					"changes": {
 						"content.raw": "string Sample content.raw",
 						"data.deleteAfter": "string Sample data.deleteAfter",
@@ -5265,7 +5252,6 @@
 						"startDate": "datetime 2026-10-02T15:04:00Z"
 					},
 					"types": {
-						"circles": "*mapof.Object[github.com/EmissarySocial/emissary/tools/id.Slice]",
 						"content.raw": "string",
 						"data.deleteAfter": "string",
 						"iconUrl": "string",
