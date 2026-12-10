@@ -76,5 +76,6 @@ Extend each test's reach rather than working around it.
 - **A bundle whose markup contract changes gets a new folder.** Resources are cached for 30 days without an `ETag`; `TestEmbeddedTemplates_LoadVersionedCamperJS` refuses `resources/camperjs/`.
 - **Raise the shared `?v=` in each theme's `includes-head.html` and `includes-foot.html` when anything under `theme-global/stylesheet`, `javascript`, or `hyperscript` changes.** The bundles are cached for an hour, and a rolling deploy mixes versions. Themes in other repositories have their own number.
 - **Vendored editors make their own requests.** EasyMDE fetches FontAwesome unless `autoDownloadFontAwesome: false`.
-- **`stream-article-editorjs` registers the color picker as `ColorPickerKeepingBreaks`.** It adds `br` to the paste rules; the plain picker drops pasted line breaks (BUG-326). EditorJS loads at `@latest`.
+- **`stream-article-editorjs` registers the color picker as `ColorPickerKeepingBreaks`.** It adds `br` to the paste rules; the plain picker drops pasted line breaks (BUG-326).
+- **EditorJS and its tools load from `theme-global/resources/editorjs-<core version>/`, never from a CDN.** A `@latest` tool once changed the saved list format under the server's renderer (BUG-005910). A changed file gets a new name, since resources are cached for 30 days, and the folder's README records each version.
 - **An EditorJS article seeds one empty paragraph and sets `placeholder`.** Do not seed the hint as text, because it would be published.
