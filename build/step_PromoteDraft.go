@@ -21,7 +21,14 @@ func (step StepStreamPromoteDraft) Get(builder Builder, _ io.Writer) PipelineBeh
 // Post copies relevant information from the draft into the primary stream, then deletes the draft
 func (step StepStreamPromoteDraft) Post(builder Builder, _ io.Writer) PipelineBehavior {
 
-	streamBuilder := builder.(Stream)
+	const location = "build.StepStreamPromoteDraft.Post"
+
+	// RULE: This step can only run on a Stream builder
+	streamBuilder, isStream := builder.(Stream)
+
+	if !isStream {
+		return Halt().WithError(derp.Internal(location, "Builder must be a Stream builder"))
+	}
 
 	factory := builder.factory()
 
@@ -29,7 +36,7 @@ func (step StepStreamPromoteDraft) Post(builder Builder, _ io.Writer) PipelineBe
 	stream, err := factory.StreamDraft().Promote(builder.session(), builder.objectID(), step.StateID, step.Omit)
 
 	if err != nil {
-		return Halt().WithError(derp.Wrap(err, "builder.StepStreamPromoteDraft.Post", "Publishing draft"))
+		return Halt().WithError(derp.Wrap(err, location, "Publishing draft"))
 	}
 
 	// Push the newly updated stream back to the builder so that subsequent

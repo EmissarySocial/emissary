@@ -26,7 +26,13 @@ func (step StepUnPublish) Post(builder Builder, _ io.Writer) PipelineBehavior {
 		return Halt().WithError(derp.Unauthorized(location, "User must be authenticated to unpublish content"))
 	}
 
-	streamBuilder := builder.(Stream)
+	// RULE: This step can only run on a Stream builder
+	streamBuilder, isStream := builder.(Stream)
+
+	if !isStream {
+		return Halt().WithError(derp.Internal(location, "Builder must be a Stream builder"))
+	}
+
 	factory := streamBuilder.factory()
 
 	// Try to UnPublish the Stream from the search index
