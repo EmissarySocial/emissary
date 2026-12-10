@@ -74,6 +74,8 @@ The rule above covers what `go mod tidy` does to `go.mod`. This one covers the o
 
 BUG-168 is the worked example. `consumer.Consumer` was rewritten for turbine's five-method `queue.Consumer` interface in a commit that touched only `consumer/consumer.go` and its test; `go.mod` stayed on a turbine release where `Consumer` was still a function type. The merge then bumped turbine to the last version of the *old* API, so `dev` did not compile for four commits. Either finish the chain — tag the library, bump the pin, drop the replace — or do not commit the code that needs it.
 
+**A library tag that changes behavior travels with the Emissary commit that adapts to it.** A dependency bump is not finished until both are on one branch. BUG-325 is the worked example. rosetta v0.46.0 began validating an Object's wildcard values, and the bump reached `main` and `dev` on 2026-10-24, while `d15d660d3`, which adapted `DomainSchema` to it, stayed on `dev-Eugene`. Both branches built, and every Domain save on a site with HTML in its theme footer answered 422. Before bumping a library, read what changed since the pinned tag, and bring every commit that adapts to it onto the same branch.
+
 ## A merge that compiles each side can still break the build
 
 Two branches fixing one defect can each add the same declaration and merge without a conflict, because git conflicts on overlapping hunks rather than on meaning. BUG-168's `followingBackoff` landed twice in one file, 247 lines apart, and `TestFollowingBackoff` landed in two different files. Build the merge result, not just each side: `go build ./...` stops at the first failing package, and `service` is a dependency of almost everything, so one compiler error there can be hiding several.
