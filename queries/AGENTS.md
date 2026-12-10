@@ -63,6 +63,13 @@ Dev branches gave slot 38 to several migrations and released none of them: the s
 - **During a rolling deploy a server on the old code reads no state.** Every connection reads as neither ready nor waiting there until it is upgraded, so the outbound sync stops on that server for those minutes. Deploy every server together.
 - **The `dev-Charles` worktree also claims slot 43** (uncommitted on 2026-12-09, a Following reconnect). Whichever branch merges second renumbers its slot to 44.
 
+## Version44 marks every Stripe Connect MerchantAccount with no state `READY`
+
+[upgrades/v044.go](upgrades/v044.go) writes `READY` on each `STRIPE-CONNECT` MerchantAccount whose `stateId` is missing or empty, because every record saved before states existed had finished whatever onboarding it would (BUG-006128, Ben 2026-12-09). It leaves `PENDING` and every other type alone, and a second run finds nothing. `TestVersion44` pins all three.
+
+- **Nothing waits for it.** Readers treat a missing state as finished, and `MerchantAccount.Save` stores an empty one as `READY`, so the domain is correct before the slot runs ([../model/AGENTS.md](../model/AGENTS.md)).
+- **Slot 44 may be claimed twice.** The `dev-Charles` slot 43 above moves to 44 if it merges second, and one of the two then takes 45.
+
 ## Version42 names `RSA` on every EncryptionKey that has no algorithm
 
 [upgrades/v042.go](upgrades/v042.go) sets `algorithm` to `RSA` on every `EncryptionKey` row where it is missing or empty, deleted rows included, so that the service can require the property and match it exactly (Ben, 2026-12-02). A second run finds nothing.
@@ -78,7 +85,7 @@ Dev branches gave slot 38 to several migrations and released none of them: the s
 
 ## A new unique index must ship with the reconcile that clears its violations
 
-`indexer.Sync` builds indexes at boot, so a unique index over duplicate legacy data fails with E11000 on every start and never builds until code changes. Either clean the data in an upgrade slot before the index first ships (v027/v028), or dedupe in the sync function just before `indexer.Sync` (`deduplicateAnnotations`, `deduplicateFollowing`, `deduplicateResponses` in [sync](sync/)), reporting a failed dedupe rather than returning it, so the other indexes still build.
+`indexer.Sync` builds indexes at boot, so a unique index over duplicate legacy data fails with E11000 on every start and never builds until code changes. Either clean the data in an upgrade slot before the index first ships (v027/v028), or dedupe in the sync function just before `indexer.Sync` (`deduplicateAnnotations`, `deduplicateFollowing`, `deduplicateJWTKeys`, `deduplicateResponses` in [sync](sync/)), reporting a failed dedupe rather than returning it, so the other indexes still build.
 
 A failed build also costs the index it replaced: `indexer.Sync` drops a changed or renamed index before creating the new one, and only reports a failed create, so until the dedupe succeeds every lookup on those keys scans the collection, without an error.
 
@@ -89,6 +96,8 @@ The `OutboxItem` collection has no recycle index and is not in `factory.Collecti
 `service.Outbox2` wrote to a collection named `Outbox2` until 2026-11-17, and `origin/main` still does. `sync.OutboxItem` moves any rows left there on every start, before it syncs the indexes. It copies each row with `$setOnInsert`, so a row already in `OutboxItem` wins, and it deletes each old copy by `_id`, never by dropping the collection, so a row that an older server writes during a rolling deploy moves on the next start. It is a sync step, not an upgrade slot, because slot 38 was already claimed twice (I18N and BUG-304) and a slot runs once, which misses those late rows. The empty `Outbox2` collection stays until OUTBOX2-OMNIBUS §1.30 drops the legacy collections.
 
 `idx_EncryptionKey_OnePerAlgorithm` is the one unique index whose reconcile is a queue task (Ben, 2026-12-01; widened from the actor alone to the actor and `algorithm` on 2026-12-02). `sync.EncryptionKey` lists the index and removes nothing, so over duplicate rows its build fails and `indexer.Sync` reports it, once per boot. `sync.DeduplicateEncryptionKeys`, run by the `EncryptionKey-Upgrade` task that every boot queues, keeps the oldest row for each actor and algorithm, builds the index, and returns an error when the index still did not build, so the task is retried. A row that names no algorithm is grouped as `RSA`, because it was written before keys named theirs. `TestDeduplicateEncryptionKeys` pins both halves. The older `idx_EncryptionKey_Parent` stays, because the new index does not serve a lookup by `parentId` alone.
+
+`idx_MerchantAccount_OnePending` ([sync/merchantAccount.go](sync/merchantAccount.go)) needs no reconcile, because its partial filter (`stateId` is `PENDING` and `deleteDate` is 0) matches no record written before BUG-006128 added states. It allows each User one unfinished account of each type, which is what lets two servers handling a double click create one Stripe account between them. `TestMerchantAccountIndex_OnePending` pins it.
 
 `idx_Stream_Token` deliberately became unique with no reconcile (Ben, 2026-11-03). A Domain where two live Streams share a token, or more than one has none, has no token index until those Streams are fixed by hand.
 
