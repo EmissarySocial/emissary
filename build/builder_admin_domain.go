@@ -217,13 +217,23 @@ func (w Domain) RegistrationTemplates() sliceof.Object[form.LookupCode] {
 // RegistrationTemplate returns the signup template selected for this domain
 func (w Domain) RegistrationTemplate() model.Registration {
 
-	if templateID := w.QueryParam("templateId"); templateID != "" {
-		if template, err := w._factory.Registration().Load(templateID); err == nil {
-			return template
-		}
+	// Load the signup style this request asks for
+	if template, err := w._factory.Registration().Load(w.RegistrationTemplateID()); err == nil {
+		return template
 	}
 
+	// Otherwise, just fail.
 	return model.NewRegistration("", nil)
+}
+
+// RegistrationTemplateID returns the signup style named in the request, or the Domain's saved one when the request names none
+func (w Domain) RegistrationTemplateID() string {
+
+	if query := w._request.URL.Query(); query.Has("registrationId") {
+		return query.Get("registrationId")
+	}
+
+	return w._writableDomain.RegistrationID
 }
 
 /******************************************

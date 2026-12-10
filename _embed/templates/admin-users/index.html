@@ -11,7 +11,7 @@
 	<div class="flex-column-reverse md:flex-column">
 
 		<div class="md:flex-row">
-			<div class="clickable card padding-sm padding-horizontal margin-bottom md:width-33%"  hx-get="/admin/domain/signup?registrationId={{$registration.RegistrationID}}">
+			<div class="clickable card padding-sm padding-horizontal margin-bottom md:width-33%"  hx-get="/admin/domain/signup">
 				<div class="text-sm text-gray">New User Signups</div>
 				<div class="text-lg bold">
 				{{ if $registration.IsZero -}}

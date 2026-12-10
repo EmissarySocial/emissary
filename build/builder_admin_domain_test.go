@@ -305,3 +305,34 @@ func TestNewDomain_RejectsUnknownAction(t *testing.T) {
 	require.Error(t, err)
 	require.True(t, derp.IsBadRequest(err), "an unknown action must be a bad request, got %v", err)
 }
+
+// The signup modal shows the style the request names, and the Domain's saved style when it names none (BUG-006082).
+func TestDomain_RegistrationTemplateID(t *testing.T) {
+
+	test := func(query string, saved string, expected string) {
+		t.Helper()
+
+		writableDomain := model.NewWritableDomain()
+		writableDomain.RegistrationID = saved
+
+		builder := Domain{
+			_writableDomain: &writableDomain,
+			CommonWithTemplate: CommonWithTemplate{
+				Common: Common{_request: httptest.NewRequest(http.MethodGet, "/admin/domain/signup"+query, nil)},
+			},
+		}
+
+		require.Equal(t, expected, builder.RegistrationTemplateID(), "query %q, saved %q", query, saved)
+	}
+
+	// No parameter: the startup checklist and the /admin/users card
+	test("", "", "")
+	test("", "free", "free")
+
+	// An empty parameter is "Not Allowed" chosen in the select, and must not fall back
+	test("?registrationId=", "free", "")
+
+	// A named style wins over the saved one
+	test("?registrationId=invite", "free", "invite")
+	test("?registrationId=invite", "", "invite")
+}

@@ -32,7 +32,10 @@ func (step StepEditRegistration) Get(builder Builder, buffer io.Writer) Pipeline
 	factory := builder.factory()
 	registrationService := factory.Registration()
 	options := registrationService.List()
-	registrationID := builder.QueryParam("registrationId")
+
+	// Get the RegistrationID from a) the URL query string, or b) the current domain settings.
+	registration := domainBuilder.RegistrationTemplate()
+	registrationID := registration.RegistrationID
 
 	b := html.New()
 
@@ -60,12 +63,6 @@ func (step StepEditRegistration) Get(builder Builder, buffer io.Writer) Pipeline
 
 	b.CloseAll()
 	result := b.String()
-
-	registration, err := registrationService.Load(registrationID)
-
-	if err != nil {
-		return Halt().WithError(derp.Wrap(err, location, "Loading registration template", registrationID))
-	}
 
 	if registration.IsZero() {
 		b.Button().Type("button").Class("primary").Attr("hx-post", "/admin/domain/signup?registrationId=").Attr("push-url", "false").Attr("hx-swap", "none").InnerText("Save Changes").Close()
