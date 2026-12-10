@@ -41,12 +41,18 @@ func (w PasswordReset) Username() string {
 	return w._user.Username
 }
 
-// IsInvitation returns TRUE when the User has never set a password, so the link they followed
-// is their invitation rather than a password reset.
+// IsInvitation returns TRUE when the request carries the User's valid code and the User has
+// never set a password, so the link they followed is their invitation.
 func (w PasswordReset) IsInvitation() bool {
 
 	// RULE: A User who was not found is never an invitee
 	if w._user.IsNew() {
+		return false
+	}
+
+	// RULE: Only the code's holder may learn whether this User has a password.
+	// Anyone can address a User by username, so a refusal page must not reveal it.
+	if !w._user.PasswordReset.IsValid(w.Code()) {
 		return false
 	}
 

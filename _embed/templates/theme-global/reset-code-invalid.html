@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-	<title>{{if .IsInvitation}}Invitation Link Not Valid{{else}}Password Reset Code Not Valid{{end}}</title>
+	<title>This Link Is Not Valid</title>
 	{{template "includes-head" .}}
 </head>
 <body>
@@ -18,16 +18,11 @@
 				{{- end -}}
 			</div>
 
-			{{- if .IsInvitation -}}
-				<h1 class="text-lg bold margin-top-none">Sorry, This Invitation Link Doesn't Work</h1>
-				<p>If you got more than one invitation, use the link in the newest one. Or click below to get a new link by email.</p>
-			{{- else -}}
-				<h1 class="text-lg bold margin-top-none">Sorry, Your Password Reset Code Is Not Valid</h1>
-				<p>If you have an account on this server, you can still click below to create a new password reset code then check your email for the new code.</p>
-			{{- end -}}
+			<h1 class="text-lg bold margin-top-none">Sorry, This Link Doesn't Work</h1>
+			<p>If you got more than one email from us, use the link in the newest one. Or, if you have an account on this server, click below to get a new link by email.</p>
 
 			<div class="margin-top-lg">
-				<a href="/signin/reset" class="button primary" tabIndex="0">{{if .IsInvitation}}Send Me a New Link{{else}}Send Me a Reset Code{{end}}</a>
+				<a href="/signin/reset" class="button primary" tabIndex="0">Send Me a New Link</a>
 				<a href="/" class="button">Cancel</a>
 			</div>
 
