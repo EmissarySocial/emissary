@@ -190,8 +190,8 @@ func (service *Domain) Start() error {
 	return nil
 }
 
-// bootstrap fills domain with the initial Domain record and creates it, with the configured owner
-// account, in ONE transaction.  The caller publishes the record once bootstrap returns.
+// bootstrap fills writableDomain with the Domain record, creating it and the configured owner in ONE
+// transaction unless another server already has.  The caller publishes the record once it returns.
 func (service *Domain) bootstrap(session data.Session, writableDomain *model.WritableDomain) error {
 
 	const location = "service.Domain.bootstrap"
@@ -199,16 +199,32 @@ func (service *Domain) bootstrap(session data.Session, writableDomain *model.Wri
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	// Stamp the hostname BEFORE persist: Domain.Host() builds every derived URL from it.
-	writableDomain.Hostname = service.hostname
-	writableDomain.Label = service.configuration.Label
-
-	// RULE: A new database starts at the current version, so no upgrade slot runs against it
-	writableDomain.DatabaseVersion = queries.CurrentDatabaseVersion()
-
 	var owner *model.User
 
 	if _, err := service.withTransaction(ctx, func(txn data.Session) (any, error) {
+
+		// RULE: Start every attempt clean, because the driver retries this callback after a
+		// write conflict, and a Journal stamped by a failed attempt turns the insert into an upsert.
+		owner = nil
+		*writableDomain = model.NewWritableDomain()
+
+		// RULE: A record that another server committed wins; adopt it and create nothing (BUG-004352)
+		err := service.Load(txn, writableDomain)
+
+		if err == nil {
+			return nil, nil
+		}
+
+		if !derp.IsNotFound(err) {
+			return nil, derp.Wrap(err, location, "Loading domain record")
+		}
+
+		// Stamp the hostname BEFORE persist: Domain.Host() builds every derived URL from it.
+		writableDomain.Hostname = service.hostname
+		writableDomain.Label = service.configuration.Label
+
+		// RULE: A new database starts at the current version, so no upgrade slot runs against it
+		writableDomain.DatabaseVersion = queries.CurrentDatabaseVersion()
 
 		// Create the singleton domain record
 		if err := service.persist(txn, writableDomain, "Created Domain Record"); err != nil {
@@ -230,8 +246,8 @@ func (service *Domain) bootstrap(session data.Session, writableDomain *model.Wri
 	}
 
 	// POST-COMMIT: invite a non-localhost owner to set their password (see inviteOwner).
-	// This runs outside the transaction because sending email is an external side effect
-	// that cannot be rolled back.
+	// Outside the transaction, because email cannot be rolled back.  Only the server that
+	// created the owner holds one here, so the owner is invited once.
 	if owner != nil {
 		service.inviteOwner(session, owner)
 	}

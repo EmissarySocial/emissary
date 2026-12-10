@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ import (
  * persist's second Validate cannot fail alone, because Schema()
  * returns the same schema as the first.  Start's background
  * upgrade needs a live database; queries tests UpgradeMongoDB.
+ * bootstrap's in-transaction Load error needs a read that fails
+ * only inside the transaction, which data-mock cannot stage.
  ******************************************/
 
 // domainTestConnection is the local MongoDB replica set that the integration tests require
@@ -830,6 +833,104 @@ func TestDomain_Start(t *testing.T) {
 		requireNothingStored(t, session)
 		require.Empty(t, service.Cached().Hostname)
 	})
+
+	t.Run("AdoptsARecordCommittedFirst", func(t *testing.T) {
+
+		service, session := newTestDomainService(t, "example.com")
+		withTransaction := service.withTransaction
+
+		// Another server commits its record after Start's Load, but before this transaction begins
+		service.withTransaction = func(ctx context.Context, callback data.TransactionCallbackFunc) (any, error) {
+			storeTestDomain(t, session, "example.com")
+			return withTransaction(ctx, callback)
+		}
+
+		require.NoError(t, service.Start())
+		require.Equal(t, "Stored Label", service.Cached().Label)
+
+		count, err := service.Count(session, exp.All())
+		require.NoError(t, err)
+		require.Equal(t, int64(1), count)
+	})
+}
+
+// TestDomain_Bootstrap_TwoServers_ReplicaSet starts two servers against one empty database with
+// overlapping transactions.  One record survives, and both servers hold it.
+func TestDomain_Bootstrap_TwoServers_ReplicaSet(t *testing.T) {
+
+	database := newDomainTestDatabase(t)
+	server := mongodb.NewServer(database)
+
+	first := newBootstrapTestDomain(server, "First")
+	second := newBootstrapTestDomain(server, "Second")
+
+	firstWrote := make(chan struct{})
+	secondTried := make(chan struct{})
+	var firstOnce, secondOnce sync.Once
+
+	// The first server writes its record, then holds its transaction open until the second has tried
+	first.withTransaction = func(ctx context.Context, callback data.TransactionCallbackFunc) (any, error) {
+		return server.WithTransaction(ctx, func(txn data.Session) (any, error) {
+			result, err := callback(txn)
+			firstOnce.Do(func() { close(firstWrote) })
+
+			select {
+			case <-secondTried:
+			case <-time.After(10 * time.Second):
+			}
+
+			return result, err
+		})
+	}
+
+	// The second server begins only once the first has written, so their transactions overlap
+	second.withTransaction = func(ctx context.Context, callback data.TransactionCallbackFunc) (any, error) {
+		<-firstWrote
+		return server.WithTransaction(ctx, func(txn data.Session) (any, error) {
+			result, err := callback(txn)
+			secondOnce.Do(func() { close(secondTried) })
+			return result, err
+		})
+	}
+
+	// Bootstrap both at once
+	firstDomain := model.NewWritableDomain()
+	secondDomain := model.NewWritableDomain()
+	errs := make(chan error, 2)
+
+	go func() { errs <- first.bootstrap(nil, &firstDomain) }()
+	go func() { errs <- second.bootstrap(nil, &secondDomain) }()
+
+	require.NoError(t, <-errs)
+	require.NoError(t, <-errs)
+
+	// Exactly one record survives, and both servers hold it
+	session, err := server.Session(context.Background())
+	require.NoError(t, err)
+
+	count, err := first.Count(session, exp.All())
+	require.NoError(t, err)
+	require.Equal(t, int64(1), count)
+
+	// The database picks the winner, so either label may survive
+	stored := loadStoredDomain(t, session)
+	require.Contains(t, []string{"First", "Second"}, stored.Label)
+
+	for _, held := range []model.WritableDomain{firstDomain, secondDomain} {
+		require.Equal(t, stored.Label, held.Label)
+		require.Equal(t, stored.CreateDate, held.CreateDate)
+	}
+}
+
+// newBootstrapTestDomain returns a Domain service for "example.com" on server, configured with label
+func newBootstrapTestDomain(server data.Server, label string) *Domain {
+
+	service := NewDomain()
+	service.hostname = "example.com"
+	service.configuration = config.Domain{Hostname: "example.com", Label: label}
+	service.withTransaction = server.WithTransaction
+
+	return &service
 }
 
 // TestDomain_StampHostname pins the two paths that Start does not reach through a clean record
