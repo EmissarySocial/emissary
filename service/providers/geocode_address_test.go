@@ -78,6 +78,25 @@ func TestGeocodeAddress_APIKeyNeedsAProvider(t *testing.T) {
 	require.Equal(t, "EXISTING-KEY", value.GetMap("data").GetString("apiKey"), "an invisible field is never written")
 }
 
+// TestGeocodeAddress_OpenStreetMapTakesNoKey confirms the credential field is hidden for the
+// one provider that is built without a key, so a posted key is never written (BUG-006081).
+func TestGeocodeAddress_OpenStreetMapTakesNoKey(t *testing.T) {
+
+	config := NewGeocodeAddress().ManualConfig()
+	value := mapof.Any{
+		"type":   "",
+		"active": false,
+		"data":   mapof.Any{"provider": "OPEN-STREET-MAP", "apiKey": "EXISTING-KEY"},
+	}
+
+	require.NoError(t, config.SetURLValues(&value, url.Values{
+		"data.provider": []string{"OPEN-STREET-MAP"},
+		"data.apiKey":   []string{"NEW-KEY"},
+	}, testLookupProvider{}))
+
+	require.Equal(t, "EXISTING-KEY", value.GetMap("data").GetString("apiKey"), "an invisible field is never written")
+}
+
 // TestGeocodeAddress_OmittedAPIKeyIsCleared pins the other half of that rule. Once a provider
 // is selected the credential field IS visible, and because it is declared Required:false the
 // schema accepts the empty write that an omitted field produces.
