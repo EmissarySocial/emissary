@@ -7,6 +7,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/geo"
 	"github.com/benpate/rosetta/convert"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 )
 
@@ -46,7 +47,7 @@ func (service GeocodeNetwork) Geocode(session data.Session, ipAddress string) (g
 }
 
 // getGeocoder returns the geocoder configured for this domain.
-// If none is configured, then the "free" OpenStreetMap geocoder is used.
+// If none is configured, then a static geocoder for Kansas City, MO is used.
 func (service GeocodeNetwork) getGeocoder(session data.Session) geocoder.NetworkGeocoder {
 
 	const location = "service.GeocodeNetwork.getGeocoder"
@@ -58,22 +59,26 @@ func (service GeocodeNetwork) getGeocoder(session data.Session) geocoder.Network
 		derp.Report(derp.Wrap(err, location, "Loading geocoder"))
 	}
 
-	latitude := connection.Data.GetString("latitude")   // nolint:scopeguard (readability)
-	longitude := connection.Data.GetString("longitude") // nolint:scopeguard (readability)
+	return newNetworkGeocoder(connection.Data)
+}
 
-	switch connection.Data.GetString("provider") {
+// newNetworkGeocoder returns the geocoder that a Connection's data names, or a static
+// geocoder for Kansas City, MO when it names no provider this service recognizes.
+func newNetworkGeocoder(config mapof.Any) geocoder.NetworkGeocoder {
 
-	case "FREEIPAPICOM":
-		return geocoder.NewFREEIPAPICOM(connection.Data.GetString("apiKey"))
+	switch config.GetString("provider") {
+
+	case "FREEIPAPI":
+		return geocoder.NewFREEIPAPICOM(config.GetString("apiKey"))
 
 	case "IPAPICOM":
-		return geocoder.NewIPAPICOM(connection.Data.GetString("apiKey"))
+		return geocoder.NewIPAPICOM(config.GetString("apiKey"))
 
 	case "GEOAPIFY":
-		return geocoder.NewGeoapify(connection.Data.GetString("apiKey"))
+		return geocoder.NewGeoapify(config.GetString("apiKey"))
 
 	case "STATIC":
-		return geocoder.NewStatic(convert.Float(latitude), convert.Float(longitude))
+		return geocoder.NewStatic(convert.Float(config.GetString("latitude")), convert.Float(config.GetString("longitude")))
 	}
 
 	// Default to static geocoder for Kansas City, MO
