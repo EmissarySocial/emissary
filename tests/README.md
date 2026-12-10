@@ -34,7 +34,7 @@ Every step that applies POSTed values through the form or schema packages become
 | `read-form` | `schema.Set` into a new `mapof.Any`, then `Validate` |
 | `edit-template` | `schema.Set` of a template ID that passes the step's allow-list |
 | `edit-widget` | `form.SetURLValues` on each widget definition's data |
-| `edit-registration` | `schema.SetURLValues` on each registration's data |
+| `edit-registration` | `schema.SetURLValues` on each registration's data, a stand-in `secret` when none was posted, then `Validate` |
 
 Each case runs inside the object and schema its builder would provide: the template's schema for Stream templates, the model's schema for every other builder, and each visible theme in turn for Domain templates. Steps nested in `as-modal`, `if`, `with-draft`, and the model `with-*` steps run in their sub-builder's context.
 

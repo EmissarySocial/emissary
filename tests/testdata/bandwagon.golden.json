@@ -16,13 +16,17 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -31,13 +35,17 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -121,13 +129,17 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -136,13 +148,17 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -220,6 +236,12 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editRegistration: Validating registration data",
+					"root": ": stripe_portal_url: Required property is missing",
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"stripe_portal_url": "unreadable",
 						"stripe_pricing_table": "unreadable",
@@ -229,18 +251,31 @@
 					}
 				},
 				"empty": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": stripe_portal_url: Value is required",
+					"types": {
+						"stripe_portal_url": "unreadable",
+						"stripe_pricing_table": "unreadable",
+						"stripe_publishable_key": "unreadable",
+						"stripe_restricted_key": "unreadable",
+						"stripe_webhook_secret": "unreadable"
+					}
 				},
 				"hostile": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": stripe_portal_url: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"stripe_portal_url": "unreadable",
+						"stripe_pricing_table": "unreadable",
+						"stripe_publishable_key": "unreadable",
+						"stripe_restricted_key": "unreadable",
+						"stripe_webhook_secret": "unreadable"
+					}
 				},
 				"typical": {
 					"changes": {
 						"": "removed",
+						"secret": "string (generated secret)",
 						"stripe_portal_url": "string https://example.com/stripe_portal_url",
 						"stripe_pricing_table": "string prctbl_aaaaaaaaaaaaaaaaaaaaaaaa",
 						"stripe_publishable_key": "string pk_live_a",
@@ -265,21 +300,35 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editRegistration: Validating registration data",
+					"root": ": signup_url: Required property is missing",
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
+					"types": {
+						"portal_url": "unreadable",
+						"secret": "string",
+						"signup_url": "unreadable"
+					}
+				},
+				"empty": {
+					"error": "tests.editRegistration: Setting values",
+					"root": ": secret: Value is required",
 					"types": {
 						"portal_url": "unreadable",
 						"secret": "unreadable",
 						"signup_url": "unreadable"
 					}
 				},
-				"empty": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
-				},
 				"hostile": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": portal_url: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"portal_url": "unreadable",
+						"secret": "unreadable",
+						"signup_url": "unreadable"
+					}
 				},
 				"typical": {
 					"changes": {

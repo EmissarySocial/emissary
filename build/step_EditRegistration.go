@@ -145,6 +145,12 @@ func (step StepEditRegistration) Post(builder Builder, _ io.Writer) PipelineBeha
 		data["secret"] = secret
 	}
 
+	// RULE: Every required field must be present.  SetURLValues checks only the fields that were
+	// posted, and this runs after the secret is generated, so a webhook may leave it out (BUG-238)
+	if err := registration.Schema.Validate(data); err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Validating registration data"))
+	}
+
 	// Apply the new values to the domain object
 	domainBuilder._writableDomain.RegistrationID = registrationID
 	domainBuilder._writableDomain.RegistrationData = data

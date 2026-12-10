@@ -44,7 +44,7 @@
 	"../build/step_EditModelObject.go StepEditModelObject.Post (used by editModelObjectCase, editModelObjectOptions)": "01dabbae4ab8eac2",
 	"../build/step_EditModelObject.go StepEditModelObject.getForm (used by editModelObjectCase, editModelObjectOptions)": "68c986b13e559dec",
 	"../build/step_EditModelObject.go StepEditModelObject.getOptions (used by editModelObjectCase, editModelObjectOptions)": "d856188fd545953c",
-	"../build/step_EditRegistration.go StepEditRegistration.Post (used by editRegistrationCase)": "2682afaa4ae07ad5",
+	"../build/step_EditRegistration.go StepEditRegistration.Post (used by editRegistrationCase)": "04e78d6c52ca548c",
 	"../build/step_EditTable.go StepTableEditor.Post (used by editTableCase)": "31509a3479f76ebe",
 	"../build/step_EditTemplate.go StepEditTemplate.Post (used by editTemplateCase, allowedTemplates)": "f2eea08f1c92b3e7",
 	"../build/step_EditTemplate.go StepEditTemplate.isTemplateAllowed (used by editTemplateCase, allowedTemplates)": "361b0e92d067502e",
@@ -143,5 +143,5 @@
 	"../model/template.go templateModelForName (used by templateContexts, isStreamModel)": "65ce549ef158fd29",
 	"../model/template.go templateModelRegistry (used by templateContexts, isStreamModel)": "cc428cd734d7af56",
 	"../server/factory_core.go factoryCore.EditorJS (used by loadGroup, editorJS)": "ecfca2b1d5d6c3c7",
-	"module:github.com/benpate/rosetta/schema/schema_set.go Schema.SetURLValues (used by setURLValuesInOrder)": "ccbcf15c354064c3"
+	"module:github.com/benpate/rosetta/schema/schema_set.go Schema.SetURLValues (used by setURLValuesInOrder)": "c93c6ef25879164f"
 }
