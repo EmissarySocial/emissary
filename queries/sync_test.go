@@ -138,6 +138,11 @@ func TestSyncDomainIndexes(t *testing.T) {
 
 	// Spot-check a declared index on a domain collection
 	require.Contains(t, indexNames(t, database.Collection("Stream")), "idx_Stream_Parent")
+
+	// The signin lockout's counters are indexed both ways (BUG-005917)
+	signinIndexes := indexNames(t, database.Collection("SigninAttempt"))
+	require.Contains(t, signinIndexes, "idx_SigninAttempt_Key")
+	require.Contains(t, signinIndexes, "idx_SigninAttempt_Key_Folded")
 }
 
 // TestSyncDomainIndexes_Idempotent pins convergence: running twice yields the same index set.

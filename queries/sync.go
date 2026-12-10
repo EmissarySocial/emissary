@@ -37,6 +37,10 @@ func SyncSharedIndexes(ctx context.Context, session *mongo.Database) {
 		derp.Report(err)
 	}
 
+	if err := sync.JWT(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
 	if err := sync.LinkPreview(ctx, session); err != nil {
 		derp.Report(err)
 	}
@@ -127,10 +131,6 @@ func SyncDomainIndexes(ctx context.Context, session *mongo.Database) { // NOSONA
 		derp.Report(err)
 	}
 
-	if err := sync.JWT(ctx, session); err != nil {
-		derp.Report(err)
-	}
-
 	if err := sync.KeyPackage(ctx, session); err != nil {
 		derp.Report(err)
 	}
@@ -208,6 +208,10 @@ func SyncDomainIndexes(ctx context.Context, session *mongo.Database) { // NOSONA
 	}
 
 	if err := sync.SearchTag(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
+	if err := sync.SigninAttempt(ctx, session); err != nil {
 		derp.Report(err)
 	}
 
