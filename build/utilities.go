@@ -84,13 +84,16 @@ func inlineErrorMessage(err error) string {
 	return derp.Message(err)
 }
 
+// modalSwap is the HX-Reswap value for every modal; transition:true lets the window animate between sizes
+const modalSwap = "innerHTML transition:true"
+
 // WrapModal wraps the provided content in a modal window, and sets the htmx headers that display it
 func WrapModal(response http.ResponseWriter, content string, options ...string) string {
 
 	// These three headers make it a modal
 	header := response.Header()
 	header.Set("HX-Retarget", "aside")
-	header.Set("HX-Reswap", "innerHTML")
+	header.Set("HX-Reswap", modalSwap)
 	header.Set("HX-Push-Url", "false")
 
 	optionMap := parseOptions(options...)

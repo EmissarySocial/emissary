@@ -40,7 +40,7 @@ func (step StepAsModal) Get(builder Builder, buffer io.Writer) PipelineBehavior 
 
 		result := UseResult(status).
 			WithHeader("Hx-Retarget", "aside").
-			WithHeader("Hx-Reswap", "innerHTML").
+			WithHeader("Hx-Reswap", modalSwap).
 			AsFullPage()
 
 		// The modal's own URL goes into the address bar, so it can be copied and shared.  htmx reads
