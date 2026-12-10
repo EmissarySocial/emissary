@@ -460,6 +460,15 @@ func (w Settings) MerchantAccounts() QueryBuilder[model.MerchantAccount] {
 	return NewQueryBuilder[model.MerchantAccount](w._factory.MerchantAccount(), w._session, criteria)
 }
 
+// ConnectedMerchantAccounts returns a QueryBuilder for the current user's MerchantAccounts that have finished onboarding
+func (w Settings) ConnectedMerchantAccounts() QueryBuilder[model.MerchantAccount] {
+
+	criteria := exp.Equal("userId", w._user.UserID).
+		AndNotEqual("stateId", model.MerchantAccountStatePending)
+
+	return NewQueryBuilder[model.MerchantAccount](w._factory.MerchantAccount(), w._session, criteria)
+}
+
 // MerchantAccount returns the MerchantAccount with the provided ID
 func (w Settings) MerchantAccount(merchantAccountID string) (model.MerchantAccount, error) {
 	result := model.NewMerchantAccount()
