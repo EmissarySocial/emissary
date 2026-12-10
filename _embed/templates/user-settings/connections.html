@@ -1,10 +1,9 @@
 {{- $isDesktop := .IsDesktop -}}
 {{- $mailchimp := .UserConnection "MAILCHIMP" -}}
 
-<!-- The Audience ID is editable only while creating a connection (D43), so the row has to
-     choose which of the two forms to open. -->
+<!-- RULE: the Audience ID is editable until one is stored (D43, see AGENTS.md) -->
 {{- $mailchimpAction := "connections-new-mailchimp" -}}
-{{- if not $mailchimp.IsNew -}}
+{{- if index $mailchimp.Data `audienceId` -}}
 	{{- $mailchimpAction = "connections-edit-mailchimp" -}}
 {{- end -}}
 
@@ -61,6 +60,11 @@
 		</div>
 
 	</div>
+
+	<!-- RULE: redraw until the connect task answers (see AGENTS.md) -->
+	{{- if $mailchimp.IsConnecting -}}
+		<div hx-get="{{.RelativeURL}}" hx-trigger="load delay:2s" hx-target="main" hx-swap="innerHTML" hx-push-url="false"></div>
+	{{- end -}}
 
 	<div
 		hx-get="{{.RelativeURL}}"
