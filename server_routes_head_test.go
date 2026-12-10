@@ -17,6 +17,8 @@ var headExempt = map[string]string{
 	"/.geocode/network":                         "calls a paid IP-geolocation provider",
 	"/.intents/discover":                        "fetches a remote actor the caller names",
 	"/.unsplash/photos/:photo":                  "spends Unsplash API quota",
+	"/.stripe-connect/connect":                  "can create a Stripe account",
+	"/.stripe-connect/return":                   "calls the Stripe API",
 	"/.unsplash/collections/:collection/random": "spends Unsplash API quota",
 	"/oauth/clients/:provider/callback":         "exchanges a one-time code, and AllowCSR handles GET alone",
 }
