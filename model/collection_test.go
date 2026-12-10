@@ -77,12 +77,12 @@ func TestCollection_Fields(t *testing.T) {
  * AccessLister Interface
  ******************************************/
 
-// TestCollection_State confirms that a Collection reports a single, constant workflow state
+// TestCollection_State confirms that a Collection reports the "default" state, which Template access lists are keyed by
 func TestCollection_State(t *testing.T) {
 
 	collection := NewCollection()
 
-	require.Equal(t, "DEFAULT", collection.State())
+	require.Equal(t, "default", collection.State())
 }
 
 // TestCollection_IsAuthor confirms that only the owning User is the author, and the zero UserID never is
