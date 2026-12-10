@@ -5,6 +5,7 @@
 {{- $follower := .IsFollower $actor.ID -}}
 {{- $search := .QueryParam "search" -}}
 {{- $folderID := .QueryParam "folderId" -}}
+{{- $filterFolderID := .QueryParam "filterFolderId" -}}
 {{- $url := $actor.ID -}}
 
 {{- $annotation := .Annotation $actor.ID -}}
@@ -16,24 +17,28 @@
 			<span role="link" class="link margin-right" hx-get="/@me/settings/following-search?search={{$search}}&folderId={{$folderID}}">
 				<i class="text-lg bi bi-arrow-left-circle-fill"></i>
 			</span>
+		{{- else if ne "" $filterFolderID -}}
+			<span role="link" class="link margin-right" hx-get="/@me/newsfeed/filter?folderId={{$filterFolderID}}">
+				<i class="text-lg bi bi-arrow-left-circle-fill"></i>
+			</span>
 		{{- end -}}
 
-		<button role="tab" hx-get="/@me/newsfeed/browse-actor?url={{$url}}&search={{$search}}&folderId={{$folderID}}" aria-selected="true">{{icon "person"}} Profile</button>
-		<button role="tab" hx-get="/@me/newsfeed/annotation?url={{$actor.ID}}&type=ACTOR&search={{$search}}&folderId={{$folderID}}">
+		<button role="tab" hx-get="/@me/newsfeed/browse-actor?url={{$url}}&search={{$search}}&folderId={{$folderID}}&filterFolderId={{$filterFolderID}}" aria-selected="true">{{icon "person"}} Profile</button>
+		<button role="tab" hx-get="/@me/newsfeed/annotation?url={{$actor.ID}}&type=ACTOR&search={{$search}}&folderId={{$folderID}}&filterFolderId={{$filterFolderID}}">
 			{{- if $annotation.IsNew -}}{{icon "bookmark"}} Notes{{- else -}}{{iconFilled "bookmark"}} Noted{{- end -}}
 		</button>
-		<button role="tab" hx-get="/@me/settings/actor-rule?actor={{$actor.ID}}">{{icon "rule"}} Rule</button>
+		<button role="tab" hx-get="/@me/settings/actor-rule?actor={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}&filterFolderId={{$filterFolderID}}">{{icon "rule"}} Rule</button>
 
 		{{ if $following.IsNew -}}
-			<button role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}">{{icon "add"}} Follow</button>
+			<button role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}&filterFolderId={{$filterFolderID}}">{{icon "add"}} Follow</button>
 		{{- else -}}
-			<button role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}">{{icon "check"}} Following</button>
+			<button role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}&filterFolderId={{$filterFolderID}}">{{icon "check"}} Following</button>
 		{{- end }}
 
 		{{ if $follower.IsNew -}}
 			<span class="text-light-gray margin-left" disabled>Doesn't Follow You</span>
 		{{- else -}}
-			<button role="tab" hx-get="/@me/settings/follower?followerId={{$follower.FollowerID.Hex}}&search={{$search}}&folderId={{$folderID}}">{{icon "check"}} Follows You</button>
+			<button role="tab" hx-get="/@me/settings/follower?followerId={{$follower.FollowerID.Hex}}&search={{$search}}&folderId={{$folderID}}&filterFolderId={{$filterFolderID}}">{{icon "check"}} Follows You</button>
 		{{- end }}
 	</div>
 	<!-- X closes the viewer -->
