@@ -1,6 +1,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/benpate/data/journal"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -12,6 +14,7 @@ type SigninAttempt struct {
 	Username        string                                  `json:"username"        bson:"username"`  // Login as it was typed (forensics only; the lockout counts by Key)
 	IPAddress       string                                  `json:"ipAddress"       bson:"ipAddress"` // Resolved client IP that made the attempt (forensics; the lockout window counts by Key across all IPs)
 	UserAgent       string                                  `json:"userAgent"       bson:"userAgent"` // User-Agent header of the attempt (forensics only)
+	ExpiresAt       time.Time                               `json:"-"               bson:"expiresAt"` // When MongoDB deletes this attempt, whether or not its counter is pruned
 	journal.Journal `json:"-"               bson:",inline"` // Embedded journal fields for tracking creation and updates
 }
 
@@ -24,6 +27,7 @@ func NewSigninAttempt(key string, username string, ipAddress string, userAgent s
 		Username:        username,
 		IPAddress:       ipAddress,
 		UserAgent:       userAgent,
+		ExpiresAt:       time.Now().Add(SigninAttemptRetention),
 	}
 }
 

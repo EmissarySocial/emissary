@@ -70,3 +70,30 @@ func TestSigninAttemptIndex_ServesBothCounts(t *testing.T) {
 	require.Contains(t, folded, "idx_SigninAttempt_Key_Folded")
 	require.NotContains(t, folded, "COLLSCAN")
 }
+
+// TestSigninAttemptIndex_ExpiresAttempts verifies that MongoDB deletes each attempt when its
+// expiresAt passes, so a counter nobody tries again is not kept forever
+func TestSigninAttemptIndex_ExpiresAttempts(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	ctx := context.Background()
+
+	require.NoError(t, SigninAttempt(ctx, database))
+
+	// Find the TTL index among the collection's indexes
+	cursor, err := database.Collection("SigninAttempt").Indexes().List(ctx)
+	require.NoError(t, err)
+
+	indexes := []bson.M{}
+	require.NoError(t, cursor.All(ctx, &indexes))
+
+	for _, index := range indexes {
+		if index["name"] == "idx_SigninAttempt_Expires" {
+			require.Equal(t, bson.M{"expiresAt": int32(1)}, index["key"])
+			require.EqualValues(t, 0, index["expireAfterSeconds"])
+			return
+		}
+	}
+
+	require.Fail(t, "idx_SigninAttempt_Expires was not built")
+}

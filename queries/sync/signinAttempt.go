@@ -38,5 +38,11 @@ func SigninAttempt(ctx context.Context, database *mongo.Database) error {
 					Strength: 2,
 				}),
 		},
+
+		// MongoDB deletes each attempt once its expiresAt passes, including counters nobody tries again
+		"idx_SigninAttempt_Expires": mongo.IndexModel{
+			Keys:    bson.D{{Key: "expiresAt", Value: 1}},
+			Options: options.Index().SetExpireAfterSeconds(0),
+		},
 	})
 }
