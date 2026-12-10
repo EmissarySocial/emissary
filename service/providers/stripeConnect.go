@@ -165,7 +165,6 @@ func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.S
 	txn := remote.Post(adapter.endpoint("/v1/webhook_endpoints")).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
 		With(options.BearerAuth(restrictedKey)).
-		// With(options.Debug()).
 		Query("url", host+"/.stripe-connect/webhook/checkout").
 		Query("description", uri.Hostname(host)+" supscription updates").
 		Query("enabled_events[]", "checkout.session.completed").
