@@ -141,4 +141,5 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **Follower:** `Follower.Save` lowercases email addresses; `LoadByActor` does not normalize, so an email caller normalizes first.
 - **Folder:** `Folder.Delete` moves Followings and NewsItems (`MoveByFolder`), and does not call `Following.Delete`, which would unfollow. The last folder cannot be deleted.
 - **Email:** go-simple-mail escapes header values but not names. Guard an optional header line with `{{if}}`, or it renders `<no value>`.
+- **StreamArchive:** `Create` closes a failed archive before removing it, because an S3 export cache uploads at `Close` and would put the removed file back as a complete archive. A cleanup ignores a file that is already gone (BUG-005905).
 - **Geocoder:** tests pin two known bugs in `mapGoogleSearchResult` and `mapMaptilerAddress`, so a fix fails them.
