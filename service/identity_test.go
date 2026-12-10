@@ -519,6 +519,14 @@ func TestSendGuestCode_ResolvesOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.IdentifierTypeActivityPub, claims["T"])
 	require.Equal(t, alice, claims["A"])
+
+	// The Create and its Note share an id that names a hex hash of the code, never raw bytes
+	hashedID := regexp.MustCompile(`/@guest/signin/[0-9a-f]{64}$`)
+	activityID, ok := tasks[0].Arguments["id"].(string)
+	require.True(t, ok)
+	require.Regexp(t, hashedID, activityID)
+	require.Equal(t, activityID, object["id"])
+	require.NotContains(t, activityID, match[1], "the id never carries the code")
 }
 
 // TestSendGuestCode_UnknownActorFails pins that an unresolvable handle is reported, not sent
