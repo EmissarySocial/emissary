@@ -47,7 +47,7 @@ type Factory struct {
 	// services (from server)
 	contentService      *Content
 	httpCache           *httpcache.HTTPCache
-	jwtService          *JWT
+	jwtService          JWT
 	registrationService *Registration
 	templateService     *Template
 	themeService        *Theme
@@ -123,7 +123,7 @@ type Factory struct {
 
 // NewFactory creates a new factory tied to a MongoDB database.  The common database, the task
 // queue, and the server email service are read through serverFactory, so none is a parameter.
-func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, jwtService *JWT, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
+func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, jwtKeys *JWTKeys, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
 
 	const location = "domain.factory.NewFactory"
 	log.Info().Msg("Starting domain: " + domain.Hostname)
@@ -132,7 +132,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory := Factory{
 		serverFactory:       serverFactory,
 		contentService:      contentService,
-		jwtService:          jwtService,
+		jwtService:          NewJWT(jwtKeys, domain.DomainID),
 		registrationService: registrationService,
 		themeService:        themeService,
 		templateService:     templateService,
@@ -893,9 +893,9 @@ func (factory *Factory) Icons() icon.Provider {
 	return Icons{}
 }
 
-// JWT returns an instance of the JWT Key Manager Service
+// JWT returns this domain's JWT service, which signs and verifies with this domain's keys alone
 func (factory *Factory) JWT() *JWT {
-	return factory.jwtService
+	return &factory.jwtService
 }
 
 // Locator returns the locator service, which locates records based on their URLs
@@ -933,7 +933,7 @@ func (factory *Factory) Steranko(session data.Session) *steranko.Steranko {
 	return steranko.New(
 		factory.SterankoUserService(session),
 		factory.JWT(),
-		steranko.WithSigninService(factory.SterankoSigninService(session)),
+		steranko.WithSigninService(factory.SterankoSigninService()),
 		steranko.WithPasswordHasher(hash.BCrypt(12), hash.Plaintext{}),
 	)
 }
@@ -943,9 +943,10 @@ func (factory *Factory) SterankoUserService(session data.Session) SterankoUserSe
 	return NewSterankoUserService(factory.Identity(), factory.User(), factory.Email(), session)
 }
 
-// SterankoSigninService returns a SterankoSigninService adapter for the provided database session
-func (factory *Factory) SterankoSigninService(session data.Session) SterankoSigninService {
-	return NewSterankoSigninService(factory, session)
+// SterankoSigninService returns a SterankoSigninService adapter, which keeps its signin attempts
+// outside of any request's transaction
+func (factory *Factory) SterankoSigninService() SterankoSigninService {
+	return NewSterankoSigninService(factory)
 }
 
 // LookupProvider returns the LookupProvider service for this UserID
@@ -1227,7 +1228,6 @@ func (factory *Factory) Collections() []string {
 		"Group",
 		"Identity",
 		"NewsFeed",
-		"JWT",
 		// "KeyPackage",
 		"Notification",
 		"MerchantAccount",

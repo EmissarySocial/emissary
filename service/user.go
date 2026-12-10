@@ -943,24 +943,18 @@ func (service *User) SendPasswordResetEmail(session data.Session, user *model.Us
 
 // NotifySigninLockout emails the account owner that their account was temporarily
 // locked after repeated failed signin attempts
-func (service *User) NotifySigninLockout(session data.Session, username string) {
+func (service *User) NotifySigninLockout(session data.Session, userID primitive.ObjectID) {
 
 	const location = "service.User.NotifySigninLockout"
 
 	// RULE: this MUST NOT change the stored password, and swallows errors so it can run
 	// inline on signin. The lockout comes from unauthenticated input against a known
-	// username, so resetting a credential here would be CWE-645 all over again.
+	// account, so resetting a credential here would be CWE-645 all over again.
 
+	// Load the User that the locked login names
 	user := model.NewUser()
-	if err := service.LoadByUsername(session, username, &user); err != nil {
-
-		// A failed attempt against a username that does not exist has no owner to
-		// notify. This is an expected, high-volume case (attackers guess nonexistent
-		// usernames), so do not report it -- only report genuine load errors.
-		if !derp.IsNotFound(err) {
-			derp.Report(derp.Wrap(err, location, "Loading user by username", username))
-		}
-
+	if err := service.LoadByID(session, userID, &user); err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading User", userID))
 		return
 	}
 

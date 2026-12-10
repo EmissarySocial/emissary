@@ -256,10 +256,10 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 	}
 
 	// Reset the failed signin attempts for this user so that they can sign in with their new password right away.
-	signinService := factory.SterankoSigninService(session)
+	signinService := factory.SterankoSigninService()
 
-	if err := signinService.ClearSigninAttempts(user.Username); err != nil {
-		derp.Report(derp.Wrap(err, location, "Clearing signin attempts for user", user.Username))
+	if err := signinService.ClearSigninAttempts(ctx.Request().Context(), &user); err != nil {
+		derp.Report(derp.Wrap(err, location, "Clearing signin attempts for user", user.UserID))
 	}
 
 	// Try to send the password reset confirmation email.  If it fails, then log the error and move on.
