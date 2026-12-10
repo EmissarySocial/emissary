@@ -9,7 +9,7 @@
 		{{- $iconURL := $stream.AttributedTo.IconURL -}}
 		<hr>
 		<div class="hover-trigger flex-row">
-			<div script="on click go to url '/{{$stream.ID}}'" role="link" class="flex-grow-1 flex-row h-entry margin-bottom turboclick">
+			<div data-href="/{{$stream.ID}}" script="on click set window.location to my @data-href" role="link" class="flex-grow-1 flex-row h-entry margin-bottom turboclick">
 				<div class="flex-shrink-0" style="width:80px;">
 					{{- if ne "" $iconURL -}}
 						<img src="{{$iconURL}}" alt="" class="circle width-64" loading="lazy">

@@ -44,11 +44,13 @@ Extend each test's reach rather than working around it.
 - **An unset `:var` is `undefined`, and `is nil` compares only against `null`.** Use `exists`, `does not exist`, or `no`.
 - **A behavior that declares parameters is installed with parentheses, even empty ones: `install select()`.** Without them it throws before its first line.
 - **A behavior builds elements with `make` and sets properties or `textContent`, not an HTML string through `put`.** `colorpicker._hs` still interpolates, which is safe only while every colorpicker uses `Format: "color"`.
+- **Navigate with `set window.location to my @data-href`, never `go to url`.** Its URL is a naked string that ends at the first space, which a valid URL may contain, and html/template filters `data-href` as a URL (`TestTemplates_NoGoToURL`).
 - **Under jsdom, `on load` does not fire and `install` does not run `init`.** Run a trivial control handler first, and dispatch a custom event in place of `load`.
 
 ## Remote and user values
 
-- **No remote or user-edited value goes into a `script` attribute or `hx-vals`.** The browser decodes the HTML escaping before hyperscript or htmx's JSON parser reads it, so a quote injects code (BUG-299). Use a `data-` attribute read with `@data-…`, or a `urlquery` link parameter; `TestTemplates_NoFederatedValueInHxVals` checks the federated folders.
+- **Hyperscript source holds only local values: IDs, indexes, booleans, and a `token`-format slug.** The browser decodes HTML escaping before hyperscript parses a `script` attribute or inline block, and quoting does not help: a quote ends a string, a space ends a naked string, and `${…}`, `<…/>`, `#id`, and `.class` are code (BUG-299). Pass anything else in a `data-` attribute read with `my @data-…`; `TestTemplates_OnlyLocalValuesInHyperscript` lists the allowed expressions.
+- **No remote or user-edited value goes into `hx-vals`.** htmx parses it as JSON after the browser decodes the escaping. Use a `urlquery` link parameter; `TestTemplates_NoFederatedValueInHxVals` checks the federated folders.
 - **A `<select>` whose options come from data uses the `select` behavior (`data-options`, `data-value`, `data-prefix`), not `{{range}}`.** The minifier deletes actions inside `<select>`.
 - **Every `target="_blank"` has `rel="noopener noreferrer"`, appended to any existing `rel`.** `rel="me"` in `user-outbox/sidebar.html` is the rel-me identity claim.
 - **An email body reads only values Go always supplies.** A missing key passed to a typed helper such as `htmlMinimal` stops the render, and the send is not retried (BUG-372). Wrap optional parts in `{{with}}`.
