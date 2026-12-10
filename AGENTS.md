@@ -51,9 +51,9 @@
 
 ## Redirects to other websites
 
-`tools/customcss` lets a stylesheet load any file on this site, `calcNextURL` allows any `next` on this origin, and an OAuth client without metadata may redirect anywhere on its origin. A GET that redirects where the caller chooses turns each of these into "anywhere". Three routes redirect off-site, deliberately: `GET /.intents/:intent` (to a URL the visitor's home server publishes), a moved User or Stream (`MovedTo`), and `GetHome` (a personalized hostname to its parent). The list is closed:
+`tools/customcss` lets a stylesheet load any file on this site, `calcNextURL` allows any `next` on this origin, and an OAuth client without metadata may redirect anywhere on its origin. A GET that redirects where the caller chooses turns each of these into "anywhere". Four routes redirect off-site, deliberately: `GET /.intents/:intent` (to a URL the visitor's home server publishes), a moved User or Stream (`MovedTo`), `GetHome` (a personalized hostname to its parent), and `GET /register` under WebHook signup (to the owner's saved `signup_url`, BUG-006164). `/register` predates the dot-prefix rule below. The list is closed:
 
-- **Add a fourth only with Ben's say-so, and list it here.**
+- **Add a fifth only with Ben's say-so, and list it here.**
 - **Put it under a dot-prefixed path**, which customcss refuses unless it is in `fileRoutes`.
 - **Do not take the destination from the request** (a query, form value, or header), whatever validates it (BUG-169).
 - **A new dot-prefixed route that serves files needs a `fileRoutes` entry**, or stylesheets cannot load it.
