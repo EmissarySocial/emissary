@@ -7462,7 +7462,7 @@
 		"template:user-outbox/settings-image-delete/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:user-outbox/settings-images-form/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:user-outbox/settings-images-form/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:user-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:user-outbox/wizard-1/2:set-password": "not pinned: hashes and stores a password through the User service",
 		"template:user-settings/password-form/1:set-password": "not pinned: hashes and stores a password through the User service",
 		"template:waitlist/join/1:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
 		"template:waitlist/widgets/1:sort-widgets": "not pinned: POST keys are widget IDs on a stored Stream"

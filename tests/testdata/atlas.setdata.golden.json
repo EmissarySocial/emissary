@@ -2884,10 +2884,14 @@
 					"error": ": stateId: Must be one of the specified values"
 				},
 				"GET/literal": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"GET/prefilled": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"GET/typical": {},
 				"POST/empty": {
@@ -2897,10 +2901,14 @@
 					"error": ": stateId: Must be one of the specified values"
 				},
 				"POST/literal": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"POST/prefilled": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"POST/typical": {}
 			}
