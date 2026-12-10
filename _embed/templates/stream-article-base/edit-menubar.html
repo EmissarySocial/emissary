@@ -187,15 +187,15 @@
 		<a class="button icon stretch margin-left-xs">{{icon "three-dots"}}</a>
 		<div class="dropdown-content">
 			{{- if .UserCan "promote-draft" -}}
-				<button hx-on:click="saveAndPromote()" class="turboclick dropdown-item">{{icon "floppy"}} Promote</button>
+				<button hx-on:click="saveAndPromote()" class="turboclick dropdown-item">Promote Draft</button>
 			{{- end -}}
 
 			{{- if .UserCan "discard-draft" -}}
-				<button hx-get="/{{.StreamID}}/discard-draft" class="turboclick dropdown-item">{{icon "x"}} Discard</button>
+				<button hx-get="/{{.StreamID}}/discard-draft" class="turboclick dropdown-item">Discard Draft</button>
 			{{- end -}}
 
 			{{- if .UserCan "delete" -}}
-				<a hx-get="/{{.StreamID}}/delete" class="turboclick dropdown-item text-red">{{icon "trash"}} Delete</a>
+				<a hx-get="/{{.StreamID}}/delete" class="turboclick dropdown-item text-red">Delete Article</a>
 			{{- end -}}
 		</div>
 	</div>
