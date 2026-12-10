@@ -41,6 +41,18 @@ func (w PasswordReset) Username() string {
 	return w._user.Username
 }
 
+// IsInvitation returns TRUE when the User has never set a password, so the link they followed
+// is their invitation rather than a password reset.
+func (w PasswordReset) IsInvitation() bool {
+
+	// RULE: A User who was not found is never an invitee
+	if w._user.IsNew() {
+		return false
+	}
+
+	return w._user.Password == ""
+}
+
 // Code returns the one-time reset code from the request URL, so that the form can post it
 // back alongside the new password.
 func (w PasswordReset) Code() string {

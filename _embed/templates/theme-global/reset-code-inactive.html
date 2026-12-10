@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-	<title>Password Reset Has Expired</title>
+	<title>{{if .IsInvitation}}Invitation Has Expired{{else}}Password Reset Has Expired{{end}}</title>
 	{{template "includes-head" .}}
 </head>
 <body>
@@ -18,12 +18,16 @@
 				{{- end -}}
 			</div>
 
-			<h1 class="text-lg bold margin-top-none">Sorry, Your Password Reset Code Has Expired</h1>
-
-			<p>Don't worry, it's easy to fix.  Click below to create a new password reset code then check your email for the new code.</p>
+			{{- if .IsInvitation -}}
+				<h1 class="text-lg bold margin-top-none">Sorry, This Invitation Has Expired</h1>
+				<p>Invitation links only work for 24 hours. Click below to get a new link by email.</p>
+			{{- else -}}
+				<h1 class="text-lg bold margin-top-none">Sorry, Your Password Reset Code Has Expired</h1>
+				<p>Don't worry, it's easy to fix.  Click below to create a new password reset code then check your email for the new code.</p>
+			{{- end -}}
 
 			<div class="margin-top-lg">
-				<a href="/signin/reset" class="button primary" tabIndex="0">Send Me a New Reset Code</a>
+				<a href="/signin/reset" class="button primary" tabIndex="0">{{if .IsInvitation}}Send Me a New Link{{else}}Send Me a New Reset Code{{end}}</a>
 				<a href="/" class="button">Cancel</a>
 			</div>
 
