@@ -82,6 +82,9 @@
 						<div hx-get="/@me/settings/merchantAccount-edit-{{$type}}?merchantAccountId={{$merchantAccount.ID}}" class="flex-row flex-grow turboclick">
 							<div>{{- icon $merchantAccount.Icon -}}</div>
 							<div class="flex-grow">{{$merchantAccount.Name}}</div>
+							{{- if $merchantAccount.IsPending -}}
+								<div class="text-gray nowrap">Setup incomplete</div>
+							{{- end -}}
 							<!--div>
 								{{- if $merchantAccount.LiveMode -}}
 									<span class="text-green">Live</span>
@@ -90,6 +93,9 @@
 								{{- end -}}
 							</div-->
 						</div>
+						{{- if $merchantAccount.IsPending -}}
+							<a href="/.{{$type}}/connect?merchantAccountId={{$merchantAccount.ID}}" class="link nowrap">Continue Setup &rarr;</a>
+						{{- end -}}
 					</div>
 				{{- end -}}
 				<div hx-get="/@me/settings/merchantAccount-add" role="button" class="flex-row link turboclick">
