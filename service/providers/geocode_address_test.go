@@ -53,11 +53,12 @@ func TestGeocodeAddress_APIIDOnlyShownForHere(t *testing.T) {
 			config := NewGeocodeAddress().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			// A blank provider is refused because it is required
+			requireRefusedWhen(t, config.SetURLValues(&value, url.Values{
 				"data.provider": []string{provider},
 				"data.apiID":    []string{"here-app-id"},
 				"data.apiKey":   []string{"api-key"},
-			}, testLookupProvider{}))
+			}, testLookupProvider{}), provider == "")
 
 			require.Equal(t, expectedAPIID, value.GetMap("data").GetString("apiID"))
 		})

@@ -61,11 +61,12 @@ func TestGeocodeAutocomplete_CredentialGating(t *testing.T) {
 			config := NewGeocodeAutocomplete().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			// A blank provider is refused because it is required
+			requireRefusedWhen(t, config.SetURLValues(&value, url.Values{
 				"data.provider": []string{testCase.provider},
 				"data.apiID":    []string{"app-id"},
 				"data.apiKey":   []string{"api-key"},
-			}, testLookupProvider{}))
+			}, testLookupProvider{}), testCase.provider == "")
 
 			data := value.GetMap("data")
 			assert.Equal(t, testCase.expectedAPIID, data.GetString("apiID"))

@@ -193,13 +193,14 @@ func TestStripeConnect_LiveModeSaves(t *testing.T) {
 
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			// Any spelling the select does not offer is refused, and nothing is stored for it
+			requireRefusedWhen(t, config.SetURLValues(&value, url.Values{
 				"data.clientId":        []string{"ca_1Abc123"},
 				"vault.publishableKey": []string{"pk_test_51Abc123"},
 				"vault.restrictedKey":  []string{"rk_test_51Abc123"},
 				"data.liveMode":        []string{posted},
 				"active":               []string{"true"},
-			}, testLookupProvider{}))
+			}, testLookupProvider{}), expectedStored == "")
 
 			require.Equal(t, expectedStored, value.GetMap("data").GetString("liveMode"))
 		})
