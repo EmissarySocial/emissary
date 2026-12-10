@@ -98,7 +98,7 @@ The `OutboxItem` collection has no recycle index and is not in `factory.Collecti
 
 ## `parentId` never means "owner", and on Follower it is shared across types
 
-Follower's `parentId` holds a User, Stream, or Search ID depending on `type`, so a filter on `parentId` alone is correct only because ObjectIDs don't collide; always add a `type` clause ([followers.go](followers.go)). CollectionItem's `parentId` holds the parent object (the Stream, for Likes and Replies), not the owning User, so a filter fed a UserID silently matches nothing: counters refresh to 0 and deletes orphan rows. Before hand-building a filter on `userId` or `parentId`, check which identity that model stores there.
+Follower's `parentId` holds a User, Stream, or Search ID depending on `type`, so a filter on `parentId` alone is correct only because ObjectIDs don't collide; always add a `type` clause ([followers.go](followers.go)). CollectionItem's `parentId` holds the parent object (the Stream, for Likes and Replies), not the owning User, so a filter fed a UserID silently matches nothing: counters refresh to 0 and deletes orphan rows. So `CountByCollection`, `RangeByCollection`, `DeleteByCollection`, `CollectionCount`, and `CollectionIterator` take the Collection the caller loaded and filter on `collectionId` alone. Until BUG-006101 they took a parent ID beside the collection ID, and the User route passed the UserID, so every thread's `context` collection was served empty. Before hand-building a filter on `userId` or `parentId`, check which identity that model stores there.
 
 ## Everything here bypasses the service layer, so keep business writes out
 

@@ -45,8 +45,8 @@ func GetCollection(ctx *steranko.Context, factory *service.Factory, session data
 
 	return collection.Serve(ctx.Response(), ctx.Request(),
 		collectionURL,
-		collectionItemService.CollectionCount(session, user.UserID, collectionID, exp.All()),
-		collectionItemService.CollectionIterator(session, user.UserID, collectionID, exp.All()),
+		collectionItemService.CollectionCount(session, &record, exp.All()),
+		collectionItemService.CollectionIterator(session, &record, exp.All()),
 		collection.WithAttributedTo(userActivityPubURL),
 	)
 }

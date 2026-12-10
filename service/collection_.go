@@ -110,9 +110,8 @@ func (service *Collection) Delete(session data.Session, collection *model.Collec
 
 	const location = "service.Collection.Delete"
 
-	// Delete CollectionItems that are part of this Collection. DeleteByCollection filters on
-	// parentId, which items inherit from collection.ParentID (NOT UserID) via AddItem.
-	if err := service.collectionItemService.DeleteByCollection(session, collection.ParentID, collection.CollectionID, note); err != nil {
+	// Delete CollectionItems that are part of this Collection
+	if err := service.collectionItemService.DeleteByCollection(session, collection, note); err != nil {
 		return derp.Wrap(err, location, "Deleting CollectionItems for Collection", collection.CollectionID.Hex())
 	}
 
@@ -566,6 +565,5 @@ func (service *Collection) refreshTotalItems(session data.Session, collection *m
 
 // CountItems returns the number of (live) CollectionItems in the provided Collection.
 func (service *Collection) CountItems(session data.Session, collection *model.Collection) (int64, error) {
-	// CountByCollection filters on parentId, which items inherit from collection.ParentID (NOT UserID) via AddItem.
-	return service.collectionItemService.CountByCollection(session, collection.ParentID, collection.CollectionID, exp.All())
+	return service.collectionItemService.CountByCollection(session, collection, exp.All())
 }
