@@ -174,7 +174,7 @@
 								{{- range $index, $compoundID := $privilege.CompoundIDs -}}
 									{{- $streamIDs := index $privilegedStreams $compoundID -}}
 									{{- range $index, $streamID := $streamIDs -}}
-										<div hx-get="/{{$streamID.Hex}}/paid-content" hx-trigger="revealed" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></div>
+										<div hx-get="/{{$streamID.Hex}}/paid-content" hx-trigger="intersect once" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></div>
 									{{- end -}}
 								{{- end -}}
 							</td>

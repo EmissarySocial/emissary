@@ -29,6 +29,8 @@ htmx does not use `FormData`. `processInputValue` iterates `form.elements` and r
 
 **`revealed` fires at once on a hidden element.** htmx 1.9.12 tests it with `getBoundingClientRect()`, and the all-zero box of a `display:none` element passes. That is why the old placeholders loaded without being on screen. A visible placeholder below the fold waits for a scroll, so use `load` for a list that should load at once.
 
+**A scroll sentinel uses `intersect once`, never `revealed`.** After its first check, `revealed` re-checks only when the window fires `scroll`. On an `.app` page under `theme-default`, and on every Qwertylicious page, `main` is the element that scrolls and the window never moves, so a sentinel that starts below the fold never fires. A Photo Gallery stopped at 30 posts this way, and the settings and admin lists stopped after their first page (BUG-006056). `intersect` is an `IntersectionObserver`, which sees through every scrolling ancestor. Unlike `revealed`, it does not fire on a `display:none` element.
+
 ## An unset hyperscript `:var` is `undefined`, and `is nil` only compares against `null`
 
 In hyperscript 0.9.93, on a fresh element `:foo is nil` is FALSE and `:foo is not nil` is TRUE — the opposite of what you would expect. **Use `exists` / `does not exist` for presence guards.** This silently broke `saveButton._hs`, whose `if :message is not nil then exit end` init-guard fired on every fresh button: width was never set, `.success` was never removed, and the button stuck green. The `no` operator is the other safe choice; it covers null, undefined, and empty at once. A value read from `getAttribute` is a real `null`, so `is null` is correct there.
