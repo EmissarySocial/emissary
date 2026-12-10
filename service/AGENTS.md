@@ -231,17 +231,7 @@ The name, email address, and username still travel in the claims. Taking them ou
 
 A domain factory owns three things that never stop on their own: its change stream watchers, its realtime broker's goroutine, and its MongoDB client, whose connection pool stays open until it is disconnected. `Close` releases all three, and the server calls it whenever a factory leaves the registry (see [../server/AGENTS.md](../server/AGENTS.md)). `NewFactory` closes a factory whose first `Refresh` fails, and a reconnect disconnects the client it replaced once the new watchers are running.
 
-Three rules keep it safe. **Never close a service the server passed in:** everything `server.refreshDomain` hands `NewFactory` by pointer (the JWT key store, the content, registration, template, theme, and widget services, and the HTTP cache) is one instance shared by every domain, and closing the key store from one domain empties the key cache that every domain reads. **Never close `sseUpdateChannel`:** a request still in progress on a dropped factory may send on it, and a send on a closed channel panics. **The disconnect runs in the background:** `Close` is called while the server holds `reloadLock`, and requests already in progress get up to 30 seconds to finish, while a query that starts after the disconnect fails.
-
-## Every domain signs with keys of its own, and the shared store only stores them
-
-`JWTKeys` is one key store shared by every domain on a server, and each domain's `JWT`, built by `NewFactory` from its DomainID, signs and verifies through it. Until [BUG-305](../../emissary-specs/bugs/bugboard/BUG-305-An-Owner-Of-One-Domain-Is-Accepted-As-Owner-Of-Every-Other-Domain.md) every domain signed with one daily key and no token named its domain, so the owner of any domain on a server passed every owner check on all the others, `/.masquerade` included.
-
-- **A key is named `<DomainID>.<yyyymmdd>`.** Every token is minted through `GetCurrentKey` and verified through `FindKey`, so those two methods are the whole boundary.
-- **`FindKey` refuses a key named for another domain, and loads by a name it builds itself.** It never loads by the `kid` as received. The refusal gives a clear error; the built name is what fails closed if the check is ever lost, because a foreign token is then checked against this domain's key.
-- **The name uses the DomainID, never the hostname.** A rename keeps every session, and a new domain at a deleted domain's hostname accepts none of its tokens. A `JWT` with no DomainID signs and verifies nothing, and nothing fills a `domainId` missing from config.json, so such a domain cannot sign anyone in.
-- **The database decides which key a name has.** `idx_JWT_KeyName_Unique` in the common database refuses a second key, and the server whose save it refused adopts the stored one. Only a load that found nothing creates a key, and a key is cached only once it is stored. `TestJWTKeys_TwoServersStoreOneKey` races two servers 200 times on the local replica set.
-- **`JWTKeys` has no method that signs or verifies.** Give a service `Factory.JWT()`, never the shared store.
+Three rules keep it safe. **Never close a service the server passed in:** everything `server.refreshDomain` hands `NewFactory` by pointer (the JWT, content, registration, template, theme, and widget services, and the HTTP cache) is one instance shared by every domain, and closing the JWT service from one domain empties the key cache that every domain signs with. **Never close `sseUpdateChannel`:** a request still in progress on a dropped factory may send on it, and a send on a closed channel panics. **The disconnect runs in the background:** `Close` is called while the server holds `reloadLock`, and requests already in progress get up to 30 seconds to finish, while a query that starts after the disconnect fails.
 
 ## Two geocoder response mappers are wrong, and the tests pin the bug
 
@@ -644,3 +634,9 @@ A `ManualConfig` form is saved through `form.SetURLValues`, and from the release
 
 **`Stream.Save` sanitizes a broken body but does not repair it.** The `html-emissary` format on `content.html` strips the handler and leaves the rest of the anchor as visible text. Replies saved since 2026-07-03 show that debris; replies saved before 2026-06-28, and not since, can still contain a live handler.
 
+
+## An EditorJS document renders block by block, and every editor tool needs a renderer
+
+**`Content.editorJSToHTML` skips a block it cannot render and keeps the rest.** `goeditorjs.GenerateHTML` returns an empty string for the whole document at the first block with no handler, or whose handler fails, so one embed in a long article published an empty body while the editor still showed every word (BUG-006104). The skipped types are reported through `Format`, and the published page is missing only those blocks.
+
+**A tool offered in an editor needs a handler, or its blocks never publish.** The handlers are registered in `server/factory_core.go` (`EditorJS`) and in `NewContent`. The link, embed, and attachment tools were removed from both EditorJS editors (qwerty-article and stream-article-editorjs) on 2026-12-09 because none of them had one, and the attachment tool uploaded to `localhost:8008`. A stored document that still holds those blocks keeps them in the editor, which shows each as a stub and saves it back unchanged.

@@ -47,7 +47,7 @@ type Factory struct {
 	// services (from server)
 	contentService      *Content
 	httpCache           *httpcache.HTTPCache
-	jwtService          JWT
+	jwtService          *JWT
 	registrationService *Registration
 	templateService     *Template
 	themeService        *Theme
@@ -123,7 +123,7 @@ type Factory struct {
 
 // NewFactory creates a new factory tied to a MongoDB database.  The common database, the task
 // queue, and the server email service are read through serverFactory, so none is a parameter.
-func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, jwtKeys *JWTKeys, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
+func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, jwtService *JWT, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
 
 	const location = "domain.factory.NewFactory"
 	log.Info().Msg("Starting domain: " + domain.Hostname)
@@ -132,7 +132,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory := Factory{
 		serverFactory:       serverFactory,
 		contentService:      contentService,
-		jwtService:          NewJWT(jwtKeys, domain.DomainID),
+		jwtService:          jwtService,
 		registrationService: registrationService,
 		themeService:        themeService,
 		templateService:     templateService,
@@ -893,9 +893,9 @@ func (factory *Factory) Icons() icon.Provider {
 	return Icons{}
 }
 
-// JWT returns this domain's JWT service, which signs and verifies with this domain's keys alone
+// JWT returns an instance of the JWT Key Manager Service
 func (factory *Factory) JWT() *JWT {
-	return &factory.jwtService
+	return factory.jwtService
 }
 
 // Locator returns the locator service, which locates records based on their URLs
@@ -1228,6 +1228,7 @@ func (factory *Factory) Collections() []string {
 		"Group",
 		"Identity",
 		"NewsFeed",
+		"JWT",
 		// "KeyPackage",
 		"Notification",
 		"MerchantAccount",
