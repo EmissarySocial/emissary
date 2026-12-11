@@ -31,16 +31,22 @@ func RangeFunc[T any](it data.Iterator, new func() T) iter.Seq[T] {
 
 	return func(yield func(T) bool) {
 
-		defer derp.ReportFunc(it.Close)
-
+		// RULE: Check for nil before deferring Close, because a method value on a nil interface panics
 		if it == nil {
 			return
 		}
 
+		defer derp.ReportFunc(it.Close)
+
 		for value := new(); it.Next(&value); value = new() {
 			if !yield(value) {
-				break
+				return
 			}
+		}
+
+		// RULE: A record that will not decode ends Next early, so report it rather than lose it
+		if err := it.Error(); err != nil {
+			derp.Report(derp.Wrap(err, "service.RangeFunc", "Iterating records"))
 		}
 	}
 }
