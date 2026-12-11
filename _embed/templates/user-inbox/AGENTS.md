@@ -12,7 +12,11 @@ Every link in [newsfeed-menu.html](newsfeed-menu.html) sets `hx-target`, `hx-swa
 
 ## The welcome is decided once, in index.html
 
-The one-row `.Inbox.Top1` query in [index.html](index.html) is the only test for an empty, unfiltered inbox or folder. When it is empty, index.html passes `?welcome=inbox` or `?welcome=folder` to the list, and [list.html](list.html) and [list-social.html](list-social.html) render [newsfeed-welcome-inbox.html](newsfeed-welcome-inbox.html) or [newsfeed-welcome-folder.html](newsfeed-welcome-folder.html). The welcome carries its own heading and Follow Someone button, so index.html drops its own: the button always, and the heading on desktop only, because on mobile the heading holds the back link to the folder menu. The welcome's follow link omits the folderId, so the follow modal defaults to the first folder.
+The one-row `.Inbox.Top1` query in [index.html](index.html) is the only test for an empty, unfiltered inbox or folder. When it is empty, index.html passes `?welcome=inbox` or `?welcome=folder` to the list, and [list.html](list.html) and [list-social.html](list-social.html) render [newsfeed-welcome-inbox.html](newsfeed-welcome-inbox.html) or [newsfeed-welcome-folder.html](newsfeed-welcome-folder.html). The welcome carries its own heading and Follow Someone button, so index.html drops its heading row at 640px and wider (the row carries `mobile-show`). The row stays on a phone, because it holds the back link to the folder menu, and in a selected folder, because it holds Filter and Folder Settings. The welcome's follow link omits the folderId, so the follow modal defaults to the first folder.
+
+## The Filter and Folder Settings buttons sit in the heading row
+
+[index.html](index.html) puts them at the end of the heading row, not in a float beside it. Qwertylicious makes `.app .app-content` a flex column, and a flex container ignores `float`, so a floated button bar becomes its own row above the back link on a phone.
 
 ## A hidden profile is told its next step, not offered a Follow
 

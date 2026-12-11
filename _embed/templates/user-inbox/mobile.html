@@ -1,6 +1,10 @@
+<!-- RULE: the menu sits in .top beside a .bottom, as in user-settings/menu.html, which themes style as a menu page -->
 <div class="page padding">
 	<h1 class="text-xl bold margin-bottom-lg">My Inbox</h1>
-	{{- template "newsfeed-menu" .FoldersWithSelection "FOLDER" -}}
+	<div class="top">
+		{{- template "newsfeed-menu" .FoldersWithSelection "FOLDER" -}}
+	</div>
+	<div class="bottom"></div>
 </div>
 
 <style>

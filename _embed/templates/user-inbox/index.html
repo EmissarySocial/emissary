@@ -1,5 +1,3 @@
-{{- $isMobile := .IsMobile -}}
-{{- $isDesktop := not $isMobile -}}
 {{- $folders := .FoldersWithSelection "FOLDER" }}
 {{- $folder := $folders.Selected -}}
 {{- $filter := .FilteredByFollowing -}}
@@ -18,36 +16,20 @@
 	<link rel="stylesheet" href="/.templates/user-inbox/stylesheet">
 
 	<!-- Sidebar Content -->
-	{{- if $isDesktop -}}
-		{{- template "newsfeed-sidebar" . -}}
-	{{- end -}}
+	{{- template "newsfeed-sidebar" . -}}
 
 	<!-- Main App Content -->
 	<div class="app-content">
 
-		<!-- Follow Someone on every view; Filter and Folder Settings only when a folder is selected. -->
 		{{- $selectedFolder := ne $folderID nilObjectID.Hex -}}
-		{{- if or $selectedFolder (not $isWelcome) -}}
-		<div class="{{if $isDesktop}}text-sm{{end}} margin-none nowrap pos-sticky float-right" style="top:0px; padding:0px 0px 8px 16px; border-radius:4px; z-index:1000">
-			<!--
-			{{- if not $isWelcome -}}
-				<button hx-get="/@me/settings/following-search{{if $selectedFolder}}?folderId={{$folderID}}{{end}}" class="primary turboclick">{{icon "add"}}{{if $isDesktop}} Follow Someone{{end}}</button>
-			{{- end -}}
-			-->
-			{{- if $selectedFolder -}}
-				{{- if $filter.IsZero -}}
-					<button hx-get="/@me/newsfeed/filter?folderId={{$folderID}}" class="turboclick">{{icon "filter"}}{{if $isDesktop}} Filter{{end}}</button>
-				{{- else -}}
-					<button hx-get="/@me/newsfeed/filter?folderId={{$folderID}}&followingId={{$followingID}}" class="selected ellipsis turboclick" style="max-width:160px;">{{icon "filter-fill"}}{{- if $isDesktop }} {{$filter.Label}}{{end}}</button>
-				{{- end -}}
-				<button hx-get="/@me/newsfeed/folder-edit?folderId={{$folderID}}" class="turboclick">{{icon "settings"}}{{ if $isDesktop }} Folder Settings{{end}}</button>
-			{{- end -}}
-		</div>
-		{{- end -}}
 
-		<!-- On mobile the heading stays in the welcome too, because it holds the back link to the folder menu -->
-		{{- if or $isMobile (not $isWelcome) -}}
+		<!-- RULE: on a phone the heading stays in the welcome too, because it holds the back link to the folder menu -->
+		<!-- RULE: the buttons sit inside this row, not in a float, because Qwertylicious makes .app-content a flex column (see AGENTS.md) -->
+		{{- if and $isWelcome (not $selectedFolder) -}}
+		<div class="flex-row margin-bottom-lg mobile-show">
+		{{- else -}}
 		<div class="flex-row margin-bottom-lg">
+		{{- end -}}
 
 			{{- if $filter.NotZero -}}
 				{{- $following := .FollowingByToken $followingID -}}
@@ -74,14 +56,23 @@
 					</div>
 				</div>
 			{{- else -}}
-				<h1 class="text-xl bold margin-none flex-grow">
-					{{- if $isMobile -}}
-						<a class="turboclick" href="/@me/newsfeed/mobile">{{icon "back"}}</a>
-					{{- end }}
-				</h1>
+				<div class="flex-grow flex-row flex-align-center">
+					<a class="turboclick mobile-show" href="/@me/newsfeed/mobile" aria-label="Newsfeed Menu">{{icon "back"}}</a>
+				</div>
+			{{- end -}}
+
+			<!-- Filter and Folder Settings, only when a folder is selected -->
+			{{- if $selectedFolder -}}
+			<div class="text-sm nowrap">
+				{{- if $filter.IsZero -}}
+					<button hx-get="/@me/newsfeed/filter?folderId={{$folderID}}" class="turboclick">{{icon "filter"}}<span class="mobile-hide"> Filter</span></button>
+				{{- else -}}
+					<button hx-get="/@me/newsfeed/filter?folderId={{$folderID}}&followingId={{$followingID}}" class="selected ellipsis turboclick" style="max-width:160px;">{{icon "filter-fill"}}<span class="mobile-hide"> {{$filter.Label}}</span></button>
+				{{- end -}}
+				<button hx-get="/@me/newsfeed/folder-edit?folderId={{$folderID}}" class="turboclick">{{icon "settings"}}<span class="mobile-hide"> Folder Settings</span></button>
+			</div>
 			{{- end -}}
 		</div>
-		{{- end -}}
 
 		<!-- A hidden profile's welcome carries the notice itself, so the card is for a list that has posts -->
 		{{- if and (not $isWelcome) (not .UserIsPublic) -}}
