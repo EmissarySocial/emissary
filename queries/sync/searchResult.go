@@ -34,6 +34,20 @@ func searchResultIndexes() indexer.IndexSet {
 			Options: options.Index().SetUnique(true),
 		},
 
+		// idx_SearchResult_ObjectID finds the records that describe one local User or Stream
+		"idx_SearchResult_ObjectID": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "objectId", Value: 1},
+			},
+		},
+
+		// idx_SearchResult_OwnerID finds the records of everything one local User owns
+		"idx_SearchResult_OwnerID": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "ownerId", Value: 1},
+			},
+		},
+
 		"idx_SearchResult_Notified": mongo.IndexModel{
 			Keys: bson.D{
 				{Key: "notifiedDate", Value: 1},
