@@ -381,7 +381,7 @@ func TestEditModelObject_VisibilityForm_ExcludedUser(t *testing.T) {
 
 	require.Nil(t, editStep.Post(newVisibilityFormBuilder(&user, false, posted), nil))
 	require.True(t, user.IsPublic)
-	require.True(t, user.IsIndexable)
+	require.True(t, user.IsIndexable.Value())
 	require.False(t, user.IsBridgeBluesky.Bool())
 }
 
@@ -397,7 +397,7 @@ func TestEditModelObject_VisibilityForm_HiddenProfile(t *testing.T) {
 
 	require.Nil(t, editStep.Post(newVisibilityFormBuilder(&user, true, posted), nil))
 	require.False(t, user.IsPublic)
-	require.True(t, user.IsIndexable)
+	require.True(t, user.IsIndexable.Value())
 	require.False(t, user.IsBridgeBluesky.Bool())
 }
 

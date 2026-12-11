@@ -238,7 +238,7 @@ func (w Outbox) IsPublic() bool {
 // and overrides Common.IsIndexable so shared page templates can emit a
 // "noindex" robots directive when the owner has opted out.
 func (w Outbox) IsIndexable() bool {
-	return w._user.IsIndexable
+	return w._user.IsIndexable.Value()
 }
 
 // IsBridgeBluesky returns TRUE if this user is bridged to ATProtocol (Bluesky)

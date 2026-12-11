@@ -1,6 +1,7 @@
 package build
 
 import (
+	"github.com/benpate/delta"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -114,11 +115,11 @@ func TestOutbox_HasPassword(t *testing.T) {
 func TestOutbox_IsIndexable(t *testing.T) {
 
 	// A brand-new/opted-out profile (isIndexable=false) is NOT indexable...
-	optedOut := Outbox{_user: &model.User{IsIndexable: false}}
+	optedOut := Outbox{_user: &model.User{IsIndexable: delta.NewBool(false)}}
 	require.False(t, optedOut.IsIndexable())
 
 	// ...while a profile that opted in IS indexable.
-	optedIn := Outbox{_user: &model.User{IsIndexable: true}}
+	optedIn := Outbox{_user: &model.User{IsIndexable: delta.NewBool(true)}}
 	require.True(t, optedIn.IsIndexable())
 
 	// Every other page type inherits the Common default: indexable.
@@ -141,11 +142,11 @@ func TestReportedBug_ProfileNoIndexDirective(t *testing.T) {
 	}
 
 	// The reported bug: opting out must now produce the directive.
-	optedOut := render(Outbox{_user: &model.User{IsPublic: true, IsIndexable: false}})
+	optedOut := render(Outbox{_user: &model.User{IsPublic: true, IsIndexable: delta.NewBool(false)}})
 	require.Equal(t, `<meta name="robots" content="noindex">`, optedOut)
 
 	// Opting in emits nothing (default-indexable, no directive).
-	optedIn := render(Outbox{_user: &model.User{IsPublic: true, IsIndexable: true}})
+	optedIn := render(Outbox{_user: &model.User{IsPublic: true, IsIndexable: delta.NewBool(true)}})
 	require.Equal(t, "", optedIn)
 }
 
