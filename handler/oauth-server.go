@@ -447,6 +447,11 @@ func postOAuthToken_refresh(ctx *steranko.Context, factory *service.Factory, ses
 		return oauthTokenError(ctx, "invalid_grant", derp.Wrap(err, location, "Invalid refresh_token"))
 	}
 
+	// RULE: A grant ends with its User, so a deleted User's grant is revoked rather than refreshed
+	if err := requireGrantUser(factory, session, &userToken); err != nil {
+		return oauthTokenError(ctx, "invalid_grant", derp.Wrap(err, location, "Checking the grant's User"))
+	}
+
 	// Rotate the grant, or revoke it on reuse.  A refusal commits, so a revocation sticks.
 	if err := userTokenService.RefreshGrant(session, &userToken, generation, secret, transaction.Scope); err != nil {
 		return oauthTokenError(ctx, "invalid_grant", derp.Wrap(err, location, "Refreshing token"))
@@ -454,6 +459,40 @@ func postOAuthToken_refresh(ctx *steranko.Context, factory *service.Factory, ses
 
 	// Return the new token pair as JSON
 	return ctx.JSON(http.StatusOK, userToken.JSONResponse())
+}
+
+// requireGrantUser returns a client error, and deletes the grant, when the User who authorized it no longer exists
+func requireGrantUser(factory *service.Factory, session data.Session, grant *model.OAuthUserToken) error {
+
+	const location = "handler.requireGrantUser"
+
+	user := model.NewUser()
+
+	if err := factory.User().LoadByID(session, grant.UserID, &user); err != nil {
+
+		// A missing User revokes the grant. The refusal commits, so the deletion sticks
+		if derp.IsNotFound(err) {
+			return revokeOrphanGrant(factory, session, grant)
+		}
+
+		// Any other error is a server fault, and must not look like a revoke
+		return derp.Wrap(err, location, "Loading User", grant.UserID)
+	}
+
+	// Still among the living
+	return nil
+}
+
+// revokeOrphanGrant deletes a grant whose User no longer exists, and returns the client error that refuses it
+func revokeOrphanGrant(factory *service.Factory, session data.Session, grant *model.OAuthUserToken) error {
+
+	const location = "handler.revokeOrphanGrant"
+
+	if err := factory.OAuthUserToken().Delete(session, grant, "User no longer exists"); err != nil {
+		return derp.Wrap(err, location, "Revoking grant", grant.OAuthUserTokenID)
+	}
+
+	return derp.BadRequest(location, "The User who authorized this grant no longer exists", grant.OAuthUserTokenID)
 }
 
 // loadAuthorizationCode loads the grant behind a code and the User it was issued for, once the client has proven

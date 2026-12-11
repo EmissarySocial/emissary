@@ -64,6 +64,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 - **`PostOAuthRevoke` accepts a public client without a secret, but deletes a grant only when `IssuedRefreshSecret` accepts the token's secret,** because a refresh token's first segment is the authorization code.
 - **`model.OAuthUserTokenRequest.Validate` is not called by these handlers.**
 - **Every authorization redirect adds `iss` from `factory.Host()`.** Build the fragment with `url.Values` after `String()`, so values are encoded once.
+- **A refresh loads the grant's User, and a missing User revokes the grant (`requireGrantUser`).** The check runs before `RefreshGrant`, so a test of reuse detection stores a User for its grant.
 - **`oauthTokenError` answers a 4xx as RFC 6749 JSON and lets the transaction commit,** so a revocation on refresh-token reuse survives. Its description is `derp.Message`, so wrap messages are client-visible and must not include a credential.
 - **`RouteOAuthAuthorization` sends a body containing `code` or `grant_type` to redemption, and anything else to consent.**
 - **`grant_type` is required, implicit requests must name a scope, and minting an implicit token spends its code.**

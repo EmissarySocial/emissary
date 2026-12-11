@@ -324,9 +324,10 @@ func TestPostOAuthToken_RefreshReuseRevocationCommits(t *testing.T) {
 	client := newOAuthClient("")
 	require.NoError(t, session.Collection("OAuthClient").Save(client, "test"))
 
-	// A grant already rotated to generation 2, past the grace window of generation 1
+	// A grant already rotated to generation 2, past the grace window of generation 1, for a live User
 	const firstSecret = "first-refresh-secret"
 	grant := newOAuthGrant(client)
+	grant.UserID = storeOAuthTestUser(t, session).UserID
 	grant.InitRefresh(firstSecret, time.Now())
 	grant.RotateRefresh("second-refresh-secret", time.Now().Add(-model.OAuthRefreshGracePeriod-time.Minute))
 	require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
@@ -344,6 +345,102 @@ func TestPostOAuthToken_RefreshReuseRevocationCommits(t *testing.T) {
 	stored := model.NewOAuthUserToken()
 	require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
 	require.True(t, stored.IsDeleted(), "a reused refresh token revokes the grant")
+}
+
+// TestPostOAuthToken_RefreshForADeletedUser refreshes a grant whose User was deleted, and requires the
+// refusal to come back as invalid_grant with the grant revoked
+func TestPostOAuthToken_RefreshForADeletedUser(t *testing.T) {
+
+	const secret = "current-refresh-secret"
+
+	server, session := newOAuthTestServer(t)
+
+	client := newOAuthClient("")
+	require.NoError(t, session.Collection("OAuthClient").Save(client, "test"))
+
+	user := storeOAuthTestUser(t, session)
+	require.NoError(t, session.Collection("User").Delete(&user, "test"))
+
+	grant := newOAuthGrant(client)
+	grant.UserID = user.UserID
+	grant.InitRefresh(secret, time.Now())
+	require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
+
+	recorder := postOAuthTokenInTransaction(t, server, url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {client.ClientID.Hex()},
+		"refresh_token": {model.BuildRefreshToken(grant.OAuthUserTokenID, grant.Generation, secret)},
+	})
+
+	requireOAuthError(t, recorder, "invalid_grant")
+	require.NotContains(t, recorder.Body.String(), `"access_token"`)
+
+	// RULE: The refusal commits, so the grant stays revoked
+	stored := model.NewOAuthUserToken()
+	require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
+	require.True(t, stored.IsDeleted(), "a deleted User's grant is revoked")
+	require.Equal(t, 1, stored.Generation, "the grant was not rotated")
+}
+
+// TestRequireGrantUser passes a grant whose User exists, and refuses and revokes one whose User is gone
+func TestRequireGrantUser(t *testing.T) {
+
+	// check runs requireGrantUser for a new grant, and returns the stored grant and the error
+	check := func(t *testing.T, userID func(session data.Session) primitive.ObjectID) (model.OAuthUserToken, error) {
+
+		t.Helper()
+		_, session := newOAuthTestServer(t)
+
+		grant := newOAuthGrant(newOAuthClient(""))
+		grant.UserID = userID(session)
+		require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
+
+		err := requireGrantUser(&service.Factory{}, session, grant)
+
+		stored := model.NewOAuthUserToken()
+		require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
+
+		return stored, err
+	}
+
+	t.Run("LiveUser", func(t *testing.T) {
+		stored, err := check(t, func(session data.Session) primitive.ObjectID {
+			return storeOAuthTestUser(t, session).UserID
+		})
+		require.NoError(t, err)
+		require.False(t, stored.IsDeleted())
+	})
+
+	t.Run("DeletedUser", func(t *testing.T) {
+		stored, err := check(t, func(session data.Session) primitive.ObjectID {
+			user := storeOAuthTestUser(t, session)
+			require.NoError(t, session.Collection("User").Delete(&user, "test"))
+			return user.UserID
+		})
+		require.True(t, derp.IsClientError(err), "a missing User is the client's problem: %v", err)
+		require.True(t, stored.IsDeleted())
+	})
+
+	t.Run("NeverExisted", func(t *testing.T) {
+		stored, err := check(t, func(data.Session) primitive.ObjectID {
+			return primitive.NewObjectID()
+		})
+		require.True(t, derp.IsClientError(err), "a missing User is the client's problem: %v", err)
+		require.True(t, stored.IsDeleted())
+	})
+}
+
+// storeOAuthTestUser saves a public User for a grant to belong to
+func storeOAuthTestUser(t *testing.T, session data.Session) model.User {
+
+	t.Helper()
+
+	user := model.NewUser()
+	user.IsPublic = true
+	user.ProfileURL = "https://example.com/@" + user.UserID.Hex()
+	require.NoError(t, session.Collection("User").Save(&user, "test"))
+
+	return user
 }
 
 // TestPostOAuthRevoke_RefreshTokenNeedsItsSecret confirms a refresh token revokes its grant only with a secret the grant issued
