@@ -2,9 +2,11 @@ package model
 
 import (
 	"github.com/benpate/data/journal"
+	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/compare"
+	"github.com/benpate/rosetta/deep"
 	"github.com/benpate/rosetta/mapof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"golang.org/x/oauth2"
@@ -37,6 +39,41 @@ func NewConnection() Connection {
 // ID implements the set.Value interface
 func (connection Connection) ID() string {
 	return connection.ConnectionID.Hex()
+}
+
+// Clone returns a copy of this Connection that shares no map or Token with the original
+func (connection Connection) Clone() (Connection, error) {
+	result := NewConnection()
+	err := connection.Copy(&result)
+	return result, err
+}
+
+// Copy writes a copy of this Connection into target, sharing no map or Token with the original
+func (connection Connection) Copy(target *Connection) error {
+
+	const location = "model.Connection.Copy"
+
+	copiedData, err := deep.Clone(connection.Data)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Cloning Connection Data")
+	}
+
+	target.ConnectionID = connection.ConnectionID
+	target.ProviderID = connection.ProviderID
+	target.Type = connection.Type
+	target.Data = copiedData
+	target.Vault = connection.Vault.Clone()
+	target.Token = nil
+	target.Active = connection.Active
+
+	// A Connection without OAuth has no Token
+	if connection.Token != nil {
+		copiedToken := *connection.Token
+		target.Token = &copiedToken
+	}
+
+	return nil
 }
 
 // Match returns TRUE if this Connection matches the given predicate.

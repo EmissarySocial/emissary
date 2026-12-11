@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/benpate/rosetta/schema"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 )
 
 // TestConnection verifies that every Connection property round-trips through the schema
@@ -25,4 +27,35 @@ func TestConnection(t *testing.T) {
 	}
 
 	tableTest_Schema(t, &s, &origin, table)
+}
+
+// TestConnection_Copy_NoToken verifies that a Connection without an OAuth Token copies without one
+func TestConnection_Copy_NoToken(t *testing.T) {
+
+	connection := NewConnection()
+	connection.ProviderID = "GIPHY"
+
+	target := NewConnection()
+	target.Token = &oauth2.Token{AccessToken: "stale"}
+
+	require.NoError(t, connection.Copy(&target))
+	require.Nil(t, target.Token)
+	require.Equal(t, "GIPHY", target.ProviderID)
+}
+
+// TestConnection_Copy_Token verifies that a copied Token is a separate value from the original
+func TestConnection_Copy_Token(t *testing.T) {
+
+	connection := NewConnection()
+	connection.Token = &oauth2.Token{AccessToken: "original"}
+	connection.Data["key"] = "original"
+
+	result, err := connection.Clone()
+	require.NoError(t, err)
+
+	result.Token.AccessToken = "changed"
+	result.Data["key"] = "changed"
+
+	require.Equal(t, "original", connection.Token.AccessToken)
+	require.Equal(t, "original", connection.Data["key"])
 }

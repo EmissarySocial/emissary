@@ -1,8 +1,6 @@
 package service
 
 import (
-	"maps"
-
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
@@ -66,11 +64,11 @@ func (service *Connection) Load(session data.Session, criteria exp.Expression, r
 		return derp.NotFound(location, "No Connection found matching criteria", criteria)
 	}
 
-	// Clone the maps that callers write into, so an edit never reaches the published Domain record
-	connection.Data = maps.Clone(connection.Data)
-	connection.Vault = connection.Vault.Clone()
+	// Copy this connection into the target
+	if err := connection.Copy(result); err != nil {
+		return derp.Wrap(err, location, "Copying Connection")
+	}
 
-	*result = connection
 	return nil
 }
 
