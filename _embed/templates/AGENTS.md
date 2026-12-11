@@ -77,6 +77,7 @@ Extend each test's reach rather than working around it.
 - **Choose a phone layout by width, with `mobile-hide` and `mobile-show` (below 640px), never `.IsMobile` or `.IsDesktop`.** A User-Agent check gives iPad Safari and "Request desktop site" the desktop layout on a small screen, and `VaryHTML` does not list User-Agent (BUG-003219).
 - **The four helpers in `theme-global/stylesheet/10-responsive.css` carry `!important`.** An id rule such as `#menu-bar a` sets `display` and would otherwise show what they hide.
 - **A section with a sidebar menu also has a `mobile` action that draws that menu as a full page.** Every page in the section renders its sidebar with `mobile-hide` and a back arrow to `mobile` with `mobile-show`, and each theme's phone navigation opens the `mobile` page first. Newsfeed, Notifications, Settings, and Server Admin follow it; Conversations does the same inside its own app.
+- **A Profile is the exception: on a phone it hides its sidebar and draws `mobile-header` above the posts instead of a menu page.** The header carries no microformat classes (`p-name`, `u-photo`, `u-url`), because the hidden sidebar stays in the page and already carries them, and a second copy would give the h-card two names.
 
 ## Resources and bundles
 
