@@ -46,4 +46,4 @@ Reject posts to `reject-quote?collectionItemId=` with the ID of the CollectionIt
 
 ## Other files
 
-[header.html](header.html) draws no title, because the sidebar already names the tab. On desktop it holds only the "Mark All Read" button, and draws nothing when the tab has nothing unread. On mobile the sidebar is hidden, so the header draws the six tabs as well. Styles live in [stylesheet/](stylesheet/), served as `/.templates/user-notifications/stylesheet`.
+[header.html](header.html) draws no title, because the sidebar already names the tab. It holds the "Mark All Read" button, disabled when the tab has nothing unread, and a back arrow shown only below 640px. There the sidebar is hidden (`mobile-hide`), and the arrow opens the `mobile` action, [mobile.html](mobile.html), which draws the same [menu.html](menu.html) as a full page. The phone's navigation opens that page first. Styles live in [stylesheet/](stylesheet/), served as `/.templates/user-notifications/stylesheet`.

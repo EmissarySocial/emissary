@@ -37,6 +37,15 @@
 			]
 		}
 
+		// The section's full-page menu below 640px, where every page hides its sidebar
+		mobile: {
+			roles:["self"]
+			steps:[
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
 		// The six tab pages. Each sets its ?type= so the sidebar, header and list read the same tab,
 		// and each has a -list action for lazy loading and infinite scroll.
 		all: {
@@ -195,7 +204,7 @@
 			]
 		}
 
-		// Header fragment (title / mobile tabs, "Mark All Read", with unread counts),
+		// Header fragment (the phone's back arrow and "Mark All Read"),
 		// re-fetched on refreshSidebar.
 		header: {
 			roles:["self"]

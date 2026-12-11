@@ -9,7 +9,7 @@
 */ -}}
 {{- $type := first (.QueryParam "type") "MENTION" -}}
 
-<div id="app-sidebar" class="expanded"
+<div id="app-sidebar" class="expanded mobile-hide"
 	hx-get="/@me/notifications/sidebar?type={{$type}}"
 	hx-trigger="sse:message, refreshSidebar from:window"
 	hx-target="#app-sidebar"
