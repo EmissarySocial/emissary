@@ -92,7 +92,7 @@ func PostStripeConnectWebhook_Checkout(ctx *steranko.Context, factory *service.F
 	// Process the Stripe WebHook data
 	if err = stripe_ProcessWebhook(factory, session, ctx.Request(), vault.GetString("webhookSecret"), liveMode); err != nil {
 
-		// Suppress errors from subscriptions that are not found on this server
+		// Suppress errors from subscriptions and checkout sessions that are not found on this server
 		if derp.IsNotFound(err) {
 			return nil
 		}

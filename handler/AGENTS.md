@@ -39,6 +39,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 
 - **A guest link's GET only draws `guest-signin-confirm`; the POST decides again** (BUG-314). `decideGuestLink` is the whole decision. An add link fills only in that guest's own session, and a masquerade is refused.
 - **Checkout does not sign anyone in from the email Stripe reports,** because Stripe does not verify it. `PostIdentitySigninWithJWT` is the only handler that sets a guest cookie, and `GetCheckout` locks `customerEmail` to a signed-in guest's address.
+- **Checkout grants a Privilege only after Stripe reports the session paid, through one function that the return URL and the webhook share** (`stripe_fulfillCheckoutSession`). Only the call that returns `CheckoutStatusGranted` sends the signin link, so a replayed return URL or a retried event sends no mail (BUG-003345).
 - **`PostResetPassword` reveals an SMTP failure for an existing account on purpose,** so members are not stranded by a broken mail server.
 - **The first owner account gets a default password only when the Domain `IsLocalhost()`** (`createOwner` in [../service/domain.go](../service/domain.go)).
 - **The setup console's only protection is `mw.Localhost()` and `mw.CrossOriginProtection()`.** No setup route may serve more than its forms show (BUG-306). Fragment endpoints redirect non-htmx requests before touching the factory ([setup_fragments_test.go](setup_fragments_test.go)).

@@ -490,40 +490,29 @@ func (service *MerchantAccount) GetCheckoutURL(merchantAccount *model.MerchantAc
 	return "", derp.BadRequest("service.MerchantAccount.GetCheckoutURL", "Invalid MerchantAccount Type", merchantAccount.Type)
 }
 
-// ParseCheckoutResponse converts a payment provider's checkout callback into the Privilege it granted
-func (service *MerchantAccount) ParseCheckoutResponse(session data.Session, merchantAccount *model.MerchantAccount, product *model.Product, transactionID string, queryParams url.Values) (model.Privilege, error) {
+// ParseCheckoutResponse verifies a payment provider's checkout callback, and grants the Privilege
+// that it paid for once the payment has cleared
+func (service *MerchantAccount) ParseCheckoutResponse(session data.Session, merchantAccount *model.MerchantAccount, product *model.Product, transactionID string, queryParams url.Values) (CheckoutResult, error) {
 
 	const location = "service.MerchantAccount.ParseCheckoutResponse"
 
-	var getter func(data.Session, *model.MerchantAccount, *model.Product, string, url.Values) (model.Privilege, error)
-
-	// Find the appropriate getter function for this MerchantAccount type
 	switch merchantAccount.Type {
 
 	// case model.ConnectionProviderStripe:
-	//	getter = service.stripe_getPrivilegeFromCheckoutResponse
+	//	return service.stripe_parseCheckoutResponse(session, merchantAccount, product, transactionID, queryParams)
 
 	case model.ConnectionProviderStripeConnect:
-		getter = service.stripe_getPrivilegeFromCheckoutResponse
 
-	default:
-		return model.Privilege{}, derp.BadRequest(location, "Invalid MerchantAccount Type", merchantAccount.Type)
+		result, err := service.stripe_parseCheckoutResponse(session, merchantAccount, product, transactionID, queryParams)
+
+		if err != nil {
+			return CheckoutResult{}, derp.Wrap(err, location, "Processing checkout response")
+		}
+
+		return result, nil
 	}
 
-	// Retrieve the Privilege record from the checkout response
-	privilege, err := getter(session, merchantAccount, product, transactionID, queryParams)
-
-	if err != nil {
-		return model.Privilege{}, derp.Wrap(err, location, "Processing checkout response")
-	}
-
-	// Save the (new?) Privilege record to the database
-	if err := service.privilegeService.Save(session, &privilege, "Created from Checkout"); err != nil {
-		return model.Privilege{}, derp.Wrap(err, location, "Syncing privilege records")
-	}
-
-	// Success!
-	return privilege, nil
+	return CheckoutResult{}, derp.BadRequest(location, "Invalid MerchantAccount Type", merchantAccount.Type)
 }
 
 // Connect refreshes this MerchantAccount's API credentials, if they are close to expiring

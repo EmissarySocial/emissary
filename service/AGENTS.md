@@ -113,6 +113,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **`Stream.Save` and `Delete` do not send; the `Stream-Outbox` task (`SyncOutbox`) sends after commit.** `outboxAction` compares `isOutbox` with `fingerprint`, and `claimFingerprint` claims every send.
 - **`Stream.JSONLD` stays deterministic,** because the fingerprint hashes it.
 - **`Move` and an import do not send.** `Move` clears `isOutbox` and the fingerprint; an import records the fingerprint (`markFollowersCurrent`).
+- **A profile's feed is `QueryPublicOutbox`, not the profile's children.** Qwertylicious keeps posts inside collections, so only `attributedTo.userId` reaches them; it lists only Streams `anonymous` may view, whoever asks (BUG-005903).
 - **`IsPublished` means `isOutbox`.** Do not gate what a site-only page needs on it; only `applyOutboxState` writes `publishDate`.
 - **A Stream's `context` can name a Collection it does not own.** `DeleteContext` checks the Collection's `parentId`, `collectionType`, and `UserID`, not the URL.
 - **A token is checked only when it changes, after `Normalize`.** Add every new top-level route to `reservedStreamTokens` (`TestRoutes_ReservedStreamTokens`).
