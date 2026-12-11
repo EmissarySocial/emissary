@@ -28,6 +28,20 @@
 
 		<div class="card border padding transition-main-card">
 
+			<!-- RULE: The Domain's encrypted-messaging mode decides who may see or manage keys (BUG-004357) -->
+			{{- if not .UserCanMLS -}}
+
+			<div class="text-lg margin-bottom">
+				Encrypted messaging is <b>not available</b> for your account
+			</div>
+
+			<div class="margin-vertical">
+				The owner of this server has not turned on encrypted messaging for you.
+				Ask them if you need it.
+			</div>
+
+			{{- else -}}
+
 			<div class="text-lg margin-bottom">
 				{{- if $keyPackages.IsEmpty -}}
 					You have <b>not set up</b> any devices for encrypted messaging
@@ -97,7 +111,9 @@
 						</div>
 					{{- end -}}
 				</div>
-				
+
+			{{- end -}}
+
 			{{- end -}}
 		</div>
 	</div>
