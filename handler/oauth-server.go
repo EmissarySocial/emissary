@@ -182,6 +182,13 @@ func PostOAuthAuthorization(ctx *steranko.Context, factory *service.Factory, ses
 // postOAuthAuthorization_code handles `code` grant types used by server authentication flow
 func postOAuthAuthorization_code(ctx echo.Context, issuer string, userToken model.OAuthUserToken, transaction model.OAuthAuthorizationRequest) error {
 
+	const location = "handler.postOAuthAuthorization_code"
+
+	// RULE: The grant carries the code that Create minted, so an empty one is never sent
+	if userToken.Code() == "" {
+		return derp.Internal(location, "Grant has no authorization code", userToken.OAuthUserTokenID)
+	}
+
 	// If this magic value is passed as the redirect URI, then we return the
 	// authorization code in the <title> tag of the HTML for the user to copy into
 	// their client, which then exchanges it at /oauth/token.
@@ -199,7 +206,7 @@ func postOAuthAuthorization_code(ctx echo.Context, issuer string, userToken mode
 	redirectURI, err := url.Parse(transaction.RedirectURI)
 
 	if err != nil {
-		return derp.Wrap(err, "handler.postOAuthAuthorization_code", "Invalid redirect_uri", transaction.RedirectURI)
+		return derp.Wrap(err, location, "Invalid redirect_uri", transaction.RedirectURI)
 	}
 
 	// Add the code and the issuer to the URI (RFC 9207, IndieAuth §5.2.1)
@@ -501,8 +508,8 @@ func loadAuthorizationCode(factory *service.Factory, session data.Session, oauth
 
 	const location = "handler.loadAuthorizationCode"
 
-	// Convert transaction.Code => grant ID
-	userTokenID, err := primitive.ObjectIDFromHex(transaction.Code)
+	// Split transaction.Code into the grant ID and the code's secret
+	userTokenID, codeSecret, err := model.ParseAuthorizationCode(transaction.Code)
 
 	if err != nil {
 		return "invalid_grant", derp.Wrap(err, location, "Invalid code", transaction.ClientID, derp.WithBadRequest())
@@ -512,6 +519,11 @@ func loadAuthorizationCode(factory *service.Factory, session data.Session, oauth
 	// redemption is authenticated below, keyed on the client type.
 	if err := factory.OAuthUserToken().LoadByClientAndID(session, userTokenID, oauthClient.ClientID, userToken); err != nil {
 		return "invalid_grant", derp.Wrap(err, location, "Loading OAuthUserToken", transaction.ClientID)
+	}
+
+	// RULE: The code's secret matches the grant before anything else, so a grant ID alone can never revoke it
+	if !userToken.MatchCode(codeSecret) {
+		return "invalid_grant", derp.BadRequest(location, "Invalid code", transaction.ClientID)
 	}
 
 	// RULE: Authenticate the code redemption (RFC 8252 / OAuth 2.1).  A

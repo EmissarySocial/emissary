@@ -61,7 +61,8 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 ## OAuth and IndieAuth
 
 - **`loadAuthorizationCode` is the one check for PKCE, client secret, `redirect_uri`, and User,** and both redemption endpoints call it.
-- **`PostOAuthRevoke` accepts a public client without a secret, but deletes a grant only when `IssuedRefreshSecret` accepts the token's secret,** because a refresh token's first segment is the authorization code.
+- **`PostOAuthRevoke` accepts a public client without a secret, but deletes a grant only when `IssuedRefreshSecret` accepts the token's secret,** because a refresh token's first segment is the grant ID, which every token of the grant carries.
+- **An authorization code is `<grant ID>.<secret>`, and `loadAuthorizationCode` matches the secret (`MatchCode`) before any other check.** A second use of a matched code deletes the grant and answers 4xx, so the deletion commits (BUG-005889).
 - **`model.OAuthUserTokenRequest.Validate` is not called by these handlers.**
 - **Every authorization redirect adds `iss` from `factory.Host()`.** Build the fragment with `url.Values` after `String()`, so values are encoded once.
 - **A refresh loads the grant's User, and a missing User revokes the grant (`requireGrantUser`).** The check runs before `RefreshGrant`, so a test of reuse detection stores a User for its grant.
