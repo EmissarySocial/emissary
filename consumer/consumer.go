@@ -176,6 +176,21 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "SendNotificationEmails":
 		return WithFactory(consumer.serverFactory, args, SendNotificationEmails)
 
+	case service.TaskSearchIndexRebuild:
+		return WithFactory(consumer.serverFactory, args, SearchIndexRebuild)
+
+	case service.TaskSearchIndexRemove:
+		return WithSession(consumer.serverFactory, args, SearchIndexRemove)
+
+	case service.TaskSearchIndexStream:
+		return WithSession(consumer.serverFactory, args, SearchIndexStream)
+
+	case service.TaskSearchIndexUser:
+		return WithSession(consumer.serverFactory, args, SearchIndexUser)
+
+	case service.TaskSearchIndexUserStreams:
+		return WithFactory(consumer.serverFactory, args, SearchIndexUserStreams)
+
 	case "SendSearchResult":
 		return WithSession(consumer.serverFactory, args, SendSearchResult)
 

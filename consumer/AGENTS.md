@@ -74,6 +74,10 @@ The task ([publishRealtimeMessage.go](publishRealtimeMessage.go)) delivers to `f
 
 A missing case in `PreProcessor` is silent: the name falls through, `Priority` keeps its `-1` sentinel, and `prepareTask` swaps in the queue default. So a test asking "is the priority low enough?" passes against `-1` and proves nothing. Assert the exact value.
 
+## Search index tasks are stored, and the rebuild runs outside a transaction
+
+`SearchIndex-User`, `SearchIndex-Stream`, and `SearchIndex-Remove` ([searchIndex.go](searchIndex.go)) each write one object's records, through `WithSession`. `SearchIndex-UserStreams` and `SearchIndex-Rebuild` run through `WithFactory` and a plain session, because a prolific author's Streams, or a rebuild batch, can outlast MongoDB's 60-second transaction limit. All five are priority 64, so a restart cannot lose them. A rebuild batch that fails returns `queue.Failure`: it has already written the error to the Domain for the admin, who starts the rebuild again, and a retry would report it twice. How the rebuild works is in [../service/AGENTS.md](../service/AGENTS.md).
+
 ## `DeleteAttachmentFiles` removes files after the record's delete commits
 
 It is published by `Attachment.Delete`, so it exists only once the delete has committed (see [../service/AGENTS.md](../service/AGENTS.md)). It runs through `WithFactory` and a plain session, as `SyncStreamSourceAttachment` does: it writes no record, and a storage call can outlast MongoDB's 60-second transaction limit. A storage failure is `Error`, because the handler is safe to repeat. Its priority is 512, which also keeps it in the database, where a restart cannot lose it.
