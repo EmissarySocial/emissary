@@ -48,19 +48,6 @@ func searchResultIndexes() indexer.IndexSet {
 			},
 		},
 
-		"idx_SearchResult_Notified": mongo.IndexModel{
-			Keys: bson.D{
-				{Key: "notifiedDate", Value: 1},
-				{Key: "timeoutDate", Value: -1},
-			},
-		},
-
-		"idx_SearchResult_Locked": mongo.IndexModel{
-			Keys: bson.D{
-				{Key: "lockId", Value: 1},
-			},
-		},
-
 		"idx_SearchResult_Type_Tags": mongo.IndexModel{
 			Keys: bson.D{
 				{Key: "type", Value: 1},
