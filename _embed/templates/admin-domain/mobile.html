@@ -1,8 +1,11 @@
-{{- /* mobile.html is the admin console's full-page menu on small screens, where menubar.html leaves out the sidebar
-       and its back arrow comes here instead.  It mirrors user-settings/mobile.html. */ -}}
+<!-- The admin console's full-page menu below 640px, opened from the phone's navigation and menubar.html's back arrow -->
 <div class="page padding" script="init send SelectNav(id:'admin')">
 	<h1 class="text-xl bold margin-bottom-lg">Server Admin</h1>
-	{{- template "admin-menu" "" -}}
+	<!-- RULE: the menu sits in .top beside a .bottom, as in user-settings/menu.html, which themes style as a menu page -->
+	<div class="top">
+		{{- template "admin-menu" "" -}}
+	</div>
+	<div class="bottom"></div>
 </div>
 
 <style>
