@@ -4,6 +4,7 @@ import (
 	"github.com/benpate/hannibal/property"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/convert"
+	"github.com/benpate/rosetta/deep"
 	"github.com/benpate/rosetta/mapof"
 )
 
@@ -152,7 +153,27 @@ func (actorSummary ActorSummary) Raw() any {
 	return actorSummary
 }
 
-// Clone returns a deep copy of a value
-func (actorSummary ActorSummary) Clone() property.Value {
-	return actorSummary
+// Clone returns a deep copy of this value, which shares no slice with the original.
+func (actorSummary ActorSummary) Clone() (property.Value, error) {
+	return deepClone(actorSummary)
 }
+
+// DeepClone returns a deep copy of this value to deep.Clone, one level below the Counter.
+func (actorSummary ActorSummary) DeepClone(counter deep.Counter) (any, error) {
+
+	// Copying the struct copies every field that holds no slice
+	result := actorSummary
+
+	var err error
+
+	// Clone each field that holds a slice. Errors are returned as they are, because deep.Clone wraps them
+	if result.Tag, err = deep.CloneWith(actorSummary.Tag, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	// Seeing double
+	return result, nil
+}
+
+// Verify that ActorSummary satisfies the deep.Cloner interface.
+var _ deep.Cloner = ActorSummary{}

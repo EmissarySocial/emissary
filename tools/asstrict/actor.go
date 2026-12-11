@@ -4,6 +4,7 @@ import (
 	"github.com/benpate/hannibal/property"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/convert"
+	"github.com/benpate/rosetta/deep"
 )
 
 // Actor is a strictly-typed representation of an ActivityStreams Actor
@@ -205,7 +206,35 @@ func (actor Actor) Raw() any {
 	return actor
 }
 
-// Clone returns a deep copy of a value
-func (actor Actor) Clone() property.Value {
-	return actor
+// Clone returns a deep copy of this value, which shares no slice with the original.
+func (actor Actor) Clone() (property.Value, error) {
+	return deepClone(actor)
 }
+
+// DeepClone returns a deep copy of this value to deep.Clone, one level below the Counter.
+func (actor Actor) DeepClone(counter deep.Counter) (any, error) {
+
+	// Copying the struct copies every field that holds no slice
+	result := actor
+
+	var err error
+
+	// Clone each field that holds a slice. Errors are returned as they are, because deep.Clone wraps them
+	if result.Image, err = deep.CloneWith(actor.Image, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	if result.Tag, err = deep.CloneWith(actor.Tag, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	if result.Attachment, err = deep.CloneWith(actor.Attachment, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	// Seeing double
+	return result, nil
+}
+
+// Verify that Actor satisfies the deep.Cloner interface.
+var _ deep.Cloner = Actor{}

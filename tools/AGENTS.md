@@ -7,6 +7,7 @@ Leaf libraries; see [README.md](README.md) and the repo-wide [../AGENTS.md](../A
 - **Dependencies point outward.** Tools packages do not import `service`, `build`, or `handler`, and only `convert` and `dataset` import `model`. A helper that needs a service or database session belongs in `service/`.
 - **A `.gox` file is parked code** kept out of the build ([ascache/consumer.gox](ascache/consumer.gox)). Do not rename, delete, or fix it.
 - **`asstrict`, `ascontextmaker`, and `jsontemplate` have no importers.** Do not assume they run, and do not wire them in or delete them as a drive-by.
+- **An `asstrict` type that holds a `Slice` implements `deep.Cloner`, and its `Clone` goes through `deep.Clone`** (`Actor`, `ActorSummary`, `Object`, `Slice`). `deep` refuses a struct that holds a slice, so a new field of that kind needs a `CloneWith(field, counter.Next())` line in its `DeepClone` (BUG-005898).
 
 ## The as* client stack
 
