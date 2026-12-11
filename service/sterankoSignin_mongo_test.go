@@ -204,6 +204,25 @@ func TestSigninLockout_NoticeOncePerWindow(t *testing.T) {
 	require.Equal(t, int32(1), fixture.notices.Load())
 }
 
+// TestSigninLockout_NoticeOnTheLockingFailure verifies that the failure that locks an account emails its
+// owner, and that the refusals after it send nothing more (BUG-004373)
+func TestSigninLockout_NoticeOnTheLockingFailure(t *testing.T) {
+
+	fixture := newLockoutFixture(t)
+
+	fixture.fail(t, "alice", signinLockoutThreshold-1)
+	require.Zero(t, fixture.notices.Load(), "an open account sends no notice")
+
+	fixture.fail(t, "alice", 1)
+	require.Equal(t, int32(1), fixture.notices.Load(), "the locking failure sends the notice")
+
+	for range 3 {
+		require.True(t, fixture.service.IsSigninLocked(nil, "alice"))
+	}
+
+	require.Equal(t, int32(1), fixture.notices.Load(), "a refusal sends nothing more")
+}
+
 // TestSigninLockout_BurstAcrossTwoServers verifies that a burst of parallel guesses, split between two
 // servers that share only the database, and the guesses after it, test exactly the threshold per window
 func TestSigninLockout_BurstAcrossTwoServers(t *testing.T) {
@@ -245,6 +264,9 @@ func TestSigninLockout_BurstAcrossTwoServers(t *testing.T) {
 	// The rest of the window's guesses are still there, and not one more
 	fixture.fail(t, "ALICE", signinLockoutThreshold-burst)
 	require.True(t, fixture.service.IsSigninLocked(nil, "alice"))
+
+	// Both servers saw the locking failure, and only one emailed the owner
+	require.Equal(t, int32(1), fixture.notices.Load())
 }
 
 // TestSigninLockout_AttemptSurvivesTheTransaction verifies that an attempt made while the request's

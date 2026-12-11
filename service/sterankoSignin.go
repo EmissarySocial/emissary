@@ -22,7 +22,8 @@ const signinLockoutWindow = 15 * time.Minute
 
 // signinLockoutThreshold is the number of passwords one counter may have tested, across
 // ALL source IP addresses, within signinLockoutWindow before it is locked.
-const signinLockoutThreshold = 10
+// RULE: Keep it below the Dome's per-IP cutoff of 6, or one client never reaches the lock or its notice (BUG-004373)
+const signinLockoutThreshold = 5
 
 // Prefixes of SigninAttempt.Key, one for each kind of counter
 const (
@@ -119,16 +120,55 @@ func (s SterankoSigninService) IsSigninLocked(request *http.Request, login strin
 	// Penalize the requesting IP, which is what bans each IP of a distributed attack
 	s.blockIP(request)
 
-	// Tell the owner, once per window
-	s.notifyOwner(session, account)
-
 	return true
 }
 
-// SigninFailure penalizes the source IP of a wrong password.  The attempt itself was
-// recorded by IsSigninLocked, which steranko always calls first.
-func (s SterankoSigninService) SigninFailure(request *http.Request, _ string) {
+// SigninFailure penalizes the source IP of a wrong password, and tells the owner when this failure locks
+// their account.  The attempt itself was recorded by IsSigninLocked, which steranko always calls first.
+func (s SterankoSigninService) SigninFailure(request *http.Request, login string) {
+
+	const location = "service.SterankoSigninService.SigninFailure"
+
 	s.blockIP(request)
+
+	session, err := s.openSession(request)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Opening session"))
+		return
+	}
+
+	defer session.Close()
+
+	// Find the counter this login counts toward
+	account, err := s.resolveAccount(session, login)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Resolving signin account"))
+		return
+	}
+
+	// A login that names no User has no owner to notify
+	if account.userID.IsZero() {
+		return
+	}
+
+	// Count the failures in the window, this one included
+	attemptCount, err := s.countRecentAttempts(session, account)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Counting recent signin attempts", account.userID))
+		return
+	}
+
+	// Below the threshold, the account is still open
+	if attemptCount < signinLockoutThreshold {
+		return
+	}
+
+	// RULE: Notify on the failure that locks the account, not on a later refusal, which the Dome
+	// may block before it reaches this service (BUG-004373)
+	s.notifyOwner(session, account)
 }
 
 // SigninSuccess clears every attempt that counts toward the account that signed in,

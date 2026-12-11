@@ -49,6 +49,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 
 - **`Factory.Steranko` sets the only password policy: `BCrypt(12)`, then `Plaintext{}`.** Plaintext first would accept a stored hash typed as the password. Remove it, with `TestSteranko_PlaintextFallback`, when the plaintext migration ships.
 - **`IsSigninLocked` stores the attempt, then counts, through a plain `Factory.Server()` session.** Counting first lets a burst through, and the request's transaction would hide the row from other servers. A refused attempt deletes its own row.
+- **The lockout email is sent by `SigninFailure` on the failure that reaches `signinLockoutThreshold`, not by a refusal.** The Dome blocks one IP after 6 strikes, so a later refusal may never arrive; keep the threshold below that (BUG-004373).
 - **A username, an email, and an unknown login count separately (`user:`, `email:`, `login:`).** One counter would link a private address to a username.
 - **The TTL index `idx_SigninAttempt_Expires` deletes attempts by `expiresAt`.** It reads only a BSON date; `model.SigninAttemptRetention` must outlast `signinLockoutWindow`.
 - **A welcome token is readable by anyone, so it contains no secret or password.** `Validate` checks the invite secret on the form, and the token path calls `ValidateSigned` alone, so a caller without a signed token calls `Validate` first. The User takes the token's `UserID`, so `_id` refuses a replay.
@@ -79,6 +80,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A URL client with no metadata document gets only `profile` and `email`.** `clientUrl` is always canonical from `cimd.ParseClientID`.
 - **An error names a grant by `OAuthUserTokenID`, not the grant,** because a `plain` PKCE challenge is the verifier.
 - **`RedeemCode` is the only place a code is spent.** Failures after it are 500s, so the transaction rolls the redemption back.
+- **A reused code deletes its grant (RFC 6749 §4.1.2), so `CodeHash` is never cleared on redemption.** Cleared, a replayed code fails `MatchCode` as unknown and is never recognized as a replay. The revocation holds only inside a transaction, where the losing redemption retries after the winner commits; outside one, the winner's `Save` writes the grant back (BUG-005889).
 - **A Rule lookup filters on `userId == me`; only evaluation uses `byUserID` (me or zero).** The admin reaches a Domain Rule only through `LoadServerWideByID`.
 - **TAG rules exist only in `model.DocumentMatchKeys`.** A surface built on `ActorMatchKeys` alone ignores hashtag rules.
 
@@ -117,6 +119,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **`Move` and an import do not send.** `Move` clears `isOutbox` and the fingerprint; an import records the fingerprint (`markFollowersCurrent`).
 - **A profile's feed is `QueryPublicOutbox`, not the profile's children.** Qwertylicious keeps posts inside collections, so only `attributedTo.userId` reaches them; it lists only Streams `anonymous` may view, whoever asks (BUG-005903).
 - **`IsPublished` means `isOutbox`.** Do not gate what a site-only page needs on it; only `applyOutboxState` writes `publishDate`.
+- **An edit is dated by `editDate`, never `updateDate`.** Every save moves `updateDate`, including each reply and like count, so a post shown or federated as edited by it always looks edited. A new path that changes a published Stream's text or files sets `editDate`, as `edit-content`, `Promote`, the attachment steps, and the Mastodon edit do (BUG-004375).
 - **A Stream's `context` can name a Collection it does not own.** `DeleteContext` checks the Collection's `parentId`, `collectionType`, and `UserID`, not the URL.
 - **A token is checked only when it changes, after `Normalize`.** Add every new top-level route to `reservedStreamTokens` (`TestRoutes_ReservedStreamTokens`).
 - **A User shadows a Stream with the same handle,** so tokens and usernames are checked against each other without case. The WebFinger handle comes only from `ActivityPubUsername`.

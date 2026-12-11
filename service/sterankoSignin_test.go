@@ -514,6 +514,38 @@ func TestSigninFailure_ToleratesNilRequest(t *testing.T) {
 	})
 }
 
+// TestSigninFailure_NoServerDoesNotPanic verifies that a failure with no database is reported, not fatal
+func TestSigninFailure_NoServerDoesNotPanic(t *testing.T) {
+
+	service, testDome := newSigninService(&signinStore{})
+	t.Cleanup(testDome.Close)
+	service.server = nil
+
+	require.NotPanics(t, func() {
+		service.SigninFailure(signinRequest(), "target")
+	})
+}
+
+// TestSigninFailure_OneClientReachesTheLock verifies that the Dome lets one client make every attempt up to the
+// lock, with one strike to spare, so the failure that locks the account can send its notice (BUG-004373)
+func TestSigninFailure_OneClientReachesTheLock(t *testing.T) {
+
+	store := &signinStore{}
+	service, testDome := newSigninService(store)
+	t.Cleanup(testDome.Close)
+
+	request := signinRequest()
+	testDome.Block(request) // a stray strike, such as a 403 from another page
+
+	for attempt := range signinLockoutThreshold {
+		require.NoError(t, testDome.VerifyRequest(request), "attempt %d is blocked by the Dome", attempt+1)
+		require.False(t, service.IsSigninLocked(request, "target"))
+		service.SigninFailure(request, "target")
+	}
+
+	require.Len(t, store.records, signinLockoutThreshold)
+}
+
 // TestSigninSuccess_LoginWithNoUserClearsNothing verifies that a success clears only by account
 func TestSigninSuccess_LoginWithNoUserClearsNothing(t *testing.T) {
 
