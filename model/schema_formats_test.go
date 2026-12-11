@@ -50,6 +50,7 @@ func modelSchemas() map[string]schema.Element {
 		"ProductSchema":          ProductSchema(),
 		"BookmarkSchema":         BookmarkSchema(),
 		"PushSubscriptionSchema": PushSubscriptionSchema(),
+		"RelaySchema":            RelaySchema(),
 		"StreamSourceSchema":     StreamSourceSchema(),
 		"ResponseSchema":         ResponseSchema(),
 		"RuleSchema":             RuleSchema(),

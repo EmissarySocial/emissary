@@ -37,11 +37,11 @@ func (service *Import) OAuthExchange(session data.Session, record *model.Import,
 
 	// Try to generate the OAuth token (using an SSRF-guarded HTTP client)
 	token, err := record.OAuthConfig.Exchange(service.oauthHTTPContext(session.Context()), code,
-		oauth2.SetAuthURLParam("code_verifier", string(record.OAuthChallenge)),
+		oauth2.SetAuthURLParam("code_verifier", string(record.OAuthVerifier)),
 		oauth2.SetAuthURLParam("redirect_uri", service.OAuthClientCallbackURL()))
 
 	if err != nil {
-		return derp.Wrap(err, location, "Exchanging OAuth code for token", derp.WithInternalError())
+		return derp.Wrap(err, location, "Exchanging OAuth code for token", derp.WithInternal())
 	}
 
 	// Update the record with the new OAuth token and "Authorized" status

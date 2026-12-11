@@ -17,7 +17,8 @@
 					values: {
 						label:"New Article"
 						content.format:"EDITORJS"
-						content.raw:"{}"
+						// RULE: one empty paragraph, which shows the editor's placeholder and saves as nothing
+						content.raw:"{\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}"
 						data.width:"FULL"
 					}
 				}

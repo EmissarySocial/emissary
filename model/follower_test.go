@@ -85,7 +85,7 @@ func TestFollowerSchema_AcceptsAnEmailFollower(t *testing.T) {
 	follower.Actor.Name = "Sarah Connor"
 
 	s := schema.New(FollowerSchema())
-	_, err := s.Validate(&follower)
+	err := s.Validate(&follower)
 
 	require.NoError(t, err)
 }

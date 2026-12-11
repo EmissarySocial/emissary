@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -26,22 +27,10 @@ func newSyncTestDatabase(t *testing.T) *mongo.Database {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	mongotest.Require(t, syncTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(syncTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + syncTestConnection)
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("Skipping: no MongoDB at " + syncTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(syncTestConnection))
+	require.NoError(t, err)
 
 	// A per-test database name keeps parallel runs (and real data) well clear of this
 	database := client.Database("emissary_synctest_" + primitive.NewObjectID().Hex())
@@ -149,6 +138,11 @@ func TestSyncDomainIndexes(t *testing.T) {
 
 	// Spot-check a declared index on a domain collection
 	require.Contains(t, indexNames(t, database.Collection("Stream")), "idx_Stream_Parent")
+
+	// The signin lockout's counters are indexed both ways (BUG-005917)
+	signinIndexes := indexNames(t, database.Collection("SigninAttempt"))
+	require.Contains(t, signinIndexes, "idx_SigninAttempt_Key")
+	require.Contains(t, signinIndexes, "idx_SigninAttempt_Key_Folded")
 }
 
 // TestSyncDomainIndexes_Idempotent pins convergence: running twice yields the same index set.

@@ -12,7 +12,6 @@ import (
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/turbine/queue"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -103,13 +102,13 @@ func (service *Notification) Save(session data.Session, notification *model.Noti
 	const location = "service.Notification.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(notification); err != nil {
-		return derp.Wrap(err, location, "Validating Notification", notification)
+	if err := service.Schema().Validate(notification); err != nil {
+		return derp.Wrap(err, location, "Validating Notification", notification.NotificationID)
 	}
 
 	// Save the value to the database
 	if err := service.collection(session).Save(notification, note); err != nil {
-		return derp.Wrap(err, location, "Saving Notification", notification, note)
+		return derp.Wrap(err, location, "Saving Notification", notification.NotificationID, note)
 	}
 
 	return nil
@@ -122,7 +121,7 @@ func (service *Notification) Delete(session data.Session, notification *model.No
 
 	// Delete this Notification
 	if err := service.collection(session).Delete(notification, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Notification", notification)
+		return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 	}
 
 	return nil
@@ -300,40 +299,27 @@ func (service *Notification) LoadByActivityID(session data.Session, userID primi
 // with no types, every unread Notification is marked read.
 func (service *Notification) MarkAllRead(session data.Session, userID primitive.ObjectID, readDate int64, types ...string) error {
 
-	const location = "service.Notification.MarkAllRead"
-
-	criteria := exp.Equal("userId", userID).AndEqual("readDate", int64(math.MaxInt64)).AndEqual("deleteDate", 0)
-
-	if len(types) > 0 {
-		criteria = criteria.And(exp.In("type", types))
-	}
-
-	update := bson.M{"$set": bson.M{"readDate": readDate}}
-
-	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
-		return derp.Wrap(err, location, "Marking notifications read", userID)
+	// One update for the whole tab, because loading and saving each row would cost two
+	// round trips for every Notification the User has not read
+	if err := queries.NotificationsMarkRead(session.Context(), service.collection(session), userID, readDate, types...); err != nil {
+		return derp.Wrap(err, "service.Notification.MarkAllRead", "Marking notifications read", userID)
 	}
 
 	return nil
 }
 
-// MarkRead sets the readDate on one unread Notification owned by the provided User. A Notification
-// that is already read, deleted, or owned by someone else is left alone, which is not an error.
-func (service *Notification) MarkRead(session data.Session, userID primitive.ObjectID, notificationID primitive.ObjectID, readDate int64) error {
+// MarkRead sets the readDate on a Notification that its caller has loaded for its owner.  A
+// Notification that is already read keeps its first readDate.
+func (service *Notification) MarkRead(session data.Session, notification *model.Notification, readDate int64) error {
 
-	const location = "service.Notification.MarkRead"
+	if notification.IsRead() {
+		return nil
+	}
 
-	// RULE: The UserID is part of the criteria, so that nobody can mark another User's Notification
-	criteria := exp.Equal("_id", notificationID).
-		AndEqual("userId", userID).
-		AndEqual("readDate", int64(math.MaxInt64)).
-		AndEqual("deleteDate", 0)
+	notification.ReadDate = readDate
 
-	// RULE: One conditional update, never a load and a save, which would overwrite a concurrent change
-	update := bson.M{"$set": bson.M{"readDate": readDate}}
-
-	if err := queries.RawUpdate(session.Context(), service.collection(session), criteria, update); err != nil {
-		return derp.Wrap(err, location, "Marking notification read", notificationID)
+	if err := service.Save(session, notification, "Marked read"); err != nil {
+		return derp.Wrap(err, "service.Notification.MarkRead", "Saving Notification", notification.NotificationID)
 	}
 
 	// Read, receipt
@@ -416,7 +402,7 @@ func (service *Notification) DeleteByUserID(session data.Session, userID primiti
 
 	for notification := range rangeFunc {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Notification", notification)
+			return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 		}
 	}
 
@@ -436,7 +422,7 @@ func (service *Notification) DeleteByStreamID(session data.Session, streamID pri
 
 	for _, notification := range notifications {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Notification", notification)
+			return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 		}
 	}
 
@@ -466,7 +452,7 @@ func (service *Notification) DeleteByActivityID(session data.Session, userID pri
 	}
 
 	if err := service.Delete(session, &notification, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Notification", notification)
+		return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 	}
 
 	return nil
@@ -499,7 +485,7 @@ func (service *Notification) DeleteFollowByActor(session data.Session, userID pr
 	// duplicates through under a varying/synthetic activityId).
 	for notification := range rangeFunc {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting FOLLOW notification", notification)
+			return derp.Wrap(err, location, "Deleting FOLLOW notification", notification.NotificationID)
 		}
 	}
 
@@ -526,7 +512,7 @@ func (service *Notification) DeleteByObjectURL(session data.Session, userID prim
 
 	for notification := range rangeFunc {
 		if err := service.Delete(session, &notification, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Notification", notification)
+			return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
 		}
 	}
 

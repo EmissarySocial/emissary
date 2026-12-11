@@ -327,8 +327,8 @@ func (service *LookupProvider) getMerchantAccounts() form.LookupGroup {
 
 	const location = "service.LookupProvider.getMerchantAccounts"
 
-	// Load the Merchant Accounts for this User
-	result, err := service.factory.MerchantAccount().QueryByUser(service.session, service.userID)
+	// Load the Merchant Accounts for this User that have finished onboarding
+	result, err := service.factory.MerchantAccount().QueryConnectedByUser(service.session, service.userID)
 
 	if err != nil {
 		derp.Report(derp.Wrap(err, location, "Loading merchant accounts"))

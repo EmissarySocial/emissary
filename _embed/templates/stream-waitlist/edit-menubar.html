@@ -1,0 +1,42 @@
+<!-- Shared by the edit, widgets, and entries pages; .Action marks the current tab. -->
+{{- $breadcrumbs := .Breadcrumbs -}}
+{{- $selected := .Action -}}
+
+<div id="menu-bar" class="margin-bottom">
+	<a href="/admin/navigation" class="turboclick text-gray margin-none padding-horizontal-xs">Navigation &rarr;</a>
+	{{- range $index, $stream := $breadcrumbs -}}
+		<a href="/{{$stream.ID}}/edit" class="turboclick text-gray margin-none padding-horizontal-xs">{{$stream.Name}} &rarr;</a>
+	{{- end -}}
+	<a href="/{{.StreamID}}" class="bold margin-none padding-horizontal-xs">{{.Name}}</a>
+</div>
+
+<div id="menu-bar">
+	<div class="left">
+		<a href="/{{.Token}}" class="link">&larr; View</a>
+
+		{{- if .UserCan "edit" -}}
+			<a href="/{{.StreamID}}/edit" class="button{{if eq $selected `edit`}} bold{{end}}">Form</a>
+		{{- end -}}
+
+		{{- if .UserCan "widgets" -}}
+			<a href="/{{.StreamID}}/widgets" class="button{{if eq $selected `widgets`}} bold{{end}}">Layout</a>
+		{{- end -}}
+
+		{{- if .UserCan "entries" -}}
+			<a href="/{{.StreamID}}/entries" class="button{{if eq $selected `entries`}} bold{{end}}">Entries</a>
+		{{- end -}}
+	</div>
+
+	<div class="right">
+		<!-- The form attribute ties this button to edit-form; hx-preserve keeps its "Saved" flash through the reload. -->
+		{{- if eq $selected `edit` -}}
+			<button type="submit" form="edit-form" id="inline-save-button" hx-preserve="true" class="primary" tabIndex="0" script="install SaveButton">Save Changes</button>
+		{{- end -}}
+
+		{{- if .UserCan "delete" -}}
+			{{- if not .IsNew -}}
+				<a hx-get="/{{.StreamID}}/delete" class="text-red" tabIndex="0">Delete</a>
+			{{- end -}}
+		{{- end -}}
+	</div>
+</div>

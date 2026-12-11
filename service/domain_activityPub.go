@@ -24,9 +24,14 @@ func (service *Domain) Hostname() string {
 	return service.hostname
 }
 
-// Host returns the host (with protocol)
+// Host returns the host (with protocol), or an empty string before the first Refresh
 func (service *Domain) Host() string {
-	return service.host
+
+	if host := service.host.Load(); host != nil {
+		return *host
+	}
+
+	return ""
 }
 
 // GetJSONLD returns this Domain's service Actor as a JSON-LD document
@@ -62,6 +67,11 @@ func (service *Domain) GetJSONLD(session data.Session) (mapof.Any, error) {
 		vocab.PropertyTootDiscoverable:  false,
 		vocab.PropertyTootIndexable:     false,
 
+		// Relays deliver to the shared inbox, which for this actor is its own inbox
+		vocab.PropertyEndpoints: mapof.Any{
+			vocab.EndpointSharedInbox: actorID + "/inbox",
+		},
+
 		vocab.PropertyPublicKey: mapof.Any{
 			vocab.PropertyID:           service.PublicKeyID(),
 			vocab.PropertyOwner:        actorID,
@@ -74,7 +84,7 @@ func (service *Domain) GetJSONLD(session data.Session) (mapof.Any, error) {
 
 // ActorID returns the URL for this domain/actor
 func (service *Domain) ActorID() string {
-	return service.host + "/@application"
+	return service.Host() + "/@application"
 }
 
 // PublicKeyID returns the URL for the public key for this domain/actor
@@ -208,25 +218,25 @@ func (service *Domain) WebFinger() digit.Resource {
 
 // AnnounceIntentURL returns the Activity Intent template for sharing an object on this Domain
 func (service *Domain) AnnounceIntentURL() string {
-	return service.host + "/@me/intent/announce?object={object}&on-success={on-success}&on-cancel={on-cancel}"
+	return service.Host() + "/@me/intent/announce?object={object}&on-success={on-success}&on-cancel={on-cancel}"
 }
 
 // CreateIntentURL returns the Activity Intent template for composing a post on this Domain
 func (service *Domain) CreateIntentURL() string {
-	return service.host + "/@me/intent/create?type={type}&name={name}&summary={summary}&content={content}&inReplyTo={inReplyTo}&on-success={on-success}&on-cancel={on-cancel}"
+	return service.Host() + "/@me/intent/create?type={type}&name={name}&summary={summary}&content={content}&inReplyTo={inReplyTo}&on-success={on-success}&on-cancel={on-cancel}"
 }
 
 // DislikeIntentURL returns the Activity Intent template for disliking an object on this Domain
 func (service *Domain) DislikeIntentURL() string {
-	return service.host + "/@me/intent/dislike?object={object}&on-success={on-success}&on-cancel={on-cancel}"
+	return service.Host() + "/@me/intent/dislike?object={object}&on-success={on-success}&on-cancel={on-cancel}"
 }
 
 // FollowIntentURL returns the Activity Intent template for following an actor on this Domain
 func (service *Domain) FollowIntentURL() string {
-	return service.host + "/@me/intent/follow?object={object}&on-success={on-success}&on-cancel={on-cancel}"
+	return service.Host() + "/@me/intent/follow?object={object}&on-success={on-success}&on-cancel={on-cancel}"
 }
 
 // LikeIntentURL returns the Activity Intent template for liking an object on this Domain
 func (service *Domain) LikeIntentURL() string {
-	return service.host + "/@me/intent/like?object={object}&on-success={on-success}&on-cancel={on-cancel}"
+	return service.Host() + "/@me/intent/like?object={object}&on-success={on-success}&on-cancel={on-cancel}"
 }

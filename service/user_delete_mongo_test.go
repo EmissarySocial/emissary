@@ -13,21 +13,42 @@ import (
 // newUserDeleteTestService returns a User service wired with every service that Delete calls
 func newUserDeleteTestService() User {
 
+	// Deleting a Privilege refreshes its member's Identity, which reads Privileges back
+	identityService := &Identity{}
+	privilegeService := &Privilege{identityService: identityService}
+	identityService.privilegeService = privilegeService
+
 	return User{
-		annotationService:     &Annotation{},
-		domainService:         &Domain{},
-		folderService:         &Folder{},
-		followerService:       &Follower{},
-		followingService:      &Following{},
-		keyService:            &EncryptionKey{},
-		newsFeedService:       &NewsFeed{},
-		outboxService:         &Outbox{},
-		outbox2Service:        &Outbox2{},
-		responseService:       &Response{},
-		ruleService:           &Rule{},
-		searchResultService:   &SearchResult{},
-		streamService:         &Stream{},
-		userConnectionService: &UserConnection{},
+		annotationService:       &Annotation{},
+		attachmentService:       &Attachment{},
+		bookmarkService:         &Bookmark{},
+		circleService:           &Circle{},
+		collectionService:       &Collection{},
+		domainService:           &Domain{},
+		folderService:           &Folder{},
+		followerService:         &Follower{},
+		followingService:        &Following{},
+		identityService:         identityService,
+		importService:           &Import{importItemService: &ImportItem{}},
+		inboxService:            &Inbox{},
+		keyService:              &EncryptionKey{masterKey: ed25519TestMasterKey},
+		keyPackageService:       &KeyPackage{},
+		merchantAccountService:  &MerchantAccount{},
+		newsFeedService:         &NewsFeed{},
+		notificationService:     &Notification{},
+		oauthUserTokenService:   &OAuthUserToken{},
+		objectService:           &Object{},
+		outboxService:           &Outbox{},
+		outbox2Service:          &Outbox2{},
+		privilegeService:        privilegeService,
+		productService:          &Product{},
+		pushSubscriptionService: &PushSubscription{},
+		responseService:         &Response{},
+		ruleService:             &Rule{},
+		ruleSuppressionService:  &RuleSuppression{},
+		searchResultService:     &SearchResult{},
+		streamService:           &Stream{},
+		userConnectionService:   &UserConnection{},
 	}
 }
 

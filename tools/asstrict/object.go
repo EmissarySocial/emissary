@@ -6,6 +6,7 @@ import (
 	"github.com/benpate/hannibal/property"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/convert"
+	"github.com/benpate/rosetta/deep"
 )
 
 // Object is a strictly-typed representation of an ActivityStreams Object, such as a Note or an Article
@@ -190,7 +191,39 @@ func (object Object) Raw() any {
 	return object
 }
 
-// Clone returns a deep copy of a value
-func (object Object) Clone() property.Value {
-	return object
+// Clone returns a deep copy of this value, which shares no slice with the original.
+func (object Object) Clone() (property.Value, error) {
+	return deepClone(object)
 }
+
+// DeepClone returns a deep copy of this value to deep.Clone, one level below the Counter.
+func (object Object) DeepClone(counter deep.Counter) (any, error) {
+
+	// Copying the struct copies every field that holds no slice
+	result := object
+
+	var err error
+
+	// Clone each field that holds a slice. Errors are returned as they are, because deep.Clone wraps them
+	if result.Actor, err = deep.CloneWith(object.Actor, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	if result.AttributedTo, err = deep.CloneWith(object.AttributedTo, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	if result.Tag, err = deep.CloneWith(object.Tag, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	if result.Attachment, err = deep.CloneWith(object.Attachment, counter.Next()); err != nil {
+		return nil, err
+	}
+
+	// Seeing double
+	return result, nil
+}
+
+// Verify that Object satisfies the deep.Cloner interface.
+var _ deep.Cloner = Object{}

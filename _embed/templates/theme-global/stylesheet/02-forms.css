@@ -622,6 +622,12 @@ button.button-invisible {
 	display: block;
 }
 
+/* RULE: a show-if element stays hidden until showIf has checked it once, so it never flashes (see AGENTS.md) */
+[data-script*="install showIf"]:not(.show-if-checked),
+[script*="install showIf"]:not(.show-if-checked) {
+	display: none;
+}
+
 .layout-title {
 	font-weight: calc(var(--weight) + 300);
 	font-size: calc(var(--rhythm) * 3);

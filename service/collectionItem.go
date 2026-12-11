@@ -96,7 +96,7 @@ func (service *CollectionItem) Save(session data.Session, collectionItem *model.
 	const location = "service.CollectionItem.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(collectionItem); err != nil {
+	if err := service.Schema().Validate(collectionItem); err != nil {
 		return derp.Wrap(err, location, "Validating CollectionItem", collectionItem)
 	}
 
@@ -277,9 +277,9 @@ func (service *CollectionItem) LoadByUserID(session data.Session, userID primiti
 	return service.Load(session, criteria, collectionItem)
 }
 
-// CountByCollection returns the number of CollectionItems in the given collection.
-func (service *CollectionItem) CountByCollection(session data.Session, parentID primitive.ObjectID, collectionID primitive.ObjectID, criteria exp.Expression) (int64, error) {
-	criteria = criteria.AndEqual("parentId", parentID).AndEqual("collectionId", collectionID)
+// CountByCollection returns the number of CollectionItems in the provided Collection, which the caller has loaded.
+func (service *CollectionItem) CountByCollection(session data.Session, collection *model.Collection, criteria exp.Expression) (int64, error) {
+	criteria = criteria.AndEqual("collectionId", collection.CollectionID)
 	return service.Count(session, criteria)
 }
 
@@ -347,16 +347,16 @@ func (service *CollectionItem) HardDeleteByURI(session data.Session, URI string)
 	return nil
 }
 
-// DeleteByCollection deletes all CollectionItems in the (parentID, collectionID) collection.
-func (service *CollectionItem) DeleteByCollection(session data.Session, parentID primitive.ObjectID, collectionID primitive.ObjectID, note string) error {
+// DeleteByCollection deletes every CollectionItem in the provided Collection, which the caller has loaded.
+func (service *CollectionItem) DeleteByCollection(session data.Session, collection *model.Collection, note string) error {
 
 	const location = "service.CollectionItem.DeleteByCollection"
 
 	// Retrieve all CollectionItems
-	collectionItems, err := service.RangeByCollection(session, parentID, collectionID, exp.All())
+	collectionItems, err := service.RangeByCollection(session, collection, exp.All())
 
 	if err != nil {
-		return derp.Wrap(err, location, "Querying CollectionItems by CollectionID", "parentID: "+parentID.Hex(), "collectionID: "+collectionID.Hex())
+		return derp.Wrap(err, location, "Querying CollectionItems by CollectionID", "collectionID: "+collection.CollectionID.Hex())
 	}
 
 	// Delete each collection item.  The Collection is going away, so its totalItems is not refreshed
@@ -370,9 +370,9 @@ func (service *CollectionItem) DeleteByCollection(session data.Session, parentID
 	return nil
 }
 
-// RangeByCollection returns an iterator over the CollectionItems in the given collection, matching the given criteria and options.
-func (service *CollectionItem) RangeByCollection(session data.Session, parentID primitive.ObjectID, collectionID primitive.ObjectID, criteria exp.Expression, options ...option.Option) (iter.Seq[model.CollectionItem], error) {
-	criteria = criteria.AndEqual("parentId", parentID).AndEqual("collectionId", collectionID)
+// RangeByCollection returns an iterator over the CollectionItems in the provided Collection, which the caller has loaded.
+func (service *CollectionItem) RangeByCollection(session data.Session, collection *model.Collection, criteria exp.Expression, options ...option.Option) (iter.Seq[model.CollectionItem], error) {
+	criteria = criteria.AndEqual("collectionId", collection.CollectionID)
 	return service.Range(session, criteria, options...)
 }
 
@@ -443,25 +443,27 @@ func (service *CollectionItem) mergeOntoExistingURI(session data.Session, collec
  * Collection Interface
  ******************************************/
 
-// CollectionCount returns the counter function for this collection
-func (service *CollectionItem) CollectionCount(session data.Session, parentID primitive.ObjectID, collectionID primitive.ObjectID, criteria exp.Expression) collection.CounterFunc {
+// CollectionCount returns the counter function for the provided Collection, which the caller has loaded.
+func (service *CollectionItem) CollectionCount(session data.Session, record *model.Collection, criteria exp.Expression) collection.CounterFunc {
 	return func() (int64, error) {
-		return service.CountByCollection(session, parentID, collectionID, criteria)
+		return service.CountByCollection(session, record, criteria)
 	}
 }
 
-// CollectionIterator returns the iterator function for this collection
-func (service *CollectionItem) CollectionIterator(session data.Session, parentID primitive.ObjectID, collectionID primitive.ObjectID, criteria exp.Expression) collection.IteratorFunc {
+// CollectionIterator returns the iterator function for the provided Collection, which the caller has loaded.
+func (service *CollectionItem) CollectionIterator(session data.Session, record *model.Collection, criteria exp.Expression) collection.IteratorFunc {
 
 	const location = "service.CollectionItem.CollectionIterator"
 
 	return func(startAfter string) (iter.Seq[mapof.Any], error) {
 
-		// Add the "startAfter" criteria (if applicable)
+		// Add the "startAfter" criteria (if applicable), to a copy so that each page starts fresh
+		pageCriteria := criteria
+
 		if startAfter != "" {
 			marker := model.NewCollectionItem()
-			if err := service.LoadByURI(session, collectionID, startAfter, &marker); err == nil {
-				criteria = criteria.AndLessThan("_id", marker.CollectionItemID)
+			if err := service.LoadByURI(session, record.CollectionID, startAfter, &marker); err == nil {
+				pageCriteria = pageCriteria.AndLessThan("_id", marker.CollectionItemID)
 			}
 		}
 
@@ -469,15 +471,14 @@ func (service *CollectionItem) CollectionIterator(session data.Session, parentID
 		// must include "uri" because the mapper below reads it; "_id" drives the sort/paging.
 		result, err := service.RangeByCollection(
 			session,
-			parentID,
-			collectionID,
-			criteria,
+			record,
+			pageCriteria,
 			option.Fields("_id", "uri"),
 			option.SortDesc("_id"),
 		)
 
 		if err != nil {
-			return nil, derp.Wrap(err, location, "Creating iterator", "collectionID: "+collectionID.Hex())
+			return nil, derp.Wrap(err, location, "Creating iterator", "collectionID: "+record.CollectionID.Hex())
 		}
 
 		// Map into a range of JSON-LD objects

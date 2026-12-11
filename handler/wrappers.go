@@ -175,7 +175,7 @@ func WithActorAndStream(serverFactory *server.Factory, fn WithFunc2[string, mode
 // WithAuthenticatedAPI handles boilerplate code for requests that require a signed-in user (but does not load the User from the database)
 func WithAuthenticatedAPI(serverFactory *server.Factory, fn WithFunc0) echo.HandlerFunc {
 
-	const location = "handler.WithAuthenticatedUser"
+	const location = "handler.WithAuthenticatedAPI"
 
 	return WithFactory(serverFactory, func(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
@@ -374,44 +374,50 @@ func WithIdentity(serverFactory *server.Factory, fn WithFunc1[model.Identity]) e
 	return WithFactory(serverFactory, func(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
 		authorization := getAuthorization(ctx)
+		identityService := factory.Identity()
 
-		if authorization.IdentityID.IsZero() {
+		// RULE: A User session uses the Identity that User owns, whatever IdentityID its cookie
+		// carries, so a cookie joined to a guest Identity before BUG-314 is ignored here
+		if authorization.IsAuthenticated() {
 
-			// If we're authenticated but don't have an Identity,
-			// then we'll MAKE one using the authenticated user
-			if authorization.IsAuthenticated() {
+			user := model.NewUser()
 
-				// Load the signed-in user
-				userService := factory.User()
-				user := model.NewUser()
-
-				if err := userService.LoadByID(session, authorization.UserID, &user); err != nil {
-					return derp.Wrap(err, location, "Loading signed-in user")
-				}
-
-				// Load/Create an Identity for the signed-in User
-				identityService := factory.Identity()
-				identity, err := identityService.LoadOrCreate(session, user.DisplayName, model.IdentifierTypeEmail, user.EmailAddress)
-
-				if err != nil {
-					return derp.Wrap(err, location, "Loading/creating Identity")
-				}
-
-				// TODO: update the signed-in authorization so we don't
-				// have to hit the database all the time
-
-				return fn(ctx, factory, session, &identity)
+			if err := factory.User().LoadByID(session, authorization.UserID, &user); err != nil {
+				return derp.Wrap(err, location, "Loading signed-in user")
 			}
 
+			identity, err := identityService.LoadOrCreateForUser(session, &user)
+
+			if err != nil {
+				return derp.Wrap(err, location, "Loading Identity for signed-in User")
+			}
+
+			return fn(ctx, factory, session, &identity)
+		}
+
+		// A visitor with no guest session signs in first
+		if authorization.IdentityID.IsZero() {
 			return ctx.Redirect(http.StatusSeeOther, "/@guest/signin")
 		}
 
-		// Otherwise, load the Identity directly from the database
-		identityService := factory.Identity()
+		// Otherwise, load the guest's Identity directly from the database
 		identity := model.NewIdentity()
 
 		if err := identityService.LoadByID(session, authorization.IdentityID, &identity); err != nil {
+
+			// RULE: A guest whose Identity was merged away or deleted is signed out, not shown an error (BUG-314 §7b)
+			if derp.IsNotFound(err) {
+				factory.Steranko(session).SignOut(ctx)
+				return ctx.Redirect(http.StatusSeeOther, "/@guest/signin")
+			}
+
 			return derp.Wrap(err, location, "Loading Identity")
+		}
+
+		// RULE: A guest session never holds an Identity a User owns (BUG-314 D4)
+		if identity.IsOwned() {
+			factory.Steranko(session).SignOut(ctx)
+			return ctx.Redirect(http.StatusSeeOther, "/signin")
 		}
 
 		// Call the continuation function
@@ -443,7 +449,7 @@ func WithMerchantAccount(serverFactory *server.Factory, fn WithFunc1[model.Merch
 // WithMerchantAccountJWT handles boilerplate code for requests that name their Product inside a signed JWT
 func WithMerchantAccountJWT(serverFactory *server.Factory, fn WithFunc2[model.MerchantAccount, model.Product]) echo.HandlerFunc {
 
-	const location = "handler.WithProductJWT"
+	const location = "handler.WithMerchantAccountJWT"
 
 	return WithFactory(serverFactory, func(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
@@ -859,7 +865,7 @@ func canonicalProfileURL(username string, action string, rawQuery string) string
 // and validates that the Stream is a profile post of the User
 func WithOAuthUserStream(serverFactory *server.Factory, fn WithFunc3[model.OAuthUserToken, model.User, model.Stream]) echo.HandlerFunc {
 
-	const location = "handler.WithUser"
+	const location = "handler.WithOAuthUserStream"
 
 	return WithOAuthUser(serverFactory, func(ctx *steranko.Context, factory *service.Factory, session data.Session, oauthUserToken *model.OAuthUserToken, user *model.User) error {
 

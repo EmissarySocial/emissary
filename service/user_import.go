@@ -33,7 +33,7 @@ func (service *User) Import(session data.Session, _ *model.Import, importItem *m
 		user.Links = importedUser.Links
 		user.Data = importedUser.Data
 		user.IsPublic = importedUser.IsPublic
-		user.IsIndexable = importedUser.IsIndexable
+		user.IsIndexable.Set(importedUser.IsIndexable.Value())
 
 		// Save the User to the database
 		if err := service.Save(session, user, "Imported"); err != nil {

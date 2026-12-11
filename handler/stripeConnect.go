@@ -7,80 +7,67 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/remote"
-	"github.com/benpate/remote/options"
 	"github.com/benpate/steranko"
-	"github.com/stripe/stripe-go/v78"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// GetStripeConnect initiates the Stripe connection process for a User.
+// GetStripeConnect sends a User to Stripe's onboarding, resuming their unfinished Stripe Connect account if they have one
 func GetStripeConnect(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
 	const location = "handler.GetStripeConnect"
 
-	// Load the Connection from the database
-	connectionService := factory.Connection()
-	connection := model.NewConnection()
-
-	if err := connectionService.LoadByProvider(session, model.ConnectionProviderStripeConnect, &connection); err != nil {
-		return derp.Wrap(err, location, "Loading Stripe-Connect Connection")
-	}
-
-	vault, err := connectionService.DecryptVault(&connection)
+	merchantAccountID, err := optionalMerchantAccountID(ctx)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Decrypting Vault data")
+		return derp.Wrap(err, location, "Reading merchantAccountId")
 	}
 
-	// Create a MerchantAccount for this User
-	merchantAccountService := factory.MerchantAccount()
-	merchantAccount := model.NewMerchantAccount()
-	merchantAccount.UserID = user.UserID
-	merchantAccount.Type = model.ConnectionProviderStripeConnect
-	merchantAccount.LiveMode = connection.Data.GetString("liveMode") == "LIVE"
-	merchantAccount.Name = "Stripe Connect"
-	merchantAccount.Vault.SetString("restrictedKey", vault.GetString("restrictedKey"))
+	onboardingURL, err := factory.MerchantAccount().BeginStripeConnect(session, user.UserID, merchantAccountID)
 
-	// Create a new ACCOUNT on Stripe
-	stripeAccount := stripe.Account{}
-
-	accountTransaction := remote.Post("https://api.stripe.com/v1/accounts").
-		Form("controller[fees][payer]", "account").           // Merchant is responsible for fees
-		Form("controller[losses][payments]", "stripe").       // Stripe is responsible for losses from this Merchant
-		Form("controller[requirement_collection]", "stripe"). // Stripe is responsible for collecting requirements
-
-		With(options.BasicAuth(vault.GetString("restrictedKey"), "")).
-		Result(&stripeAccount)
-
-	if err := accountTransaction.Send(); err != nil {
-		return derp.Wrap(err, location, "Creating account on Stripe", derp.WithInternalError())
+	if err != nil {
+		return derp.Wrap(err, location, "Starting Stripe onboarding")
 	}
 
-	// Save the new MerchantAccount (including Stripe Account ID)
-	merchantAccount.Plaintext.SetString("accountId", stripeAccount.ID)
+	return ctx.Redirect(http.StatusFound, onboardingURL)
+}
 
-	if err := merchantAccountService.Save(session, &merchantAccount, "Linked by User"); err != nil {
-		return derp.Wrap(err, location, "Creating MerchantAccount", derp.WithInternalError())
+// GetStripeConnectReturn receives a User back from Stripe's onboarding, and records whether it finished
+func GetStripeConnectReturn(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
+
+	const location = "handler.GetStripeConnectReturn"
+
+	merchantAccountID, err := optionalMerchantAccountID(ctx)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Reading merchantAccountId")
 	}
 
-	// Create a new ACCOUNT LINK on Stripe
-	accountLink := stripe.AccountLink{}
-	returnURL := factory.Host() + "/@me/settings/payments"
-	refreshURL := factory.Host() + "/.stripe-connect/connect?merchantAccountId=" + merchantAccount.MerchantAccountID.Hex()
-
-	accountLinkTransaction := remote.Post("https://api.stripe.com/v1/account_links").
-		Form("account", stripeAccount.ID).
-		Form("refresh_url", refreshURL).
-		Form("return_url", returnURL).
-		Form("type", "account_onboarding").
-		With(options.BasicAuth(vault.GetString("restrictedKey"), "")).
-		Result(&accountLink)
-
-	if err := accountLinkTransaction.Send(); err != nil {
-		return derp.Wrap(err, location, "Creating account link on Stripe", derp.WithInternalError())
+	// RULE: Stripe's answer only decides a label, so a failure is reported and the User still reaches their settings
+	if !merchantAccountID.IsZero() {
+		if err := factory.MerchantAccount().RefreshStripeConnectState(session, user.UserID, merchantAccountID); err != nil {
+			derp.Report(derp.Wrap(err, location, "Refreshing Stripe onboarding state", merchantAccountID))
+		}
 	}
 
-	return ctx.Redirect(http.StatusFound, accountLink.URL)
+	return ctx.Redirect(http.StatusSeeOther, "/@me/settings/payments")
+}
+
+// optionalMerchantAccountID reads the merchantAccountId query parameter, which may be absent
+func optionalMerchantAccountID(ctx *steranko.Context) (primitive.ObjectID, error) {
+
+	value := ctx.QueryParam("merchantAccountId")
+
+	if value == "" {
+		return primitive.NilObjectID, nil
+	}
+
+	result, err := primitive.ObjectIDFromHex(value)
+
+	if err != nil {
+		return primitive.NilObjectID, derp.BadRequest("handler.optionalMerchantAccountID", "Invalid merchantAccountId", value)
+	}
+
+	return result, nil
 }
 
 // PostStripeConnectWebhook_Checkout processes inbound webhook events for a specific MerchantAccount
@@ -105,7 +92,7 @@ func PostStripeConnectWebhook_Checkout(ctx *steranko.Context, factory *service.F
 	// Process the Stripe WebHook data
 	if err = stripe_ProcessWebhook(factory, session, ctx.Request(), vault.GetString("webhookSecret"), liveMode); err != nil {
 
-		// Suppress errors from subscriptions that are not found on this server
+		// Suppress errors from subscriptions and checkout sessions that are not found on this server
 		if derp.IsNotFound(err) {
 			return nil
 		}

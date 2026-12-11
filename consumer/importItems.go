@@ -109,7 +109,6 @@ func importOneItem(factory *service.Factory, session data.Session, user *model.U
 	document := make([]byte, 0)
 	txn := remote.Get(importItem.ImportURL).
 		With(options.BearerAuth(importRecord.OAuthToken.AccessToken)).
-		With(options.Debug()).
 		Result(&document)
 
 	if err := txn.Send(); err != nil {

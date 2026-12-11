@@ -28,8 +28,7 @@ func newTestOAuthUserTokenService(t *testing.T) (*OAuthUserToken, data.Session) 
 	session, err := server.Session(context.Background())
 	require.Nil(t, err)
 
-	jwtService := NewJWT()
-	jwtService.Refresh(server)
+	jwtService := newTestJWT(server)
 
 	tokenService := NewOAuthUserToken()
 	tokenService.jwtService = &jwtService
@@ -38,12 +37,14 @@ func newTestOAuthUserTokenService(t *testing.T) (*OAuthUserToken, data.Session) 
 	return &tokenService, session
 }
 
-// newTestGrant builds a valid, unsaved ("new") code grant.
-func newTestGrant() model.OAuthUserToken {
+// newTestGrant builds a valid, unsaved ("new") code grant, with its authorization code minted
+func newTestGrant(t *testing.T) model.OAuthUserToken {
+	t.Helper()
 	grant := model.NewOAuthUserToken()
 	grant.UserID = primitive.NewObjectID()
 	grant.ClientID = primitive.NewObjectID()
 	grant.Scopes = append(grant.Scopes, "read", "write")
+	require.NoError(t, grant.InitCode())
 	return grant
 }
 
@@ -51,7 +52,7 @@ func newTestGrant() model.OAuthUserToken {
 // journal carries a current CreateDate and later Saves update in place.
 func persistTestGrant(t *testing.T, service *OAuthUserToken, session data.Session) model.OAuthUserToken {
 	t.Helper()
-	grant := newTestGrant()
+	grant := newTestGrant(t)
 	require.Nil(t, service.Save(session, &grant, "create"))
 	return grant
 }
@@ -64,8 +65,7 @@ func newReplicaSetOAuthUserTokenService(t *testing.T) (*OAuthUserToken, data.Ser
 
 	server, session := newReplicaSetSession(t)
 
-	jwtService := NewJWT()
-	jwtService.Refresh(server)
+	jwtService := newTestJWT(server)
 
 	tokenService := NewOAuthUserToken()
 	tokenService.jwtService = &jwtService
@@ -117,8 +117,9 @@ func TestExchangeCode(t *testing.T) {
 	require.True(t, stored.CodeRedeemed)
 	require.Equal(t, grant.RefreshHash, stored.RefreshHash)
 
-	// RULE: the code is single-use — a second exchange must fail.
+	// RULE: the code is single-use — a second exchange must fail, and revokes the grant
 	require.NotNil(t, service.ExchangeCode(session, &grant))
+	require.True(t, derp.IsNotFound(service.LoadByID(session, grant.UserID, grant.OAuthUserTokenID, &stored)), "a reused code revokes its grant")
 
 	// RULE: ...and the database refuses it even to a copy that still reads the code as unused
 	require.False(t, stale.CodeRedeemed)
@@ -203,7 +204,7 @@ func TestExchangeCode_IdentityOnly(t *testing.T) {
 
 	service, _, session := newReplicaSetOAuthUserTokenService(t)
 
-	grant := newTestGrant()
+	grant := newTestGrant(t)
 	grant.Scopes = sliceof.String{""} // what an authorization request with no scope stores
 	require.Nil(t, service.Save(session, &grant, "create"))
 
@@ -217,11 +218,13 @@ func TestExchangeCode_IdentityOnly(t *testing.T) {
 	require.True(t, stored.CodeRedeemed, "the code is spent")
 	require.Empty(t, stored.RefreshHash, "nothing can be refreshed")
 
-	// The code is still single-use
+	// The code is still single-use, and a reuse revokes the grant
 	stale := model.NewOAuthUserToken()
 	stale.OAuthUserTokenID = grant.OAuthUserTokenID
 	stale.CreateDate = grant.CreateDate
+	stale.CodeHash = grant.CodeHash
 	require.NotNil(t, service.ExchangeCode(session, &stale))
+	require.True(t, derp.IsNotFound(service.LoadByID(session, grant.UserID, grant.OAuthUserTokenID, &stored)))
 }
 
 // TestExchangeCode_RevokedGrant verifies that a code whose grant was revoked cannot be redeemed
@@ -244,7 +247,7 @@ func TestExchangeCode_RevokedGrant(t *testing.T) {
 func TestExchangeCode_Expired(t *testing.T) {
 
 	service, session := newTestOAuthUserTokenService(t)
-	grant := newTestGrant()
+	grant := newTestGrant(t)
 
 	// Age the code past its TTL.
 	grant.CreateDate = time.Now().Add(-model.OAuthCodeLifetime - time.Minute).UnixMilli()
@@ -281,11 +284,102 @@ func TestRedeemCode(t *testing.T) {
 	require.Empty(t, stale.Token)
 }
 
+// TestRedeemCode_ReuseRevokes redeems a code, presents it again, and requires the grant and its refresh token to be gone
+func TestRedeemCode_ReuseRevokes(t *testing.T) {
+
+	service, _, session := newReplicaSetOAuthUserTokenService(t)
+	grant := persistTestGrant(t, service, session)
+	require.Nil(t, service.ExchangeCode(session, &grant))
+	refreshID, _, _, err := model.ParseRefreshToken(grant.RefreshToken)
+	require.Nil(t, err)
+
+	// The second presentation loads its own copy, as the token endpoint would
+	replayed := model.NewOAuthUserToken()
+	require.Nil(t, service.LoadByClientAndID(session, grant.OAuthUserTokenID, grant.ClientID, &replayed))
+
+	err = service.RedeemCode(session, &replayed)
+	require.True(t, derp.IsBadRequest(err), "a reused code is the client's mistake: %v", err)
+	require.Equal(t, "Authorization code has already been used; grant revoked", derp.Message(err))
+
+	// RULE: The first redemption's refresh token no longer finds its grant
+	stored := model.NewOAuthUserToken()
+	require.True(t, derp.IsNotFound(service.LoadByClientAndID(session, refreshID, grant.ClientID, &stored)))
+}
+
+// TestRedeemCode_Codeless refuses a grant that was never given a code, and leaves it alive
+func TestRedeemCode_Codeless(t *testing.T) {
+
+	service, session := newTestOAuthUserTokenService(t)
+
+	for _, redeemed := range []bool{false, true} {
+
+		grant := newTestGrant(t)
+		grant.CodeHash = ""
+		grant.CodeRedeemed = redeemed
+		require.Nil(t, service.Save(session, &grant, "create"))
+
+		err := service.RedeemCode(session, &grant)
+		require.True(t, derp.IsBadRequest(err))
+		require.Equal(t, "Grant has no authorization code", derp.Message(err))
+		require.False(t, grant.IsDeleted(), "codeRedeemed=%v: nothing is revoked", redeemed)
+	}
+}
+
+// TestCreate_MintsACode issues a code grant and an implicit grant, and requires a random code on the first alone
+func TestCreate_MintsACode(t *testing.T) {
+
+	service, _, session := newReplicaSetOAuthUserTokenService(t)
+
+	client := model.NewOAuthClient()
+	client.ClientSecret = "secret"
+	client.RedirectURIs = append(client.RedirectURIs, "https://client.example/callback")
+	client.Scopes = append(client.Scopes, "read")
+	authorization := model.Authorization{UserID: primitive.NewObjectID()}
+
+	t.Run("code", func(t *testing.T) {
+		request := model.OAuthAuthorizationRequest{ResponseType: "code", ClientID: client.ClientID.Hex()}
+		grant, err := service.Create(session, client, authorization, request)
+		require.Nil(t, err)
+
+		grantID, secret, err := model.ParseAuthorizationCode(grant.Code())
+		require.Nil(t, err)
+		require.Equal(t, grant.OAuthUserTokenID, grantID)
+
+		// RULE: The stored grant matches the code's secret, and does not carry the code itself
+		stored := model.NewOAuthUserToken()
+		require.Nil(t, service.LoadByID(session, authorization.UserID, grant.OAuthUserTokenID, &stored))
+		require.True(t, stored.MatchCode(secret))
+		require.Empty(t, stored.Code())
+		require.NotContains(t, stored.CodeHash, secret)
+	})
+
+	t.Run("token", func(t *testing.T) {
+		request := model.OAuthAuthorizationRequest{ResponseType: "token", ClientID: client.ClientID.Hex(), Scope: "read"}
+		grant, err := service.Create(session, client, authorization, request)
+		require.Nil(t, err)
+		require.Empty(t, grant.Code())
+		require.Empty(t, grant.CodeHash)
+	})
+}
+
+// requireNoGrantSecrets fails if the error carries the grant's code secret, its code hash, or the PKCE challenge
+func requireNoGrantSecrets(t *testing.T, err error, grant model.OAuthUserToken, challenge string) {
+
+	t.Helper()
+
+	_, secret, parseErr := model.ParseAuthorizationCode(grant.Code())
+	require.Nil(t, parseErr)
+
+	secretcheck.RequireAbsent(t, err, challenge)
+	secretcheck.RequireAbsent(t, err, secret)
+	secretcheck.RequireAbsent(t, err, grant.CodeHash)
+}
+
 // TestRedeemCode_Expired verifies that an expired code is refused before the database, and never spent
 func TestRedeemCode_Expired(t *testing.T) {
 
 	service, session := newTestOAuthUserTokenService(t)
-	grant := newTestGrant()
+	grant := newTestGrant(t)
 	grant.CreateDate = time.Now().Add(-model.OAuthCodeLifetime - time.Minute).UnixMilli()
 
 	err := service.RedeemCode(session, &grant)
@@ -370,7 +464,7 @@ func TestRefreshGrant_ScopeNarrowing(t *testing.T) {
 	})
 
 	t.Run("widening beyond the grant is rejected", func(t *testing.T) {
-		grant := newTestGrant()
+		grant := newTestGrant(t)
 		grant.Scopes = grant.Scopes[:0]
 		grant.Scopes = append(grant.Scopes, "read") // grant only read
 		require.Nil(t, service.Save(session, &grant, "create"))
@@ -485,7 +579,7 @@ func TestOAuthUserToken_ErrorsCarryNoGrant(t *testing.T) {
 
 	// newGrant returns an unsaved grant bound to the challenge
 	newGrant := func() model.OAuthUserToken {
-		grant := newTestGrant()
+		grant := newTestGrant(t)
 		grant.SetPKCEChallenge(challenge, model.PKCEMethodPlain)
 		grant.SetRedirectURI("https://client.example/callback")
 		return grant
@@ -498,7 +592,7 @@ func TestOAuthUserToken_ErrorsCarryNoGrant(t *testing.T) {
 		err := service.Save(session, &grant, "ERROR: synthetic")
 		require.NotNil(t, err)
 		require.Equal(t, "service.OAuthUserToken.Save", derp.Location(err))
-		secretcheck.RequireAbsent(t, err, challenge)
+		requireNoGrantSecrets(t, err, grant, challenge)
 	})
 
 	t.Run("Save refused by the schema", func(t *testing.T) {
@@ -509,7 +603,7 @@ func TestOAuthUserToken_ErrorsCarryNoGrant(t *testing.T) {
 		err := service.Save(session, &grant, "create")
 		require.NotNil(t, err)
 		require.Equal(t, "service.OAuthUserToken.Save", derp.Location(err))
-		secretcheck.RequireAbsent(t, err, challenge)
+		requireNoGrantSecrets(t, err, grant, challenge)
 	})
 
 	t.Run("Delete", func(t *testing.T) {
@@ -520,7 +614,7 @@ func TestOAuthUserToken_ErrorsCarryNoGrant(t *testing.T) {
 		err := service.Delete(session, &grant, "ERROR: synthetic")
 		require.NotNil(t, err)
 		require.Equal(t, "service.OAuthUserToken.Delete", derp.Location(err))
-		secretcheck.RequireAbsent(t, err, challenge)
+		requireNoGrantSecrets(t, err, grant, challenge)
 	})
 
 	t.Run("Create", func(t *testing.T) {
@@ -553,7 +647,7 @@ func TestExchangeCode_MastodonAppTokenHasNoExpiry(t *testing.T) {
 
 	for _, mastodonApp := range []bool{true, false} {
 
-		grant := newTestGrant()
+		grant := newTestGrant(t)
 		grant.MastodonApp = mastodonApp
 		require.Nil(t, service.Save(session, &grant, "create"))
 		require.Nil(t, service.ExchangeCode(session, &grant))
@@ -594,8 +688,31 @@ func TestCreate_ImplicitGrantHasNoCode(t *testing.T) {
 	require.NotEmpty(t, grant.Token)
 	require.True(t, grant.CodeRedeemed)
 
-	// The access token names the grant's ID, which is also its code, so the code must already be spent
+	// RULE: The grant has no code, so redeeming it is refused and revokes nothing
+	require.Empty(t, grant.Code())
+	require.Empty(t, grant.CodeHash)
 	err = service.ExchangeCode(session, &grant)
 	require.True(t, derp.IsBadRequest(err))
 	require.Empty(t, grant.RefreshToken)
+
+	saved := model.NewOAuthUserToken()
+	require.Nil(t, service.collection(session).Load(exp.Equal("_id", grant.OAuthUserTokenID), &saved))
+	require.False(t, saved.IsDeleted(), "an implicit grant is never revoked as a reused code")
+}
+
+// TestOAuthUserToken_JWT_NamesThisDomain pins BUG-305: an access token verifies on the domain that
+// issued it, and on no other domain that reads the same keys
+func TestOAuthUserToken_JWT_NamesThisDomain(t *testing.T) {
+
+	service, _ := newTestOAuthUserTokenService(t)
+
+	token, err := service.JWT(primitive.NewObjectID(), primitive.NewObjectID(), "read", time.Hour)
+	require.NoError(t, err)
+
+	_, err = service.jwtService.ParseString(token)
+	require.NoError(t, err)
+
+	other := NewJWT(service.jwtService.getCommonDatabase, otherJWTHostname, otherDomainID)
+	_, err = other.ParseString(token)
+	require.Error(t, err)
 }

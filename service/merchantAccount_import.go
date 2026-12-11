@@ -36,6 +36,7 @@ func (service *MerchantAccount) Import(session data.Session, _ *model.Import, im
 	merchantAccount := model.NewMerchantAccount()
 	merchantAccount.MerchantAccountID = importItem.LocalID // Use the new localID for this record
 	merchantAccount.Type = remoteRecord.GetString("Type")
+	merchantAccount.StateID.Set(importedMerchantAccountState(remoteRecord))
 	merchantAccount.Name = remoteRecord.GetString("Name")
 	merchantAccount.Description = remoteRecord.GetString("Description")
 	merchantAccount.Plaintext = remoteRecord.GetMapOfString("Plaintext")
@@ -71,4 +72,15 @@ func (service *MerchantAccount) UndoImport(session data.Session, importItem *mod
 	}
 
 	return nil
+}
+
+// importedMerchantAccountState returns the state an imported MerchantAccount is saved with.  An export
+// from a server older than states carries none, and its account is READY, as upgrade slot 44 decides.
+func importedMerchantAccountState(remoteRecord mapof.Any) string {
+
+	if remoteRecord.GetString("StateID") == model.MerchantAccountStatePending {
+		return model.MerchantAccountStatePending
+	}
+
+	return model.MerchantAccountStateReady
 }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -197,6 +198,22 @@ func (w Domain) StartupTasks() sliceof.String {
 	return w._writableDomain.StartupTasks
 }
 
+// SearchIndex returns the progress of the Domain's latest search index rebuild, which is empty
+// when no rebuild has run
+func (w Domain) SearchIndex() model.DomainSearchIndex {
+
+	if w._writableDomain.SearchIndex == nil {
+		return model.DomainSearchIndex{}
+	}
+
+	return *w._writableDomain.SearchIndex
+}
+
+// SearchIndexIsRunning returns TRUE if a search index rebuild is in progress and still reporting
+func (w Domain) SearchIndexIsRunning() bool {
+	return w.SearchIndex().IsRunning(time.Now().Unix() - service.SearchIndexStaleSeconds)
+}
+
 // PropertyForm returns the custom property form for this Domain,
 // defined by the Theme that it uses.
 func (w Domain) PropertyForm() form.Element {
@@ -217,13 +234,23 @@ func (w Domain) RegistrationTemplates() sliceof.Object[form.LookupCode] {
 // RegistrationTemplate returns the signup template selected for this domain
 func (w Domain) RegistrationTemplate() model.Registration {
 
-	if templateID := w.QueryParam("templateId"); templateID != "" {
-		if template, err := w._factory.Registration().Load(templateID); err == nil {
-			return template
-		}
+	// Load the signup style this request asks for
+	if template, err := w._factory.Registration().Load(w.RegistrationTemplateID()); err == nil {
+		return template
 	}
 
+	// Otherwise, just fail.
 	return model.NewRegistration("", nil)
+}
+
+// RegistrationTemplateID returns the signup style named in the request, or the Domain's saved one when the request names none
+func (w Domain) RegistrationTemplateID() string {
+
+	if query := w._request.URL.Query(); query.Has("registrationId") {
+		return query.Get("registrationId")
+	}
+
+	return w._writableDomain.RegistrationID
 }
 
 /******************************************

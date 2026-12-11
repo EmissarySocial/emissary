@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
@@ -167,6 +168,52 @@ func TestDocumentMatchKeys_HashtagsOnly(t *testing.T) {
 	require.NotContains(t, keys, "TAG:alice")
 }
 
+// TestDocumentMatchKeys_HashtagAfterMention confirms that every Hashtag is keyed, not only one
+// that happens to be the document's first tag.
+func TestDocumentMatchKeys_HashtagAfterMention(t *testing.T) {
+
+	document := streams.NewDocument(mapof.Any{
+		vocab.PropertyActor: "https://example.com/@bob",
+		vocab.PropertyTag: []any{
+			mapof.Any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyName: "alice"},
+			mapof.Any{vocab.PropertyType: vocab.LinkTypeHashtag, vocab.PropertyName: "#uspol"},
+			mapof.Any{vocab.PropertyType: vocab.LinkTypeHashtag, vocab.PropertyName: "#news"},
+		},
+	})
+
+	keys := DocumentMatchKeys(document)
+
+	require.Contains(t, keys, "TAG:uspol")
+	require.Contains(t, keys, "TAG:news")
+	require.NotContains(t, keys, "TAG:alice")
+}
+
+// TestDocumentMatchKeys_TagsLoadNothing confirms that reading a document's tags fetches nothing,
+// whether a tag names a "next" document or is itself a bare URL.
+func TestDocumentMatchKeys_TagsLoadNothing(t *testing.T) {
+
+	client := &refusingClient{}
+
+	document := streams.NewDocument(mapof.Any{
+		vocab.PropertyActor: "https://example.com/@bob",
+		vocab.PropertyTag: []any{
+			mapof.Any{
+				vocab.PropertyType: vocab.LinkTypeHashtag,
+				vocab.PropertyName: "#uspol",
+				vocab.PropertyNext: "https://example.com/loop",
+			},
+			"https://example.com/tag-by-reference",
+			mapof.Any{vocab.PropertyType: vocab.LinkTypeHashtag, vocab.PropertyName: "#news"},
+		},
+	}, streams.WithClient(client))
+
+	keys := DocumentMatchKeys(document)
+
+	require.Zero(t, client.loads, "a tag was fetched")
+	require.Contains(t, keys, "TAG:uspol")
+	require.Contains(t, keys, "TAG:news")
+}
+
 // TestMatchKey_RoundTrip is the important test: for each type, a Rule's key must appear among the
 // keys of a document it should match, across exactly the variations that fail silently -- host case
 // (ACTOR), subdomain and IDN (DOMAIN), and the `#` prefix (TAG). If the two producers ever disagree,
@@ -205,4 +252,32 @@ func TestMatchKey_RoundTrip(t *testing.T) {
 		})
 		require.Contains(t, DocumentMatchKeys(document), RuleMatchKey(RuleTypeTag, "uspol"))
 	}
+}
+
+/******************************************
+ * Helpers
+ ******************************************/
+
+// refusingClient is a streams.Client that counts each Load and refuses it
+type refusingClient struct {
+	loads int
+}
+
+// SetRootClient does nothing, because this client wraps no other
+func (client *refusingClient) SetRootClient(streams.Client) {}
+
+// Load counts the attempt, then refuses it
+func (client *refusingClient) Load(url string, _ ...any) (streams.Document, error) {
+	client.loads++
+	return streams.NilDocument(), derp.Internal("model.refusingClient.Load", "Loading is not allowed in this test", url)
+}
+
+// Save does nothing, because nothing in these tests writes to a cache
+func (client *refusingClient) Save(streams.Document) error {
+	return nil
+}
+
+// Delete does nothing, because nothing in these tests writes to a cache
+func (client *refusingClient) Delete(string) error {
+	return nil
 }

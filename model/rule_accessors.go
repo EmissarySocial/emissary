@@ -16,7 +16,9 @@ func RuleSchema() schema.Element {
 			"userId":         schema.String{Required: true, Format: "objectId"},
 			"followingLabel": schema.String{Format: "text", MaxLength: 64},
 			"type":           schema.String{Required: true, Enum: []string{RuleTypeDomain, RuleTypeActor, RuleTypeTag}},
-			"action":         schema.String{Required: true, Enum: []string{RuleActionBlock, RuleActionMute, RuleActionLabel}},
+			// RULE: `action` is not Required here, so that the Allow button can clear it and the
+			// actor-rule pipeline can delete the Rule.  service.Rule.Save refuses an empty action.
+			"action": schema.String{Enum: []string{RuleActionBlock, RuleActionMute, RuleActionLabel}},
 			// RULE: A LABEL rule with no label text matches documents but annotates nothing (LabelSet
 			// skips empty labels), so it LOOKS active while doing nothing. Refuse it at validation
 			// instead of saving it inert -- the same posture Save takes toward unresolvable Triggers.

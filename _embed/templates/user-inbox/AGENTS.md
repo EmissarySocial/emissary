@@ -12,7 +12,15 @@ Every link in [newsfeed-menu.html](newsfeed-menu.html) sets `hx-target`, `hx-swa
 
 ## The welcome is decided once, in index.html
 
-The one-row `.Inbox.Top1` query in [index.html](index.html) is the only test for an empty, unfiltered inbox or folder. When it is empty, index.html passes `?welcome=inbox` or `?welcome=folder` to the list, and [list.html](list.html) and [list-social.html](list-social.html) render [newsfeed-welcome-inbox.html](newsfeed-welcome-inbox.html) or [newsfeed-welcome-folder.html](newsfeed-welcome-folder.html). The welcome carries its own heading and Follow Someone button, so index.html drops its own: the button always, and the heading on desktop only, because on mobile the heading holds the back link to the folder menu. The welcome's follow link omits the folderId, so the follow modal defaults to the first folder.
+The one-row `.Inbox.Top1` query in [index.html](index.html) is the only test for an empty, unfiltered inbox or folder. When it is empty, index.html passes `?welcome=inbox` or `?welcome=folder` to the list, and [list.html](list.html) and [list-social.html](list-social.html) render [newsfeed-welcome-inbox.html](newsfeed-welcome-inbox.html) or [newsfeed-welcome-folder.html](newsfeed-welcome-folder.html). The welcome carries its own heading and Follow Someone button, so index.html drops its heading row at 640px and wider (the row carries `mobile-show`). The row stays on a phone, because it holds the back link to the folder menu, and in a selected folder, because it holds Filter and Folder Settings. The welcome's follow link omits the folderId, so the follow modal defaults to the first folder.
+
+## The Filter and Folder Settings buttons sit in the heading row
+
+[index.html](index.html) puts them at the end of the heading row, not in a float beside it. Qwertylicious makes `.app .app-content` a flex column, and a flex container ignores `float`, so a floated button bar becomes its own row above the back link on a phone.
+
+## A hidden profile is told its next step, not offered a Follow
+
+A User whose profile is hidden cannot follow people (BUG-159), so `.UserIsPublic` decides what the inbox offers. For that User, both welcomes show [newsfeed-hidden.html](newsfeed-hidden.html) in place of the Follow pitch and button. index.html shows the same notice as a card above a list that is not a welcome, and the menu's Follow Someone renders disabled. The dot in [newsfeed-menu.html](newsfeed-menu.html) is a `model.FolderList`, so the flag travels on it, as `HasUnreadNotifications` does. Every other Follow link still opens `following-search` in user-settings, which shows the same explanation, so a new Follow link needs no check of its own.
 
 ## Hidden posts reveal through `?reveal=true`
 
@@ -33,3 +41,9 @@ The `view-html` that renders `browse-annotation-modal` sits after `with-annotati
 ## `remove-event` shares a pipeline with `delete`
 
 In `annotation-delete`, the `delete` step adds a `closeModal` event, and the `remove-event` that follows strips it so the browse modal stays open to be redrawn. Keep the two in the same branch: a `remove-event` anywhere else has no `closeModal` to remove.
+
+## Older posts page by `createDate`, never by `readDate`
+
+[list-before.html](list-before.html) sorts each page of read posts by `createDate`, so its "Older than" link pages with `createDate=LT:`. A cursor on any other field repeats some posts and skips others for good. `readDate` cannot serve as either: it is in seconds, and `folder-read` marks a whole folder read in one second, so a strict `LT:` skips the rest of a tied group (BUG-006086).
+
+Every older page carries the `readDate=LT:` bound that the divider in [list.html](list.html) set, in Unix seconds (`.Now`), so a post read after the list loaded stays out. `folder-read` marks the new posts read a second after the page loads, and until BUG-006086 the bound was 1000 times too large, so the new posts appeared both above and below the divider.

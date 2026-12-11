@@ -1,7 +1,17 @@
-{{- $merchantAccounts := .MerchantAccounts.Slice -}}
+{{- $merchantAccounts := .ConnectedMerchantAccounts.Slice -}}
 {{- $remoteProducts := .RemoteProducts -}}
 
-{{- if $remoteProducts.IsEmpty -}}
+{{- if $merchantAccounts.IsEmpty -}}
+
+	<div class="margin-bottom">
+		<h1 class="text-xl bold margin-none flex-grow">Products</h1>
+	</div>
+
+	<div class="card padding md:width-80% lg:width-60%">
+		Finish setting up your merchant account above, then return here to set up the products you sell.
+	</div>
+
+{{- else if $remoteProducts.IsEmpty -}}
 
 	<div class="margin-bottom">
 		<h1 class="text-xl bold margin-none flex-grow">Products</h1>

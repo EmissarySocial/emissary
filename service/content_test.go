@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/benpate/rosetta/html"
 	"github.com/davidscottmills/goeditorjs"
 	"github.com/stretchr/testify/require"
+	nethtml "golang.org/x/net/html"
 )
 
 // TestContent_ApplyTags confirms that a #hashtag is wrapped in a link to the given base URL.
@@ -198,4 +200,82 @@ func TestContent_NewHardWraps(t *testing.T) {
 
 	soft := service.New(model.ContentFormatMarkdown, "one\ntwo")
 	require.Equal(t, "<p>one\ntwo</p>\n", soft.HTML)
+}
+
+// TestContent_ApplyLinks_ImageAddressRunsNoScript confirms that a URL inside an image's address is
+// never linked, so it cannot close the attribute and add an event handler (BUG-006022)
+func TestContent_ApplyLinks_ImageAddressRunsNoScript(t *testing.T) {
+
+	content := replyContent(`<img src="https://a.example/x/onerror=alert(document.domain)//">`)
+
+	require.Equal(t, `<img src="https://a.example/x/onerror=alert(document.domain)//">`, content.HTML)
+	requireNoEventHandler(t, content.HTML)
+}
+
+// TestContent_ApplyLinks_ImageKeepsItsAddress confirms that a reply holding an image keeps it, and
+// that a URL at the end of a sentence is linked without its period or the closing tag
+func TestContent_ApplyLinks_ImageKeepsItsAddress(t *testing.T) {
+
+	content := replyContent(`<p>see <img src="https://cdn.example/cat.png" alt="cat"> and https://example.com/page.</p>`)
+
+	require.Equal(t, `<p>see <img src="https://cdn.example/cat.png" alt="cat"> and <a href="https://example.com/page" rel="nofollow">https://example.com/page</a>.</p>`, content.HTML)
+}
+
+// TestContent_ApplyLinks_KeepsAmpersands confirms that an ampersand in a query string stays one entity
+func TestContent_ApplyLinks_KeepsAmpersands(t *testing.T) {
+
+	content := replyContent(`https://example.com/?a=1&amp;b=2`)
+
+	require.Equal(t, `<a href="https://example.com/?a=1&amp;b=2" rel="nofollow">https://example.com/?a=1&amp;b=2</a>`, content.HTML)
+}
+
+// TestContent_ApplyLinks_Idempotent confirms that applying links to linked content changes nothing
+func TestContent_ApplyLinks_Idempotent(t *testing.T) {
+
+	service := Content{}
+	content := replyContent(`<p>one https://example.com and two https://example.org.</p>`)
+	once := content.HTML
+
+	service.ApplyLinks(&content)
+	require.Equal(t, once, content.HTML)
+}
+
+// TestContent_ApplyLinks_Sanitizes confirms that ApplyLinks sanitizes what it is given, whatever its source
+func TestContent_ApplyLinks_Sanitizes(t *testing.T) {
+
+	service := Content{}
+	content := model.Content{Format: model.ContentFormatHTML, HTML: `<p onclick="alert(1)">https://example.com</p><script>alert(2)</script>`}
+
+	service.ApplyLinks(&content)
+
+	require.Equal(t, `<p><a href="https://example.com" rel="nofollow">https://example.com</a></p>`, content.HTML)
+}
+
+// replyContent runs a raw body through the steps the reply Template runs: edit-content as HTML,
+// then process-content with remove-html and add-links
+func replyContent(raw string) model.Content {
+
+	service := Content{}
+
+	result := service.New(model.ContentFormatHTML, raw)
+	result.HTML = html.RemoveAnchors(result.HTML)
+	service.ApplyLinks(&result)
+
+	return result
+}
+
+// requireNoEventHandler fails if a browser would read any attribute in the HTML as an event handler.
+// It tokenizes, because a pattern cannot tell an attribute from text inside a quoted value.
+func requireNoEventHandler(t *testing.T, value string) {
+
+	t.Helper()
+
+	tokenizer := nethtml.NewTokenizer(strings.NewReader(value))
+
+	for tokenizer.Next() != nethtml.ErrorToken {
+		token := tokenizer.Token()
+		for _, attribute := range token.Attr {
+			require.False(t, strings.HasPrefix(attribute.Key, "on"), "<%s> contains the event handler %q", token.Data, attribute.Key)
+		}
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/camper"
 	"github.com/benpate/hannibal/sigs"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 )
 
@@ -127,11 +128,27 @@ func TestDecodeDomainPrivateKey(t *testing.T) {
 // TestDomain_WebFinger_AnnounceIntent confirms that the Domain's service Actor publishes its Announce intent beside the others.
 func TestDomain_WebFinger_AnnounceIntent(t *testing.T) {
 
-	service := &Domain{host: "https://example.com", hostname: "example.com"}
+	service := newTestDomainWithHost("https://example.com", "example.com")
 
 	resource := service.WebFinger()
 
 	link := resource.FindLink(camper.IntentTypeAnnounce)
 	require.Equal(t, "https://example.com/@me/intent/announce?object={object}&on-success={on-success}&on-cancel={on-cancel}", link.Template)
 	require.Equal(t, "acct:application@example.com", resource.Subject)
+}
+
+// TestDomain_GetJSONLD_SharedInbox confirms that the Application actor names its own inbox as its shared inbox
+func TestDomain_GetJSONLD_SharedInbox(t *testing.T) {
+
+	service, session := newTestDomainService(t, "example.com")
+	service.setHost("https://example.com")
+	service.publish(storeTestDomain(t, session, "example.com"))
+
+	actor, err := service.GetJSONLD(session)
+	require.NoError(t, err)
+
+	// Relays read `endpoints.sharedInbox`, and it must be the inbox that records their answer
+	endpoints := actor.GetMap(vocab.PropertyEndpoints)
+	require.Equal(t, "https://example.com/@application/inbox", endpoints.GetString(vocab.EndpointSharedInbox))
+	require.Equal(t, actor.GetString(vocab.PropertyInbox), endpoints.GetString(vocab.EndpointSharedInbox))
 }

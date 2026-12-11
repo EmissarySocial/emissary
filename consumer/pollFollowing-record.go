@@ -21,6 +21,11 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 
 	const location = "consumer.PollFollowing_Record"
 
+	// RULE: A hidden profile's follows of people are paused, and nothing is fetched (BUG-159)
+	if result, isPaused := pauseWhileHidden(factory, session, user, following); isPaused {
+		return result
+	}
+
 	// Load the Actor that we're following
 	client := factory.ActivityStream().UserClient(user.UserID)
 	actor, err := client.Load(following.URL)
@@ -81,6 +86,19 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 
 	// Success!
 	return queue.Success()
+}
+
+// pauseWhileHidden pauses a Following that its User's hidden profile cannot follow.  It returns
+// TRUE when it did, with the queue.Result that the task finishes with.
+func pauseWhileHidden(factory *service.Factory, session data.Session, user *model.User, following *model.Following) (queue.Result, bool) {
+
+	isPaused, err := factory.Following().PauseWhileHidden(session, user, following)
+
+	if err != nil {
+		return queue.Error(derp.Wrap(err, "consumer.pauseWhileHidden", "Pausing Following", following.FollowingID)), true
+	}
+
+	return queue.Success(), isPaused
 }
 
 // actorError records a failed Actor load on the Following itself, and maps it onto a queue.Result

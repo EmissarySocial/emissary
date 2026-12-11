@@ -87,6 +87,32 @@ func TestStreamIndex_OutboxByAuthor(t *testing.T) {
 	require.NotContains(t, plan, "SORT", plan)
 }
 
+// TestStreamIndex_PublicOutboxByAuthor verifies that a profile's RSS feed is listed from the
+// partial index, with no sort in memory
+func TestStreamIndex_PublicOutboxByAuthor(t *testing.T) {
+
+	database := newResponseTestDatabase(t)
+	ctx := context.Background()
+	authorID := primitive.NewObjectID()
+
+	require.NoError(t, Stream(ctx, database))
+	insertOutboxStreams(t, database.Collection("Stream"), authorID)
+
+	// The same terms that Stream.QueryPublicOutbox sends; the anonymous group is the zero ObjectID
+	filter := bson.M{
+		"attributedTo.userId": authorID,
+		"isOutbox":            true,
+		"defaultAllow":        primitive.NilObjectID,
+		"deleteDate":          0,
+	}
+
+	plan := explainStreamFind(t, database, filter, bson.D{{Key: "createDate", Value: -1}})
+
+	require.Contains(t, plan, "idx_Stream_OutboxByAuthor", plan)
+	require.NotContains(t, plan, "COLLSCAN", plan)
+	require.NotContains(t, plan, "SORT", plan)
+}
+
 // TestStreamIndex_OutboxByDate verifies that the local timeline is listed from the partial
 // index, with no sort in memory
 func TestStreamIndex_OutboxByDate(t *testing.T) {

@@ -15,12 +15,16 @@ import (
 	"github.com/stripe/stripe-go/v78"
 	"github.com/stripe/stripe-go/v78/client"
 	"github.com/stripe/stripe-go/v78/webhook"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
+
+// signupMaxBodyBytes caps the webhook body that PostSignupWebhook reads, matching handler/stripe.go
+const signupMaxBodyBytes = 65535
 
 // PostSignupWebhook receives and verifies a Stripe subscription webhook, then applies it to the signing-up User
 func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session data.Session, readOnlyDomain *model.Domain) error {
 
-	const location = "handler.stripe.PostWebhook"
+	const location = "handler.stripe.PostSignupWebhook"
 
 	//////////////////////////////////////
 	// 1. PREPARE AND VALIDATE THE REQUEST
@@ -44,8 +48,8 @@ func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session 
 	////////////////////////////////
 	// 2. READ DATA FROM THE WEBHOOK
 
-	// Read the request body
-	payload, err := io.ReadAll(ctx.Request().Body)
+	// RULE: Read a bounded body, because this route is public and the signature is checked afterward
+	payload, err := io.ReadAll(io.LimitReader(ctx.Request().Body, signupMaxBodyBytes))
 
 	if err != nil {
 		return derp.Wrap(err, location, "Reading request body")
@@ -59,24 +63,28 @@ func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session 
 		return derp.Wrap(err, location, "Verifying webhook signature")
 	}
 
-	// Require that the event is a "product" event
-	eventType := string(event.Type)
-
-	if !strings.HasPrefix(eventType, "customer.product.") {
-		log.Trace().Str("event", eventType).Msg("Ignoring Stripe Webhook")
-		return nil
+	// Every other event is acknowledged and ignored
+	if !isSubscriptionEvent(event.Type) {
+		log.Trace().Str("event", string(event.Type)).Msg("Ignoring Stripe Webhook")
+		return ctx.NoContent(http.StatusOK)
 	}
 
-	log.Trace().Str("event", eventType).Msg("Processing Stripe Webhook")
+	log.Trace().Str("event", string(event.Type)).Msg("Processing Stripe Webhook")
 
 	////////////////////////////////
-	// 3. DRAW THE REST OF THE OWL HERE
-	// Moved to an async function so that our Webhook will respond to the server quickly.
-	// Whatever else happens, it's on us from here on out.
-	derp.Report(finishWebhook(factory, session, restrictedKey, event))
+	// 3. APPLY THE EVENT TO THE USER
 
-	// Success?
+	// RULE: A failure is returned, not reported, so that Stripe gets an error and sends the event again
+	if err := finishWebhook(factory, session, restrictedKey, event); err != nil {
+		return derp.Wrap(err, location, "Applying subscription event", event.ID, string(event.Type))
+	}
+
 	return ctx.NoContent(http.StatusOK)
+}
+
+// isSubscriptionEvent returns TRUE if the event reports a change to a customer's subscription
+func isSubscriptionEvent(eventType stripe.EventType) bool {
+	return strings.HasPrefix(string(eventType), "customer.subscription.")
 }
 
 // finishWebhook applies a verified Stripe subscription event to the matching User record
@@ -88,7 +96,7 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	subscription := stripe.Subscription{}
 
 	if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
-		return derp.Wrap(err, "handler.getProduct", "Unmarshalling event data")
+		return derp.Wrap(err, location, "Unmarshalling event data", event.ID)
 	}
 
 	// This is the price that was paid, but it doesn't include the metadata we need.
@@ -97,7 +105,7 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	price := getSubscriptionPrice(&subscription)
 
 	if price == nil {
-		return derp.BadRequest(location, "No price found in subscription", subscription)
+		return derp.BadRequest(location, "No price found in subscription", subscription.ID)
 	}
 
 	if err := loadStripeProduct(restrictedKey, price.Product); err != nil {
@@ -116,14 +124,18 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 
 		// Try to load/create the user
 		if err := loadOrCreateUser(userService, session, restrictedKey, subscription.Customer, &user); err != nil {
-			return derp.Wrap(err, location, "Creating customer", subscription.Customer)
+			return derp.Wrap(err, location, "Creating customer", subscription.ID)
 		}
 
 		// Add the user to the designated groups
-		addGroups(factory, session, &user, price.Product, "add_groups")
+		if err := addGroups(factory.Group(), session, &user, price.Product, "add_groups"); err != nil {
+			return derp.Wrap(err, location, "Adding groups", subscription.ID)
+		}
 
 		// Remove the user from the designated groups
-		removeGroups(factory, session, &user, price.Product, "remove_groups")
+		if err := removeGroups(factory.Group(), session, &user, price.Product, "remove_groups"); err != nil {
+			return derp.Wrap(err, location, "Removing groups", subscription.ID)
+		}
 
 		// Set the user to "public" (if indicated by the Product metadata)
 		setPublic(&user, price.Product, true)
@@ -131,13 +143,20 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	// Otherwise, CANCEL the user's subscription
 	default:
 
-		// If the user doesn't exists, then we don't have to cancel their access here.
+		// If the user doesn't exist, then we don't have to cancel their access here.
 		if err := loadUser(userService, session, subscription.Customer, &user); err != nil {
-			return nil
+
+			if derp.IsNotFound(err) {
+				return nil
+			}
+
+			return derp.Wrap(err, location, "Loading user to cancel", subscription.ID)
 		}
 
 		// Since this subscription is no longer active, remove the user from the designated groups
-		removeGroups(factory, session, &user, price.Product, "add_groups")
+		if err := removeGroups(factory.Group(), session, &user, price.Product, "add_groups"); err != nil {
+			return derp.Wrap(err, location, "Revoking groups", subscription.ID)
+		}
 
 		// Set the user to "private" (if indicated by the Product metadata)
 		setPublic(&user, price.Product, false)
@@ -152,48 +171,88 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	return nil
 }
 
-// addGroups adds groups to the User's list, as specified by the Product metadata
-func addGroups(factory *service.Factory, session data.Session, user *model.User, product *stripe.Product, token string) {
+// addGroups adds the User to each Group named in the Product's metadata under the provided key
+func addGroups(groupService *service.Group, session data.Session, user *model.User, product *stripe.Product, key string) error {
+
+	const location = "handler.stripe.addGroups"
 
 	if user == nil {
-		return
+		return nil
 	}
 
-	if product == nil {
-		return
+	groupIDs, err := productGroupIDs(groupService, session, product, key)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading groups", key)
 	}
 
-	groupService := factory.Group()
-	groupIDs := strings.Split(product.Metadata[token], ",")
-
-	for _, groupToken := range groupIDs {
-		group := model.NewGroup()
-		if err := groupService.LoadByToken(session, groupToken, &group); err == nil {
-			user.AddGroup(group.GroupID)
-		}
+	for _, groupID := range groupIDs {
+		user.AddGroup(groupID)
 	}
+
+	return nil
 }
 
-// removeGroups removes groups from the User's list, as specified by the Product metadata
-func removeGroups(factory *service.Factory, session data.Session, user *model.User, product *stripe.Product, token string) {
+// removeGroups removes the User from each Group named in the Product's metadata under the provided key
+func removeGroups(groupService *service.Group, session data.Session, user *model.User, product *stripe.Product, key string) error {
+
+	const location = "handler.stripe.removeGroups"
 
 	if user == nil {
-		return
+		return nil
 	}
+
+	groupIDs, err := productGroupIDs(groupService, session, product, key)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading groups", key)
+	}
+
+	for _, groupID := range groupIDs {
+		user.RemoveGroup(groupID)
+	}
+
+	return nil
+}
+
+// productGroupIDs returns the IDs of the Groups whose tokens a Product's metadata lists under
+// the provided key, skipping any token that names no Group
+func productGroupIDs(groupService *service.Group, session data.Session, product *stripe.Product, key string) ([]primitive.ObjectID, error) {
+
+	const location = "handler.stripe.productGroupIDs"
 
 	if product == nil {
-		return
+		return nil, nil
 	}
 
-	groupService := factory.Group()
-	groupIDs := strings.Split(product.Metadata[token], ",")
+	result := make([]primitive.ObjectID, 0)
 
-	for _, groupToken := range groupIDs {
-		group := model.NewGroup()
-		if err := groupService.LoadByToken(session, groupToken, &group); err == nil {
-			user.RemoveGroup(group.GroupID)
+	for token := range strings.SplitSeq(product.Metadata[key], ",") {
+
+		// RULE: Skip an empty token, which a missing key or a stray comma leaves.
+		// LoadByToken refuses one too, but would otherwise match every Group saved without a token.
+		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
 		}
+
+		// Locate the Group by its token or ID
+		group := model.NewGroup()
+		if err := groupService.LoadByToken(session, token, &group); err != nil {
+
+			// A token that names no Group is a typo in the Stripe dashboard, and is skipped
+			if derp.IsNotFound(err) {
+				continue
+			}
+
+			// Any other error is returned, so that Stripe sends the event again
+			return nil, derp.Wrap(err, location, "Loading group", token)
+		}
+
+		result = append(result, group.GroupID)
 	}
+
+	return result, nil
 }
 
 // setPublic sets the User's "IsPublic" flag to the specified value (if indicated by the Product metadata)

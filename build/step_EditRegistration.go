@@ -32,7 +32,10 @@ func (step StepEditRegistration) Get(builder Builder, buffer io.Writer) Pipeline
 	factory := builder.factory()
 	registrationService := factory.Registration()
 	options := registrationService.List()
-	registrationID := builder.QueryParam("registrationId")
+
+	// Get the RegistrationID from a) the URL query string, or b) the current domain settings.
+	registration := domainBuilder.RegistrationTemplate()
+	registrationID := registration.RegistrationID
 
 	b := html.New()
 
@@ -60,12 +63,6 @@ func (step StepEditRegistration) Get(builder Builder, buffer io.Writer) Pipeline
 
 	b.CloseAll()
 	result := b.String()
-
-	registration, err := registrationService.Load(registrationID)
-
-	if err != nil {
-		return Halt().WithError(derp.Wrap(err, location, "Loading registration template", registrationID))
-	}
 
 	if registration.IsZero() {
 		b.Button().Type("button").Class("primary").Attr("hx-post", "/admin/domain/signup?registrationId=").Attr("push-url", "false").Attr("hx-swap", "none").InnerText("Save Changes").Close()
@@ -146,6 +143,12 @@ func (step StepEditRegistration) Post(builder Builder, _ io.Writer) PipelineBeha
 	if data.GetString("secret") == "" {
 		secret, _ := random.GenerateString(32)
 		data["secret"] = secret
+	}
+
+	// RULE: Every required field must be present.  SetURLValues checks only the fields that were
+	// posted, and this runs after the secret is generated, so a webhook may leave it out (BUG-238)
+	if err := registration.Schema.Validate(data); err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Validating registration data"))
 	}
 
 	// Apply the new values to the domain object

@@ -1,3 +1,4 @@
+{{- if eq .StateID "LIVE" -}}
 <!-- Page content -->
 <div class="app framed page h-card scroll-vertical" script="init send SelectNav(id:'outbox')">
 
@@ -20,14 +21,16 @@
 
 	<div class="app-content" style="view-transition-name:unset;">
 
-		<div role="tablist" class="underlined">
+		{{- template "mobile-header" . -}}
+
+		<div role="tablist" class="underlined mobile-hide">
 			<span role="tab" aria-selected="true">Posts</span>
 			<a role="tab" hx-get="/@{{.UserID}}/replied" class="turboclick">Replies</a>
 			<a role="tab" hx-get="/@{{.UserID}}/liked" class="turboclick">Likes</a>
 		</div>
 
 		{{if .IsMyself -}}
-		<div class="flex-row margin-bottom">
+		<div class="flex-row margin-bottom mobile-hide">
 			<div class="flex-shrink-0" style="width:80px;">
 				{{- if eq "" .IconURL -}}
 				<div class="circle width-64"></div>
@@ -53,3 +56,15 @@
 	</div>
 
 </div>
+
+{{- else if .IsMyself -}}
+	{{- template "wizard-step-1" . -}}
+{{- else -}}
+<!-- Only the owner can run the wizard, so everyone else waits for the profile -->
+<div class="framed page">
+	<div class="max-width-640 margin-horizontal-auto padding">
+		<h1 class="margin-top-none">Coming Soon</h1>
+		<div>This profile is not ready yet. Please check back later.</div>
+	</div>
+</div>
+{{- end -}}

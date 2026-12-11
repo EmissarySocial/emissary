@@ -18,6 +18,9 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// propertySensitive is Mastodon's ActivityPub extension that marks a post as hidden behind its summary
+const propertySensitive = "sensitive"
+
 /******************************************
  * ActivityPub API
  ******************************************/
@@ -65,7 +68,12 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 		result[vocab.PropertyUpdated] = datetime.FromUnixSeconds(stream.EditDate)
 	}
 
-	if stream.Label != "" {
+	// Mastodon hides a post behind its "summary" when "sensitive" is set. Other kinds of Stream
+	// use Label as their title.
+	if warning := stream.ContentWarning(); warning != "" {
+		result[vocab.PropertySummary] = warning
+		result[propertySensitive] = true
+	} else if stream.Label != "" {
 		result[vocab.PropertyName] = stream.Label
 	}
 
@@ -207,7 +215,7 @@ func (service *Stream) PrivateKey(session data.Session, streamID primitive.Objec
 
 	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
-	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
+	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, model.EncryptionKeyAlgorithmRSA, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading encryption key", streamID)
 	}
 
@@ -231,7 +239,7 @@ func (service *Stream) ActivityPubActor(session data.Session, streamID primitive
 
 	// Try to load the Stream actor's keys from the database
 	encryptionKey := model.NewEncryptionKey()
-	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, &encryptionKey); err != nil {
+	if err := service.keyService.LoadByParentID(session, model.EncryptionKeyTypeStream, streamID, model.EncryptionKeyAlgorithmRSA, &encryptionKey); err != nil {
 		return outbox.Actor{}, derp.Wrap(err, location, "Loading encryption key", streamID)
 	}
 
@@ -341,12 +349,12 @@ func (service *Stream) CalcContext(session data.Session, stream *model.Stream) e
 
 	// Save the Context Collection
 	if err := service.collectionService.Save(session, &collection, "Created for new Stream context"); err != nil {
-		return derp.Wrap(err, location, "Saving context collection", stream)
+		return derp.Wrap(err, location, "Saving context collection", stream.StreamID.Hex())
 	}
 
 	// Add this Stream to the Context Collection
 	if err := service.collectionService.AddItem(session, &collection, stream.ActivityPubURL(), stream.InReplyTo); err != nil {
-		return derp.Wrap(err, location, "Adding Stream to context collection", stream)
+		return derp.Wrap(err, location, "Adding Stream to context collection", stream.StreamID.Hex())
 	}
 
 	// Success!

@@ -766,17 +766,17 @@ func TestConfigReload_KeepsHandlesAlive(t *testing.T) {
 }
 
 /******************************************
- * refreshDerpPlugins
+ * refreshDerpReporters
  ******************************************/
 
-// TestRefreshDerpPlugins_NeverZero requires a configuration with no usable loggers to leave one
+// TestRefreshDerpReporters_NeverZero requires a configuration with no usable loggers to leave one
 // reporter installed, with the swap as the only mutation
-func TestRefreshDerpPlugins_NeverZero(t *testing.T) {
+func TestRefreshDerpReporters_NeverZero(t *testing.T) {
 
 	// The registry is global, so an empty moment would swallow every error reported concurrently
 
 	// Restore the global registry so other tests see what they expect
-	t.Cleanup(func() { derp.SetPlugins(derpconsole.New()) })
+	t.Cleanup(func() { derp.SetReporters(derpconsole.New()) })
 
 	factory := &factoryCore{}
 
@@ -784,22 +784,22 @@ func TestRefreshDerpPlugins_NeverZero(t *testing.T) {
 	empty := config.DefaultConfig()
 	empty.Loggers = nil
 
-	factory.refreshDerpPlugins(empty)
-	require.Equal(t, 1, derp.Plugins.Len(), "the fallback console reporter must be installed")
+	factory.refreshDerpReporters(empty)
+	require.Equal(t, 1, len(derp.Reporters()), "the fallback console reporter must be installed")
 
 	// A mongo logger without a connected common database is skipped -- but never down to zero
 	mongoOnly := config.DefaultConfig()
 	mongoOnly.Loggers = sliceof.Object[mapof.Any]{{"type": "mongo"}}
 
-	factory.refreshDerpPlugins(mongoOnly)
-	require.Equal(t, 1, derp.Plugins.Len(), "an unusable logger list must still fall back to the console")
+	factory.refreshDerpReporters(mongoOnly)
+	require.Equal(t, 1, len(derp.Reporters()), "an unusable logger list must still fall back to the console")
 }
 
-// TestRefreshDerpPlugins_BuildsEachLogger verifies that console and mongo loggers are installed,
+// TestRefreshDerpReporters_BuildsEachLogger verifies that console and mongo loggers are installed,
 // and that an unknown type is skipped.
-func TestRefreshDerpPlugins_BuildsEachLogger(t *testing.T) {
+func TestRefreshDerpReporters_BuildsEachLogger(t *testing.T) {
 
-	t.Cleanup(func() { derp.SetPlugins(derpconsole.New()) })
+	t.Cleanup(func() { derp.SetReporters(derpconsole.New()) })
 
 	factory := &factoryCore{}
 	setTestCommonDatabase(factory, lazyDatabase(t, "lifecycle-loggers"))
@@ -811,6 +811,6 @@ func TestRefreshDerpPlugins_BuildsEachLogger(t *testing.T) {
 		{"type": "carrier-pigeon"},
 	}
 
-	factory.refreshDerpPlugins(value)
-	require.Equal(t, 2, derp.Plugins.Len())
+	factory.refreshDerpReporters(value)
+	require.Equal(t, 2, len(derp.Reporters()))
 }

@@ -1,0 +1,58 @@
+{{- $sort := .QueryParam "sort" -}}
+{{- $order := .QueryParam "order" -}}
+
+<!-- RULE: Only these columns sort the page; anything else draws the default, most servers first -->
+{{- if not (in $sort "stateId" "label" "sites" "location" "focus" "policy") -}}
+	{{- $sort = "sites" -}}
+	{{- $order = "desc" -}}
+{{- end -}}
+
+{{- if ne $order "desc" -}}
+	{{- $order = "asc" -}}
+{{- end -}}
+
+{{- $query := .Relays.All.By $sort -}}
+
+{{- if eq $order "desc" -}}
+	{{- $query = $query.Reverse -}}
+{{- end -}}
+
+	<!-- menubar opens .app and .app-content; this page's closing div closes .app-content -->
+	{{template "menubar" .}}
+
+	<div class="info">
+		Relays give more visibility to small servers by sharing public posts with
+		many other servers on the Fediverse. Use this page to join and activate relays.
+	</div>
+
+	<table class="table">
+		<!-- Each heading sorts the page by its column, and reverses it on a second click -->
+		<thead hx-target="main" hx-swap="innerHTML" hx-push-url="true">
+			<tr>
+				<th scope="col" role="link" hx-get="/admin/relays/index?sort=stateId&amp;order={{if and (eq $sort `stateId`) (eq $order `asc`)}}desc{{else}}asc{{end}}" class="nowrap">{{if eq $sort "stateId"}} {{if eq $order "desc"}}{{icon "caret-down-fill"}}{{else}}{{icon "caret-up-fill"}}{{end}}{{end}}</th>
+				<th scope="col" role="link" hx-get="/admin/relays/index?sort=label&amp;order={{if and (eq $sort `label`) (eq $order `asc`)}}desc{{else}}asc{{end}}" class="nowrap">Relay{{if eq $sort "label"}} {{if eq $order "desc"}}{{icon "caret-down-fill"}}{{else}}{{icon "caret-up-fill"}}{{end}}{{end}}</th>
+				<!--th scope="col" role="link" hx-get="/admin/relays/index?sort=sites&amp;order={{if and (eq $sort `sites`) (eq $order `asc`)}}desc{{else}}asc{{end}}" class="nowrap align-right">Servers{{if eq $sort "sites"}} {{if eq $order "desc"}}{{icon "caret-down-fill"}}{{else}}{{icon "caret-up-fill"}}{{end}}{{end}}</th-->
+				<th scope="col" role="link" hx-get="/admin/relays/index?sort=location&amp;order={{if and (eq $sort `location`) (eq $order `asc`)}}desc{{else}}asc{{end}}" class="nowrap hide md:show">Location{{if eq $sort "location"}} {{if eq $order "desc"}}{{icon "caret-down-fill"}}{{else}}{{icon "caret-up-fill"}}{{end}}{{end}}</th>
+				<th scope="col" role="link" hx-get="/admin/relays/index?sort=focus&amp;order={{if and (eq $sort `focus`) (eq $order `asc`)}}desc{{else}}asc{{end}}" class="nowrap hide md:show">Focus{{if eq $sort "focus"}} {{if eq $order "desc"}}{{icon "caret-down-fill"}}{{else}}{{icon "caret-up-fill"}}{{end}}{{end}}</th>
+				<th scope="col" role="link" hx-get="/admin/relays/index?sort=policy&amp;order={{if and (eq $sort `policy`) (eq $order `asc`)}}desc{{else}}asc{{end}}" class="nowrap">Registration{{if eq $sort "policy"}} {{if eq $order "desc"}}{{icon "caret-down-fill"}}{{else}}{{icon "caret-up-fill"}}{{end}}{{end}}</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr role="link" hx-get="/admin/relays/add" class="link">
+				<td colspan="6">{{icon "add"}} Add a Relay</td>
+			</tr>
+			{{- range $query.Slice -}}
+				{{- template "row" . -}}
+			{{- end -}}
+		</tbody>
+	</table>
+
+	<div
+		hx-get="/admin/relays/index?sort={{$sort}}&amp;order={{$order}}"
+		hx-trigger="refreshPage from:window"
+		hx-target="main"
+		hx-swap="innerHTML"
+		hx-push-url="false">
+	</div>
+
+</div>

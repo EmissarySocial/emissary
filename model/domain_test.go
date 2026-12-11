@@ -124,7 +124,7 @@ func TestDomainURLs_RequireHostname(t *testing.T) {
 		require.NotEmpty(t, parsed.Scheme, "derived URL must carry a scheme")
 		require.NotEmpty(t, parsed.Host, "derived URL must carry an authority: %s", value)
 
-		_, formatErr := urlFormat.Validate(value)
+		formatErr := urlFormat.Validate(value)
 		require.Nil(t, formatErr, "derived URL must satisfy format:\"url\": %s", value)
 	}
 
@@ -167,8 +167,53 @@ func TestDomainURLs_RequireHostname(t *testing.T) {
 		require.Nil(t, err)
 		require.Empty(t, parsed.Host)
 
-		_, formatErr := urlFormat.Validate(readOnlyDomain.IconURL())
+		formatErr := urlFormat.Validate(readOnlyDomain.IconURL())
 		require.NotNil(t, formatErr)
+	})
+}
+
+// TestDomain_SetHost pins that a stamped host, port included, begins every derived URL (BUG-006063)
+func TestDomain_SetHost(t *testing.T) {
+
+	t.Run("StampedHostKeepsThePort", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.IconID = primitive.NewObjectID()
+		writableDomain.SetHost("http://localhost:8080")
+
+		require.Equal(t, "http://localhost:8080", writableDomain.Host())
+		require.Equal(t, "http://localhost:8080/.domain/attachments/"+writableDomain.IconID.Hex(), writableDomain.IconURL())
+		require.Equal(t, "http://localhost:8080/.themes/global/resources/emissary/Emissary-Icon-Black.svg", writableDomain.ImageURL())
+		require.Equal(t, "http://localhost:8080/.domain/attachments/"+writableDomain.IconID.Hex(), writableDomain.Summary().IconURL)
+	})
+
+	t.Run("UnstampedHostIsGuessedFromTheHostname", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+
+		require.Equal(t, "http://localhost", writableDomain.Host())
+	})
+
+	t.Run("CloneKeepsTheStampedHost", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.SetHost("http://localhost:8080")
+
+		require.Equal(t, "http://localhost:8080", writableDomain.Clone().Host())
+	})
+
+	t.Run("ReadThroughTheVirtualFields", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.SetHost("http://localhost:8080")
+
+		iconURL, ok := writableDomain.GetStringOK("iconUrl")
+		require.True(t, ok)
+		require.Equal(t, writableDomain.IconURL(), iconURL)
+
+		imageURL, ok := writableDomain.GetStringOK("imageUrl")
+		require.True(t, ok)
+		require.Equal(t, writableDomain.ImageURL(), imageURL)
 	})
 }
 
@@ -188,6 +233,15 @@ func TestNewDomain_InitializesEveryMapAndSlice(t *testing.T) {
 
 		require.False(t, value.Field(index).IsNil(), "NewDomain must initialize %s", field.Name)
 	}
+}
+
+// TestNewDomain_Defaults verifies the defaults that no upgrade slot supplies for a new database
+func TestNewDomain_Defaults(t *testing.T) {
+
+	readOnlyDomain := NewDomain()
+
+	require.Equal(t, DomainMLSModeNone, readOnlyDomain.MLSMode)
+	require.Zero(t, readOnlyDomain.DatabaseVersion, "the version is stamped at bootstrap, never by the constructor")
 }
 
 // newDomainCloneFixture returns a Domain with a value in every map and slice.  Each call returns a

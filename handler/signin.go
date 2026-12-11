@@ -148,7 +148,7 @@ func PostResetPassword(ctx *steranko.Context, factory *service.Factory, session 
 		// broken mail server otherwise stays invisible until a locked-out member files a ticket.
 		// NOTE: this response differs from the "not found" case only while mail is broken, which is a
 		// mild account-enumeration signal accepted in exchange for not stranding locked-out members.
-		if err := userService.SendPasswordResetEmail(session, &user, model.PasswordResetDurationReset); err != nil {
+		if err := userService.SendPasswordResetEmail(session, &user); err != nil {
 			derp.Report(derp.Wrap(err, location, "Sending password reset email", user.Username))
 			return executeDomainTemplate(ctx, factory, session, "reset-error")
 		}
@@ -238,9 +238,17 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 		return derp.Wrap(err, location, "Loading user")
 	}
 
+	// A User with no password followed an invitation, as build.PasswordReset.IsInvitation decides
+	isInvitation := (user.Password == "")
+
 	// Update the user with the new password (hashed; never stored as plaintext)
 	if err := factory.Steranko(session).SetPassword(&user, txn.Password); err != nil {
 		return derp.Wrap(err, location, "Setting password")
+	}
+
+	// RULE: Following a link mailed to the current address proves the User owns it (BUG-006025)
+	if user.PasswordReset.WasSentTo(user.EmailAddress) {
+		user.MarkEmailVerified()
 	}
 
 	// RULE: Reset codes are single-use.  Clear the code so this link cannot be replayed.
@@ -251,14 +259,23 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 	}
 
 	// Reset the failed signin attempts for this user so that they can sign in with their new password right away.
-	signinService := factory.SterankoSigninService(session)
+	signinService := factory.SterankoSigninService()
 
-	if err := signinService.ClearSigninAttempts(user.Username); err != nil {
-		derp.Report(derp.Wrap(err, location, "Clearing signin attempts for user", user.Username))
+	if err := signinService.ClearSigninAttempts(ctx.Request().Context(), &user); err != nil {
+		derp.Report(derp.Wrap(err, location, "Clearing signin attempts for user", user.UserID))
 	}
 
-	// Try to send the password reset confirmation email.  If it fails, then log the error and move on.
+	// Confirm a chosen first password or a reset by email.  If it fails, then log the error and move on.
 	emailService := factory.Email()
+
+	if isInvitation {
+		if err := emailService.SendPasswordSetConfirmation(&user); err != nil {
+			derp.Report(derp.Wrap(err, location, "Sending password set email to user", user.Username))
+		}
+
+		return ctx.Redirect(http.StatusSeeOther, "/signin?message=password-set&username="+user.Username)
+	}
+
 	if err := emailService.SendPasswordResetConfirmation(session, &user); err != nil {
 		derp.Report(derp.Wrap(err, location, "Sending password reset confirmation email to user", user.Username))
 	}

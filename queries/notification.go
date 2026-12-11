@@ -6,6 +6,7 @@ import (
 
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/exp"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -282,4 +283,21 @@ func ClaimNotificationEmail(session data.Session, userID primitive.ObjectID, fro
 	}
 
 	return result.MatchedCount == 1, nil
+}
+
+// NotificationsMarkRead sets the readDate on every unread Notification that a User owns.  With one
+// or more types, only Notifications of those types are marked.
+func NotificationsMarkRead(ctx context.Context, collection data.Collection, userID primitive.ObjectID, readDate int64, types ...string) error {
+
+	criteria := exp.Equal("userId", userID).
+		AndEqual("readDate", notificationUnread).
+		AndEqual("deleteDate", 0)
+
+	if len(types) > 0 {
+		criteria = criteria.And(exp.In("type", types))
+	}
+
+	update := bson.M{"$set": bson.M{"readDate": readDate}}
+
+	return RawUpdate(ctx, collection, criteria, update)
 }

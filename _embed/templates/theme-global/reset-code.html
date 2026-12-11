@@ -10,17 +10,24 @@
 
 		<div class="card" style="width:clamp(540px, 50%, 720px); margin:auto; padding:16px 32px; line-height:150%;">
 
+			{{- $heading := "Choose New Password" -}}
+			{{- if .IsInvitation -}}{{- $heading = "Choose a Password" -}}{{- end -}}
+
 			{{- if ne "" .DomainIcon -}}
 				<div style="margin-bottom:32px; text-align: center;">
 					<img src="{{.DomainIcon}}" alt="{{.DomainLabel}}" style="width:40%; margin:0px auto; display:block;">
 				</div>
-				<h2>Choose New Password</h2>
+				<h2>{{$heading}}</h2>
 			{{- else -}}
 				<div class="bold text-gray text-lg margin-vertical-none">{{.DomainLabel}}</div>
-				<h1 class="margin-top-none">{{icon "key"}} Choose New Password</h1>
+				<h1 class="margin-top-none">{{icon "key"}} {{$heading}}</h1>
 			{{- end -}}
 
-			<p>Hello, <b>{{.Username}}</b>. Enter your new password below.</p>
+			{{- if .IsInvitation -}}
+				<p>Welcome, <b>{{.Username}}</b>. Choose a password for your new account.</p>
+			{{- else -}}
+				<p>Hello, <b>{{.Username}}</b>. Enter your new password below.</p>
+			{{- end -}}
 
 			<form method="post" action="/signin/reset-code" onsubmit="return validateReset(this)">
 				<input type="hidden" name="userId" value="{{.UserID}}">
@@ -38,8 +45,8 @@
 						</div>
 					</div>
 				</div>
-				<button type="submit" class="primary">Reset Password</button>
-				<button type="button" class="button" script="on click go to url /signin">Cancel</button>
+				<button type="submit" class="primary">{{if .IsInvitation}}Save Password{{else}}Reset Password{{end}}</button>
+				<button type="button" class="button" script="on click set window.location to '/signin'">Cancel</button>
 			</form>
 		</div>
 	</main>

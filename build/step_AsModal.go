@@ -40,7 +40,7 @@ func (step StepAsModal) Get(builder Builder, buffer io.Writer) PipelineBehavior 
 
 		result := UseResult(status).
 			WithHeader("Hx-Retarget", "aside").
-			WithHeader("Hx-Reswap", "innerHTML").
+			WithHeader("Hx-Reswap", modalSwap).
 			AsFullPage()
 
 		// The modal's own URL goes into the address bar, so it can be copied and shared.  htmx reads
@@ -98,7 +98,7 @@ func (step StepAsModal) Post(builder Builder, buffer io.Writer) PipelineBehavior
 
 	// Write inner items
 	result := Pipeline(step.SubSteps).Post(builder.factory(), builder, buffer)
-	result.Error = derp.WrapIF(result.Error, "build.StepAsModal.Post", "Executing subSteps")
+	result.Error = derp.WrapIf(result.Error, "build.StepAsModal.Post", "Executing subSteps")
 
 	return UseResult(result).WithEvent("closeModal", "true")
 }
@@ -112,7 +112,7 @@ func (step StepAsModal) getModalContent(builder Builder) (string, PipelineResult
 	var buffer bytes.Buffer
 
 	result := Pipeline(step.SubSteps).Get(builder.factory(), builder, &buffer)
-	result.Error = derp.WrapIF(result.Error, location, "Executing subSteps")
+	result.Error = derp.WrapIf(result.Error, location, "Executing subSteps")
 
 	if result.Halt {
 		return "", result

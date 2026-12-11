@@ -2,6 +2,7 @@ package service
 
 import (
 	"iter"
+	"maps"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
@@ -10,6 +11,7 @@ import (
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
+	"github.com/benpate/hannibal/datetime"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
@@ -140,6 +142,26 @@ func (service *Object) RangeByUser(session data.Session, userID primitive.Object
 	return service.Range(session, criteria, options...)
 }
 
+// DeleteByUserID deletes every Object that the provided User created (virtual delete)
+func (service *Object) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	const location = "service.Object.DeleteByUserID"
+
+	objects, err := service.RangeByUser(session, userID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying Objects", userID)
+	}
+
+	for object := range objects {
+		if err := service.Delete(session, &object, note); err != nil {
+			return derp.Wrap(err, location, "Deleting Object", object.ObjectID)
+		}
+	}
+
+	return nil
+}
+
 /******************************************
  * Other Getters
  ******************************************/
@@ -192,6 +214,86 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 	}
 
 	return objectURL, activityURL, nil
+}
+
+// UpdateAddressed merges a User's partial Update into one of their Objects (ActivityPub §6.3.1), puts
+// the activity, carrying the whole merged object, into the User's outbox, and returns the activity's URL
+func (service *Object) UpdateAddressed(session data.Session, userID primitive.ObjectID, activity streams.Document) (string, error) {
+
+	const location = "service.Object.UpdateAddressed"
+
+	// RULE: Refuse a public activity BEFORE loading anything, as CreateAddressed does
+	if activity.IsPublic() {
+		return "", derp.NotImplemented(location, "Public notes are not supported at this time.")
+	}
+
+	// RULE: A User may update only their own Objects
+	document := activity.Object()
+	ownerID, objectID, err := service.locatorService.ParseObject(document.ID())
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Parsing object ID")
+	}
+
+	if ownerID != userID {
+		return "", derp.Forbidden(location, "Current User must own the Object being Updated")
+	}
+
+	// Load the Object being updated
+	object := model.NewObject()
+
+	if err := service.LoadByID(session, userID, objectID, &object); err != nil {
+		return "", derp.Wrap(err, location, "Loading object", "objectId: "+objectID.Hex())
+	}
+
+	// RULE: Each top-level key replaces the stored one, and a null removes it. Nothing recurses.
+	// The merge works on a copy, so a refused edit leaves the loaded Object untouched.
+	value := mapof.NewAny()
+	maps.Copy(value, object.Value)
+
+	for key, property := range document.Map() {
+		switch {
+
+		// The server owns the Object's identity, and Save writes `id` back
+		case key == vocab.PropertyID, key == vocab.PropertyID_Alternate:
+
+		case property == nil:
+			delete(value, key)
+
+		default:
+			value[key] = property
+		}
+	}
+
+	// Stamp the time of the edit, which receivers show as "edited"
+	value[vocab.PropertyUpdated] = datetime.Now()
+
+	// RULE: An edit cannot make an addressed Object public
+	merged := streams.NewDocument(value)
+
+	if merged.IsPublic() {
+		return "", derp.NotImplemented(location, "Public notes are not supported at this time.")
+	}
+
+	// Read permissions and context from the merged object, so an edit that leaves them out keeps them
+	object.Value = value
+	object.Permissions = merged.Recipients()
+	object.Context = merged.Context()
+
+	if err := service.Save(session, &object, "Updated via ActivityPub Outbox"); err != nil {
+		return "", derp.Wrap(err, location, "Saving object", "objectId: "+object.ObjectID.Hex())
+	}
+
+	// Deliver the whole merged object (§6.3.1), not the part the client sent
+	activity.SetProperty(vocab.PropertyObject, object.Value)
+	activityURL, err := service.outbox2Service.PutUserActivity(session, userID, activity)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Putting activity into outbox")
+	}
+
+	// Ch-ch-ch-changes
+	return activityURL, nil
 }
 
 // publishDirectMessageSent sends a realtime nudge for a User's new direct message, published post-commit and inline

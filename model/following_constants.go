@@ -48,6 +48,10 @@ const FollowingStatusFailure = "FAILURE"
 // sent its Undo/Follow and is never polled; only an explicit re-follow resumes it.
 const FollowingStatusBlocked = "BLOCKED"
 
+// FollowingStatusDoResume is a request, not a resting state: a form writes it to ask that a
+// Following be connected again, and saving the record replaces it with the result
+const FollowingStatusDoResume = "DO-RESUME"
+
 // FollowingStatusPaused represents a following that has failed for so long (30+ days without a
 // successful retrieval, and at least 5 consecutive failures) that polling has backed off to
 // once every 90 days.  It is still a failure, and a successful poll clears it.

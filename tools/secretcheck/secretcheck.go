@@ -57,17 +57,15 @@ func Find(err error, secret string) ([]string, error) {
 		result = append(result, "message")
 	}
 
-	// Check the JSON that derp-console prints.  HTML escaping is off so that a secret
-	// containing "&" or "<" is matched as written, not as & or <.
-	var encoded bytes.Buffer
-	encoder := json.NewEncoder(&encoded)
-	encoder.SetEscapeHTML(false)
+	// Check the JSON that derp-console prints, with a secret containing "&" or "<" matched
+	// as written
+	encoded, encodeErr := UnescapedJSON(err)
 
-	if encodeErr := encoder.Encode(err); encodeErr != nil {
+	if encodeErr != nil {
 		return nil, derp.Wrap(encodeErr, location, "Encoding error as JSON")
 	}
 
-	if bytes.Contains(encoded.Bytes(), []byte(secret)) {
+	if bytes.Contains(encoded, []byte(secret)) {
 		result = append(result, "json")
 	}
 
@@ -84,4 +82,39 @@ func Find(err error, secret string) ([]string, error) {
 	}
 
 	return result, nil
+}
+
+// UnescapedJSON returns the JSON form of `value` with "&", "<", and ">" written as themselves,
+// or an error when the value cannot be encoded.  Object keys are sorted.
+func UnescapedJSON(value any) ([]byte, error) {
+
+	const location = "secretcheck.UnescapedJSON"
+
+	// Encode the value as a reporter does.  derp escapes HTML characters inside its own
+	// MarshalJSON, and an encoder with escaping off does not undo that.
+	escaped, err := json.Marshal(value)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Encoding value as JSON")
+	}
+
+	// Decode the result, keeping each number as it was written
+	var decoded any
+	decoder := json.NewDecoder(bytes.NewReader(escaped))
+	decoder.UseNumber()
+
+	if err := decoder.Decode(&decoded); err != nil {
+		return nil, derp.Wrap(err, location, "Decoding JSON")
+	}
+
+	// Encode it again with HTML escaping off
+	var result bytes.Buffer
+	encoder := json.NewEncoder(&result)
+	encoder.SetEscapeHTML(false)
+
+	if err := encoder.Encode(decoded); err != nil {
+		return nil, derp.Wrap(err, location, "Encoding JSON without HTML escapes")
+	}
+
+	return result.Bytes(), nil
 }

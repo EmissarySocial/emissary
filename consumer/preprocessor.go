@@ -25,6 +25,10 @@ func PreProcessor(task *queue.Task) error {
 	case "ConnectPushService":
 		task.Priority = 8
 
+	// The settings page waits on this task to say whether a new connection works
+	case service.TaskUserConnectionConnect:
+		task.Priority = 8
+
 	// (16) Realtime User Notifications
 	case "ImportStartup":
 		task.Priority = 16
@@ -86,7 +90,19 @@ func PreProcessor(task *queue.Task) error {
 	case "ReceiveActivityPub-Add":
 		task.Priority = 64
 
+	// A boost or like whose post could not be loaded on delivery. Signed, so it waits in storage.
+	case service.TaskReceiveReaction:
+		task.Priority = 64
+
 	case "RepairStripeConnect", "ReconcileStripeSubscriptions":
+		task.Priority = 64
+
+	// Search index writes and the batched rebuild wait in storage, where a restart cannot lose them
+	case service.TaskSearchIndexRebuild,
+		service.TaskSearchIndexRemove,
+		service.TaskSearchIndexStream,
+		service.TaskSearchIndexUser,
+		service.TaskSearchIndexUserStreams:
 		task.Priority = 64
 
 	// (256) Background Notifications
@@ -100,6 +116,10 @@ func PreProcessor(task *queue.Task) error {
 
 	// A one-time repair that sends nothing, so it waits behind everything a person is waiting for
 	case service.StreamFillFingerprintsTaskName:
+		task.Priority = 256
+
+	// Another one-time repair, which finds nothing to do once it has run
+	case service.EncryptionKeyUpgradeTaskName:
 		task.Priority = 256
 
 	case "Outbox:SendToAllRecipients":
@@ -149,6 +169,11 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 512
 
 	case "ReceiveActivityPub-Delete":
+		task.Priority = 512
+
+	// A relay sends every post it carries, and nobody is waiting on any one of them, so they
+	// run behind deliveries.  The priority also keeps each one in the database.
+	case service.TaskReceiveSharedInbox:
 		task.Priority = 512
 
 	// 1024: Daily/Hourly Tasks that can happen whenever it's convenient

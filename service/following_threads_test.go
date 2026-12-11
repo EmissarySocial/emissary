@@ -348,3 +348,48 @@ func TestPrimaryPost_MentionTagNotDropped(t *testing.T) {
 	require.Nil(t, err)
 	require.False(t, dropped)
 }
+
+// TestQuoteURLs_QuoteLinkInAnyPosition confirms that a quote Link is found wherever it sits in the
+// tag list, not only as the first tag.
+func TestQuoteURLs_QuoteLinkInAnyPosition(t *testing.T) {
+
+	document := streams.NewDocument(map[string]any{
+		vocab.PropertyID: "https://good.example/1",
+		vocab.PropertyTag: []any{
+			map[string]any{vocab.PropertyType: vocab.LinkTypeHashtag, vocab.PropertyName: "#news"},
+			map[string]any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyHref: "https://good.example/@alice"},
+			map[string]any{
+				vocab.PropertyType: vocab.CoreTypeLink,
+				vocab.PropertyRel:  "https://misskey-hub.net/ns#_misskey_quote",
+				vocab.PropertyHref: "https://other.example/quoted",
+			},
+		},
+	})
+
+	require.Equal(t, []string{"https://other.example/quoted"}, quoteURLs(document))
+}
+
+// TestQuoteURLs_TagsLoadNothing confirms that reading a document's tags fetches nothing, whether a
+// tag names a "next" document or is itself a bare URL.
+func TestQuoteURLs_TagsLoadNothing(t *testing.T) {
+
+	client := &countingClient{}
+
+	document := streams.NewDocument(map[string]any{
+		vocab.PropertyID: "https://good.example/1",
+		vocab.PropertyTag: []any{
+			map[string]any{
+				vocab.PropertyType: vocab.CoreTypeLink,
+				vocab.PropertyRel:  "https://misskey-hub.net/ns#_misskey_quote",
+				vocab.PropertyHref: "https://other.example/quoted",
+				vocab.PropertyNext: "https://example.com/loop",
+			},
+			"https://example.com/tag-by-reference",
+		},
+	}, streams.WithClient(client))
+
+	result := quoteURLs(document)
+
+	require.Zero(t, client.loads, "a tag was fetched")
+	require.Equal(t, []string{"https://other.example/quoted"}, result)
+}

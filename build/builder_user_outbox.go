@@ -12,6 +12,7 @@ import (
 	"github.com/benpate/exp"
 	builder "github.com/benpate/exp-builder"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/slice"
@@ -82,7 +83,7 @@ func (w Outbox) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		err := derp.Wrap(status.Error, "build.Outbox.Render", "Generating HTML", w._request.URL.String())
+		err := derp.Wrap(status.Error, "build.Outbox.Render", "Generating HTML", redact.URL(w._request.URL))
 		derp.Report(err)
 		return "", err
 	}
@@ -192,6 +193,11 @@ func (w Outbox) Username() string {
 	return w._user.Username
 }
 
+// HasVerifiedEmail returns TRUE when the User has proved they own their current email address
+func (w Outbox) HasVerifiedEmail() bool {
+	return w._user.HasVerifiedEmail()
+}
+
 // RuleCount returns the number of Rules that the User has defined
 func (w Outbox) RuleCount() int {
 	return w._user.RuleCount
@@ -232,7 +238,7 @@ func (w Outbox) IsPublic() bool {
 // and overrides Common.IsIndexable so shared page templates can emit a
 // "noindex" robots directive when the owner has opted out.
 func (w Outbox) IsIndexable() bool {
-	return w._user.IsIndexable
+	return w._user.IsIndexable.Value()
 }
 
 // IsBridgeBluesky returns TRUE if this user is bridged to ATProtocol (Bluesky)

@@ -1,0 +1,64 @@
+<div class="page h-entry" data-navigation-id="{{.NavigationID}}" script="init send SelectNav(id:my @data-navigation-id)">
+
+	<link rel="stylesheet" href="/.templates/waitlist/stylesheet"/>
+
+	<article class="content margin-bottom">
+		{{- .Widgets "LEFT" -}}
+		<div class="content-main">
+			<div class="layout-{{.Data `width`}}">
+			{{- .Widgets "TOP" -}}
+
+			<!-- RULE: each field name is a from-form path in waitlist-entry's create action (see AGENTS.md). -->
+			<form hx-post="/{{.StreamID}}/join" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
+
+				{{- $prompt := .Data "promptContent" | string -}}
+				{{- if ne "" $prompt -}}
+					<div class="margin-bottom-lg">{{$prompt | markdown}}</div>
+				{{- end -}}
+
+				<div class="layout layout-vertical margin-bottom-lg">
+					<div class="layout-elements">
+
+						<div class="layout-element layout-vertical-element">
+							<label for="waitlist-name">Your Name</label>
+							<input type="text" id="waitlist-name" name="label" maxlength="128" required autocomplete="name">
+						</div>
+
+						<div class="layout-element layout-vertical-element">
+							<label for="waitlist-email">Email Address</label>
+							<input type="email" id="waitlist-email" name="data.email" maxlength="255" required autocomplete="email">
+						</div>
+
+						<div class="layout-element layout-vertical-element">
+							<label for="waitlist-fediverse">Fediverse Handle (optional)</label>
+							<input type="text" id="waitlist-fediverse" name="data.fediverse" maxlength="255" autocomplete="off" placeholder="@you@example.social">
+						</div>
+
+					</div>
+				</div>
+
+				<div>
+					<button class="htmx-request-show primary" disabled>
+						<span class="spin">{{icon "loading"}}</span> Sending
+					</button>
+
+					<button type="submit" class="primary htmx-request-hide" tabindex="0">{{.Data "buttonLabel"}}</button>
+
+					<span id="htmx-response-message" class="text-red"></span>
+				</div>
+
+			</form>
+
+			{{- .Widgets "BOTTOM" -}}
+			</div>
+		</div>
+		{{- .Widgets "RIGHT" -}}
+	</article>
+
+	{{- if .UserCan "edit" -}}
+		<div style="position:absolute; top:4px; right:8px;">
+			<a class="text-xs button" href="/{{.StreamID}}/edit">Edit &rarr;</a>
+		</div>
+	{{- end -}}
+
+</div>

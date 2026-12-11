@@ -4,7 +4,6 @@ import (
 	"io"
 	"text/template"
 
-	"github.com/EmissarySocial/emissary/model"
 	modelStep "github.com/EmissarySocial/emissary/model/step"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
@@ -67,17 +66,18 @@ func (step StepSendEmail) postBuiltIn(builder Builder) PipelineBehavior {
 		return Halt().WithError(derp.Internal(location, "Invalid Builder", "Builder must be Admin/User"))
 	}
 
-	// Choose the reset window that matches the email being sent
-	duration := model.PasswordResetDurationReset
+	// Send the invitation or the password reset, each of which mints its own code
+	userService := builder.factory().User()
+	send := userService.SendPasswordResetEmail
 
 	if step.Email == "welcome" {
-		duration = model.PasswordResetDurationWelcome
+		send = userService.SendInvitationEmail
 	}
 
 	// Report-and-continue: these run from admin/self flows where the reset code is still issued,
 	// so a bounced email is logged rather than failing the surrounding action.  This is the
 	// opposite of postTemplateEmail, where nothing else records that the message existed.
-	if err := builder.factory().User().SendPasswordResetEmail(builder.session(), userBuilder._user, duration); err != nil {
+	if err := send(builder.session(), userBuilder._user); err != nil {
 		derp.Report(derp.Wrap(err, location, "Sending email", step.Email, userBuilder._user.Username))
 	}
 

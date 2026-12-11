@@ -11,6 +11,7 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
+	"github.com/rs/zerolog/log"
 )
 
 // WithFactory wraps a consumer function, and uses the "hostname" argument to inject a Factory object into the function signature.
@@ -61,8 +62,6 @@ func WithFollowing(serverFactory ServerFactory, args mapof.Any, handler func(*se
 // WithImport wraps a consumer function, using the "streamId" argument to load a Import object from the database.
 func WithImport(serverFactory ServerFactory, args mapof.Any, handler func(*service.Factory, data.Session, *model.User, *model.Import, mapof.Any) queue.Result) queue.Result {
 
-	const location = "consumer.WithImport"
-
 	return WithUser(serverFactory, args, func(factory *service.Factory, session data.Session, user *model.User, args mapof.Any) queue.Result {
 
 		// Collect arguments
@@ -72,11 +71,25 @@ func WithImport(serverFactory ServerFactory, args mapof.Any, handler func(*servi
 
 		// Load the Import record
 		if err := importService.LoadByToken(session, user.UserID, importToken, &record); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load import", args))
+			return importLoadResult(err, importToken)
 		}
 
 		return handler(factory, session, user, &record, args)
 	})
+}
+
+// importLoadResult ends the task quietly when its Import is gone, and retries any other failure
+func importLoadResult(err error, importToken string) queue.Result {
+
+	const location = "consumer.importLoadResult"
+
+	// An undo or a cancel deleted the Import, so no retry can ever find it
+	if derp.IsNotFound(err) {
+		log.Debug().Str("location", location).Str("importId", importToken).Msg("Import no longer exists, so its task ends")
+		return queue.Success()
+	}
+
+	return queue.Error(derp.Wrap(err, location, "Cannot load import", importToken))
 }
 
 // WithSender wraps a consumer function, providing a hannibale Sender service to the handler

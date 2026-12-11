@@ -26,42 +26,44 @@ import (
 
 // User represents a person or machine account that can own pages and sections.
 type User struct {
-	UserID                 primitive.ObjectID         `json:"userId"               bson:"_id"`                      // Unique identifier for this user.
-	MapIDs                 mapof.String               `json:"mapIds"               bson:"mapIds"`                   // Map of IDs for this user on other web services.
-	GroupIDs               id.Slice                   `json:"groupIds"             bson:"groupIds"`                 // Slice of IDs for the groups that this user belongs to.
-	IconID                 primitive.ObjectID         `json:"iconId"               bson:"iconId"`                   // AttachmentID of this user's avatar/icon image.
-	ImageID                primitive.ObjectID         `json:"imageId"              bson:"imageId"`                  // AttachmentID of this user's banner image.
-	DisplayName            string                     `json:"displayName"          bson:"displayName"`              // Name to be displayed for this user
-	StatusMessage          string                     `json:"statusMessage"        bson:"statusMessage"`            // Status summary for this user
-	Location               string                     `json:"location"             bson:"location"`                 // Human-friendly description of this user's physical location.
-	ProfileURL             string                     `json:"profileUrl"           bson:"profileUrl"`               // Fully Qualified profile URL for this user (including domain name)
-	EmailAddress           string                     `json:"emailAddress"         bson:"emailAddress"`             // Email address for this user
-	Username               string                     `json:"username"             bson:"username"`                 // This is the primary public identifier for the user.
-	Password               string                     `json:"-"                    bson:"password"`                 // Hashed password. Only ever written via a PasswordHasher (see steranko.SetPassword); never contains plaintext.
-	Locale                 string                     `json:"locale"               bson:"locale"`                   // Language code for this user's preferred language.
-	SignupNote             string                     `json:"signupNote"           bson:"signupNote,omitempty"`     // Note that was included when this user signed up.
-	StateID                string                     `json:"stateId"              bson:"stateId"`                  // State ID for this user
-	InboxTemplate          string                     `json:"inboxTemplate"        bson:"inboxTemplate"`            // Template for the user's inbox
-	OutboxTemplate         string                     `json:"outboxTemplate"       bson:"outboxTemplate"`           // Template for the user's outbox
-	NoteTemplate           string                     `json:"noteTemplate"         bson:"noteTemplate"`             // Template for generically created notes
-	Hashtags               sliceof.String             `json:"hashtags"             bson:"hashtags"`                 // Slice of tags that can be used to categorize this user.
-	TagURL                 string                     `json:"tagUrl"               bson:"tagUrl"`                   // URL prefix for hashtag links, denormalized from the outbox Template ("%23" + tag is appended).
-	Links                  sliceof.Object[PersonLink] `json:"links"                bson:"links"`                    // Slice of links to profiles on other web services.
-	NotificationChannels   sliceof.String             `json:"notificationChannels" bson:"notificationChannels"`     // Slice of ENABLED notification channel keys (see model.NotificationChannel* constants). Empty = all notifications off.
-	NotificationEmailHours int                        `json:"notificationEmailHours" bson:"notificationEmailHours"` // Hours a notification may stay unread before it is emailed (see NotificationEmailHours). 0 = no email.
-	NotificationEmailDate  int64                      `json:"-"                    bson:"notificationEmailDate"`    // Unix epoch MILLISECONDS. No notification created at or before this moment can cause an email.
-	PasswordReset          PasswordReset              `json:"-"                    bson:"passwordReset"`            // Most recent password reset information.
-	Data                   mapof.String               `json:"data"                 bson:"data"`                     // Custom profile data that can be stored with this User.
-	ProfileFingerprint     string                     `json:"profileFingerprint"   bson:"profileFingerprint"`       // Hash of the last-saved actor document (GetJSONLD). User.Save compares it to detect profile changes that must federate as an ActivityPub Update.
-	MovedTo                string                     `json:"movedTo"              bson:"movedTo,omitempty"`        // If present, this user has been moved to a new URL, and cannot sign in to this profile anymore.
-	FollowerCount          int                        `json:"followerCount"        bson:"followerCount"`            // Number of followers for this user
-	FollowingCount         int                        `json:"followingCount"       bson:"followingCount"`           // Number of actors that this user is following
-	RuleCount              int                        `json:"ruleCount"            bson:"ruleCount"`                // Number of rules (blocks) that this user has implemented
-	IsOwner                bool                       `json:"isOwner"              bson:"isOwner"`                  // If TRUE, then this user is a website owner with FULL privileges.
-	IsPrimary              bool                       `json:"isPrimary"            bson:"isPrimary"`                // If TRUE, then this owner is the one person the domain vouches for (IndieAuth).
-	IsPublic               bool                       `json:"isPublic"             bson:"isPublic"`                 // If TRUE, then this user's profile is publicly visible
-	IsBridgeBluesky        delta.Bool                 `json:"isBridgeBluesky"      bson:"isBridgeBluesky"`          // If TRUE, then allow this user to be bridged to Bluesky
-	IsIndexable            bool                       `json:"isIndexable"          bson:"isIndexable"`              // If TRUE, then this user's profile can be indexed by search engines.
+	UserID                 primitive.ObjectID         `json:"userId"               bson:"_id"`                            // Unique identifier for this user.
+	MapIDs                 mapof.String               `json:"mapIds"               bson:"mapIds"`                         // Map of IDs for this user on other web services.
+	GroupIDs               id.Slice                   `json:"groupIds"             bson:"groupIds"`                       // Slice of IDs for the groups that this user belongs to.
+	IconID                 primitive.ObjectID         `json:"iconId"               bson:"iconId"`                         // AttachmentID of this user's avatar/icon image.
+	ImageID                primitive.ObjectID         `json:"imageId"              bson:"imageId"`                        // AttachmentID of this user's banner image.
+	DisplayName            string                     `json:"displayName"          bson:"displayName"`                    // Name to be displayed for this user
+	StatusMessage          string                     `json:"statusMessage"        bson:"statusMessage"`                  // Status summary for this user
+	Location               string                     `json:"location"             bson:"location"`                       // Human-friendly description of this user's physical location.
+	ProfileURL             string                     `json:"profileUrl"           bson:"profileUrl"`                     // Fully Qualified profile URL for this user (including domain name)
+	EmailAddress           string                     `json:"emailAddress"         bson:"emailAddress"`                   // Email address for this user
+	VerifiedEmailAddress   string                     `json:"-"                    bson:"verifiedEmailAddress,omitempty"` // The normalized address this User proved through a mailed link. Written only by MarkEmailVerified, never by a form (BUG-006025)
+	Username               string                     `json:"username"             bson:"username"`                       // This is the primary public identifier for the user.
+	Password               string                     `json:"-"                    bson:"password"`                       // Hashed password. Only ever written via a PasswordHasher (see steranko.SetPassword); never contains plaintext.
+	Locale                 string                     `json:"locale"               bson:"locale"`                         // Language code for this user's preferred language.
+	SignupNote             string                     `json:"signupNote"           bson:"signupNote,omitempty"`           // Note that was included when this user signed up.
+	StateID                string                     `json:"stateId"              bson:"stateId"`                        // State ID for this user
+	InboxTemplate          string                     `json:"inboxTemplate"        bson:"inboxTemplate"`                  // Template for the user's inbox
+	OutboxTemplate         string                     `json:"outboxTemplate"       bson:"outboxTemplate"`                 // Template for the user's outbox
+	NoteTemplate           string                     `json:"noteTemplate"         bson:"noteTemplate"`                   // Deprecated: the outbox Template's OutboxMap picks the Template for new notes
+	Hashtags               sliceof.String             `json:"hashtags"             bson:"hashtags"`                       // Slice of tags that can be used to categorize this user.
+	TagURL                 string                     `json:"tagUrl"               bson:"tagUrl"`                         // URL prefix for hashtag links, denormalized from the outbox Template ("%23" + tag is appended).
+	Links                  sliceof.Object[PersonLink] `json:"links"                bson:"links"`                          // Slice of links to profiles on other web services.
+	NotificationChannels   sliceof.String             `json:"notificationChannels" bson:"notificationChannels"`           // Slice of ENABLED notification channel keys (see model.NotificationChannel* constants). Empty = all notifications off.
+	NotificationEmailHours int                        `json:"notificationEmailHours" bson:"notificationEmailHours"`       // Hours a notification may stay unread before it is emailed (see NotificationEmailHours). 0 = no email.
+	NotificationEmailDate  int64                      `json:"-"                    bson:"notificationEmailDate"`          // Unix epoch MILLISECONDS. No notification created at or before this moment can cause an email.
+	PasswordReset          PasswordReset              `json:"-"                    bson:"passwordReset"`                  // Most recent password reset information.
+	LockoutNoticeDate      int64                      `json:"-"                    bson:"signinLockoutNoticeDate"`        // Unix epoch MILLISECONDS when the owner was last emailed about a signin lockout. Written only by queries.ClaimSigninLockoutNotice.
+	Data                   mapof.String               `json:"data"                 bson:"data"`                           // Custom profile data that can be stored with this User.
+	ProfileFingerprint     string                     `json:"profileFingerprint"   bson:"profileFingerprint"`             // Hash of the last-saved actor document (GetJSONLD). User.Save compares it to detect profile changes that must federate as an ActivityPub Update.
+	MovedTo                string                     `json:"movedTo"              bson:"movedTo,omitempty"`              // If present, this user has been moved to a new URL, and cannot sign in to this profile anymore.
+	FollowerCount          int                        `json:"followerCount"        bson:"followerCount"`                  // Number of followers for this user
+	FollowingCount         int                        `json:"followingCount"       bson:"followingCount"`                 // Number of actors that this user is following
+	RuleCount              int                        `json:"ruleCount"            bson:"ruleCount"`                      // Number of rules (blocks) that this user has implemented
+	IsOwner                bool                       `json:"isOwner"              bson:"isOwner"`                        // If TRUE, then this user is a website owner with FULL privileges.
+	IsPrimary              bool                       `json:"isPrimary"            bson:"isPrimary"`                      // If TRUE, then this owner is the one person the domain vouches for (IndieAuth).
+	IsPublic               bool                       `json:"isPublic"             bson:"isPublic"`                       // If TRUE, then this user's profile is publicly visible
+	IsBridgeBluesky        delta.Bool                 `json:"isBridgeBluesky"      bson:"isBridgeBluesky"`                // If TRUE, then allow this user to be bridged to Bluesky
+	IsIndexable            delta.Bool                 `json:"isIndexable"          bson:"isIndexable"`                    // If TRUE, then this user's profile can be indexed by search engines.  Always FALSE while IsPublic is FALSE.
 
 	journal.Journal `json:"-" bson:",inline"`
 }
@@ -176,6 +178,22 @@ func (user User) IndieAuthMe() string {
 	return user.ProfileURL
 }
 
+// IsSearchable returns TRUE if this User, and the Streams they author, may appear in the search index
+func (user User) IsSearchable() bool {
+
+	// RULE: A deleted User is never searchable
+	if user.IsDeleted() {
+		return false
+	}
+
+	// RULE: A hidden profile is never searchable, whatever its IsIndexable says
+	if !user.IsPublic {
+		return false
+	}
+
+	return user.IsIndexable.Value()
+}
+
 // RepresentsDomain returns TRUE if this User is the domain's primary user: an owner,
 // flagged primary, whose record is not deleted
 func (user User) RepresentsDomain() bool {
@@ -231,6 +249,33 @@ func (user *User) RemoveGroup(groupID primitive.ObjectID) {
 			return
 		}
 	}
+}
+
+/******************************************
+ * Verified Email Address
+ ******************************************/
+
+// HasVerifiedEmail returns TRUE when this User has proved, through a mailed link, that they own their current EmailAddress
+func (user User) HasVerifiedEmail() bool {
+	return user.HasEmailAddress(user.VerifiedEmailAddress)
+}
+
+// HasEmailAddress returns TRUE when the provided address is this User's EmailAddress, ignoring case and whitespace
+func (user User) HasEmailAddress(emailAddress string) bool {
+
+	normalized := NormalizeEmailAddress(emailAddress)
+
+	if normalized == "" {
+		return false
+	}
+
+	return normalized == NormalizeEmailAddress(user.EmailAddress)
+}
+
+// MarkEmailVerified records that this User has proved they own their current EmailAddress.
+// Call it only after a link mailed to that address has been followed.
+func (user *User) MarkEmailVerified() {
+	user.VerifiedEmailAddress = NormalizeEmailAddress(user.EmailAddress)
 }
 
 /******************************************
@@ -390,7 +435,7 @@ func (user User) GetJSONLD() mapof.Any {
 		vocab.PropertyName:              user.DisplayName,
 		vocab.PropertyPreferredUsername: user.Username,
 		vocab.PropertyTootDiscoverable:  true,
-		vocab.PropertyTootIndexable:     user.IsIndexable,
+		vocab.PropertyTootIndexable:     user.IsIndexable.Value(),
 		vocab.PropertyInbox:             user.ActivityPubInboxURL(),
 		vocab.PropertyOutbox:            user.ActivityPubOutboxURL(),
 		vocab.PropertyFollowing:         user.ActivityPubFollowingURL(),

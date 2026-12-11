@@ -146,7 +146,7 @@ func (service SendLocator) userActor(userID primitive.ObjectID) (sender.Actor, e
 	// Load the User's Encryption Key
 	encryptionKey := model.NewEncryptionKey()
 
-	if err := service.encryptionKeyService.LoadByParentID(service.session, model.EncryptionKeyTypeUser, user.UserID, &encryptionKey); err != nil {
+	if err := service.encryptionKeyService.LoadByParentID(service.session, model.EncryptionKeyTypeUser, user.UserID, model.EncryptionKeyAlgorithmRSA, &encryptionKey); err != nil {
 		return nil, derp.Wrap(err, location, "Loading encryption key", "userID", user.UserID.Hex())
 	}
 

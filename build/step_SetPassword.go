@@ -17,7 +17,7 @@ func (step StepSetPassword) Get(builder Builder, buffer io.Writer) PipelineBehav
 	return nil
 }
 
-// Post updates the stream with approved data from the request body.
+// Post sets a new password on the User this page holds, and saves it.
 func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior {
 
 	const location = "build.StepSetPassword.Post"
@@ -46,7 +46,7 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 		}
 	}
 
-	// RULE: Users must be signed in, and can only change their own passwords.
+	// RULE: Users must be signed in to change a password
 	factory := builder.factory()
 	steranko := factory.Steranko(builder.session())
 	authorization := builder.authorization()
@@ -64,12 +64,21 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 		return Halt().WithError(err)
 	}
 
-	// Load the User from the database
-	userService := factory.User()
-	user := model.NewUser()
+	// RULE: The step changes the User this page holds, so the page must hold one
+	user, isUser := builder.object().(*model.User)
 
-	if err := userService.LoadByID(builder.session(), authorization.UserID, &user); err != nil {
-		err := WrapInlineError(response, derp.Wrap(err, location, "Loading user"))
+	if !isUser {
+		return Halt().WithError(derp.Internal(location, "set-password requires a page that holds a User", builder.objectType()))
+	}
+
+	// RULE: A typed nil User would panic on the next read
+	if user == nil {
+		return Halt().WithError(derp.Internal(location, "set-password requires a page that holds a User"))
+	}
+
+	// RULE: Users can only change their own passwords, even a domain owner
+	if user.UserID != authorization.UserID {
+		err := WrapInlineError(response, derp.Forbidden(location, "You can only change your own password", user.UserID, authorization.UserID))
 		return Halt().WithError(err)
 	}
 
@@ -92,13 +101,13 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	}
 
 	// Update the User's password using the server-wide hashing policy
-	if err := steranko.SetPassword(&user, newPassword); err != nil {
+	if err := steranko.SetPassword(user, newPassword); err != nil {
 		err := WrapInlineError(response, derp.Wrap(err, location, "Setting password"))
 		return Halt().WithError(err)
 	}
 
-	// Save the User back to the database
-	if err := userService.Save(builder.session(), &user, "Password changed"); err != nil {
+	// Save the page's own User, so a later save step writes the new password too (BUG-006126)
+	if err := builder.service().ObjectSave(builder.session(), user, "Password changed"); err != nil {
 		err := WrapInlineError(response, derp.Wrap(err, location, "Saving user"))
 		return Halt().WithError(err)
 	}

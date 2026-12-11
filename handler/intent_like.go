@@ -32,7 +32,7 @@ func GetIntent_Like(ctx *steranko.Context, factory *service.Factory, session dat
 	object, err := client.Load(transaction.Object)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Loading object", ctx.Request().URL.String(), ctx.Request().URL, transaction)
+		return derp.Wrap(err, location, "Loading object", transaction)
 	}
 
 	// Ask the User to confirm

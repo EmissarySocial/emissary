@@ -10,6 +10,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
+	"github.com/benpate/delta"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/form"
@@ -129,9 +130,19 @@ func (service *MerchantAccount) Save(session data.Session, merchantAccount *mode
 		return derp.Wrap(err, location, "Encrypting vault values")
 	}
 
+	// RULE: A record with no state predates onboarding states, or has no onboarding, so it is finished (see model/AGENTS.md)
+	if merchantAccount.StateID.Value() == "" {
+		merchantAccount.StateID.Set(model.MerchantAccountStateReady)
+	}
+
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(merchantAccount); err != nil {
+	if err := service.Schema().Validate(merchantAccount); err != nil {
 		return derp.Wrap(err, location, "Validating MerchantAccount")
+	}
+
+	// RULE: Only the moves of state that onboarding makes are allowed
+	if err := checkMerchantAccountTransition(merchantAccount); err != nil {
+		return derp.Wrap(err, location, "Checking the MerchantAccount's change of state", merchantAccount.MerchantAccountID)
 	}
 
 	// Refresh OAuth connections (if necessary)
@@ -144,7 +155,31 @@ func (service *MerchantAccount) Save(session data.Session, merchantAccount *mode
 		return derp.Wrap(err, location, "Saving MerchantAccount", merchantAccount.MerchantAccountID, note)
 	}
 
+	// The stored state is the new baseline, so a second save of this copy is not read as the same move
+	merchantAccount.StateID.Reset()
+
 	return nil
+}
+
+// checkMerchantAccountTransition refuses any change of state that onboarding does not make
+func checkMerchantAccountTransition(merchantAccount *model.MerchantAccount) error {
+
+	const location = "service.checkMerchantAccountTransition"
+
+	if merchantAccount.StateID.NotChanged() {
+		return nil
+	}
+
+	switch merchantAccount.StateID.Transition() {
+
+	// A new account starts onboarding, an imported one arrives finished, and onboarding finishes
+	case delta.NewTransition("", model.MerchantAccountStatePending),
+		delta.NewTransition("", model.MerchantAccountStateReady),
+		delta.NewTransition(model.MerchantAccountStatePending, model.MerchantAccountStateReady):
+		return nil
+	}
+
+	return derp.BadRequest(location, "MerchantAccount cannot move between these states", merchantAccount.StateID.Original(), merchantAccount.StateID.Value())
 }
 
 // Delete removes an MerchantAccount from the database (virtual delete)
@@ -270,6 +305,28 @@ func (service *MerchantAccount) QueryByUser(session data.Session, userID primiti
 	criteria := exp.Equal("userId", userID)
 
 	// Load the Merchant Accounts for this User
+	result, err := service.Query(session, criteria, options...)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Loading merchant accounts")
+	}
+
+	return result, nil
+}
+
+// QueryConnectedByUser returns every MerchantAccount that belongs to the provided User and is not still
+// in onboarding.  A record saved before states existed has no state, and counts as connected.
+func (service *MerchantAccount) QueryConnectedByUser(session data.Session, userID primitive.ObjectID, options ...option.Option) (sliceof.Object[model.MerchantAccount], error) {
+
+	const location = "service.MerchantAccount.QueryConnectedByUser"
+
+	// RULE: Require a valid UserID
+	if userID.IsZero() {
+		return nil, derp.Validation("UserID cannot be zero")
+	}
+
+	criteria := exp.Equal("userId", userID).AndNotEqual("stateId", model.MerchantAccountStatePending)
+
 	result, err := service.Query(session, criteria, options...)
 
 	if err != nil {
@@ -433,40 +490,29 @@ func (service *MerchantAccount) GetCheckoutURL(merchantAccount *model.MerchantAc
 	return "", derp.BadRequest("service.MerchantAccount.GetCheckoutURL", "Invalid MerchantAccount Type", merchantAccount.Type)
 }
 
-// ParseCheckoutResponse converts a payment provider's checkout callback into the Privilege it granted
-func (service *MerchantAccount) ParseCheckoutResponse(session data.Session, merchantAccount *model.MerchantAccount, product *model.Product, transactionID string, queryParams url.Values) (model.Privilege, error) {
+// ParseCheckoutResponse verifies a payment provider's checkout callback, and grants the Privilege
+// that it paid for once the payment has cleared
+func (service *MerchantAccount) ParseCheckoutResponse(session data.Session, merchantAccount *model.MerchantAccount, product *model.Product, transactionID string, queryParams url.Values) (CheckoutResult, error) {
 
 	const location = "service.MerchantAccount.ParseCheckoutResponse"
 
-	var getter func(data.Session, *model.MerchantAccount, *model.Product, string, url.Values) (model.Privilege, error)
-
-	// Find the appropriate getter function for this MerchantAccount type
 	switch merchantAccount.Type {
 
 	// case model.ConnectionProviderStripe:
-	//	getter = service.stripe_getPrivilegeFromCheckoutResponse
+	//	return service.stripe_parseCheckoutResponse(session, merchantAccount, product, transactionID, queryParams)
 
 	case model.ConnectionProviderStripeConnect:
-		getter = service.stripe_getPrivilegeFromCheckoutResponse
 
-	default:
-		return model.Privilege{}, derp.BadRequest(location, "Invalid MerchantAccount Type", merchantAccount.Type)
+		result, err := service.stripe_parseCheckoutResponse(session, merchantAccount, product, transactionID, queryParams)
+
+		if err != nil {
+			return CheckoutResult{}, derp.Wrap(err, location, "Processing checkout response")
+		}
+
+		return result, nil
 	}
 
-	// Retrieve the Privilege record from the checkout response
-	privilege, err := getter(session, merchantAccount, product, transactionID, queryParams)
-
-	if err != nil {
-		return model.Privilege{}, derp.Wrap(err, location, "Processing checkout response")
-	}
-
-	// Save the (new?) Privilege record to the database
-	if err := service.privilegeService.Save(session, &privilege, "Created from Checkout"); err != nil {
-		return model.Privilege{}, derp.Wrap(err, location, "Syncing privilege records")
-	}
-
-	// Success!
-	return privilege, nil
+	return CheckoutResult{}, derp.BadRequest(location, "Invalid MerchantAccount Type", merchantAccount.Type)
 }
 
 // Connect refreshes this MerchantAccount's API credentials, if they are close to expiring
@@ -500,8 +546,8 @@ func (service *MerchantAccount) RemoteProductsByUser(session data.Session, userI
 		return nil, nil, derp.Validation("UserID cannot be zero")
 	}
 
-	// Get all MerchantAccounts for this User
-	merchantAccounts, err := service.QueryByUser(session, userID)
+	// Get every MerchantAccount for this User that has finished onboarding
+	merchantAccounts, err := service.QueryConnectedByUser(session, userID)
 
 	if err != nil {
 		return nil, nil, derp.Wrap(err, location, "Loading merchant accounts")

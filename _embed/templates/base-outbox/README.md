@@ -1,6 +1,6 @@
 # Base Outbox
 
-Shared base template (category: Base, model: Outbox, no `templateRole`) that supplies what every outbox shares: the Profile tabs of the settings area, and the Follow modal with the email pages it leads to. Every outbox template lists `base-outbox` in its `extends`, so each outbox decides what its users see under Settings → Profile and when a visitor follows them. Embedded consumers are `user-outbox`, and the external Atlas, Bandwagon, and Qwerty outboxes extend it too. It declares the `Outbox` model so that its forms validate against the User schema, and it has no `templateRole`, so no user can choose it as a profile template.
+Shared base template (category: Base, model: Outbox, no `templateRole`) that supplies what every outbox shares: the Profile tabs of the settings area, the Follow modal with the email pages it leads to, and the profile's feed. Every outbox template lists `base-outbox` in its `extends`, so each outbox decides what its users see under Settings → Profile and when a visitor follows them. Embedded consumers are `user-outbox`, and the external Atlas, Bandwagon, and Qwerty outboxes extend it too. It declares the `Outbox` model so that its forms validate against the User schema, and it has no `templateRole`, so no user can choose it as a profile template.
 
 ## How the tabs load
 
@@ -15,13 +15,15 @@ Each tab is a pair of actions:
 
 The stock tabs are General ([settings-general.html](settings-general.html)), Images ([settings-images.html](settings-images.html)), and Links ([settings-links.html](settings-links.html)). `settings-icon-delete` and `settings-image-delete` remove the avatar and banner from the Images form. The General and Images forms, and both deletes, end with `search-index`, so a profile edit reaches search.
 
+The General form shows the email address read-only, with a Change link that opens the `settings-email` modal. The address changes only there, because changing it needs the User's password: the modal's form carries a `confirm_password` field, `require-password` with `method: "post"` checks it before `save` runs, and `refresh-page` then redraws the General form, which listens for `refreshPage`. The field is a `readOnly` element in a `layout-horizontal` row, with the Change link beside it in an `html` element of its own, because the layout marks a field's description `aria-hidden`. The `verified:{{.HasVerifiedEmail}}` option drives the status: the General form shows only a "Not verified" line, which offers the verify-email page at `/signin/verify-email`, and the modal shows the status either way. A `readOnly` element is never written, so an `emailAddress` posted to the General form changes nothing. A User's session binds to a guest Identity, and so to the purchases and memberships on that address, only once the address is verified (BUG-006025). An outbox that overrides `settings-general-form` keeps its own email field until it adopts this split.
+
 ## Customizing the tabs in an outbox
 
 Inheritance works by name, so an outbox overrides exactly what it defines:
 
 - **One form:** define `settings-<tab>-form`. The stock tab bar and card stay.
 - **One tab:** define the page action `settings-<tab>` and its HTML file.
-- **The tab bar:** add a `settings-tabs.html` file. Every inherited tab then draws it. It renders against the Outbox builder, so `.IsAction` marks the selected tab and `.IsDesktop` picks a layout. Under `settings-general`, read `?tab=` instead, the way the stock tab bar does, because that action can draw any tab.
+- **The tab bar:** add a `settings-tabs.html` file. Every inherited tab then draws it. It renders against the Outbox builder, so `.IsAction` marks the selected tab. The back arrow to `/@me/settings/mobile` carries `mobile-show`, and the layout switches by width, not User-Agent. Under `settings-general`, read `?tab=` instead, the way the stock tab bar does, because that action can draw any tab.
 - **A new tab:** add a `settings-<tab>` page, a `settings-<tab>-form` action, and a link to it in your own `settings-tabs.html`. To open it from `?tab=`, override `settings-general` with a `switch` that repeats the stock cases and adds yours, as Qwerty does for Collections.
 
 A tab link is an `hx-get` to `/@me/settings-<tab>` with `hx-target="#profile-settings"` and `hx-push-url="false"`, never a boosted link, and it sets no `hx-swap`, so it keeps the page's view transition. Each tab renders inside the settings page, so it uses the settings page's markup (`#menu-bar`, then a `card` with `transition-main-card`) rather than the outbox theme's.
@@ -45,6 +47,10 @@ Three email pages are reached from URLs that Go builds, never from a link in the
 | `follow-email-sent` | The redirect after `/.follower/new` saves the follower ([handler/follow_email.go](../../../handler/follow_email.go)) |
 | `follower-confirm` | The link in the confirmation email ([email-follower-confirmation/body.html](../email-follower-confirmation/body.html)) |
 | `follower-unsubscribe` | The unsubscribe link and `List-Unsubscribe` header of every email a follower receives (`Follower.UnsubscribeLink` in [model/follower.go](../../../model/follower.go)) |
+
+## The feed
+
+`feed` serves the profile as RSS, Atom, or JSON Feed through `view-feed`, chosen by `?format=`. WebFinger links to it for every User (`User.JSONFeedURL` in [model/user.go](../../../model/user.go)), and every outbox's page head links to it, so it lives here rather than in one outbox (BUG-005903). A profile's feed matches its ActivityPub outbox: every post the User sent to followers that anyone may view, at any depth, the same for every visitor (`Stream.QueryPublicOutbox` in [service/stream_feed.go](../../../service/stream_feed.go)).
 
 [follow-button.html](follow-button.html) is a Follow button for an outbox to draw with `{{template "follow-button" .}}`. It holds two copies that look the same. One opens the modal. The other follows in one click as the visitor's saved account, with a "⁂" button beside it that opens `base-intent`'s account manager. CamperJS shows the one-click copy only when the default account can follow (`camper-show-if-ready`), and the server sends it hidden, so the modal's copy works without CamperJS. Qwertylicious's profile card draws it, and the default sidebar does not yet.
 

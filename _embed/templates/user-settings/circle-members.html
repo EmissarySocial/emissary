@@ -1,4 +1,3 @@
-{{- $isDesktop := .IsDesktop -}}
 {{- $circle := .Object -}}
 {{- $members := .CircleMembers.Slice -}}
 {{- $icon := concat $circle.Icon "-fill" -}}
@@ -6,19 +5,15 @@
 <div class="app" script="init send SelectNav(id:'settings')">
 	<title> {{.Name}} | Circles</title>
 
-	{{- if $isDesktop -}}
-		<div id="app-sidebar" class="flex-column flex-justify-between expanded">
-			{{- template "menu" "social" -}}
-		</div>
-	{{- end -}}
+	<div id="app-sidebar" class="flex-column flex-justify-between expanded mobile-hide">
+		{{- template "menu" "social" -}}
+	</div>
 
 	<div class="app-content padding">
 
 		<div id="menu-bar">
 			<div class="left">
-				{{ if not $isDesktop }}
-					<a class="turboclick" href="/@me/settings/mobile" hx-boost="true">{{icon "back"}}</a>
-				{{ end }}
+				<a class="turboclick mobile-show" href="/@me/settings/mobile" hx-boost="true" aria-label="Settings Menu">{{icon "back"}}</a>
 				<a class="turboclick" href="/@me/settings/following" hx-boost="true">Following</a>
 				<a class="turboclick" href="/@me/settings/followers" hx-boost="true">Followers</a>
 				<a href="/@me/settings/circles" class="selected turboclick" hx-boost="true">Circles</a>
@@ -28,7 +23,7 @@
 			<div class="right">
 				<a href="https://emissary.dev/circles" target="_blank" rel="noopener noreferrer" class="link">
 					{{icon "help"}}
-					{{ if $isDesktop }} Help {{ end }}
+					<span class="mobile-hide">Help</span>
 				</a>
 			</div>
 		</div>

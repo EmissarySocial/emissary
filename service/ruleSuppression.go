@@ -124,6 +124,23 @@ func (service *RuleSuppression) IsSuppressed(session data.Session, userID primit
 	return true, nil
 }
 
+// DeleteByUserID hard-deletes every suppression that the provided User owns
+func (service *RuleSuppression) DeleteByUserID(session data.Session, userID primitive.ObjectID) error {
+
+	const location = "service.RuleSuppression.DeleteByUserID"
+
+	// RULE: The zero UserID is the domain tier, which no User's deletion may reach
+	if userID.IsZero() {
+		return derp.Internal(location, "UserID must not be zero")
+	}
+
+	if err := service.collection(session).HardDelete(exp.Equal("userId", userID)); err != nil {
+		return derp.Wrap(err, location, "Deleting RuleSuppressions", userID)
+	}
+
+	return nil
+}
+
 // DeleteByFollowingID hard-deletes every suppression tied to the provided subscription. Called
 // when a provider subscription is removed outright -- with no subscription there is no backfill
 // to suppress, and a future re-subscribe starts from a clean slate.

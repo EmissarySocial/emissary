@@ -211,7 +211,7 @@ func reloadedStatus(factory *service.Factory, session data.Session, auth model.A
 // StreamService to the caller.
 func getStreamFromURL(serverFactory *server.Factory, streamURL string) (*service.Factory, *service.Stream, model.Stream, error) {
 
-	const location = "handler.getStreamFromURI"
+	const location = "handler.getStreamFromURL"
 
 	// Parse the URL to 1) validate it's legit, and 2) extract the domain name
 	parsedURL, err := url.Parse(streamURL)

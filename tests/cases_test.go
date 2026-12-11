@@ -413,7 +413,7 @@ func readFormCase(name string, current step.ReadForm) postCase {
 			}
 		}
 
-		_, err := current.Schema.Validate(*target)
+		err := current.Schema.Validate(*target)
 		return err
 	}
 
@@ -519,13 +519,7 @@ func editRegistrationCase(registration model.Registration) postCase {
 		Schema:    registration.Schema,
 		NewObject: newPointer(mapof.NewString),
 		Apply: func(object any, values url.Values) error {
-			return registration.Schema.SetURLValues(object, registrationInputs(values))
-		},
-		Orders: func(values url.Values) [][]string {
-			return [][]string{sortedKeys(registrationInputs(values))}
-		},
-		ApplyOrdered: func(object any, values url.Values, orders [][]string) error {
-			return setURLValuesInOrder(registration.Schema, object, registrationInputs(values), orders[0])
+			return editRegistration(registration.Schema, object, registrationInputs(values))
 		},
 	}
 }
@@ -540,20 +534,30 @@ func registrationInputs(values url.Values) url.Values {
 	return result
 }
 
-// setURLValuesInOrder reproduces rosetta's Schema.SetURLValues, visiting the keys in the
-// given order instead of Go's map order
-func setURLValuesInOrder(s schema.Schema, object any, values url.Values, order []string) error {
+// generatedRegistrationSecret stands in for the random secret the step generates, so goldens are stable
+const generatedRegistrationSecret = "(generated secret)"
 
-	const location = "schema.Schema.SetURLValues"
+// editRegistration sets the inputs, generates a missing secret, and validates the whole map,
+// as StepEditRegistration.Post does
+func editRegistration(s schema.Schema, object any, inputs url.Values) error {
 
-	for _, path := range order {
-		if err := s.Set(object, path, values[path]); err != nil {
-			return derp.Wrap(err, location, "Setting value", path)
-		}
+	const location = "tests.editRegistration"
+
+	data, ok := object.(*mapof.String)
+	if !ok {
+		return derp.Internal(location, "Registration data must be a *mapof.String")
 	}
 
-	if err := s.ValidateRequiredIf(object); err != nil {
-		return derp.Wrap(err, location, "Validating values")
+	if err := s.SetURLValues(data, inputs); err != nil {
+		return derp.Wrap(err, location, "Setting values")
+	}
+
+	if data.GetString("secret") == "" {
+		(*data)["secret"] = generatedRegistrationSecret
+	}
+
+	if err := s.Validate(*data); err != nil {
+		return derp.Wrap(err, location, "Validating registration data")
 	}
 
 	return nil

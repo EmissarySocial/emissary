@@ -66,6 +66,7 @@ func newTestMerchantAccount() model.MerchantAccount {
 	merchantAccount := model.NewMerchantAccount()
 	merchantAccount.UserID = primitive.NewObjectID()
 	merchantAccount.Type = model.ConnectionProviderStripeConnect
+	merchantAccount.StateID.Set(model.MerchantAccountStateReady)
 	merchantAccount.Name = "Test Account"
 	merchantAccount.APIKeyExpirationDate = time.Now().Add(24 * time.Hour).Unix()
 	merchantAccount.Vault.Encrypted["apiKey"] = "merchant-ciph3rtext"

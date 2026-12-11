@@ -80,6 +80,7 @@ func (service *Rule) UnblockActor(session data.Session, userID primitive.ObjectI
 //   - Rules saved through Rule.Save key on the CANONICAL actor URL (Save resolves the Trigger first).
 //   - Rules backfilled by the v027 migration key on the RAW Trigger the User typed -- that migration
 //     runs offline over the whole collection and cannot resolve handles over the network.
+//   - Rules saved while a profile URL would not resolve also key on the RAW Trigger (fallbackMatchKey).
 //
 // Probing only the raw address is the bug this exists to prevent: BlockActor stores a handle-derived
 // Trigger that Save canonicalizes, so a later UnblockActor keyed on the same handle found nothing and

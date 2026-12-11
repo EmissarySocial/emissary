@@ -25,7 +25,7 @@ func GetPublicKey(ctx *steranko.Context, factory *service.Factory, session data.
 	keyService := factory.EncryptionKey()
 	key := model.NewEncryptionKey()
 
-	if err := keyService.LoadByParentID(session, model.EncryptionKeyTypeUser, user.UserID, &key); err != nil {
+	if err := keyService.LoadByParentID(session, model.EncryptionKeyTypeUser, user.UserID, model.EncryptionKeyAlgorithmRSA, &key); err != nil {
 		return derp.Wrap(err, location, "Loading encryption key for user", user.UserID)
 	}
 

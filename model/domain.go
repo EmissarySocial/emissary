@@ -14,33 +14,35 @@ import (
 // Domain is the read-only record of an account or node on this server.  Only a WritableDomain
 // can be saved, so a writer loads one through service.Domain.Load.
 type Domain struct {
-	DomainID             primitive.ObjectID              `json:"domainId"             bson:"_id"`                  // This is the internal ID for the domain.  It should not be available via the web service.
-	IconID               primitive.ObjectID              `json:"iconId"               bson:"iconId"`               // ID of the logo to use for this domain (as an icon on other websites, etc)
-	ImageID              primitive.ObjectID              `json:"imageId"              bson:"imageId"`              // ID of theimage to use for this domain (on sign in pages, etc)
-	StateID              string                          `json:"stateId"              bson:"stateId"`              // Empty == LIVE
-	StartupTasks         sliceof.String                  `json:"startupTasks"         bson:"startupTasks"`         // Completed Tasks
-	Hostname             string                          `json:"hostname"             bson:"hostname"`             // Hostname of this domain (e.g. "example.com")
-	Label                string                          `json:"label"                bson:"label"`                // Human-friendly name displayed at the top of this domain
-	Description          string                          `json:"description"          bson:"description"`          // Human-friendly description of this domain
-	ThemeID              string                          `json:"themeId"              bson:"themeId"`              // ID of the theme to use for this domain
-	RegistrationID       string                          `json:"registrationId"       bson:"registrationId"`       // ID of the signup template to use for this domain
-	InboxID              string                          `json:"inboxId"              bson:"inboxId"`              // ID of the default inbox template to use for this domain
-	OutboxID             string                          `json:"outboxId"             bson:"outboxId"`             // ID of the default outbox template to use for this domain
-	Forward              string                          `json:"forward"              bson:"forward"`              // If present, then all requests for this domain should be forwarded to the designated new domain.
-	ThemeData            mapof.Any                       `json:"themeData"            bson:"themeData"`            // Custom data for the Theme, defined by the Theme's own schema/form. PUBLIC: rendered into pages.
-	RegistrationData     mapof.String                    `json:"registrationData"     bson:"registrationData"`     // Custom data for signup template stored in this domain
-	ColorMode            string                          `json:"colorMode"            bson:"colorMode"`            // Color mode for this domain (e.g. "LIGHT", "DARK", or "AUTO")
-	MLSMode              string                          `json:"mlsMode"              bson:"mlsMode"`              // MLS mode for this domain (e.g. "ALL", "GROUPS", or "NONE")
-	MLSGroupIDs          sliceof.String                  `json:"mlsGroupIds"          bson:"mlsGroupIds"`          // List of GroupIDs that are allowed to use MLS features (only used if MLSMode is "GROUPS")
-	DefaultAnonymous     string                          `json:"defaultAnonymous"     bson:"defaultAnonymous"`     // Default page for anonymous users (defaults to "/home")
-	DefaultAuthenticated string                          `json:"defaultAuthenticated" bson:"defaultAuthenticated"` // Default page for authenticated users (defaults to "/@me")
-	DefaultOwner         string                          `json:"defaultOwner"         bson:"defaultOwner"`         // Default page for owners (defaults to "/admin")
-	Data                 mapof.String                    `json:"-"                    bson:"data"`                 // Operational settings for this domain (VAPID keys, feature flags). SECRET: never render into a page.
-	DatabaseVersion      uint                            `json:"databaseVersion"      bson:"databaseVersion"`      // Version of the database schema
-	PrimaryUserID        primitive.ObjectID              `json:"primaryUserId"        bson:"primaryUserId"`        // The User who represents this domain, or zero. Kept by service.User, and never set by a form.
-	Syndication          sliceof.Object[form.LookupCode] `json:"syndication"          bson:"syndication"`          // List of external services that this domain can syndicate to
-	Connections          mapof.Matchable[Connection]     `json:"connections"          bson:"connections"`          // Map of external connections for this domain
-	PrivateKey           string                          `json:"-"                    bson:"privateKey"`           // Private key for this domain
+	DomainID             primitive.ObjectID              `json:"domainId"             bson:"_id"`                    // This is the internal ID for the domain.  It should not be available via the web service.
+	IconID               primitive.ObjectID              `json:"iconId"               bson:"iconId"`                 // ID of the logo to use for this domain (as an icon on other websites, etc)
+	ImageID              primitive.ObjectID              `json:"imageId"              bson:"imageId"`                // ID of theimage to use for this domain (on sign in pages, etc)
+	StateID              string                          `json:"stateId"              bson:"stateId"`                // Empty == LIVE
+	StartupTasks         sliceof.String                  `json:"startupTasks"         bson:"startupTasks"`           // Completed Tasks
+	Hostname             string                          `json:"hostname"             bson:"hostname"`               // Hostname of this domain (e.g. "example.com")
+	Label                string                          `json:"label"                bson:"label"`                  // Human-friendly name displayed at the top of this domain
+	Description          string                          `json:"description"          bson:"description"`            // Human-friendly description of this domain
+	ThemeID              string                          `json:"themeId"              bson:"themeId"`                // ID of the theme to use for this domain
+	RegistrationID       string                          `json:"registrationId"       bson:"registrationId"`         // ID of the signup template to use for this domain
+	InboxID              string                          `json:"inboxId"              bson:"inboxId"`                // ID of the default inbox template to use for this domain
+	OutboxID             string                          `json:"outboxId"             bson:"outboxId"`               // ID of the default outbox template to use for this domain
+	Forward              string                          `json:"forward"              bson:"forward"`                // If present, then all requests for this domain should be forwarded to the designated new domain.
+	ThemeData            mapof.Any                       `json:"themeData"            bson:"themeData"`              // Custom data for the Theme, defined by the Theme's own schema/form. PUBLIC: rendered into pages.
+	RegistrationData     mapof.String                    `json:"registrationData"     bson:"registrationData"`       // Custom data for signup template stored in this domain
+	ColorMode            string                          `json:"colorMode"            bson:"colorMode"`              // Color mode for this domain (e.g. "LIGHT", "DARK", or "AUTO")
+	MLSMode              string                          `json:"mlsMode"              bson:"mlsMode"`                // MLS mode for this domain (e.g. "ALL", "GROUPS", or "NONE")
+	MLSGroupIDs          sliceof.String                  `json:"mlsGroupIds"          bson:"mlsGroupIds"`            // List of GroupIDs that are allowed to use MLS features (only used if MLSMode is "GROUPS")
+	DefaultAnonymous     string                          `json:"defaultAnonymous"     bson:"defaultAnonymous"`       // Default page for anonymous users (defaults to "/home")
+	DefaultAuthenticated string                          `json:"defaultAuthenticated" bson:"defaultAuthenticated"`   // Default page for authenticated users (defaults to "/@me")
+	DefaultOwner         string                          `json:"defaultOwner"         bson:"defaultOwner"`           // Default page for owners (defaults to "/admin")
+	Data                 mapof.String                    `json:"-"                    bson:"data"`                   // Operational settings for this domain (VAPID keys, feature flags). SECRET: never render into a page.
+	DatabaseVersion      uint                            `json:"databaseVersion"      bson:"databaseVersion"`        // Version of the database schema
+	PrimaryUserID        primitive.ObjectID              `json:"primaryUserId"        bson:"primaryUserId"`          // The User who represents this domain, or zero. Kept by service.User, and never set by a form.
+	Syndication          sliceof.Object[form.LookupCode] `json:"syndication"          bson:"syndication"`            // List of external services that this domain can syndicate to
+	Connections          mapof.Matchable[Connection]     `json:"connections"          bson:"connections"`            // Map of external connections for this domain
+	PrivateKey           string                          `json:"-"                    bson:"privateKey"`             // Private key for this domain
+	SearchIndex          *DomainSearchIndex              `json:"searchIndex,omitempty" bson:"searchIndex,omitempty"` // Progress of the latest search index rebuild.  Written only by service.SearchResult, never by a form.
+	host                 string                          // Protocol, hostname, and port, set by service.Domain. Never stored.
 }
 
 // NewDomain returns a fully initialized Domain record, with every map and slice allocated
@@ -50,6 +52,7 @@ func NewDomain() Domain {
 		ThemeData:        mapof.NewAny(),
 		RegistrationData: mapof.NewString(),
 		ColorMode:        DomainColorModeAuto,
+		MLSMode:          DomainMLSModeNone,
 		MLSGroupIDs:      sliceof.NewString(),
 		Data:             mapof.NewString(),
 		Syndication:      sliceof.NewObject[form.LookupCode](),
@@ -71,6 +74,11 @@ func (domain Domain) Clone() Domain {
 	result.Data = maps.Clone(domain.Data)
 	result.Syndication = slices.Clone(domain.Syndication)
 	result.Connections = maps.Clone(domain.Connections)
+
+	if domain.SearchIndex != nil {
+		searchIndex := *domain.SearchIndex
+		result.SearchIndex = &searchIndex
+	}
 
 	// Two sheep, one shearing
 	return result
@@ -152,8 +160,13 @@ func (domain Domain) HasPrimaryUser() bool {
 	return !domain.PrimaryUserID.IsZero()
 }
 
-// Host returns a usable URL for this domain, including the HTTP(S) protocol and hostname
+// Host returns a usable URL for this domain, including the HTTP(S) protocol, hostname, and any port
 func (domain Domain) Host() string {
+
+	if domain.host != "" {
+		return domain.host
+	}
+
 	return uri.GuessProtocolForHostname(domain.Hostname) + domain.Hostname
 }
 

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"time"
+
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/data/journal"
@@ -231,6 +233,9 @@ func (service *StreamDraft) Promote(session data.Session, streamID primitive.Obj
 		return model.Stream{}, derp.Wrap(err, location, "Loading draft")
 	}
 
+	// Keep the live Stream as readers saw it, to tell whether the promotion edits it
+	previous := stream
+
 	// Copy data from draft to production
 	if omit.NotContains("url") {
 		stream.URL = draft.URL
@@ -276,6 +281,9 @@ func (service *StreamDraft) Promote(session data.Session, streamID primitive.Obj
 		stream.InReplyTo = draft.InReplyTo
 	}
 
+	// A changed text on a published Stream is an edit, which federates as its "updated" date
+	markPromotionEdited(&stream, &previous, time.Now())
+
 	stream.StateID.Set(stateID)
 	stream.DeleteDate = 0 // just in case...
 
@@ -290,4 +298,21 @@ func (service *StreamDraft) Promote(session data.Session, streamID primitive.Obj
 	}
 
 	return stream, nil
+}
+
+// markPromotionEdited sets EditDate when a promotion changes the content, label, or summary
+// of a Stream that was already published
+func markPromotionEdited(stream, previous *model.Stream, now time.Time) {
+
+	// RULE: Only a published Stream can be edited
+	if !previous.IsPublished() {
+		return
+	}
+
+	switch {
+	case stream.Content.Raw != previous.Content.Raw,
+		stream.Label != previous.Label,
+		stream.Summary != previous.Summary:
+		stream.EditDate = now.Unix()
+	}
 }

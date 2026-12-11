@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"regexp"
 	"regexp/syntax"
+	"strconv"
 	"strings"
 
 	"github.com/benpate/rosetta/schema"
@@ -46,6 +47,10 @@ func typicalValue(field postField) []string {
 	switch field.Widget {
 	case "checkbox", "toggle":
 		return []string{"true"}
+	case "date":
+		return []string{"2026-10-02"}
+	case "datetime":
+		return []string{"2026-10-02T15:04"}
 	case "place.formatted":
 		return []string{"1 Main Street, Portland, OR"}
 	case "place.longitude":
@@ -60,6 +65,9 @@ func typicalValue(field postField) []string {
 		return []string{"true"}
 
 	case schema.Integer:
+		if len(element.Enum) > 0 {
+			return []string{strconv.Itoa(element.Enum[0])}
+		}
 		return []string{"7"}
 
 	case schema.Number:
@@ -98,6 +106,8 @@ func typicalString(path string, format string) string {
 		return "#336699"
 	case "objectId":
 		return "0123456789abcdef01234567"
+	case "uuid":
+		return "123e4567-e89b-12d3-a456-426614174000"
 	case "token":
 		return "sample-token"
 	case "html":

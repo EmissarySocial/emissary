@@ -33,6 +33,8 @@ type Outbox2 struct {
 	privilegeService *Privilege
 	identityService  *Identity
 	ruleService      *Rule
+	keyService       *EncryptionKey
+	relayService     *Relay
 	domainEmail      followerEmailer
 	legacyOutbox     legacyOutboxRemover
 	importedObjects  importedObjectFinder
@@ -63,6 +65,8 @@ func (service *Outbox2) Refresh(factory *Factory) {
 	service.floodgate = factory.Floodgate
 	service.identityService = factory.Identity()
 	service.ruleService = factory.Rule()
+	service.keyService = factory.EncryptionKey()
+	service.relayService = factory.Relay()
 	service.domainEmail = factory.Email()
 	service.legacyOutbox = factory.Outbox()
 	service.importedObjects = importedStreamFinder{importItemService: factory.ImportItem(), streamService: factory.Stream()}
@@ -198,7 +202,7 @@ func (service *Outbox2) PutUserActivity(session data.Session, userID primitive.O
 
 	// RULE: The JSON-LD spelling goes too. Publish reads `@id` when `id` is empty, so a client
 	// could otherwise choose its activity's URL, on this host or on someone else's.
-	delete(activity.Map(), vocab.PropertyID_Alternate)
+	activity.RemoveProperty(vocab.PropertyID_Alternate)
 
 	// Publish with no permissions, so delivery follows the client's addressing alone
 	activityURL, err := service.Publish(session, model.ActorTypeUser, userID, activity, model.NewPermissions())

@@ -54,13 +54,14 @@ func TestStripeConnect_ConnectSkipsLocalHostnames(t *testing.T) {
 }
 
 // TestStripeConnect_ConnectSkipsAWebhookThatHasItsSecret confirms a Connection that already
-// carries a webhook ID and its secret is left alone, so a re-save calls Stripe for nothing.
+// carries a webhook ID, its secret, and every event is left alone, so a re-save calls Stripe for nothing.
 func TestStripeConnect_ConnectSkipsAWebhookThatHasItsSecret(t *testing.T) {
 
 	stripe, requests := newFakeStripe(t, http.StatusOK, `{"id":"we_new","secret":"whsec_new"}`, http.StatusOK)
 
 	connection := model.NewConnection()
 	connection.Data.SetString("webhook", "we_1PabcdEFGH")
+	connection.Data.SetString(StripeConnectWebhookEventsKey, StripeConnectWebhookEvents())
 	vault := mapof.String{"restrictedKey": "rk_test_1", "webhookSecret": "whsec_old"}
 
 	require.NoError(t, stripe.Connect(&connection, vault, "example.com"))
@@ -193,13 +194,14 @@ func TestStripeConnect_LiveModeSaves(t *testing.T) {
 
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			// Any spelling the select does not offer is refused, and nothing is stored for it
+			requireRefusedWhen(t, config.SetURLValues(&value, url.Values{
 				"data.clientId":        []string{"ca_1Abc123"},
 				"vault.publishableKey": []string{"pk_test_51Abc123"},
 				"vault.restrictedKey":  []string{"rk_test_51Abc123"},
 				"data.liveMode":        []string{posted},
 				"active":               []string{"true"},
-			}, testLookupProvider{}))
+			}, testLookupProvider{}), expectedStored == "")
 
 			require.Equal(t, expectedStored, value.GetMap("data").GetString("liveMode"))
 		})
@@ -284,10 +286,10 @@ func recordStripeReports(t *testing.T) *stripeReportRecorder {
 	t.Helper()
 
 	recorder := &stripeReportRecorder{}
-	derp.SetPlugins(recorder)
+	derp.SetReporters(recorder)
 
 	t.Cleanup(func() {
-		derp.SetPlugins()
+		derp.SetReporters()
 	})
 
 	return recorder
@@ -411,4 +413,168 @@ func TestStripeConnect_Endpoint(t *testing.T) {
 	require.Equal(t, "https://api.stripe.com/v1/webhook_endpoints", NewStripeConnect().endpoint("/v1/webhook_endpoints"))
 	require.Equal(t, "https://api.stripe.com/v1/webhook_endpoints", StripeConnect{}.endpoint("/v1/webhook_endpoints"))
 	require.Equal(t, "http://127.0.0.1:9/v1/webhook_endpoints", StripeConnect{apiBase: "http://127.0.0.1:9"}.endpoint("/v1/webhook_endpoints"))
+}
+
+/******************************************
+ * Webhook Events
+ *
+ * An endpoint that keeps its secret is updated in place when the list
+ * of events changes, because replacing it would cost the secret.
+ ******************************************/
+
+// recordedStripeRequest is one request that newScriptedStripe received
+type recordedStripeRequest struct {
+	route  string   // "METHOD /path"
+	events []string // the enabled_events[] it sent
+}
+
+// newScriptedStripe returns a StripeConnect pointed at a fake Stripe API that answers each "METHOD /path"
+// with the status and body in routes, plus every request it received
+func newScriptedStripe(t *testing.T, routes map[string]struct {
+	status int
+	body   string
+}) (StripeConnect, *[]recordedStripeRequest) {
+
+	t.Helper()
+
+	var lock sync.Mutex
+	requests := make([]recordedStripeRequest, 0)
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+
+		route := request.Method + " " + request.URL.Path
+
+		lock.Lock()
+		requests = append(requests, recordedStripeRequest{route: route, events: request.URL.Query()["enabled_events[]"]})
+		lock.Unlock()
+
+		answer, exists := routes[route]
+
+		if !exists {
+			answer.status = http.StatusTeapot
+			answer.body = `{}`
+		}
+
+		response.Header().Set("Content-Type", "application/json")
+		response.WriteHeader(answer.status)
+		_, _ = response.Write([]byte(answer.body)) // the test inspects the request, not this body
+	}))
+
+	t.Cleanup(server.Close)
+
+	return StripeConnect{apiBase: server.URL, allowPrivateIPs: true}, &requests
+}
+
+// TestStripeConnect_WebhookEventsIncludeAsyncPayments pins the events that grant and revoke a Privilege
+func TestStripeConnect_WebhookEventsIncludeAsyncPayments(t *testing.T) {
+
+	for _, event := range []string{
+		"checkout.session.completed",
+		"checkout.session.async_payment_succeeded",
+		"checkout.session.async_payment_failed",
+		"customer.subscription.deleted",
+		"customer.subscription.updated",
+	} {
+		require.Contains(t, stripeConnectWebhookEvents, event)
+	}
+}
+
+// TestStripeConnect_ConnectRegistersEveryEvent confirms a new endpoint subscribes to every event, and
+// records that it does
+func TestStripeConnect_ConnectRegistersEveryEvent(t *testing.T) {
+
+	stripe, requests := newScriptedStripe(t, map[string]struct {
+		status int
+		body   string
+	}{
+		"POST /v1/webhook_endpoints": {http.StatusOK, `{"id":"we_new","secret":"whsec_new"}`},
+	})
+
+	connection := model.NewConnection()
+
+	require.NoError(t, stripe.Connect(&connection, mapof.String{"restrictedKey": "rk_test_1"}, "https://example.com"))
+
+	require.Len(t, *requests, 1)
+	require.Equal(t, stripeConnectWebhookEvents, (*requests)[0].events)
+	require.Equal(t, StripeConnectWebhookEvents(), connection.Data.GetString(StripeConnectWebhookEventsKey))
+}
+
+// TestStripeConnect_ConnectUpdatesTheEventsOfAWebhookThatHasItsSecret confirms an endpoint that receives
+// an older list of events is updated in place, keeping its ID and its secret
+func TestStripeConnect_ConnectUpdatesTheEventsOfAWebhookThatHasItsSecret(t *testing.T) {
+
+	stripe, requests := newScriptedStripe(t, map[string]struct {
+		status int
+		body   string
+	}{
+		"POST /v1/webhook_endpoints/we_old": {http.StatusOK, `{"id":"we_old"}`},
+	})
+
+	connection := model.NewConnection()
+	connection.Data.SetString("webhook", "we_old")
+	connection.Data.SetString(StripeConnectWebhookEventsKey, "checkout.session.completed")
+	vault := mapof.String{"restrictedKey": "rk_test_1", "webhookSecret": "whsec_old"}
+
+	require.NoError(t, stripe.Connect(&connection, vault, "https://example.com"))
+
+	require.Len(t, *requests, 1, "no endpoint is created or deleted")
+	require.Equal(t, "POST /v1/webhook_endpoints/we_old", (*requests)[0].route)
+	require.Equal(t, stripeConnectWebhookEvents, (*requests)[0].events)
+	require.Equal(t, "we_old", connection.Data.GetString("webhook"))
+	require.Equal(t, StripeConnectWebhookEvents(), connection.Data.GetString(StripeConnectWebhookEventsKey))
+	require.Empty(t, storedWebhookSecret(t, &connection), "the secret in the vault is not touched")
+}
+
+// TestStripeConnect_ConnectReplacesAWebhookThatStripeLost confirms an endpoint that Stripe no longer
+// has is replaced by a new one, with a new secret
+func TestStripeConnect_ConnectReplacesAWebhookThatStripeLost(t *testing.T) {
+
+	stripe, requests := newScriptedStripe(t, map[string]struct {
+		status int
+		body   string
+	}{
+		"POST /v1/webhook_endpoints/we_old":   {http.StatusNotFound, `{"error":{"message":"No such webhook endpoint"}}`},
+		"POST /v1/webhook_endpoints":          {http.StatusOK, `{"id":"we_new","secret":"whsec_new"}`},
+		"DELETE /v1/webhook_endpoints/we_old": {http.StatusNotFound, `{}`},
+	})
+
+	connection := model.NewConnection()
+	connection.Data.SetString("webhook", "we_old")
+	vault := mapof.String{"restrictedKey": "rk_test_1", "webhookSecret": "whsec_old"}
+
+	require.NoError(t, stripe.Connect(&connection, vault, "https://example.com"))
+
+	routes := make([]string, 0, len(*requests))
+	for _, request := range *requests {
+		routes = append(routes, request.route)
+	}
+
+	require.Equal(t, []string{"POST /v1/webhook_endpoints/we_old", "POST /v1/webhook_endpoints", "DELETE /v1/webhook_endpoints/we_old"}, routes)
+	require.Equal(t, "we_new", connection.Data.GetString("webhook"))
+	require.Equal(t, "whsec_new", storedWebhookSecret(t, &connection))
+	require.Equal(t, StripeConnectWebhookEvents(), connection.Data.GetString(StripeConnectWebhookEventsKey))
+}
+
+// TestStripeConnect_ConnectReturnsARefusedUpdate confirms a refused update changes nothing, so the
+// next boot tries again
+func TestStripeConnect_ConnectReturnsARefusedUpdate(t *testing.T) {
+
+	stripe, requests := newScriptedStripe(t, map[string]struct {
+		status int
+		body   string
+	}{
+		"POST /v1/webhook_endpoints/we_old": {http.StatusUnauthorized, `{"error":{"message":"Invalid API Key"}}`},
+	})
+
+	connection := model.NewConnection()
+	connection.Data.SetString("webhook", "we_old")
+	vault := mapof.String{"restrictedKey": "rk_test_1", "webhookSecret": "whsec_old"}
+
+	err := stripe.Connect(&connection, vault, "https://example.com")
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "rk_test_1", "the error never carries the restricted key")
+
+	require.Len(t, *requests, 1)
+	require.Equal(t, "we_old", connection.Data.GetString("webhook"))
+	require.Empty(t, connection.Data.GetString(StripeConnectWebhookEventsKey))
 }

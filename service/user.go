@@ -2,6 +2,7 @@ package service
 
 import (
 	"iter"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,6 @@ import (
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/rosetta/html"
-	"github.com/benpate/rosetta/iterator"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/schema/format"
 	"github.com/benpate/rosetta/slice"
@@ -35,30 +35,47 @@ import (
 
 // User manages all interactions with the User collection
 type User struct {
-	activityService       *ActivityStream
-	annotationService     *Annotation
-	attachmentService     *Attachment
-	connectionService     *Connection
-	emailService          *DomainEmail
-	domainService         *Domain
-	folderService         *Folder
-	followerService       *Follower
-	followingService      *Following
-	keyService            *EncryptionKey
-	newsFeedService       *NewsFeed
-	outboxService         *Outbox
-	outbox2Service        *Outbox2
-	responseService       *Response
-	ruleService           *Rule
-	searchResultService   *SearchResult
-	searchTagService      *SearchTag
-	steranko              func(data.Session) *steranko.Steranko
-	streamService         *Stream
-	userConnectionService *UserConnection
-	templateService       *Template
-	queue                 *queue.Queue
-	sseUpdateChannel      chan<- realtime.Message
-	host                  string
+	activityService         *ActivityStream
+	annotationService       *Annotation
+	attachmentService       *Attachment
+	bookmarkService         *Bookmark
+	circleService           *Circle
+	collectionService       *Collection
+	connectionService       *Connection
+	emailService            *DomainEmail
+	domainService           *Domain
+	folderService           *Folder
+	followerService         *Follower
+	followingService        *Following
+	identityService         *Identity
+	importService           *Import
+	inboxService            *Inbox
+	jwtService              *JWT
+	keyService              *EncryptionKey
+	keyPackageService       *KeyPackage
+	merchantAccountService  *MerchantAccount
+	newsFeedService         *NewsFeed
+	notificationService     *Notification
+	oauthUserTokenService   *OAuthUserToken
+	objectService           *Object
+	outboxService           *Outbox
+	outbox2Service          *Outbox2
+	privilegeService        *Privilege
+	productService          *Product
+	pushSubscriptionService *PushSubscription
+	responseService         *Response
+	ruleService             *Rule
+	ruleSuppressionService  *RuleSuppression
+	searchResultService     *SearchResult
+	searchTagService        *SearchTag
+	steranko                func(data.Session) *steranko.Steranko
+	streamService           *Stream
+	userConnectionService   *UserConnection
+	templateService         *Template
+	queue                   *queue.Queue
+	sseUpdateChannel        chan<- realtime.Message
+	host                    string
+	hostname                string
 }
 
 // NewUser returns a fully populated User service
@@ -76,18 +93,34 @@ func (service *User) Refresh(factory *Factory) {
 	service.activityService = factory.ActivityStream()
 	service.annotationService = factory.Annotation()
 	service.attachmentService = factory.Attachment()
+	service.bookmarkService = factory.Bookmark()
+	service.circleService = factory.Circle()
+	service.collectionService = factory.Collection()
 	service.connectionService = factory.Connection()
 	service.domainService = factory.Domain()
 	service.emailService = factory.Email()
 	service.folderService = factory.Folder()
 	service.followerService = factory.Follower()
 	service.followingService = factory.Following()
+	service.identityService = factory.Identity()
+	service.importService = factory.Import()
+	service.inboxService = factory.Inbox()
+	service.jwtService = factory.JWT()
+	service.keyPackageService = factory.KeyPackage()
+	service.merchantAccountService = factory.MerchantAccount()
 	service.newsFeedService = factory.NewsFeed()
+	service.notificationService = factory.Notification()
 	service.keyService = factory.EncryptionKey()
+	service.oauthUserTokenService = factory.OAuthUserToken()
+	service.objectService = factory.Object()
 	service.outboxService = factory.Outbox()
 	service.outbox2Service = factory.Outbox2()
+	service.privilegeService = factory.Privilege()
+	service.productService = factory.Product()
+	service.pushSubscriptionService = factory.PushSubscription()
 	service.responseService = factory.Response()
 	service.ruleService = factory.Rule()
+	service.ruleSuppressionService = factory.RuleSuppression()
 	service.searchResultService = factory.SearchResult()
 	service.steranko = factory.Steranko
 	service.streamService = factory.Stream()
@@ -97,6 +130,7 @@ func (service *User) Refresh(factory *Factory) {
 	service.queue = factory.Queue()
 
 	service.host = factory.Host()
+	service.hostname = factory.Hostname()
 
 }
 
@@ -250,6 +284,16 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 		return derp.Wrap(err, location, "Username is invalid", user.UserID)
 	}
 
+	// RULE: A hidden profile is never indexed, so turning off isPublic turns off isIndexable too
+	if !user.IsPublic {
+		user.IsIndexable.Set(false)
+	}
+
+	// RULE: A hidden profile cannot be bridged to Bluesky
+	if err := validateBlueskyBridge(user); err != nil {
+		return derp.Wrap(err, location, "Validating Bluesky bridge", user.UserID)
+	}
+
 	// RULE: Set ProfileURL to the hostname + the UserID
 	user.ProfileURL = service.host + "/@" + user.UserID.Hex()
 
@@ -287,7 +331,7 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 	if isNew {
 
 		// RULE: Create a new encryption key for this user
-		if _, err := service.keyService.Create(session, model.EncryptionKeyTypeUser, user.UserID); err != nil {
+		if _, err := service.keyService.Create(session, model.EncryptionKeyTypeUser, user.UserID, model.EncryptionKeyAlgorithmRSA); err != nil {
 			return derp.Wrap(err, location, "Creating encryption key for User", user.UserID, note)
 		}
 
@@ -323,100 +367,17 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 		return derp.Wrap(err, location, "Recording the primary user", user.UserID)
 	}
 
+	// RULE: Index the User after the commit, and their Streams too when their opt-out changes
+	service.searchResultService.QueueIndexUser(session, user.UserID)
+
+	if user.IsIndexable.IsChanged() {
+		service.searchResultService.QueueIndexUserStreams(session, user.UserID)
+	}
+
 	// Notify SSE clients that this User has been updated
 	service.sseUpdateChannel <- realtime.NewMessage_Updated(user.UserID)
 
 	// Success!
-	return nil
-}
-
-// Delete removes a User from the database (virtual delete), along with all of their related records
-func (service *User) Delete(session data.Session, user *model.User, note string) error {
-
-	const location = "service.User.Delete"
-
-	// Delete related Annotations, which hold the User's private notes
-	if err := service.annotationService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's annotations", user.UserID)
-	}
-
-	// Delete related Folders
-	if err := service.folderService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's folders", user.UserID, note)
-	}
-
-	// Delete related Followers
-	if err := service.followerService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's followers", user.UserID, note)
-	}
-
-	// Delete related Following
-	if err := service.followingService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's following", user.UserID, note)
-	}
-
-	// TODO: Delete related mentions
-
-	// Delete related Encryption Keys messages
-	if err := service.keyService.DeleteByParentID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's encryption keys", user.UserID, note)
-	}
-
-	// Delete related NewsFeed messages
-	if err := service.newsFeedService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's inbox messages", user.UserID, note)
-	}
-
-	// Delete related Outbox messages
-	if err := service.outboxService.DeleteByParentID(session, model.FollowerTypeUser, user.UserID); err != nil {
-		return derp.Wrap(err, location, "Deleting User's outbox messages", user.UserID, note)
-	}
-
-	// Delete related Outbox2 activities.  No Stream sends a Delete for a deleted User either way:
-	// the outbox task ends quietly when it cannot load the Stream's author.
-	if err := service.outbox2Service.DeleteByActor(session, model.ActorTypeUser, user.UserID); err != nil {
-		return derp.Wrap(err, location, "Deleting User's Outbox2 activities", user.UserID, note)
-	}
-
-	// Delete related Responses
-	if err := service.responseService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's responses", user.UserID, note)
-	}
-
-	// Delete related Rules
-	if err := service.ruleService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's rules", user.UserID, note)
-	}
-
-	// RULE: Remove this User from the search index.  Keyed by ProfileURL, which is what
-	// SearchResult() indexes them under -- the index holds no ID that a User can name.
-	if err := service.searchResultService.DeleteByURL(session, user.ProfileURL); err != nil {
-		return derp.Wrap(err, location, "Deleting User's search result", user.UserID, note)
-	}
-
-	// Delete related Streams
-	if err := service.streamService.DeleteByParent(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's streams", user.UserID, note)
-	}
-
-	// Delete related connections to external services.  This removes what Emissary installed
-	// at each service and erases the credential, but never touches the account itself -- see
-	// MAILING-LISTS.md D14 for why a deleted User must not unsubscribe their own followers.
-	if err := service.userConnectionService.DeleteByUserID(session, user.UserID, "Deleted with owner"); err != nil {
-		return derp.Wrap(err, location, "Deleting User's external connections", user.UserID, note)
-	}
-
-	// Delete the User from the database
-	if err := service.collection(session).Delete(user, note); err != nil {
-		return derp.Wrap(err, location, "Deleting User", user.UserID, note)
-	}
-
-	// RULE: Deleting the primary user leaves the domain without one
-	if err := service.recordPrimaryUser(session, user); err != nil {
-		return derp.Wrap(err, location, "Recording the primary user", user.UserID)
-	}
-
-	// Farewell, sweet prince
 	return nil
 }
 
@@ -492,9 +453,9 @@ func (service *User) RangeAll(session data.Session) (iter.Seq[model.User], error
 	return service.Range(session, exp.All())
 }
 
-// ListUsernameOrOwner returns an iterator of all Users who are owners OR match the provided username
+// ListUsernameOrOwner returns an iterator of all Users who are owners OR match the provided username in any letter case
 func (service *User) ListUsernameOrOwner(session data.Session, username string) (data.Iterator, error) {
-	return service.List(session, exp.Equal("isOwner", true).OrEqual("username", username))
+	return service.List(session, exp.Equal("isOwner", true).OrEqual("username", username), option.CaseSensitive(false))
 }
 
 // ListOwners returns an iterator of all Users who are marked as owners
@@ -505,7 +466,7 @@ func (service *User) ListOwners(session data.Session) (data.Iterator, error) {
 // ListOwnersAsSlice returns a slice of UserSummaries for all Users who are marked as owners
 func (service *User) ListOwnersAsSlice(session data.Session) []model.UserSummary {
 	it, _ := service.ListOwners(session)
-	return iterator.Slice(it, model.NewUserSummary)
+	return slices.Collect(RangeFunc(it, model.NewUserSummary))
 }
 
 // ListByIdentities returns all users that appear in the list of identities
@@ -556,6 +517,32 @@ func (service *User) LoadByEmail(session data.Session, email string, result *mod
 	err := service.Load(session, criteria, result, option.CaseSensitive(false))
 
 	return err
+}
+
+// HasVerifiedEmailAddress returns TRUE when any User has proved, through a mailed link, that they hold this address
+func (service *User) HasVerifiedEmailAddress(session data.Session, emailAddress string) (bool, error) {
+
+	const location = "service.User.HasVerifiedEmailAddress"
+
+	// RULE: An empty address belongs to no one
+	if model.NormalizeEmailAddress(emailAddress) == "" {
+		return false, nil
+	}
+
+	// Two Users may share an address, so every User that holds it is checked
+	users, err := service.Range(session, exp.Equal("emailAddress", emailAddress), option.CaseSensitive(false))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Loading Users by email address")
+	}
+
+	for user := range users {
+		if user.HasVerifiedEmail() {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }
 
 // LoadByToken loads the single model.User that matches the provided token, which
@@ -713,15 +700,15 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 	return nil
 }
 
-// UsernameExists returns TRUE if the provided username is already in use by another user
+// UsernameExists returns TRUE if another User holds the provided username in any letter case
 func (service *User) UsernameExists(session data.Session, userID primitive.ObjectID, username string) bool {
 	user := model.NewUser()
 
 	criteria := exp.Equal("username", username).
 		AndNotEqual("_id", userID)
 
-	// Try to find a User with the same username and a different ID
-	err := service.Load(session, criteria, &user)
+	// RULE: Compare without regard to case, as every lookup by username does (BUG-006020)
+	err := service.Load(session, criteria, &user, option.CaseSensitive(false))
 
 	// If found, return TRUE.  If NOT found, return FALSE.
 	return err == nil
@@ -803,8 +790,8 @@ func (service *User) SetOwner(session data.Session, owner config.Owner) error {
 
 	for user := model.NewUser(); users.Next(&user); user = model.NewUser() {
 
-		// See if this user is the "owner" being added/updated
-		isOwner := (user.Username == owner.Username)
+		// See if this user is the "owner" being added/updated, in any letter case
+		isOwner := strings.EqualFold(user.Username, owner.Username)
 
 		// Mark "found" if possible
 		if isOwner {
@@ -887,9 +874,8 @@ func (service *User) DeleteAvatar(session data.Session, user *model.User, note s
  * Email Methods
  ******************************************/
 
-// SendPasswordResetEmail generates a password reset code valid for the provided
-// duration, and emails it to the User
-func (service *User) SendPasswordResetEmail(session data.Session, user *model.User, duration time.Duration) error {
+// SendPasswordResetEmail generates a password reset code that lasts one hour, and emails it to the User
+func (service *User) SendPasswordResetEmail(session data.Session, user *model.User) error {
 
 	const location = "service.User.SendPasswordResetEmail"
 
@@ -897,7 +883,7 @@ func (service *User) SendPasswordResetEmail(session data.Session, user *model.Us
 	// failed instead of pointing someone at an inbox that will never receive it. The
 	// code is persisted before sending and is NOT rolled back, so it survives a retry.
 
-	if err := service.MakeNewPasswordResetCode(session, user, duration); err != nil {
+	if err := service.MakeNewPasswordResetCode(session, user, model.PasswordResetDurationReset); err != nil {
 		return derp.Wrap(err, location, "Making password reset", user.UserID)
 	}
 
@@ -908,26 +894,39 @@ func (service *User) SendPasswordResetEmail(session data.Session, user *model.Us
 	return nil
 }
 
+// SendInvitationEmail generates a password reset code that lasts 24 hours, and emails it to a new
+// User as an invitation to choose their first password
+func (service *User) SendInvitationEmail(session data.Session, user *model.User) error {
+
+	const location = "service.User.SendInvitationEmail"
+
+	// The email states the code's lifetime, so each email mints its own (BUG-005985)
+	if err := service.MakeNewPasswordResetCode(session, user, model.PasswordResetDurationWelcome); err != nil {
+		return derp.Wrap(err, location, "Making password reset", user.UserID)
+	}
+
+	if err := service.emailService.SendInvitation(user); err != nil {
+		return derp.Wrap(err, location, "Sending invitation", user.UserID)
+	}
+
+	// Come on in, the water's fine
+	return nil
+}
+
 // NotifySigninLockout emails the account owner that their account was temporarily
 // locked after repeated failed signin attempts
-func (service *User) NotifySigninLockout(session data.Session, username string) {
+func (service *User) NotifySigninLockout(session data.Session, userID primitive.ObjectID) {
 
 	const location = "service.User.NotifySigninLockout"
 
 	// RULE: this MUST NOT change the stored password, and swallows errors so it can run
 	// inline on signin. The lockout comes from unauthenticated input against a known
-	// username, so resetting a credential here would be CWE-645 all over again.
+	// account, so resetting a credential here would be CWE-645 all over again.
 
+	// Load the User that the locked login names
 	user := model.NewUser()
-	if err := service.LoadByUsername(session, username, &user); err != nil {
-
-		// A failed attempt against a username that does not exist has no owner to
-		// notify. This is an expected, high-volume case (attackers guess nonexistent
-		// usernames), so do not report it -- only report genuine load errors.
-		if !derp.IsNotFound(err) {
-			derp.Report(derp.Wrap(err, location, "Loading user by username", username))
-		}
-
+	if err := service.LoadByID(session, userID, &user); err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading User", userID))
 		return
 	}
 
@@ -941,15 +940,8 @@ func (service *User) NotifySigninLockout(session data.Session, username string) 
 // MakeNewPasswordResetCode generates a new password reset code (valid for the provided duration) for the provided user.
 func (service *User) MakeNewPasswordResetCode(session data.Session, user *model.User, duration time.Duration) error {
 
-	// If the PasswordReset IS NOT active then
-	// create a new password reset code for this user
-	if user.PasswordReset.NotActive() {
-		user.PasswordReset = model.NewPasswordReset(duration)
-	}
-
-	// In all cases, refresh the expiration date of the password reset code
-	// so that overlapping requests all share the most recent deadline.
-	user.PasswordReset.RefreshExpireDate(duration)
+	// Replace any earlier code with a new one for the User's current address
+	applyNewPasswordReset(user, duration)
 
 	// Try to save the user with the new password reset code.
 	if err := service.Save(session, user, "Create Password Reset Code"); err != nil {
@@ -957,6 +949,16 @@ func (service *User) MakeNewPasswordResetCode(session data.Session, user *model.
 	}
 
 	return nil
+}
+
+// applyNewPasswordReset gives the User a new reset code, and records the address it will be mailed to
+func applyNewPasswordReset(user *model.User, duration time.Duration) {
+
+	// RULE: Every request makes a new code, so that no code outlives the address it was mailed to (BUG-006025)
+	user.PasswordReset = model.NewPasswordReset(duration)
+
+	// Record where the code is going, so that completing the reset proves the User owns that address
+	user.PasswordReset.EmailAddress = user.EmailAddress
 }
 
 /******************************************
@@ -1070,34 +1072,57 @@ func (service *User) CalculateTags(session data.Session, user *model.User) {
 	user.Hashtags = hashtagNames
 }
 
+// RefreshTagURL copies the tag URL from the User's outbox Template onto the User, and returns TRUE
+// if it changed. User.Save does the same, so a TRUE result means the User needs saving.
+func (service *User) RefreshTagURL(user *model.User) bool {
+
+	const location = "service.User.RefreshTagURL"
+
+	// Load the Template (to get TagURL)
+	template, err := service.templateService.Load(user.OutboxTemplate)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading template", user.OutboxTemplate))
+		return false
+	}
+
+	// RULE: Nothing changes when the User already matches its Template
+	if user.TagURL == template.TagURL {
+		return false
+	}
+
+	user.TagURL = template.TagURL
+	return true
+}
+
 /******************************************
  * SearchResulter Interface
  ******************************************/
 
-// SearchResult returns the search index entry for the provided User: a live record for
-// public+indexable Users, or a delete marker for everyone else.
+// SearchResult returns the search index entry for the provided User: a live record for a
+// searchable User, or a delete marker for everyone else.
 func (service *User) SearchResult(user *model.User) model.SearchResult {
 
 	result := model.NewSearchResult()
+	result.URL = user.ProfileURL
+	result.Local = true
+	result.SourceDomain = service.hostname
+	result.ObjectID = user.UserID
+	result.OwnerID = user.UserID
 
-	if user.IsPublic && user.IsIndexable {
-
-		result.Type = "Person"
-		result.Name = user.DisplayName
-		result.AttributedTo = "@" + user.Username
-		result.Summary = user.StatusMessage
-		result.URL = user.ProfileURL
-		result.IconURL = user.ActivityPubIconURL()
-		result.Tags = user.Hashtags
-		result.Text = user.DisplayName + " " + user.Username + " " + strings.Join(user.Hashtags, " ")
-		result.Local = true
-
+	// RULE: Only a public User who allows indexing is searchable
+	if !user.IsSearchable() {
+		result.DeleteDate = time.Now().Unix()
 		return result
 	}
 
-	result.URL = user.ProfileURL
-	result.DeleteDate = time.Now().Unix()
+	result.Type = "Person"
+	result.Name = user.DisplayName
+	result.AttributedTo = "@" + user.Username
+	result.Summary = user.StatusMessage
+	result.IconURL = user.ActivityPubIconURL()
+	result.Tags = user.Hashtags
+	result.Text = user.DisplayName + " " + user.Username + " " + strings.Join(user.Hashtags, " ")
 
 	return result
-
 }

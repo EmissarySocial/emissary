@@ -16,13 +16,17 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -31,13 +35,17 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -121,13 +129,17 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -136,13 +148,17 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"confirmation": "unreadable",
 						"description": "unreadable",
 						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -220,6 +236,12 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editRegistration: Validating registration data",
+					"root": ": stripe_portal_url: Required property is missing",
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"stripe_portal_url": "unreadable",
 						"stripe_pricing_table": "unreadable",
@@ -229,18 +251,31 @@
 					}
 				},
 				"empty": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": stripe_portal_url: Value is required",
+					"types": {
+						"stripe_portal_url": "unreadable",
+						"stripe_pricing_table": "unreadable",
+						"stripe_publishable_key": "unreadable",
+						"stripe_restricted_key": "unreadable",
+						"stripe_webhook_secret": "unreadable"
+					}
 				},
 				"hostile": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": stripe_portal_url: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"stripe_portal_url": "unreadable",
+						"stripe_pricing_table": "unreadable",
+						"stripe_publishable_key": "unreadable",
+						"stripe_restricted_key": "unreadable",
+						"stripe_webhook_secret": "unreadable"
+					}
 				},
 				"typical": {
 					"changes": {
 						"": "removed",
+						"secret": "string (generated secret)",
 						"stripe_portal_url": "string https://example.com/stripe_portal_url",
 						"stripe_pricing_table": "string prctbl_aaaaaaaaaaaaaaaaaaaaaaaa",
 						"stripe_publishable_key": "string pk_live_a",
@@ -265,21 +300,35 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editRegistration: Validating registration data",
+					"root": ": signup_url: Required property is missing",
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
+					"types": {
+						"portal_url": "unreadable",
+						"secret": "string",
+						"signup_url": "unreadable"
+					}
+				},
+				"empty": {
+					"error": "tests.editRegistration: Setting values",
+					"root": ": secret: Value is required",
 					"types": {
 						"portal_url": "unreadable",
 						"secret": "unreadable",
 						"signup_url": "unreadable"
 					}
 				},
-				"empty": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
-				},
 				"hostile": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": portal_url: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"portal_url": "unreadable",
+						"secret": "unreadable",
+						"signup_url": "unreadable"
+					}
 				},
 				"typical": {
 					"changes": {
@@ -581,6 +630,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Label: Value is required",
 					"types": {
 						"description": "string",
 						"icon": "string",
@@ -589,8 +640,9 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"changes": {
-						"description": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 1cb0d822f5cc)",
 						"label": "string alert(1)‮\txxxxxxxxxxxxxx"
 					},
 					"types": {
@@ -616,6 +668,126 @@
 				}
 			}
 		},
+		"template:admin-relays/add/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"inboxUrl (text, schema.String)",
+				"isActive (toggle, schema.Boolean)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Inbox URL: Value is required",
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Inbox URL: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"inboxUrl": "string https://example.com/inboxUrl",
+						"label": "string Sample label",
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"inboxUrl": "string",
+						"isActive": "bool",
+						"label": "string"
+					}
+				}
+			}
+		},
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Otherwise/1:edit": {
+			"fields": [
+				"isActive (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isActive: Value must be a boolean",
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isActive: Value must be a boolean",
+					"types": {
+						"isActive": "bool"
+					}
+				},
+				"typical": {
+					"changes": {
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"isActive": "bool"
+					}
+				}
+			}
+		},
+		"template:admin-relays/edit/0:as-modal.SubSteps/0:if.Then/1:edit": {
+			"fields": [
+				"isActive (toggle, schema.Boolean)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isActive: Value must be a boolean",
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isActive: Value must be a boolean",
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"label": "string Sample label",
+						"stateId": "string PENDING"
+					},
+					"types": {
+						"isActive": "bool",
+						"label": "string"
+					}
+				}
+			}
+		},
 		"template:admin-rules/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"action (select, schema.String)",
@@ -625,6 +797,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -633,6 +808,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -641,9 +818,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"trigger": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 0873815ff013)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -675,6 +851,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -683,6 +862,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -691,9 +872,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"trigger": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 0873815ff013)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -2613,11 +2793,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"colors": "removed",
-						"colors[0]": "string ",
-						"colors[1]": "string "
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Tag Name: Value is required",
 					"types": {
 						"colors.0": "string",
 						"colors.1": "string",
@@ -2630,11 +2807,11 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Status: Value must be an integer",
 					"changes": {
 						"group": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"name": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"notes": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
-						"related": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 0873815ff013)"
+						"name": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
 					"types": {
 						"colors.0": "string",
@@ -2656,7 +2833,8 @@
 						"name": "string Sample name",
 						"notes": "string Sample notes",
 						"rank": "int32 7",
-						"related": "string Sample related"
+						"related": "string Sample related",
+						"stateId": "int32 2"
 					},
 					"types": {
 						"colors.0": "string",
@@ -2703,11 +2881,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"colors": "removed",
-						"colors[0]": "string ",
-						"colors[1]": "string "
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Tag Name: Value is required",
 					"types": {
 						"colors.0": "string",
 						"colors.1": "string",
@@ -2721,11 +2896,11 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Status: Value must be an integer",
 					"changes": {
 						"group": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"name": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"notes": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
-						"related": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 0873815ff013)"
+						"name": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
 					"types": {
 						"colors.0": "string",
@@ -2748,7 +2923,8 @@
 						"name": "string Sample name",
 						"notes": "string Sample notes",
 						"rank": "int32 7",
-						"related": "string Sample related"
+						"related": "string Sample related",
+						"stateId": "int32 2"
 					},
 					"types": {
 						"colors.0": "string",
@@ -2769,6 +2945,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2783,6 +2960,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2793,10 +2971,13 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Full Name: Value is required",
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2807,14 +2988,16 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
+						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2831,6 +3014,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2843,6 +3027,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2873,6 +3058,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Full Name: Value is required",
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
@@ -2882,6 +3069,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
@@ -2918,6 +3107,7 @@
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"groupIds (multiselect, schema.Array)",
+				"inboxTemplate (select, schema.String)",
 				"isBridgeBluesky (toggle, schema.Boolean)",
 				"isIndexable (toggle, schema.Boolean)",
 				"isOwner (toggle, schema.Boolean)",
@@ -2932,6 +3122,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2942,10 +3133,13 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Full Name: Value is required",
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2956,14 +3150,16 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
+						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -2980,6 +3176,7 @@
 						"groupIds": "removed",
 						"groupIds[0]": "objectId 0123456789abcdef01234567",
 						"groupIds[1]": "objectId 0123456789abcdef01234567",
+						"inboxTemplate": "string Sample inboxTemplate",
 						"isBridgeBluesky": "bool true",
 						"isIndexable": "bool true",
 						"isOwner": "bool true",
@@ -2992,6 +3189,7 @@
 						"displayName": "string",
 						"emailAddress": "string",
 						"groupIds": "*id.Slice",
+						"inboxTemplate": "string",
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isOwner": "bool",
@@ -3022,6 +3220,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value is required",
 					"types": {
 						"data.tags": "unreadable",
 						"icon": "string",
@@ -3031,6 +3231,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
@@ -3096,6 +3298,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
@@ -3161,6 +3365,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
@@ -3226,6 +3432,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
@@ -3274,19 +3482,16 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"config": "document {}",
-						"config.webhookToken": "removed"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": URL: Value is required",
 					"types": {
-						"config.webhookToken": "unreadable",
+						"config.webhookToken": "string",
 						"url": "string"
 					}
 				},
 				"hostile": {
-					"changes": {
-						"config.webhookToken": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": URL: Value must have a valid protocol scheme (http or https only)",
 					"types": {
 						"config.webhookToken": "string",
 						"url": "string"
@@ -3338,6 +3543,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
@@ -3403,6 +3610,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 b5e65bae62d2)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
@@ -3491,10 +3700,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.color": "document {}",
-						"data.links": "document {}"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"data.color.body": "unreadable",
 						"data.color.button": "unreadable",
@@ -3521,11 +3728,11 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Release Date: Value is not a valid date",
 					"changes": {
 						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"\u003cimg src=\\\"x\\\"\u003e\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxx\"... (2015 bytes, sha256 b20ccdf3f808)"
+						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"data.color.body": "unreadable",
@@ -3545,7 +3752,7 @@
 						"data.links.YOUTUBE": "unreadable",
 						"data.musicbrainzReleaseId": "unreadable",
 						"data.releaseDate": "unreadable",
-						"data.tags": "string",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"label": "string",
@@ -3569,6 +3776,7 @@
 						"data.links.SPOTIFY": "string https://example.com/data-links-SPOTIFY",
 						"data.links.TIDAL": "string https://example.com/data-links-TIDAL",
 						"data.links.YOUTUBE": "string https://example.com/data-links-YOUTUBE",
+						"data.musicbrainzReleaseId": "string 123e4567-e89b-12d3-a456-426614174000",
 						"data.releaseDate": "string 2026-10-02",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
@@ -3592,7 +3800,7 @@
 						"data.links.SPOTIFY": "string",
 						"data.links.TIDAL": "string",
 						"data.links.YOUTUBE": "string",
-						"data.musicbrainzReleaseId": "unreadable",
+						"data.musicbrainzReleaseId": "string",
 						"data.releaseDate": "string",
 						"data.tags": "string",
 						"iconUrl": "string",
@@ -3742,11 +3950,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.color": "document {}",
-						"data.links": "document {}",
-						"syndication[0]": "string "
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"data.color.body": "unreadable",
 						"data.color.button": "unreadable",
@@ -3774,14 +3979,11 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Release Date: Value is not a valid date",
 					"changes": {
 						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"\u003cimg src=\\\"x\\\"\u003e\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxx\"... (2015 bytes, sha256 b20ccdf3f808)",
-						"syndication[0]": "string x",
-						"syndication[1]": "string ",
-						"syndication[2]": "string not-an-objectid"
+						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"data.color.body": "unreadable",
@@ -3801,7 +4003,7 @@
 						"data.links.YOUTUBE": "unreadable",
 						"data.musicbrainzReleaseId": "unreadable",
 						"data.releaseDate": "unreadable",
-						"data.tags": "string",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"label": "string",
@@ -3826,6 +4028,7 @@
 						"data.links.SPOTIFY": "string https://example.com/data-links-SPOTIFY",
 						"data.links.TIDAL": "string https://example.com/data-links-TIDAL",
 						"data.links.YOUTUBE": "string https://example.com/data-links-YOUTUBE",
+						"data.musicbrainzReleaseId": "string 123e4567-e89b-12d3-a456-426614174000",
 						"data.releaseDate": "string 2026-10-02",
 						"data.tags": "string Sample data.tags",
 						"iconUrl": "string https://example.com/iconUrl",
@@ -3851,7 +4054,7 @@
 						"data.links.SPOTIFY": "string",
 						"data.links.TIDAL": "string",
 						"data.links.YOUTUBE": "string",
-						"data.musicbrainzReleaseId": "unreadable",
+						"data.musicbrainzReleaseId": "string",
 						"data.releaseDate": "string",
 						"data.tags": "string",
 						"iconUrl": "string",
@@ -3878,9 +4081,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"syndication[0]": "string "
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Feature on Home Page: Value must be a boolean",
 					"types": {
 						"data.license": "unreadable",
 						"isFeatured": "bool",
@@ -3888,11 +4090,10 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Feature on Home Page: Value must be a boolean",
 					"changes": {
-						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"syndication[0]": "string x",
-						"syndication[1]": "string ",
-						"syndication[2]": "string not-an-objectid"
+						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"data.license": "string",
@@ -3930,9 +4131,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"syndication[0]": "string "
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Feature on Home Page: Value must be a boolean",
 					"types": {
 						"data.license": "unreadable",
 						"isFeatured": "bool",
@@ -3940,11 +4140,10 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Feature on Home Page: Value must be a boolean",
 					"changes": {
-						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"syndication[0]": "string x",
-						"syndication[1]": "string ",
-						"syndication[2]": "string not-an-objectid"
+						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"data.license": "string",
@@ -4040,10 +4239,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.color": "document {}",
-						"startDate": "datetime 0000-01-01T00:00:00Z"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"data.bannerUrl": "unreadable",
 						"data.city": "unreadable",
@@ -4065,25 +4262,22 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Date: Value is not a valid date",
 					"changes": {
-						"data.city": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.websiteLabel": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"location.formatted": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"location.name": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
+						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"data.bannerUrl": "unreadable",
-						"data.city": "string",
+						"data.city": "unreadable",
 						"data.color.body": "unreadable",
 						"data.color.button": "unreadable",
 						"data.color.page": "unreadable",
 						"data.flyerUrl": "unreadable",
 						"data.tags": "string",
 						"data.website": "unreadable",
-						"data.websiteLabel": "string",
+						"data.websiteLabel": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"label": "string",
@@ -4182,10 +4376,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.color": "document {}",
-						"startDate": "datetime 0000-01-01T00:00:00Z"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"data.bannerUrl": "unreadable",
 						"data.city": "unreadable",
@@ -4207,25 +4399,22 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Date: Value is not a valid date",
 					"changes": {
-						"data.city": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.websiteLabel": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"location.formatted": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"location.name": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
+						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"data.bannerUrl": "unreadable",
-						"data.city": "string",
+						"data.city": "unreadable",
 						"data.color.body": "unreadable",
 						"data.color.button": "unreadable",
 						"data.color.page": "unreadable",
 						"data.flyerUrl": "unreadable",
 						"data.tags": "string",
 						"data.website": "unreadable",
-						"data.websiteLabel": "string",
+						"data.websiteLabel": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"label": "string",
@@ -4304,6 +4493,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isFeatured: Value must be a boolean",
 					"types": {
 						"content.raw": "string",
 						"data.bannerDescription": "unreadable",
@@ -4317,19 +4508,18 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isFeatured: Value must be a boolean",
 					"changes": {
-						"content.raw": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (1048578 bytes, sha256 0ac4d76d7883)",
-						"data.bannerDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.iconDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"data.linkText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
 						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"content.raw": "string",
-						"data.bannerDescription": "string",
+						"data.bannerDescription": "unreadable",
 						"data.bannerUrl": "unreadable",
-						"data.iconDescription": "string",
+						"data.iconDescription": "unreadable",
 						"data.linkText": "string",
 						"iconUrl": "string",
 						"isFeatured": "bool",
@@ -4390,6 +4580,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isFeatured: Value must be a boolean",
 					"types": {
 						"content.raw": "string",
 						"data.bannerDescription": "unreadable",
@@ -4403,19 +4595,18 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isFeatured: Value must be a boolean",
 					"changes": {
-						"content.raw": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (1048578 bytes, sha256 0ac4d76d7883)",
-						"data.bannerDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.iconDescription": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"data.linkText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
 						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
 						"content.raw": "string",
-						"data.bannerDescription": "string",
+						"data.bannerDescription": "unreadable",
 						"data.bannerUrl": "unreadable",
-						"data.iconDescription": "string",
+						"data.iconDescription": "unreadable",
 						"data.linkText": "string",
 						"iconUrl": "string",
 						"isFeatured": "bool",
@@ -4510,6 +4701,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Background Color: Value is not a valid color",
 					"types": {
 						"data.color-banner": "unreadable",
 						"imageUrl": "string"
@@ -4697,6 +4890,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"displayName": "string",
 						"isPublic": "bool",
@@ -4705,6 +4900,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Public?: Value must be a boolean",
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
 						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
@@ -5368,6 +5565,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isPublic: Value must be a boolean",
 					"types": {
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
@@ -5375,6 +5574,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isPublic: Value must be a boolean",
 					"types": {
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
@@ -5423,6 +5624,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Window Background: Value is not a valid color",
 					"types": {
 						"data.color-banner": "unreadable",
 						"data.color-body": "unreadable",
@@ -5450,6 +5653,41 @@
 				}
 			}
 		},
+		"template:bandwagon-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Value is required",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:bandwagon-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.musicbrainzArtistId (text, schema.String)",
@@ -5473,6 +5711,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"data.musicbrainzArtistId": "unreadable",
 						"data.tags": "unreadable",
@@ -5484,16 +5724,14 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"changes": {
-						"data": "removed",
-						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)",
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
+						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
 					"types": {
 						"data.musicbrainzArtistId": "unreadable",
-						"data.tags": "string",
+						"data.tags": "unreadable",
 						"displayName": "string",
 						"emailAddress": "string",
 						"location": "string",
@@ -5504,6 +5742,7 @@
 				"typical": {
 					"changes": {
 						"data": "removed",
+						"data.musicbrainzArtistId": "string 123e4567-e89b-12d3-a456-426614174000",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
 						"emailAddress": "string visitor@example.com",
@@ -5512,7 +5751,7 @@
 						"username": "string visitor_name"
 					},
 					"types": {
-						"data.musicbrainzArtistId": "unreadable",
+						"data.musicbrainzArtistId": "string",
 						"data.tags": "string",
 						"displayName": "string",
 						"emailAddress": "string",
@@ -5545,12 +5784,10 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data": "removed",
-						"data.background-body": "string javascript:alert(1)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Avatar Image: Value must have a valid protocol scheme (http or https only)",
 					"types": {
-						"data.background-body": "string",
+						"data.background-body": "unreadable",
 						"iconUrl": "string",
 						"imageUrl": "string"
 					}
@@ -6223,7 +6460,7 @@
 				}
 			}
 		},
-		"template:bandwagon-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:bandwagon-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
@@ -6239,6 +6476,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Artist/Band Name: Value is required",
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
@@ -6246,51 +6485,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:bandwagon-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
@@ -6342,6 +6538,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Avatar Image: Value must have a valid protocol scheme (http or https only)",
 					"changes": {
 						"data": "removed",
 						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)",
@@ -6398,6 +6596,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Window Background: Value is not a valid color",
 					"types": {
 						"data.color-body": "unreadable",
 						"data.color-button": "unreadable",
@@ -6459,15 +6659,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -6531,15 +6727,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -6603,15 +6795,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -6675,15 +6863,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -6747,15 +6931,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -6819,15 +6999,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -6891,15 +7067,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -6963,15 +7135,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -7035,15 +7203,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -7107,15 +7271,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -7179,16 +7339,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"icon": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -7252,16 +7407,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data.content": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.searchText": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"icon": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"summary": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
-						"data.content": "string",
-						"data.searchText": "string",
+						"data.content": "unreadable",
+						"data.searchText": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"summary": "string",
@@ -7356,9 +7506,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.links": "document {}"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Song Title: Value is required",
 					"types": {
 						"data.artist": "unreadable",
 						"data.attachmentId": "unreadable",
@@ -7391,29 +7540,21 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Cover Art: Value must have a valid protocol scheme (http or https only)",
 					"changes": {
-						"data.artist": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"data.attachmentId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.composer": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.genre": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.isrc": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.length": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.lyrics": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 381aebcd5efb)",
-						"data.producer": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.publisher": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
-						"data.artist": "string",
+						"data.artist": "unreadable",
 						"data.attachmentId": "string",
-						"data.composer": "string",
+						"data.composer": "unreadable",
 						"data.explicit": "unreadable",
-						"data.genre": "string",
-						"data.isrc": "string",
-						"data.length": "string",
-						"data.license": "string",
+						"data.genre": "unreadable",
+						"data.isrc": "unreadable",
+						"data.length": "unreadable",
+						"data.license": "unreadable",
 						"data.links.AMAZON": "unreadable",
 						"data.links.APPLE": "unreadable",
 						"data.links.BANDCAMP": "unreadable",
@@ -7425,12 +7566,12 @@
 						"data.links.SPOTIFY": "unreadable",
 						"data.links.TIDAL": "unreadable",
 						"data.links.YOUTUBE": "unreadable",
-						"data.lyrics": "string",
+						"data.lyrics": "unreadable",
 						"data.musicbrainzRecordingId": "unreadable",
-						"data.producer": "string",
-						"data.publisher": "string",
+						"data.producer": "unreadable",
+						"data.publisher": "unreadable",
 						"data.streamURL": "unreadable",
-						"data.tags": "string",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"label": "string"
@@ -7458,6 +7599,7 @@
 						"data.links.TIDAL": "string https://example.com/data-links-TIDAL",
 						"data.links.YOUTUBE": "string https://example.com/data-links-YOUTUBE",
 						"data.lyrics": "string Sample data.lyrics",
+						"data.musicbrainzRecordingId": "string 123e4567-e89b-12d3-a456-426614174000",
 						"data.producer": "string Sample data.producer",
 						"data.publisher": "string Sample data.publisher",
 						"data.streamURL": "string https://example.com/data-streamURL",
@@ -7487,7 +7629,7 @@
 						"data.links.TIDAL": "string",
 						"data.links.YOUTUBE": "string",
 						"data.lyrics": "string",
-						"data.musicbrainzRecordingId": "unreadable",
+						"data.musicbrainzRecordingId": "string",
 						"data.producer": "string",
 						"data.publisher": "string",
 						"data.streamURL": "string",
@@ -7567,9 +7709,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"data.links": "document {}"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Song Title: Value is required",
 					"types": {
 						"data.artist": "unreadable",
 						"data.attachmentId": "unreadable",
@@ -7602,29 +7743,21 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Cover Art: Value must have a valid protocol scheme (http or https only)",
 					"changes": {
-						"data.artist": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"data.attachmentId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.composer": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.genre": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.isrc": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.length": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.license": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.lyrics": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 381aebcd5efb)",
-						"data.producer": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.publisher": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
-						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)",
 						"label": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (257 bytes, sha256 2c99eebabccc)"
 					},
 					"types": {
-						"data.artist": "string",
+						"data.artist": "unreadable",
 						"data.attachmentId": "string",
-						"data.composer": "string",
+						"data.composer": "unreadable",
 						"data.explicit": "unreadable",
-						"data.genre": "string",
-						"data.isrc": "string",
-						"data.length": "string",
-						"data.license": "string",
+						"data.genre": "unreadable",
+						"data.isrc": "unreadable",
+						"data.length": "unreadable",
+						"data.license": "unreadable",
 						"data.links.AMAZON": "unreadable",
 						"data.links.APPLE": "unreadable",
 						"data.links.BANDCAMP": "unreadable",
@@ -7636,12 +7769,12 @@
 						"data.links.SPOTIFY": "unreadable",
 						"data.links.TIDAL": "unreadable",
 						"data.links.YOUTUBE": "unreadable",
-						"data.lyrics": "string",
+						"data.lyrics": "unreadable",
 						"data.musicbrainzRecordingId": "unreadable",
-						"data.producer": "string",
-						"data.publisher": "string",
+						"data.producer": "unreadable",
+						"data.publisher": "unreadable",
 						"data.streamURL": "unreadable",
-						"data.tags": "string",
+						"data.tags": "unreadable",
 						"iconUrl": "string",
 						"isFeatured": "bool",
 						"label": "string"
@@ -7669,6 +7802,7 @@
 						"data.links.TIDAL": "string https://example.com/data-links-TIDAL",
 						"data.links.YOUTUBE": "string https://example.com/data-links-YOUTUBE",
 						"data.lyrics": "string Sample data.lyrics",
+						"data.musicbrainzRecordingId": "string 123e4567-e89b-12d3-a456-426614174000",
 						"data.producer": "string Sample data.producer",
 						"data.publisher": "string Sample data.publisher",
 						"data.streamURL": "string https://example.com/data-streamURL",
@@ -7698,7 +7832,7 @@
 						"data.links.TIDAL": "string",
 						"data.links.YOUTUBE": "string",
 						"data.lyrics": "string",
-						"data.musicbrainzRecordingId": "unreadable",
+						"data.musicbrainzRecordingId": "string",
 						"data.producer": "string",
 						"data.publisher": "string",
 						"data.streamURL": "string",
@@ -7710,11 +7844,45 @@
 				}
 			}
 		},
+		"template:base-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Value is required",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:base-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -7724,34 +7892,31 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"changes": {
-						"data": "removed",
-						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)",
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
+						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
 					"types": {
-						"data.tags": "string",
+						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7762,7 +7927,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -7770,7 +7934,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7797,6 +7960,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Avatar Image: Value must have a valid protocol scheme (http or https only)",
 					"types": {
 						"iconUrl": "string",
 						"imageUrl": "string"
@@ -8458,6 +8623,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Subject Line: Value is required",
 					"changes": {
 						"token": "removed"
 					},
@@ -8473,19 +8640,17 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"changes": {
-						"data.emailSubject": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)",
-						"data.headerMessage": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (2050 bytes, sha256 2eaea600e2c2)",
-						"data.promptContent": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (8194 bytes, sha256 ddc53dd27ee4)",
-						"data.successMessage": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (2050 bytes, sha256 2eaea600e2c2)",
 						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
 					},
 					"types": {
 						"data.emailAddress": "unreadable",
-						"data.emailSubject": "string",
-						"data.headerMessage": "string",
-						"data.promptContent": "string",
-						"data.successMessage": "string",
+						"data.emailSubject": "unreadable",
+						"data.headerMessage": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
 						"icon": "string",
 						"label": "string",
 						"token": "string"
@@ -8532,7 +8697,6 @@
 				},
 				"hostile": {
 					"error": "varies with map order",
-					"root": "varies with map order",
 					"orderDependent": true
 				},
 				"typical": {
@@ -8578,10 +8742,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
-						"summary": "string \"\u003cimg src=\\\"x\\\"\u003e\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxx\"... (2015 bytes, sha256 b20ccdf3f808)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
 					"types": {
 						"label": "string",
 						"summary": "string",
@@ -8613,6 +8775,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"name": "string"
 					}
@@ -8701,11 +8865,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
-						"summary": "string \"\u003cimg src=\\\"x\\\"\u003e\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxx\"... (2015 bytes, sha256 b20ccdf3f808)",
-						"token": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Target URL: Value must have a valid protocol scheme (http or https only)",
 					"types": {
 						"data.url": "unreadable",
 						"icon": "string",
@@ -8798,7 +8959,7 @@
 				}
 			}
 		},
-		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/0:edit": {
+		"template:user-inbox/folder-add/1:with-folder.SubSteps@with-folder/0:as-modal.SubSteps/1:edit": {
 			"fields": [
 				"icon (select-icons, schema.String)",
 				"label (text, schema.String)",
@@ -8816,9 +8977,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"icon": "string "
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"icon": "string",
 						"label": "string",
@@ -8826,9 +8986,10 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
-						"label": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"layout": "string alert(1)‮\txxxxxxxxxxxxxx"
+						"label": "string alert(1)‮\txxxxxxxxxxxxxx"
 					},
 					"types": {
 						"icon": "string",
@@ -8868,9 +9029,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"icon": "string "
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"icon": "string",
 						"label": "string",
@@ -8878,9 +9038,10 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
-						"label": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"layout": "string alert(1)‮\txxxxxxxxxxxxxx"
+						"label": "string alert(1)‮\txxxxxxxxxxxxxx"
 					},
 					"types": {
 						"icon": "string",
@@ -8955,6 +9116,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"displayName": "string",
 						"isPublic": "bool",
@@ -8963,6 +9126,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Public?: Value must be a boolean",
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
 						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
@@ -9611,11 +9776,45 @@
 				}
 			}
 		},
+		"template:user-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Value is required",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:user-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -9625,34 +9824,31 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"changes": {
-						"data": "removed",
-						"data.tags": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)",
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"location": "string alert(1)‮\txxxxxxxxxxxxxx",
-						"statusMessage": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 f35be94a9c79)"
+						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
 					"types": {
-						"data.tags": "string",
+						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -9663,7 +9859,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -9671,7 +9866,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -9698,6 +9892,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Avatar Image: Value must have a valid protocol scheme (http or https only)",
 					"types": {
 						"iconUrl": "string",
 						"imageUrl": "string"
@@ -10331,7 +10527,7 @@
 				}
 			}
 		},
-		"template:user-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:user-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
@@ -10347,6 +10543,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Full Name: Value is required",
 					"types": {
 						"displayName": "string",
 						"emailAddress": "string",
@@ -10354,51 +10552,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:user-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"changes": {
 						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
 					},
@@ -10431,6 +10586,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -10439,6 +10597,9 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -10447,10 +10608,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"reasonCode": "string alert(1)‮ xxxxxxxxxxxxxx",
-						"summary": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": action: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -10495,9 +10654,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"productIds": "array []"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Circle Name: Value is required",
 					"types": {
 						"icon": "string",
 						"isFeatured": "bool",
@@ -10507,6 +10665,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
 						"name": "string alert(1)‮\txxxxxxxxxxxxxx"
 					},
@@ -10519,9 +10679,10 @@
 					}
 				},
 				"typical": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": productIds: Value is not valid",
 					"changes": {
 						"icon": "string sample-token",
-						"isFeatured": "bool true",
 						"isVisible": "bool true",
 						"name": "string Sample name"
 					},
@@ -10559,9 +10720,8 @@
 					}
 				},
 				"empty": {
-					"changes": {
-						"productIds": "array []"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Circle Name: Value is required",
 					"types": {
 						"description": "string",
 						"icon": "string",
@@ -10572,8 +10732,9 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Icon: Value must be a valid Token",
 					"changes": {
-						"description": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (2010 bytes, sha256 da7a3d8994d4)",
 						"name": "string alert(1)‮\txxxxxxxxxxxxxx"
 					},
 					"types": {
@@ -10586,10 +10747,11 @@
 					}
 				},
 				"typical": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": productIds: Value is not valid",
 					"changes": {
 						"description": "string Sample description",
 						"icon": "string sample-token",
-						"isFeatured": "bool true",
 						"isVisible": "bool true",
 						"name": "string Sample name"
 					},
@@ -10656,6 +10818,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isActive: Value must be a boolean",
 					"types": {
 						"data.dataCenter": "unreadable",
 						"data.tag": "unreadable",
@@ -10665,17 +10829,14 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data": "removed",
-						"data.dataCenter": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
-						"data.tag": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
-						"data.dataCenter": "string",
-						"data.tag": "string",
+						"data.dataCenter": "unreadable",
+						"data.tag": "unreadable",
 						"isActive": "bool",
 						"type": "string",
-						"vault.apiKey": "string"
+						"vault.apiKey": "unreadable"
 					}
 				},
 				"typical": {
@@ -10717,6 +10878,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isActive: Value must be a boolean",
 					"types": {
 						"data.audienceId": "unreadable",
 						"data.dataCenter": "unreadable",
@@ -10727,19 +10890,15 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"data": "removed",
-						"data.audienceId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
-						"data.dataCenter": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)",
-						"data.tag": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (986 bytes, sha256 c45824669b2e)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
-						"data.audienceId": "string",
-						"data.dataCenter": "string",
-						"data.tag": "string",
+						"data.audienceId": "unreadable",
+						"data.dataCenter": "unreadable",
+						"data.tag": "unreadable",
 						"isActive": "bool",
 						"type": "string",
-						"vault.apiKey": "string"
+						"vault.apiKey": "unreadable"
 					}
 				},
 				"typical": {
@@ -10773,7 +10932,42 @@
 				"typical": {}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
+			"fields": [
+				"status (hidden, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"status": "string "
+					},
+					"types": {
+						"status": "string"
+					}
+				},
+				"empty": {
+					"changes": {
+						"status": "string "
+					},
+					"types": {
+						"status": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": status: Must be one of the specified values",
+					"types": {
+						"status": "string"
+					}
+				},
+				"typical": {
+					"types": {
+						"status": "string"
+					}
+				}
+			}
+		},
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
 			"fields": [
 				"behavior (select, schema.String)",
 				"folderId (select, schema.String)",
@@ -10788,6 +10982,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Inbox Folder: Value is required",
 					"types": {
 						"behavior": "string",
 						"folderId": "string",
@@ -10795,6 +10991,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Inbox Folder: Value is not a valid ObjectID",
 					"types": {
 						"behavior": "string",
 						"folderId": "string",
@@ -10828,12 +11026,16 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": stateId: Value is required",
 					"types": {
 						"sourceId": "string",
 						"stateId": "string"
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": stateId: Must be one of the specified values",
 					"changes": {
 						"sourceId": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)"
 					},
@@ -10872,6 +11074,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": liveMode: Value must be a boolean",
 					"types": {
 						"liveMode": "bool",
 						"name": "string",
@@ -10881,15 +11085,14 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"name": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"liveMode": "bool",
 						"name": "string",
 						"type": "string",
-						"vault.publishableKey": "string",
-						"vault.restrictedKey": "string"
+						"vault.publishableKey": "unreadable",
+						"vault.restrictedKey": "unreadable"
 					}
 				},
 				"typical": {
@@ -10940,6 +11143,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": notificationChannels: Must be one of the specified values",
 					"types": {
 						"notificationChannels": "*sliceof.String",
 						"notificationEmailHours": "int"
@@ -10949,7 +11154,8 @@
 					"changes": {
 						"notificationChannels[1]": "string DIRECT_MESSAGE",
 						"notificationChannels[2]": "removed",
-						"notificationChannels[3]": "removed"
+						"notificationChannels[3]": "removed",
+						"notificationEmailHours": "int32 0"
 					},
 					"types": {
 						"notificationChannels": "*sliceof.String",
@@ -10981,6 +11187,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -10990,6 +11199,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -10999,10 +11210,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"summary": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
-						"trigger": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 0873815ff013)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -11038,6 +11247,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -11047,6 +11259,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -11056,10 +11270,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"summary": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
-						"trigger": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 0873815ff013)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -11095,6 +11307,9 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"action": "string "
+					},
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -11104,6 +11319,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -11113,10 +11330,8 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"summary": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)",
-						"trigger": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 0873815ff013)"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
@@ -11157,6 +11372,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isPublic: Value must be a boolean",
 					"types": {
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
@@ -11164,6 +11381,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": isPublic: Value must be a boolean",
 					"types": {
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
@@ -11179,6 +11398,140 @@
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isPublic": "bool"
+					}
+				}
+			}
+		},
+		"template:waitlist-entry/edit/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"data.email (text, schema.String)",
+				"data.fediverse (text, schema.String)",
+				"data.notes (textarea, schema.String)",
+				"data.status (select, schema.String)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"data.email": "string visitor@example.com",
+						"data.fediverse": "string Sample data.fediverse",
+						"data.notes": "string Sample data.notes",
+						"data.status": "string WAITING",
+						"label": "string Sample label"
+					},
+					"types": {
+						"data.email": "string",
+						"data.fediverse": "string",
+						"data.notes": "string",
+						"data.status": "string",
+						"label": "string"
+					}
+				}
+			}
+		},
+		"template:waitlist/edit-form/0:edit": {
+			"fields": [
+				"data.buttonLabel (text, schema.String)",
+				"data.promptContent (textarea, schema.String)",
+				"data.successMessage (textarea, schema.String)",
+				"icon (select-icons, schema.String)",
+				"label (text, schema.String)",
+				"token (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"token": "removed"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Button Label: Value is required",
+					"changes": {
+						"token": "removed"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"data.buttonLabel": "string Sample data.buttonLabel",
+						"data.promptContent": "string Sample data.promptContent",
+						"data.successMessage": "string Sample data.successMessage",
+						"icon": "string sample-token",
+						"label": "string Sample label",
+						"token": "string sample-token"
+					},
+					"types": {
+						"data.buttonLabel": "string",
+						"data.promptContent": "string",
+						"data.successMessage": "string",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
 					}
 				}
 			}
@@ -11216,6 +11569,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": showIcon: Value must be a boolean",
 					"types": {
 						"showDescription": "unreadable",
 						"showIcon": "unreadable",
@@ -11223,6 +11578,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": showIcon: Value must be a boolean",
 					"changes": {
 						"": "removed",
 						"title": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)"
@@ -11273,13 +11630,11 @@
 					}
 				},
 				"hostile": {
-					"changes": {
-						"": "removed",
-						"label": "string alert(1)‮\txxxxxxxxxxxxxx"
-					},
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
 					"types": {
 						"class": "unreadable",
-						"label": "string",
+						"label": "unreadable",
 						"style": "unreadable",
 						"username": "unreadable"
 					}
@@ -11408,6 +11763,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Grandparents: Must be one of the specified values",
 					"changes": {
 						"": "removed",
 						"title": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (218 bytes, sha256 e075764e9107)"
@@ -11456,6 +11813,8 @@
 					}
 				},
 				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": showLabels: Value must be a boolean",
 					"types": {
 						"includeFamily": "unreadable",
 						"showIcon": "unreadable",
@@ -11464,6 +11823,8 @@
 					}
 				},
 				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": showLabels: Value must be a boolean",
 					"types": {
 						"includeFamily": "unreadable",
 						"showIcon": "unreadable",
@@ -11626,7 +11987,7 @@
 		"template:bandwagon-outbox/settings-images-form/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:bandwagon-outbox/sort-children/0:sort": "not pinned: POST keys are database record IDs",
 		"template:bandwagon-outbox/sort-featured/0:sort": "not pinned: POST keys are database record IDs",
-		"template:bandwagon-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:bandwagon-outbox/wizard-1/2:set-password": "not pinned: hashes and stores a password through the User service",
 		"template:bandwagon-outbox/wizard-2/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:bandwagon-outbox/wizard-2/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:bandwagon-song/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
@@ -11683,7 +12044,9 @@
 		"template:user-outbox/settings-image-delete/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:user-outbox/settings-images-form/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:user-outbox/settings-images-form/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:user-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
-		"template:user-settings/password-form/1:set-password": "not pinned: hashes and stores a password through the User service"
+		"template:user-outbox/wizard-1/2:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:user-settings/password-form/1:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:waitlist/join/1:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
+		"template:waitlist/widgets/1:sort-widgets": "not pinned: POST keys are widget IDs on a stored Stream"
 	}
 }

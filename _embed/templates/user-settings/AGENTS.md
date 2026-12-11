@@ -11,3 +11,15 @@ The `notifications-form` action draws [notifications-push.html](notifications-pu
 - **The toggle is browser state, applied on Save.** It is not a schema field. The script sets it from the real subscription and acts on Save, because `Notification.requestPermission()` needs that click. Save is an htmx request, so the script listens for `htmx:beforeRequest` from the toggle's form.
 - **Send the toggle's events through hyperscript.** The widget's state changes on `setTrue` and `setFalse`, fired with `_hyperscript.internals.runtime.triggerEvent`, because `on` handlers do not reliably catch a plain `dispatchEvent`.
 - **409 retries once, 403 never.** A 409 means the browser's endpoint belongs to another user, so the script unsubscribes and subscribes once more. A 403 means the server refused the endpoint (`WebPush.EndpointIsAllowed`), and subscribing again would destroy a good subscription.
+
+## A hidden profile is told why, in place of a new follow
+
+A User whose profile is hidden cannot follow people (BUG-159). Every Follow button in both inbox Templates and in these settings reaches `following-search` or `following-edit`, so those two actions show [following-hidden.html](following-hidden.html) to that User, and no button needs a check of its own. `following-edit` makes the check outside `with-following`, whose steps render with the Following's builder, which has no `UserIsPublic`. So it reads the request instead, and lets through anything with a `followingId` or a URL the User already follows, which keeps an existing follow movable and stoppable. The service refuses the same follows (`Following.Save`, `Following.Follow`), so a request that skips these pages still fails. The Bluesky toggle in `visibility-form` carries `show-if: isPublic is true`, because Bridgy Fed cannot fetch a hidden profile, and `User.Save` refuses the same switch.
+
+## A connection is proved after the save, and these pages show the answer
+
+`UserConnection.Save` stores what the User typed and queues the connect task, which proves it at Mailchimp after the commit and records the outcome in `stateId` and `stateMessage` (BUG-006079). So a save always succeeds when the values are well formed, and a refused key or a wrong Audience ID arrives a moment later.
+
+- **The edit modal shows one alert for each answer.** Green when `IsConfigured`, a spinner while `IsConnecting`, red with the task's own sentence when `StateMessage` holds one, and the introduction otherwise. `IsConnecting` means switched on, not READY, and no message yet: every answer that leaves a connection unfinished sets a message, so silence means waiting.
+- **The connections page redraws itself every two seconds while `IsConnecting`,** so the row turns green without a reload. The row itself stays two-state (D44). A task that never answers, because the queue keeps failing, keeps the page polling while it is open.
+- **The row opens the form with an editable Audience ID until one is stored,** not only for a new record (D43). The task clears an Audience ID that Mailchimp does not know, so the User can paste another without deleting the connection.

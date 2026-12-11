@@ -1,143 +1,57 @@
 # model — Notes for AI Agents
 
-Emissary's domain data structures — see [README.md](README.md) for the package's shape and [doc.go](doc.go) for the file-role conventions (struct + constructor, `_accessors`, `_activitypub`/`_jsonld`, `_constants`). Models carry data and vocabulary only; loading, validation calls, and side effects live in [service](../service/AGENTS.md). Repo-wide rules are in [../AGENTS.md](../AGENTS.md).
-
-## The ID field maps to `bson:"_id"` and the constructor mints it
-
-Every persisted model tags its ID field `bson:"_id"` (no `,omitempty`) and its `NewXxx()` constructor sets `primitive.NewObjectID()`. Get either half wrong and nothing errors: with a differently-named tag, Mongo mints its own `_id` on insert while the struct's ID loads back zero, so every later update/delete filters `_id == 000…0` and matches nothing; without the minted ID, zero `_id`s collide across inserts. `IsNew()` keys off `journal.CreateDate`, not the ID, so pre-minting the ID does not break creation.
-
-## `Fields()` projections are unchecked strings — pin them in [fields_test.go](fields_test.go)
-
-A projected name that matches no bson tag asks Mongo for a field that cannot exist, and the field it was meant to name silently loads as its zero value. `TestFieldProjections` verifies every `Fields()` list against the struct's bson tags; add each new model or summary type to its table. `RuleSummaryFields()` shows the stakes: dropping `userId` there would make the disposition engine read every rule as ADMIN-tier.
-
-## Renaming a bson field requires a migration in [../queries/upgrades](../queries/upgrades/)
-
-Legacy rows keep their value under the old key while the renamed field reads back zero — no error surfaces until a lookup misses or a unique index refuses to build. Collection's `collectionType` field (formerly `type`) is the precedent: the rename shipped without a migration and stalled boot-time index builds until an upgrade slot reconciled it. See [../queries/AGENTS.md](../queries/AGENTS.md).
-
-## `Stream.IsMyself` always returns false — it is not an author check
-
-`IsMyself` (part of the `AccessLister` interface) means "does this object directly represent this User's own profile", which a Stream never does. The author predicate is `stream.IsAuthor(userID)`, which also rejects a zero ID so an anonymous request can never match a zero-author stream. Using `IsMyself` as an author gate silently rejects the real author too — see [../handler/mastodon/AGENTS.md](../handler/mastodon/AGENTS.md).
-
-## `Rule.MatchKey` is the identity and lookup key; `Trigger` is display-only
-
-`MatchKey` (`"<TYPE>:<normalized trigger>"`) is computed in service `Rule.Save` — for ACTOR rules from the resolved canonical actor URL, while `Trigger` keeps the friendly form the user typed (possibly a webfinger handle). It is deliberately absent from `RuleSchema` and `GetPointer` so no form can set it; keep it that way. Two key shapes exist on disk: rules saved through `Rule.Save` key ACTOR rules by canonical URL, but rules backfilled by [../queries/upgrades/v027.go](../queries/upgrades/v027.go) key by the raw trigger (a migration cannot resolve handles over the network), so a point lookup by actor must probe both shapes — `loadActorRule` in [../service/rule_blocks.go](../service/rule_blocks.go) does this on purpose; do not "simplify" the double probe.
-
-## `RuleMatchKey` and `DocumentMatchKeys` normalizers must stay paired
-
-Whatever normalization runs on the rule side in [ruleMatchKey.go](ruleMatchKey.go) must also run on the document side, or the two key sets stop intersecting and rules fail OPEN — blocked content passes with no error anywhere. `normalizeActorURI` returns non-URL input trimmed but otherwise unchanged, which is why `Rule.Save` must resolve handles to URLs first: a handle-keyed ACTOR rule can never match a document, whose keys always come from actor URLs. `ActorMatchKeys` excludes TAG keys by design (the wire gate filters by WHO, never by content) — see [../service/AGENTS.md](../service/AGENTS.md) for the enforcement-surface consequences.
-
-## Hashtag URLs are absolute and built only by [hashtag.go](hashtag.go)
-
-Federated documents are read on other servers, where a relative href cannot resolve, so `HashtagURL`/`HashtagURLPrefix` anchor the Template's path-prefix `tagUrl` (`/search?q=`) to the current hostname at generation time — the Template never stores a hostname because one server hosts many domains from one template set. An empty `tagUrl` means "extract but do not linkify". The tag escaping matches `replace.Linkify` exactly so an AP `tag[].href` equals the anchor written into the content it describes. Never concatenate a hashtag URL by hand at a call site.
-
-## `Follower.Data["secret"]` is plaintext on purpose
-
-It is the token in an EMAIL Follower's own confirmation and unsubscribe links, and that is all it authorizes: the worst a leaked one allows is unsubscribing that one address. It is not a credential and does not belong in a `Vault` — `UserConnection` and `MerchantAccount` encrypt theirs because a leaked API key reaches the User's whole third-party account. Do not flag it, and do not move it. The older readers spell the key as the literal `"secret"` rather than `FollowerDataSecret`; that is fine too — the key is the contract, not the spelling — so leave them.
-
-## A schema `Enum` does not reject the empty string — a state field must also be `Required`
-
-rosetta's string validator checks the enum only when the value is non-empty (`(stringValue != "") && !Contains(...)`), so `schema.String{Enum: [...]}` silently admits `""`. That is right for an optional field and wrong for a state field, where an empty value is *no state* — it matches none of the predicates and the record renders as nothing. `UserConnection.status` carries `Required: true` for exactly this reason, and `TestUserConnection_EveryStatusValidates` pins both halves: every named state validates, and `""` does not. The mirror-image trap shipped the same day: adding a new state to the constants, the constructor, and every assignment site while forgetting the enum, which refused every new record with "Must be one of the specified values" — so a whole-record `Validate` in every state is the test to write when a state is added.
-
-## Schema strings default to no-html; verbatim fields need `unsafe-any`
-
-A `schema.String` with no `Format` strips tags and collapses whitespace on the write path, which silently corrupts secrets, tokens, and scopes — vault maps, refresh-token hashes, and OAuth scopes all use `Format: "unsafe-any"` with a `MaxLength` for exactly this reason. Federated-ingest fields (AP IDs, media types) get a length bound but NO token/url format, because valid remote values (`application/ld+json`, `tag:` URIs, colon-delimited scopes) contain characters those formats reject, and rejecting on ingest drops the record. `"url"` requires http/https plus a host; `"uri"` is looser (any scheme, no host required); `"webfinger"` strips the leading `@`, so a webfinger-format field cannot round-trip through a schema Set.
-
-## A `Vault` nonce is an OUTPUT of sealing, never an input
-
-`Vault` carries `Nonces mapof.String`, one per value, and `Encrypt` mints a fresh nonce on every seal. The invariant is **per-encryption, not per-key**: a nonce that is stored and reused when a value is *updated* still collides with whatever older ciphertext an attacker already holds. AES-GCM under a repeated (key, nonce) pair leaks `C1 ⊕ C2 = P1 ⊕ P2` and permits GMAC subkey recovery, and the live instance of this was a Stripe Connect vault holding a publishable key, a restricted key, and a webhook secret together — two of them with known `pk_live_`/`rk_live_` prefixes.
-
-Three things to keep. Go's GCM **panics** rather than errors on a wrong-length nonce, so anything read from the database is length-checked in `nonceFor` before it reaches `Open`. `Decrypt` falls back to the legacy single `Nonce` field for records not yet re-saved; the scheme is additive and self-migrating, with no upgrade slot, so do not remove the fallback. And re-saving an unchanged secret now produces different ciphertext every time, where the old format produced identical bytes — a diff between two saves is not evidence that the secret changed.
-
-## `Theme.Datasets` and `Template.Datasets` describe one concept and only one of them worked
-
-`Template.Datasets` is a `DatasetMap` (`map[string]form.ReadOnlyLookupGroup`) — an **array** of `form.LookupCode` per dataset, which is what `options:{provider:"x.y"}` resolves against in `service/lookupProvider.go`. `Theme.Datasets` was a plain `mapof.Object[mapof.Any]`, a **map**, so the array spelling a theme author would naturally write parsed into nothing and the dataset was silently inert. It is now the same `DatasetMap` type. Dataset providers remain **Template-only**; a Theme cannot supply one.
-
-## A bson-only struct opts EVERY field into `json.Marshal`
-
-The absence of a `json` tag is not a decision — it is the default, and the default is "export it". `GET /@:userId/export/:collection/:recordId` marshals model objects straight to JSON, and because `model.User` carried only `bson` tags, that route emitted `User.Password` (the hash) and `User.PasswordReset` (a live account-takeover code). The route requires an OAuth grant — `WithOAuthUser` rejects a plain session — so a third-party app authorized for portability was the *only* caller, and it received both. They now carry `json:"-"`. **Any new secret-bearing field on a model needs an explicit `json:"-"`**, and any new route that marshals a model wholesale needs to be checked against this.
-
-The mirror-image rule is that **not every secret-shaped field is one to suppress**. The export's consumer is the server a User is migrating TO, which needs their records whole: `Following.Secret` and `MerchantAccount.Plaintext` travel on purpose. Decide by asking whether the destination server needs the value and whether it is the User's to take, not by the field's name. `service/export_credentials_test.go` pins both directions, so a new `json:"-"` on an allowed field fails there rather than silently breaking a migration.
-
-The `MerchantAccount` vault fails the second question, so it never travels. `handler.GetStripeConnect` copies the domain's Stripe Connect platform key into every merchant's vault as `restrictedKey`, and that key belongs to the operator: with it and a `Stripe-Account` header, the holder can act on every other merchant's connected account. `MerchantAccount.ExportDocument` therefore builds an explicit map with no `Vault` entry, and `service/merchantAccount_export_test.go` pins that against a sealed vault (BUG-303, Defect D). The per-merchant copy itself is still stored; nothing reads it from anywhere but the server.
-
-## `model.DetectContentType` may use the filename to disambiguate, never to promote
-
-It extends `http.DetectContentType`, which cannot sniff FLAC, M4A, Ogg audio, bare MP3, ADTS AAC, WMA, or AMR — all of which came back as `application/octet-stream` and failed an `audio/*` upload gate. The contract is that **the filename argument can never promote bytes into a media type**; it only picks audio-versus-video *inside a byte-confirmed container* (EBML `.weba`, ASF `.wma`/`.wmv`, ISO-BMFF `.m4a`/`.m4b`/`.3ga`). Byte-first sniffing stays the security boundary, because the serve-side inline decision is built on it. `TestDetectContentType_FilenameCannotPromote` pins this; do not relax it into a filename fallback. Known edge: `CanServeInline` also needs `mime.TypeByExtension` to recognize the extension, and `.amr`/`.3ga` return empty, so those download rather than playing inline.
-
-## `Stream.Syndication` is a `delta.Slice`, and `MarkSaved` resets it
-
-`Stream.Syndication` is a `benpate/delta` `Slice[string]`, stored as a plain array. It replaced rosetta's `delta.Slice` on 2026-11-25, which stored `{values: [...]}`; the new type reads both shapes and writes only the array, so a legacy Stream heals when it is saved. `TestStream_Syndication_LegacyBSON` pins that. The plan for converting the stored records and then removing the legacy reader is `emissary-specs/projects/DELTA-CONSOLIDATION.md`.
-
-**`Stream.MarkSaved` resets `Syndication` with the four scalar values.** `service.Stream.Save` reads `Syndication.Added()` and `Deleted()` when it queues the outbox task, and passes them to the task as arguments, because a task that loads the Stream again cannot see them. `MarkSaved` then makes the saved list the baseline, so a second save of the same copy does not report the same changes twice. `TestStream_MarkSaved_ResetsSyndication` pins it. Until 2026-11-25 `MarkSaved` left `Syndication` alone, because `Publish` read the lists after its save.
-
-## A custom BSON marshaller that stops satisfying its interface fails silently
-
-`datetime.DateTime`, `geo.Point`, `geo.Polygon`, `delta.Bool`, `delta.ObjectID`, and `delta.Slice` are persisted through custom BSON marshallers. Go satisfies those interfaces *structurally*, so a type whose method signature changes does not fail to compile at its own definition — the driver simply stops recognizing it, falls back to the default struct codec, and writes a different shape. `delta.Bool` and `delta.ObjectID` hold only unexported fields, so their fallback shape is `{}`: a stored `true` becomes an empty document, with no error anywhere. This exact failure already happened once in `geo`, and cost the migration in [../queries/upgrades/v030.go](../queries/upgrades/v030.go) (BUG-139).
-
-[bsonWireFormat_test.go](bsonWireFormat_test.go) carries both guards: compile-time assertions naming every BSON interface this package depends on, and a checked-in fixture pinning the Extended JSON each type writes **as a struct field**. Every document in that fixture is sorted by key, because the record carries a `mapof.Any` and the driver writes a Go map in a different order on every run — an unsorted fixture failed about one run in six. `TestBSONWireFormat_RenderIsStable` keeps the sorting in place. Marshalling one of these types at the top level proves nothing, because that path takes the marshaller directly and never consults the codec registry. A round trip proves nothing either — it is symmetric, so it passes against a format that moved on both sides at once. After an intended format change, run `go test ./model/ -update-golden` and read the diff.
-
-## `Domain` is read-only, and only `WritableDomain` can be saved
-
-`model.Domain` carries the record's fields and every method that reads them, all on value receivers. `model.WritableDomain` embeds `Domain` and `journal.Journal`, both `bson:",inline"`, and is the only type that satisfies `data.Object` and `AccessLister`: the journal supplies seven of `data.Object`'s eight methods, so a bare `Domain` cannot reach a collection's `Save`. The two mutators rosetta uses to write a record, `GetPointer` and `SetString`, are pointer receivers on `WritableDomain` alone, so a form, `schema.Set`, or `schema.Validate` pointed at a `*Domain` fails at run time rather than writing into it. Read a `Domain` through its fields and methods, not through the schema. `service.Domain.Cached()` hands out the read-only type; `service.Domain.Load` fills the writable one ([../service/AGENTS.md](../service/AGENTS.md)).
-
-Both embeds are inline, so the stored document keeps the flat shape it had when the journal was a field of `Domain`; `TestWritableDomain_StoresAFlatDocument` pins it, because dropping either tag would silently start writing a `domain` or `journal` subdocument. The two embeds sit at the same depth, so a field or method added to `Domain` with a journal name (`CreateDate`, `UpdateDate`, `DeleteDate`, `Note`, `Revision`, `IsNew`, `IsDeleted`, `Created`, `Updated`, `SetCreated`, `SetUpdated`, `SetDeleted`, `ETag`) makes that name ambiguous and `*WritableDomain` stops being a `data.Object`; the compiler reports it where the value is used as one, not where the name was added. `NewDomain()` allocates every map and slice, `RegistrationData` included, and `TestNewDomain_InitializesEveryMapAndSlice` fails for any field added later that is left nil; a record already stored with `null` still decodes to a nil map, so a direct Go write into one of its maps keeps its nil guard, while a write through the schema does not need one, because rosetta allocates the map first.
-
-**Name a variable for its type, never for where it came from.** In production code a `Domain` is `readOnlyDomain` and a `WritableDomain` is `writableDomain`, including parameters and the builders' `_readOnlyDomain`/`_writableDomain` fields. Provenance is a property of the value, not the type: the same record is loaded, published to the cache, and handed to a reader, and two earlier naming schemes (`CachedDomain`/`StoredDomain` among them) were false somewhere for that reason. Three exceptions. Receivers follow the convention every model uses, the lowercased type name, so they are `domain` and `writableDomain`. Tests may use role names (`before`, `stale`, `invalid`), because there the role is what an assertion is about. And the published snapshot in `service.Domain.Cached()` and `publish` (`result`, `blank`, `clone`) must never be written, so it is not called writable. Rationale: [DOMAIN-READ-WRITE-SPLIT](../../emissary-specs/projects/_done/DOMAIN-READ-WRITE-SPLIT.md) D15.
-
-## A BSON decode MERGES into a map field, and skips a field the document does not carry
-
-`x := model.NewX(); service.Load(session, criteria, &x)` is the pattern everywhere in this codebase, and it is safe only because constructors mostly set scalars that the stored document also carries. Two driver behaviours make a map field different, both measured against mongo-go-driver v1.17:
-
-- A key the **document does not have** leaves the struct field exactly as the target already had it. It is not zeroed.
-- A map the document **does** have is merged key by key into the existing map, not swapped for a fresh one. Keys the target brought that the document lacks **survive the decode**.
-
-So a constructor that seeds a map hands every load target those entries, and any of them the stored document does not name will still be there afterwards. `model.NewStreamSource` seeds `Config["webhookToken"]`; that one is harmless only because `service.StreamSource.Save` guarantees every stored record names the same key, so the stored value wins. Add a second `Config` key that is not always written, and it leaks silently from the constructor into every record anyone reads.
-
-Keep building load targets with the constructor — it is what gives a field added later its default instead of a zero value. The rule is about what a constructor may seed into a **map**: either guarantee that every stored record names those keys, the way `Save` does, or leave the map empty and set its keys where they are used.
-
-## A required field that no form offers must be defaulted by the constructor
-
-`StreamSourceSchema` marks `method` required with a single permitted value, `HTTPS`, and no form asks for it — there is nothing to choose. `NewStreamSource` therefore assigns it. Without that default, validation rejected every record the settings screen tried to create, and the only clue was `Validating property / method` from `schema.validate_Object`.
-
-A required field whose enum holds one value reads like something the schema handles on its own. It does not: nothing writes a default, so the constructor is the only place the value can come from. `service.StreamSource.adapterFor` then keys its table on that same value, which is why `TestStreamSource_RefreshWiresEveryDependency` asserts the constructor's Method resolves to a registered Adapter — a default with no Adapter would save and then fail on every synchronization.
-
-## A schema must describe the value's real shape, and every property needs an accessor case
-
-`StreamSchema` declared `widgets` as an Object of token lists for long after `Stream.Widgets` became a `set.Slice[StreamWidget]`. rosetta v0.45.0 let it pass. From v0.46.0 an Object over a list is refused, and because `service.Stream.Save` normalizes the whole Stream, every Stream save failed, including Streams with no widgets. `widgets` is now an Array of `StreamWidgetSchema()`.
-
-A property declared in a schema is only as good as its accessors. rosetta skips a declared property that the getter cannot read, with no error, so a new property and its `GetStringOK`/`SetString` (or `GetPointer`) cases go in together. `SetString` must return TRUE for every write it makes; `streamWidgetId` once wrote the ID and returned FALSE, so `schema.Set` reported a failure that had actually succeeded. `TestStreamSchema_WidgetsAreNormalized` proves that a Stream's Normalize reaches every widget, and `TestStreamWidget_SetString` that every write is reported.
-
-## `publishDateTime` must stay a lossless view of `PublishDate`
-
-It is a virtual string over `Stream.PublishDate` (Unix seconds), so a `datetime` widget can edit a publish date. It reads as RFC 3339 in UTC, which is the zone `longDate` and `shortDate` display in. It writes a posted time back as Unix seconds. An edit form posts the field back on every save, so three rules keep that round trip from moving the date:
-
-- **A time in the same minute keeps the stored seconds.** The widget posts whole minutes, so without this rule every save would truncate the date.
-- **A blank leaves the date alone.** A Stream that never entered the outbox has a `PublishDate` of `0` and reads blank, and clearing the field must never remove a date.
-- **The field reads and writes nothing past year 9999.** RFC 3339 cannot write such a year. `FuzzStream_PublishDateTime` found this edge.
-
-`0` is the only special value of `PublishDate`. Until 2026-11-25 a new Stream held `math.MaxInt64` in it and in `unpublishDate`, a field that no longer exists; `emissary-specs/projects/PUBLICATION.md` §1.17 clears both from stored records.
-
-## `Stream.IsOutbox` and `Stream.Fingerprint` are written by the server, never by a caller
-
-`State.IsOutbox` is the Template's `outbox` flag on a state. `Stream.IsOutbox` is its copy on the Stream, and `Stream.Fingerprint` is a hash of the object that followers last received, empty when they hold nothing. The service decides both ([../service/AGENTS.md](../service/AGENTS.md)); these are the rules the model keeps.
-
-- **Neither is in `StreamSchema`,** so no form and no `set-data` step can write them. `TestStream_OutboxFields_NoFormCanWrite` pins it.
-- **The flag is always stored, and the fingerprint only when set.** `isOutbox` is written even when false, so a query can match it. `fingerprint` is `omitempty`.
-- **The fingerprint never leaves the server.** Its JSON tag is `-`, so an export carries none and an import cannot forge one. `isOutbox` is in the JSON, but a save takes the flag from the Template's state, not from the caller.
-- **Both are `delta` values, and `MarkSaved` resets them** with `StateID`, `Token`, and `Syndication`. The save compares each with the value it was loaded with, so assign through `Set`, never to the struct.
-- **`IsPublished` returns the flag** on both `Stream` and `StreamSummary`, and never reads a date. `Stream.IsPublished` is also FALSE for a deleted Stream; a summary holds no delete date.
-- **`StreamFingerprintPending` is a placeholder, not a hash.** Upgrade 41 writes it on Streams that followers received before fingerprints were recorded.
-
-## Every `schema.Array` that a request can write into needs a `MaxLength`
-
-Rosetta bounds a list's length only through the schema, never in its accessors (decided 2026-10-05; see rosetta's AGENTS.md). An Array with no `MaxLength` lets one path such as `tags.5000000` build a list of 5,000,001 items. Set `MaxLength` on any Array that a form post, request key, or socialRules mapping can reach. Apart from `ActivityStreamSchema`, whose every Array has one, only three schemas set one today: `UserSchema`'s `links` (6), `DomainSchema`'s `startupTasks` (16), and `OutboxItemSchema`'s `recipients` (1024) and `permissions` (256) (BUG-244).
-
-## Social rules read through `schema` and write through `SocialTargetSchema`
-
-`Stream.JSONLD` runs a Template's `socialRules` from `template.Schema`, which describes the Stream, into `SocialTargetSchema()`, which is `ActivityStreamSchema()` with the Template's `socialSchema` properties laid over it (FUNKWHALE D11). The two must stay separate: a property declared in `schema` can be saved by an edit form, so a social-only term such as `artists` belongs in `socialSchema`. `Schema.Inherit` does not carry an Object's `Wildcard`, which is why `SocialTargetSchema` merges the properties itself and keeps the base wildcard. A `socialSchema` that is not an object is refused at load, because it would otherwise be ignored. Every rule `path` must be declared in `schema`, and beneath a typed Array, rules write items by index rather than with `value: []` and `append` (see rosetta's AGENTS.md).
-
-## The MLS `@context` is temporarily out of the User actor
-
-`User.GetJSONLD` normally lists `vocab.ContextTypeSocialWebMLS` (`https://purl.archive.org/socialweb/mls`). That address now redirects to `swicg.github.io/activitypub-e2ee/context/0.4.0.jsonld`, which declares `"Topology": {"@type": "id"}` where JSON-LD requires `"@id"`. A strict processor rejects the whole context, so the whole actor fails to expand. Funkwhale expands every actor with pyld, which throws `invalid type mapping`, so no Funkwhale user can follow any Emissary actor. Mastodon reads the actor as plain JSON and does not notice. The bad line arrived upstream on 2026-08-25; 0.3.0 is clean.
-
-The actor uses no `mls:` terms, so dropping the context costs nothing. Restore it once upstream fixes 0.4.0, and verify first by expanding a live actor with pyld 2.0.4. `service/keyPackage.go` still carries the context, so KeyPackage documents are equally unexpandable until then. `CalcProfileFingerprint` hashes the whole actor including `@context`, so either change federates one `Update` per User on their next profile save.
+Models contain data and vocabulary only; behavior lives in [service](../service/AGENTS.md). See [README.md](README.md) and [doc.go](doc.go) for file roles, and [../AGENTS.md](../AGENTS.md) for repo-wide rules.
+
+## Persistence
+
+- **Every persisted ID field is tagged `bson:"_id"` and minted by `NewXxx()`.** A different tag makes every update filter on a zero `_id` and match no record; an unminted ID collides on insert. `IsNew()` reads `journal.CreateDate`, not the ID.
+- **Add every `Fields()` projection to `TestFieldProjections` in [fields_test.go](fields_test.go).** A misspelled name loads its field as zero; dropping `userId` from `RuleSummaryFields()` makes every Rule read as ADMIN-tier.
+- **Renaming a bson field needs an upgrade slot in [../queries/upgrades](../queries/upgrades/).** Old rows keep the old key, and the renamed field reads zero.
+- **A BSON decode merges into a map field and leaves absent fields untouched.** A key a constructor seeds into a map survives into every loaded record that lacks it, so seed one only when `Save` writes that key on every record, as `StreamSource.Config["webhookToken"]` does.
+- **A custom BSON marshaller whose signature drifts fails silently.** The driver falls back to the struct codec, and a `delta.*` type then stores `{}`. [bsonWireFormat_test.go](bsonWireFormat_test.go) pins the interfaces and a key-sorted golden fixture; after an intended format change, run `go test ./model/ -update-golden` and read the diff.
+- **A secret-bearing field needs `json:"-"`.** A bson-only struct exports every field, and the export route marshals models whole. `Following.Secret` and `MerchantAccount.Plaintext` travel on purpose because the destination server needs them, and `service/export_credentials_test.go` pins both directions. A MerchantAccount's `Vault` stays out of `service.MerchantAccount.ExportDocument`, because its `restrictedKey` is the operator's platform key.
+
+## Schemas
+
+- **A `schema.String` with no `Format` strips HTML and collapses whitespace.** Secrets, tokens, and scopes use `Format: "unsafe-any"` with a `MaxLength`. Federated-ingest fields get a length bound but no `token` or `url` format, which would reject valid remote values. `"webfinger"` strips a leading `@`.
+- **An Object's `Wildcard` follows the same default, and `Validate` refuses any value it would rewrite.** A map of HTML, CSS, or multi-line text needs `schema.Any{}` or `unsafe-any`, or the save answers 422 (`TestSchemaWildcards_WholeDomain`).
+- **An `Enum` admits `""`, so a state field is also `Required`.** A new state goes into the enum too; test a whole-record `Validate` in every state, as `TestUserConnection_EveryStatusValidates` does.
+- **Every `schema.Array` a request can write needs a `MaxLength`.** rosetta bounds a list only through the schema, so `tags.5000000` otherwise builds 5,000,001 items.
+- **A schema describes the value's real shape, and each property needs accessor cases.** rosetta silently skips a property its getter cannot read, and `SetString` must return true for every write it makes.
+- **Two properties share a field only as a declared alias.** `TestStream_GetPointerFieldsAreDistinct` fails otherwise; add a deliberate alias to its `aliases` map.
+- **A new `*Schema()` builder goes into `modelSchemas()` in `schema_formats_test.go`.** That test sweeps the package source for builders and fails on any it does not know.
+- **A required field that no form offers is defaulted by the constructor.** No other code writes it: `NewStreamSource` sets `Method` to HTTPS, which `service.StreamSource.adapterFor` keys on.
+
+## State and tracked fields
+
+- **A record's state is a `delta.String` named `StateID`.** The schema marks it `Required` with an `Enum` and has no setter; the service's `Save` judges each move from `StateID.Transition()`. `Relay` and `UserConnection` are the pattern.
+- **Every state constant is in its schema's `stateId` enum,** or a save into that state answers 400 (BUG-006023).
+- **A stored field keeps its bson name and its Go type.** Changing a type (`Import.OAuthVerifier` from `[]byte` to `string`) fails to decode every stored record.
+- **`ActorTypeSearchQuery` equals `FollowerTypeSearch`, and `ActorTypeSearchDomain` equals `FollowerTypeSearchDomain`.** Code that uses the wrong one works only by coincidence, so never change one value alone.
+- **An empty `MerchantAccount.StateID` means a finished account.** Records saved before states existed have none, so `NewMerchantAccount` leaves it empty, `IsPending()` tests `PENDING` alone, usable-account queries filter `NotEqual("stateId", PENDING)`, and `Save` stores empty as `READY`. An import keeps `PENDING` only when the export says so.
+- **A `Relay` literal reads as switched on.** `IsActive` means "not `OFF`", and only `NewRelay` sets `OFF`. A new catalog field goes into `SetCatalogDetails`, `HasCatalogDetails`, and `RelayFields()` together.
+- **Only the service writes `Stream.IsOutbox` and `Stream.Fingerprint`.** Neither is in `StreamSchema`, and `fingerprint` is `json:"-"`. `IsPublished` returns the flag and does not read a date.
+- **`Stream.MarkSaved` resets every `delta` field, `Syndication` included.** Assign them through `Set`. `service.Stream.Save` passes `Syndication.Added()` and `Deleted()` to the outbox task before the reset.
+- **`publishDateTime` is a lossless view of `PublishDate`.** A posted time in the same minute keeps the stored seconds, a blank leaves the date alone, and years past 9999 are not read or written. `0` is the only special value.
+
+## Domain
+
+- **`Domain` is read-only; only `WritableDomain` can be saved.** Schema mutators are pointer methods on `WritableDomain`, so a form pointed at a `*Domain` fails at run time.
+- **`WritableDomain` embeds `Domain` and `journal.Journal`, both `bson:",inline"`.** A `Domain` field or method that shares a journal name makes it ambiguous, and `*WritableDomain` stops being a `data.Object`.
+- **`NewDomain()` allocates every map and slice.** `TestNewDomain_InitializesEveryMapAndSlice` fails for a new field left nil.
+- **Name a variable for its type, not its source:** `readOnlyDomain` and `writableDomain`. Receivers are `domain` and `writableDomain`.
+
+## Security
+
+- **`Encrypt` mints a fresh nonce for every value on every seal.** A reused (key, nonce) pair breaks AES-GCM. `nonceFor` length-checks stored nonces because GCM panics on a bad length, and `Decrypt` keeps its fallback to the legacy `Nonce` field.
+- **`Encrypt` sets the plaintext map to nil, and a `Vault` that is kept is handed out as `Clone()`.** A struct copy shares its maps. Assign nil rather than `clear()`, because a published copy may still reference the map.
+- **`Follower.Data["secret"]` is plaintext on purpose.** It authorizes only that address's confirm and unsubscribe links; do not move it into a `Vault`.
+- **`DetectContentType` uses a filename only to choose audio or video inside a byte-confirmed container.** Byte sniffing is the security boundary (`TestDetectContentType_FilenameCannotPromote`).
+
+## Federation and Rules
+
+- **`Rule.MatchKey` is the identity; `Trigger` is display-only.** `service.Rule.Save` computes it, and it stays out of `RuleSchema` and `GetPointer` so no form can set it.
+- **The rule-side and document-side normalizers in [ruleMatchKey.go](ruleMatchKey.go) stay paired.** If they diverge, the key sets stop intersecting and rules fail open. `ActorMatchKeys` excludes TAG keys by design.
+- **Hashtag URLs are absolute and built only in [hashtag.go](hashtag.go).** Its escaping matches `replace.Linkify`, so a `tag[].href` equals the anchor in the content.
+- **Social-only terms go in a Template's `socialSchema`, not `schema`.** Any `schema` property can be saved by an edit form; `SocialTargetSchema()` merges the two.
+- **The MLS `@context` is commented out of `User.GetJSONLD`.** Its 0.4.0 context is invalid JSON-LD and breaks Funkwhale follows. Restore it once upstream is fixed and a live actor expands with pyld; doing so federates one `Update` per User.

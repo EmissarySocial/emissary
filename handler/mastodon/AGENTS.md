@@ -10,7 +10,7 @@ Emissary's implementation of the Mastodon-compatible client API, wired into `ech
 
 The two gates answer different questions and are deliberately separate ([utils.go](utils.go)):
 
-- **Reads** (`view`, source, translate) → `userCanStream(..., "view")`, which runs the template's `UserCan` visibility policy. A published post is world-readable; a restricted one follows its template/state access list. Author-only would wrongly hide public posts.
+- **Reads** (`view`, source) → `userCanStream(..., "view")`, which runs the template's `UserCan` visibility policy. Translate loads its post through `GetStatus`, so it gets the same check. A published post is world-readable; a restricted one follows its template/state access list. Author-only would wrongly hide public posts.
 - **Writes** (edit, delete) → `userOwnsStream`, which is author-only (`stream.IsAuthor`) plus a `DomainOwner` escape hatch for moderation. This matches the Mastodon model (a status belongs to one account) and, critically, **ignores the template's access list** — routing writes through `UserCan("edit"/"delete")` could grant a non-author write access if a template shares that role with a group.
 
 ## Never use `stream.IsMyself` as an author check.
@@ -25,7 +25,7 @@ A list handler can't call `userCanStream` on results it already fetched — by t
 
 [utils.go](utils.go) parses the caller-supplied URL and calls `ByHostname(parsedURL.Host)`, so the factory and permission service can belong to a different domain than the request. The per-handler authorization now gates content, so this is not an open confidentiality hole, but two things remain to revisit when returning to this API: a caller can still trigger a lookup against an arbitrary domain on the server, and `GetStatus` evaluates `UserCan` with a foreign domain's permission service against the caller's home-domain `Authorization` (the UserID is meaningless in that domain).
 
-Used by `GetStatus`'s own URL-permalink fallback and by `PostStatus_Translate`, both of which still take the gap above. `DeleteStatus`, `GetStatus_Source`, and `PutStatus` instead resolve the request's own domain from `t.Host` and load the Stream via `loadStreamByStatusID` (a hex status ID, falling back to a URL) -- `DeleteStatus` used to call `getStreamFromURL` directly, which parses the *status ID* as a URL to find the domain; a bare hex ID has no host, so every delete failed with 421 regardless of who owned the post. `PostStatus_Translate` has the identical latent bug (an ID-shaped `t.ID` fails the same way) and has not been fixed.
+Used by `GetStatus`'s own URL-permalink fallback, which still takes the gap above, and so does `PostStatus_Translate`, which loads its post through `GetStatus`. `DeleteStatus`, `GetStatus_Source`, and `PutStatus` instead resolve the request's own domain from `t.Host` and load the Stream via `loadStreamByStatusID` (a hex status ID, falling back to a URL) -- `DeleteStatus` used to call `getStreamFromURL` directly, which parses the *status ID* as a URL to find the domain; a bare hex ID has no host, so every delete failed with 421 regardless of who owned the post. `PostStatus_Translate` once had the same bug, and now takes whichever path `GetStatus` takes for its ID.
 
 ## Every implemented handler must use one of three authorization shapes
 

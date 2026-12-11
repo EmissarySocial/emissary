@@ -36,8 +36,9 @@ func HttpsRedirect(handler echo.HandlerFunc) echo.HandlerFunc {
 		}
 
 		// An insecure public request: permanently redirect to the HTTPS URL.
-		request.URL.Scheme = "https"
+		// RULE: The host comes from request.Host, because a server leaves request.URL.Host empty
+		target := "https://" + request.Host + request.URL.RequestURI()
 
-		return context.Redirect(http.StatusPermanentRedirect, request.URL.String())
+		return context.Redirect(http.StatusPermanentRedirect, target)
 	}
 }

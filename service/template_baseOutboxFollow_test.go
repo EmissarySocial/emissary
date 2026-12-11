@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/EmissarySocial/emissary/model/step"
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -109,6 +111,67 @@ func TestBaseOutboxFollow_EveryOutboxGetsTheEmailPages(t *testing.T) {
 
 	// So no outbox is reported missing any of them
 	require.Empty(t, templateService.missingProfileTabs(), "every embedded outbox has the base-outbox actions")
+}
+
+// TestBaseOutbox_EveryOutboxGetsTheFeed confirms that an outbox gets its public feed from base-outbox,
+// and that an outbox without it is reported at load
+func TestBaseOutbox_EveryOutboxGetsTheFeed(t *testing.T) {
+
+	// An outbox that extends only base-outbox, as Qwertylicious's does for its feed
+	custom := fstest.MapFS{
+		"template.hjson": &fstest.MapFile{Data: []byte(`{
+			templateId: test-outbox
+			templateRole: user-outbox
+			category: Special
+			model: Outbox
+			extends: ["base-outbox"]
+			states: {
+				default: {
+					label: "Default"
+				}
+			}
+			actions: {}
+		}`)},
+	}
+
+	// An outbox that does not extend base-outbox
+	stray := fstest.MapFS{
+		"template.hjson": &fstest.MapFile{Data: []byte(`{
+			templateId: stray-outbox
+			templateRole: user-outbox
+			category: Special
+			model: Outbox
+			states: {
+				default: {
+					label: "Default"
+				}
+			}
+			actions: {
+				view: {
+					roles: ["anonymous"]
+					steps: [{do:"view-html"}]
+				}
+			}
+		}`)},
+		"view.html": &fstest.MapFile{Data: []byte(`<div></div>`)},
+	}
+
+	templateService := loadProfileTabsTemplates(t, map[string]fstest.MapFS{"test-outbox": custom, "stray-outbox": stray})
+
+	// RULE: WebFinger and every page head link to the feed, so every outbox answers it, and anyone may read it
+	for _, templateID := range []string{"base-outbox", "user-outbox", "test-outbox"} {
+		action, exists := templateService.templatePrep[templateID].Actions["feed"]
+		require.True(t, exists, "%s is missing the feed", templateID)
+		require.Equal(t, []string{"anonymous"}, []string(action.Roles), templateID)
+		require.Len(t, action.Steps, 1, templateID)
+		require.IsType(t, step.ViewFeed{}, action.Steps[0], templateID)
+	}
+
+	// The outbox without base-outbox is reported, and the report names the feed
+	errs := templateService.missingProfileTabs()
+	require.Len(t, errs, 1)
+	require.Contains(t, fmt.Sprint(derp.Details(errs[0])), "stray-outbox")
+	require.Contains(t, fmt.Sprint(derp.Details(errs[0])), "feed")
 }
 
 // TestBaseOutboxFollow_OwnViewReplacesInherited confirms that an outbox restyles the Follow modal by naming a view

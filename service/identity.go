@@ -28,6 +28,7 @@ type Identity struct {
 	emailService     *DomainEmail
 	jwtService       *JWT
 	privilegeService *Privilege
+	userService      *User
 	queue            *queue.Queue
 	host             string
 }
@@ -47,6 +48,7 @@ func (service *Identity) Refresh(factory *Factory) {
 	service.emailService = factory.Email()
 	service.jwtService = factory.JWT()
 	service.privilegeService = factory.Privilege()
+	service.userService = factory.User()
 	service.queue = factory.Queue()
 	service.host = factory.Host()
 }
@@ -98,11 +100,11 @@ func (service *Identity) Range(session data.Session, criteria exp.Expression, op
 }
 
 // Load retrieves an Identity from the database
-func (service *Identity) Load(session data.Session, criteria exp.Expression, identity *model.Identity) error {
+func (service *Identity) Load(session data.Session, criteria exp.Expression, identity *model.Identity, options ...option.Option) error {
 
 	const location = "service.Identity.Load"
 
-	if err := service.collection(session).Load(notDeleted(criteria), identity); err != nil {
+	if err := service.collection(session).Load(notDeleted(criteria), identity, options...); err != nil {
 		return derp.Wrap(err, location, "Loading Identity", criteria)
 	}
 
@@ -123,29 +125,31 @@ func (service *Identity) Save(session data.Session, identity *model.Identity, no
 	calcName(identity)
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(identity); err != nil {
-		return derp.Wrap(err, location, "Validating Identity", identity)
+	if err := service.Schema().Validate(identity); err != nil {
+		return derp.Wrap(err, location, "Validating Identity", identity.IdentityID)
 	}
 
-	// Save the identity to the database
-	if err := service.collection(session).Save(identity, note); err != nil {
-		return derp.Wrap(err, location, "Saving Identity", identity, note)
-	}
+	// RULE: Privileges and PrivilegeIDs are settled BEFORE the one write, so the stored list is never a save behind (BUG-314 §7b)
 
 	// Remove duplicate identifiers from other identities
 	if err := service.uniquify(session, identity); err != nil {
-		return derp.Wrap(err, location, "Uniquifying Identity", identity)
+		return derp.Wrap(err, location, "Uniquifying Identity", identity.IdentityID)
 	}
 
 	// Recalculate the privileges linked to this Identity
 	if err := service.privilegeService.refreshIdentity(session, identity); err != nil {
-		return derp.Wrap(err, location, "Removing Privileges granted by email", identity)
+		return derp.Wrap(err, location, "Removing Privileges granted by email", identity.IdentityID)
 	}
 
 	// Recalculates privilegeIDs stored in Identity.  This probably duplicates
 	// logic from above, but this is a more comprehensive/idempotent calculation.
 	if err := service.refreshPrivileges(session, identity); err != nil {
-		return derp.Wrap(err, location, "Recalculating privileges for Identity", identity)
+		return derp.Wrap(err, location, "Recalculating privileges for Identity", identity.IdentityID)
+	}
+
+	// Save the identity to the database
+	if err := service.collection(session).Save(identity, note); err != nil {
+		return derp.Wrap(err, location, "Saving Identity", identity.IdentityID, note)
 	}
 
 	return nil
@@ -156,7 +160,7 @@ func (service *Identity) Delete(session data.Session, identity *model.Identity, 
 
 	// Delete this Identity
 	if err := service.collection(session).Delete(identity, note); err != nil {
-		return derp.Wrap(err, "service.Identity.Delete", "Deleting Identity", identity, note)
+		return derp.Wrap(err, "service.Identity.Delete", "Deleting Identity", identity.IdentityID, note)
 	}
 
 	return nil
@@ -173,7 +177,7 @@ func (service *Identity) SaveOrDelete(session data.Session, identity *model.Iden
 
 		// Delete the identity directly from the datbase (no business logic applied)
 		if err := service.collection(session).Delete(identity, note); err != nil {
-			return derp.Wrap(err, location, "Deleting empty Identity", identity, note)
+			return derp.Wrap(err, location, "Deleting empty Identity", identity.IdentityID, note)
 		}
 
 		return nil
@@ -181,7 +185,7 @@ func (service *Identity) SaveOrDelete(session data.Session, identity *model.Iden
 
 	// Otherwise, save the Identity directly to the DB (no business logic applied)
 	if err := service.collection(session).Save(identity, note); err != nil {
-		return derp.Wrap(err, location, "Saving Identity", identity, note)
+		return derp.Wrap(err, location, "Saving Identity", identity.IdentityID, note)
 	}
 
 	return nil
@@ -305,7 +309,7 @@ func (service *Identity) LoadOrCreate(session data.Session, name string, identif
 	// An email address is its own identifier
 	case model.IdentifierTypeEmail:
 
-		found, err := service.locateIdentity(session, exp.Equal("emailAddress", identifierValue), &identity)
+		found, err := service.locateIdentity(session, exp.Equal("emailAddress", identifierValue), &identity, option.CaseSensitive(false))
 
 		if err != nil {
 			return model.Identity{}, derp.Wrap(err, location, "Loading identity by email address", identifierValue)
@@ -350,7 +354,7 @@ func (service *Identity) LoadOrCreate(session data.Session, name string, identif
 
 	// Save the Identity to the database
 	if err := service.Save(session, &identity, "Updated"); err != nil {
-		return model.Identity{}, derp.Wrap(err, location, "Saving identity", identity)
+		return model.Identity{}, derp.Wrap(err, location, "Saving identity", identity.IdentityID)
 	}
 
 	// Done.
@@ -358,11 +362,11 @@ func (service *Identity) LoadOrCreate(session data.Session, name string, identif
 }
 
 // locateIdentity loads the Identity matching the criteria, reporting FALSE (not an error) when none exists
-func (service *Identity) locateIdentity(session data.Session, criteria exp.Expression, identity *model.Identity) (bool, error) {
+func (service *Identity) locateIdentity(session data.Session, criteria exp.Expression, identity *model.Identity, options ...option.Option) (bool, error) {
 
 	const location = "service.Identity.locateIdentity"
 
-	if err := service.Load(session, criteria, identity); err != nil {
+	if err := service.Load(session, criteria, identity, options...); err != nil {
 
 		// A missing Identity is the "create" half of LoadOrCreate
 		if derp.IsNotFound(err) {
@@ -393,10 +397,11 @@ func (service *Identity) LoadByIdentifier(session data.Session, identifierType s
 	return derp.Internal("service.Identity.LoadByAddress", "Invalid Identity Type", identifierType)
 }
 
-// LoadByEmailAddress retrieves a single Identity from the database using the provided email address
+// LoadByEmailAddress retrieves a single Identity from the database using the provided email address.
+// The match ignores case, as every User lookup by email does (BUG-006025 T2)
 func (service *Identity) LoadByEmailAddress(session data.Session, emailAddress string, identity *model.Identity) error {
 	criteria := exp.Equal("emailAddress", emailAddress)
-	return service.Load(session, criteria, identity)
+	return service.Load(session, criteria, identity, option.CaseSensitive(false))
 }
 
 // LoadByActivityPubActor retrieves a single Identity from the database using the provided WebFinger handle
@@ -458,7 +463,7 @@ func (service *Identity) RefreshPrivileges(session data.Session, identityID prim
 
 	// Save changes (with no additional business logic)
 	if err := service.collection(session).Save(&identity, "Refreshed Privileges"); err != nil {
-		return derp.Wrap(err, location, "Saving identity", identity)
+		return derp.Wrap(err, location, "Saving identity", identity.IdentityID)
 	}
 
 	// Retire in Cabo
@@ -511,14 +516,27 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 	// Send the Guest Code to an Email Address
 	case model.IdentifierTypeEmail:
 
-		guestCode, err := service.makeGuestCode(nil, identifierType, identifierValue)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Creating Guest Code", identifierValue)
+		// RULE: identifierType can come straight from a form, so an address that does not parse is refused
+		// here, with no detail, before the mail library quotes it into an error (BUG-006096)
+		if _, err := mail.ParseAddress(identifierValue); err != nil {
+			return derp.BadRequest(location, "Please enter a valid email address")
 		}
 
+		// An add code is checked before it is sent, so most refusals arrive before any mail does
+		if err := service.checkAddCode(session, identity, identifierType, identifierValue); err != nil {
+			return derp.Wrap(err, location, "Checking identifier", identifierType)
+		}
+
+		// RULE: An add code names its Identity in `I`, and only that guest's own session redeems it (BUG-314)
+		guestCode, err := service.makeGuestCode(identity, identifierType, identifierValue)
+
+		if err != nil {
+			return derp.Wrap(err, location, "Creating Guest Code", identifierType)
+		}
+
+		// RULE: Never attach the code or the address; ErrorLog stores both, and the code signs in
 		if err := service.emailService.SendGuestCode(identifierValue, guestCode); err != nil {
-			return derp.Wrap(err, location, "Sending Guest Code", identifierValue, guestCode)
+			return derp.Wrap(err, location, "Sending Guest Code", identifierType)
 		}
 
 		return nil
@@ -533,16 +551,20 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 			return derp.Wrap(err, location, "Resolving ActivityPub actor", identifierValue)
 		}
 
+		if err := service.checkAddCode(session, identity, model.IdentifierTypeActivityPub, actor.ID()); err != nil {
+			return derp.Wrap(err, location, "Checking identifier", model.IdentifierTypeActivityPub)
+		}
+
 		// RULE: The code carries the RESOLVED actor id, never the typed handle, so the actor whose
 		// inbox receives the code is the actor the Identity is bound to on confirmation.
-		guestCode, err := service.makeGuestCode(nil, model.IdentifierTypeActivityPub, actor.ID())
+		guestCode, err := service.makeGuestCode(identity, model.IdentifierTypeActivityPub, actor.ID())
 
 		if err != nil {
 			return derp.Wrap(err, location, "Creating Guest Code", actor.ID())
 		}
 
 		if err := service.sendGuestCode_ActivityPub(session, identifierValue, actor.ID(), guestCode); err != nil {
-			return derp.Wrap(err, location, "Sending Guest Code", identifierValue, guestCode)
+			return derp.Wrap(err, location, "Sending Guest Code", actor.ID())
 		}
 
 		return nil
@@ -551,6 +573,26 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 
 	// Unrecognized identifier type
 	return derp.BadRequest(location, "Unrecognized Identifier Type", identifierType)
+}
+
+// checkAddCode refuses an add code that FillIdentifier would refuse at redemption. A sign-in code (no Identity) passes
+func (service *Identity) checkAddCode(session data.Session, identity *model.Identity, identifierType string, value string) error {
+
+	if identity == nil {
+		return nil
+	}
+
+	held, err := service.checkFill(session, identity, identifierType, value)
+
+	if err != nil {
+		return err
+	}
+
+	if held {
+		return derp.Conflict("service.Identity.checkAddCode", "Your guest profile already has this")
+	}
+
+	return nil
 }
 
 // HasPermissions returns TRUE if the provided identifier has any of the required permissions
@@ -612,7 +654,7 @@ func (service *Identity) makeGuestCode(identity *model.Identity, identifierType 
 	token, err := service.jwtService.NewToken(claims)
 
 	if err != nil {
-		return "", derp.Wrap(err, location, "Creating JWT token for Guest Code", identifier)
+		return "", derp.Wrap(err, location, "Creating JWT token for Guest Code", identifierType)
 	}
 
 	// Fantastic.
@@ -728,45 +770,117 @@ func (service *Identity) uniquify(session data.Session, identity *model.Identity
 
 	const location = "service.Identity.uniquify"
 
+	// Load the other Identities that share one of my identifiers
+	others, err := service.otherIdentities(session, identity)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading Identities", identity.IdentityID)
+	}
+
+	// RULE: An owned Identity keeps its identifiers, so a guest that shares one gives it up (BUG-314)
+	if identity.IsGuest() {
+		for _, other := range others {
+			if other.IsOwned() {
+				removeSharedIdentifiers(identity, &other)
+			}
+		}
+	}
+
 	// Take Privileges that match my Identifiers from other
 	privileges, err := service.privilegeService.RangeByIdentifiers(session, identity.EmailAddress, identity.WebfingerUsername, identity.ActivityPubActor)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Loading Privileges", identity)
+		return derp.Wrap(err, location, "Loading Privileges", identity.IdentityID)
 	}
+
+	// Identities whose stored PrivilegeIDs go stale when a Privilege leaves them
+	previousOwners := make(map[primitive.ObjectID]struct{})
 
 	// Link the current identity to each Privilege listed
 	for privilege := range privileges {
 
+		if !privilege.IdentityID.IsZero() && (privilege.IdentityID != identity.IdentityID) {
+			previousOwners[privilege.IdentityID] = struct{}{}
+		}
+
 		if err := service.privilegeService.maybeSetIdentity(session, &privilege, identity); err != nil {
-			return derp.Wrap(err, location, "Linking Identity to this Privilege", privilege)
+			return derp.Wrap(err, location, "Linking Identity to this Privilege", privilege.PrivilegeID)
 		}
 	}
 
 	// Remove my Identifiers from other Identities
-	identities, err := service.RangeByIdentifiers(session, identity.EmailAddress, identity.WebfingerUsername, identity.ActivityPubActor)
+	for _, other := range others {
 
-	if err != nil {
-		return derp.Wrap(err, location, "Loading Identities", identity)
-	}
-
-	for other := range identities {
-
-		// RULE: No need to change myself
-		if other.IdentityID == identity.IdentityID {
+		// RULE: Never strip an owned Identity. Its values come from its User record
+		if other.IsOwned() {
 			continue
 		}
 
-		other.RemoveIdentifier(model.IdentifierTypeEmail, identity.EmailAddress)
-		other.RemoveIdentifier(model.IdentifierTypeWebfinger, identity.WebfingerUsername)
-		other.RemoveIdentifier(model.IdentifierTypeActivityPub, identity.ActivityPubActor)
+		if !removeSharedIdentifiers(&other, identity) {
+			continue
+		}
 
 		if err := service.SaveOrDelete(session, &other, "Removed identity"); err != nil {
-			derp.Report(derp.Wrap(err, location, "Uniquifying Identity", other))
+			derp.Report(derp.Wrap(err, location, "Uniquifying Identity", other.IdentityID))
+		}
+	}
+
+	// Recalculate the stored PrivilegeIDs of every Identity that lost a Privilege
+	for previousOwner := range previousOwners {
+
+		if err := service.RefreshPrivileges(session, previousOwner); err != nil {
+
+			// An Identity left with no identifiers was deleted above
+			if derp.IsNotFound(err) {
+				continue
+			}
+
+			return derp.Wrap(err, location, "Refreshing privileges of a previous owner", previousOwner)
 		}
 	}
 
 	return nil
+}
+
+// otherIdentities returns every other Identity that shares an identifier with this one
+func (service *Identity) otherIdentities(session data.Session, identity *model.Identity) ([]model.Identity, error) {
+
+	identities, err := service.RangeByIdentifiers(session, identity.EmailAddress, identity.WebfingerUsername, identity.ActivityPubActor)
+
+	if err != nil {
+		return nil, derp.Wrap(err, "service.Identity.otherIdentities", "Loading Identities", identity.IdentityID)
+	}
+
+	result := make([]model.Identity, 0)
+
+	for other := range identities {
+		if other.IdentityID != identity.IdentityID {
+			result = append(result, other)
+		}
+	}
+
+	return result, nil
+}
+
+// removeSharedIdentifiers clears from target every identifier that source also holds, and returns TRUE if any were cleared
+func removeSharedIdentifiers(target *model.Identity, source *model.Identity) bool {
+
+	changed := false
+
+	// RULE: An empty value is never "shared". RemoveIdentifier with "" would clear an actor whose handle is empty
+	if source.EmailAddress != "" {
+		changed = target.RemoveIdentifier(model.IdentifierTypeEmail, source.EmailAddress) || changed
+	}
+
+	if source.WebfingerUsername != "" {
+		changed = target.RemoveIdentifier(model.IdentifierTypeWebfinger, source.WebfingerUsername) || changed
+	}
+
+	if source.ActivityPubActor != "" {
+		changed = target.RemoveIdentifier(model.IdentifierTypeActivityPub, source.ActivityPubActor) || changed
+	}
+
+	return changed
 }
 
 // hostname returns the bare hostname of the Domain that owns this Identity

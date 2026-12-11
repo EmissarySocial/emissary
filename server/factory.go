@@ -126,7 +126,7 @@ func (factory *Factory) readConfig(config config.Config) error {
 	factory.refreshQueue(factory.IsLiveMode())
 
 	// Derp configuration
-	factory.refreshDerpPlugins(config)
+	factory.refreshDerpReporters(config)
 
 	// Insert/Update/Delete Domains in the domain list
 	factory.refreshDomains(config)
@@ -136,9 +136,6 @@ func (factory *Factory) readConfig(config config.Config) error {
 		log.Trace().Msg("Factory.readConfig: In setup mode, so skipping domain updates")
 		return nil
 	}
-
-	// JWT Service configuration
-	factory.jwtService.Refresh(server)
 
 	// Digital Dome configuration
 	factory.digitalDome.With(dome.LogDatabase(session.Collection("DigitalDome")))

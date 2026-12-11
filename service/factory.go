@@ -110,6 +110,8 @@ type Factory struct {
 	realtimeBroker          *realtime.Broker
 	userConnectionService   UserConnection
 	userService             User
+	relayService            Relay
+	translateService        Translate
 
 	// real-time watchers
 	refreshContext   context.CancelFunc
@@ -121,7 +123,7 @@ type Factory struct {
 
 // NewFactory creates a new factory tied to a MongoDB database.  The common database, the task
 // queue, and the server email service are read through serverFactory, so none is a parameter.
-func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, jwtService *JWT, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
+func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
 
 	const location = "domain.factory.NewFactory"
 	log.Info().Msg("Starting domain: " + domain.Hostname)
@@ -130,7 +132,6 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory := Factory{
 		serverFactory:       serverFactory,
 		contentService:      contentService,
-		jwtService:          jwtService,
 		registrationService: registrationService,
 		themeService:        themeService,
 		templateService:     templateService,
@@ -146,6 +147,11 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	}
 
 	factory.config.Hostname = domain.Hostname
+
+	// Each domain signs with keys shared in the common database, and names itself in every token.
+	// The closure reads the common database through the factory, so a reload never strands it.
+	jwtService := NewJWT(factory.commonServer, domain.Hostname, domain.DomainID)
+	factory.jwtService = &jwtService
 
 	// Create empty services, which Refresh populates.  This resolves circular dependencies, and lets
 	// service configurations reload separately from the services themselves.
@@ -201,6 +207,8 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.privilegeService = NewPrivilege()
 	factory.userConnectionService = NewUserConnection()
 	factory.userService = NewUser()
+	factory.relayService = NewRelay()
+	factory.translateService = NewTranslate(&factory.connectionService)
 
 	// Refresh the configuration with values that (may) change during the lifetime of the factory.
 	// A factory that fails here already runs a broker, and may hold a database client.  Errors
@@ -218,7 +226,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 // service to its dependencies.  It runs once from NewFactory and again on every config reload.
 func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afero.Fs, attachmentCache afero.Fs) error {
 
-	const location = "domain.factory.Refresh"
+	const location = "domain.Factory.Refresh"
 
 	// Track changes for additional steps below.  Both are computed BEFORE the new configuration
 	// is applied, because each compares the incoming values against the current ones.
@@ -284,6 +292,7 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.privilegeService.Refresh(factory)
 	factory.userConnectionService.Refresh(factory)
 	factory.userService.Refresh(factory)
+	factory.relayService.Refresh(factory)
 
 	// The client that a reconnect replaces, closed once the watchers using it have stopped
 	var previous mongodb.Server
@@ -364,7 +373,7 @@ func shouldStartDomainService(newConfig config.Domain, hasDatabaseChanged bool, 
 }
 
 // Close releases everything this factory owns, and is safe to call more than once.  Services
-// shared with the server, such as JWT and templates, stay open.
+// shared with the server, such as templates, stay open.
 func (factory *Factory) Close() {
 
 	factory.closeOnce.Do(func() {
@@ -376,6 +385,9 @@ func (factory *Factory) Close() {
 		if factory.realtimeBroker != nil {
 			factory.realtimeBroker.Close()
 		}
+
+		// Stop the translation caches' cleanup
+		factory.translateService.Close()
 
 		// RULE: Never close sseUpdateChannel.  A request still in progress may send on it, and a
 		// send on a closed channel panics.  It is garbage collected with the factory.
@@ -461,6 +473,18 @@ func (factory *Factory) CommonDatabase() mongodb.Server {
 	}
 
 	return mongodb.NewServer(commonDatabase)
+}
+
+// commonServer returns the CURRENT shared database as a data.Server, or nil while it is disconnected
+func (factory *Factory) commonServer() data.Server {
+
+	// RULE: A nil interface, never the zero Server, so that a caller's nil check holds.
+	// The zero Server opens a session on a nil database, which panics at its first Collection.
+	if factory.serverFactory.CommonDatabase() == nil {
+		return nil
+	}
+
+	return factory.CommonDatabase()
 }
 
 // Server returns the connection to this domain's OWN database (not the shared common database)
@@ -559,6 +583,11 @@ func (factory *Factory) Following() *Following {
 // Folder returns a fully populated Folder service
 func (factory *Factory) Folder() *Folder {
 	return &factory.folderService
+}
+
+// Translate returns this Domain's Translate service
+func (factory *Factory) Translate() *Translate {
+	return &factory.translateService
 }
 
 // GeocodeAddress returns a fully populated Geocode service
@@ -752,6 +781,11 @@ func (factory *Factory) Widget() *Widget {
 	return factory.widgetService
 }
 
+// Relay returns a fully populated Relay service
+func (factory *Factory) Relay() *Relay {
+	return &factory.relayService
+}
+
 /******************************************
  * Render Objects
  ******************************************/
@@ -875,7 +909,7 @@ func (factory *Factory) Icons() icon.Provider {
 	return Icons{}
 }
 
-// JWT returns an instance of the JWT Key Manager Service
+// JWT returns this domain's JWT service, which names this domain in every token it signs
 func (factory *Factory) JWT() *JWT {
 	return factory.jwtService
 }
@@ -911,22 +945,24 @@ func (factory *Factory) Steranko(session data.Session) *steranko.Steranko {
 
 	// RULE: This is the ONLY place the password hashing policy is set: BCrypt cost 12 for every
 	// new hash, and a Plaintext fallback that steranko re-hashes on first use (see AGENTS.md).
+	// Plaintext must stay last, or it accepts a stored hash typed in as the password.
 	return steranko.New(
 		factory.SterankoUserService(session),
 		factory.JWT(),
-		steranko.WithSigninService(factory.SterankoSigninService(session)),
+		steranko.WithSigninService(factory.SterankoSigninService()),
 		steranko.WithPasswordHasher(hash.BCrypt(12), hash.Plaintext{}),
 	)
 }
 
 // SterankoUserService returns a SterankoUserService adapter for the provided database session
 func (factory *Factory) SterankoUserService(session data.Session) SterankoUserService {
-	return NewSterankoUserService(factory.Identity(), factory.User(), factory.Email(), session)
+	return NewSterankoUserService(factory.Identity(), factory.User(), factory.Email(), factory.JWT(), session)
 }
 
-// SterankoSigninService returns a SterankoSigninService adapter for the provided database session
-func (factory *Factory) SterankoSigninService(session data.Session) SterankoSigninService {
-	return NewSterankoSigninService(factory, session)
+// SterankoSigninService returns a SterankoSigninService adapter, which keeps its signin attempts
+// outside of any request's transaction
+func (factory *Factory) SterankoSigninService() SterankoSigninService {
+	return NewSterankoSigninService(factory)
 }
 
 // LookupProvider returns the LookupProvider service for this UserID
@@ -1219,6 +1255,7 @@ func (factory *Factory) Collections() []string {
 		"Privilege",
 		"Product",
 		"PushSubscription",
+		"Relay",
 		"Response",
 		"Rule",
 		"SearchQuery",

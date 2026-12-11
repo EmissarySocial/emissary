@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"testing"
@@ -68,6 +69,75 @@ func TestSniffMedia_FileShorterThanThePeekWindow(t *testing.T) {
 	reader, _, width, height, err := sniffMedia(bytes.NewReader(data))
 
 	require.NoError(t, err)
+	require.Equal(t, 0, width)
+	require.Equal(t, 0, height)
+
+	replayed, err := io.ReadAll(reader)
+	require.NoError(t, err)
+	require.Equal(t, data, replayed)
+}
+
+// testCameraJPEG returns a real JPEG of the given size with metadata segments of the given sizes
+// in front of its frame header, the way phone cameras store EXIF and color profiles.
+func testCameraJPEG(t *testing.T, width int, height int, segmentSizes ...int) []byte {
+
+	t.Helper()
+
+	// Encode a plain JPEG
+	var encoded bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	require.NoError(t, jpeg.Encode(&encoded, img, nil))
+
+	// Put an APP1 (EXIF) segment of each size right after the start-of-image marker
+	var result bytes.Buffer
+	result.Write(encoded.Bytes()[:2])
+
+	for _, size := range segmentSizes {
+		segment := append([]byte("Exif\x00\x00"), make([]byte, size-6)...)
+		length := len(segment) + 2
+		result.Write([]byte{0xFF, 0xE1, byte(length >> 8), byte(length)})
+		result.Write(segment)
+	}
+
+	result.Write(encoded.Bytes()[2:])
+	return result.Bytes()
+}
+
+// TestSniffMedia_CameraJPEG checks that metadata ahead of a JPEG's frame header does not hide its size
+func TestSniffMedia_CameraJPEG(t *testing.T) {
+
+	data := testCameraJPEG(t, 40, 30, 12_000, 536)
+
+	reader, contentType, width, height, err := sniffMedia(bytes.NewReader(data))
+
+	require.NoError(t, err)
+	require.Equal(t, "image/jpeg", contentType)
+	require.Equal(t, 40, width)
+	require.Equal(t, 30, height)
+
+	// Everything read while finding the size must still reach the caller
+	replayed, err := io.ReadAll(reader)
+	require.NoError(t, err)
+	require.Equal(t, data, replayed)
+}
+
+// TestSniffMedia_MetadataPastTheLimit checks that a file whose size sits beyond the read limit
+// is still saved whole, just without a size
+func TestSniffMedia_MetadataPastTheLimit(t *testing.T) {
+
+	// Fill more than sniffLimit with 60 KB metadata segments
+	segments := make([]int, sniffLimit/60_000+1)
+
+	for index := range segments {
+		segments[index] = 60_000
+	}
+
+	data := testCameraJPEG(t, 40, 30, segments...)
+
+	reader, contentType, width, height, err := sniffMedia(bytes.NewReader(data))
+
+	require.NoError(t, err)
+	require.Equal(t, "image/jpeg", contentType)
 	require.Equal(t, 0, width)
 	require.Equal(t, 0, height)
 

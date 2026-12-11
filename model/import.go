@@ -6,6 +6,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/tools/random"
 	"github.com/benpate/data/journal"
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/convert"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"golang.org/x/oauth2"
@@ -13,18 +14,18 @@ import (
 
 // Import tracks the progress of migrating one account from another server into this one
 type Import struct {
-	ImportID       primitive.ObjectID `json:"importId"      bson:"_id"`            // Unique identifier for this Import record
-	UserID         primitive.ObjectID `json:"userId"        bson:"userId"`         // User profile that we're importing INTO
-	SourceID       string             `json:"sourceId"      bson:"sourceId"`       // URL or Handle of the account being migrated
-	SourceURL      string             `json:"sourceUrl"     bson:"sourceUrl"`      // URL (ActivityPub ID) of the source account being migrated
-	StateID        string             `json:"stateId"       bson:"stateId"`        // Current state of this import process
-	Message        string             `json:"message"       bson:"message"`        // Human-friendly description of the status of this import process
-	OAuthConfig    oauth2.Config      `json:"-"             bson:"oauthConfig"`    // OAuth 2.0 configuration information
-	OAuthToken     *oauth2.Token      `json:"-"             bson:"oauthToken"`     // OAuth token provided by the source server
-	OAuthChallenge []byte             `json:"-"             bson:"oauthChallenge"` // OAuth challenge token used of PKCE
-	TotalItems     int                `json:"totalItems"    bson:"totalItems"`     // The total number of items to be imported (available after the import plan is made)
-	CompleteItems  int                `json:"completeItems" bson:"completeItems"`  // The number of items that have completed
-	PurgeDate      int64              `json:"purgeDate"     bson:"purgeDate"`      // The Unix epoch (in seconds) when this Import can be purged along with all of its items.
+	ImportID      primitive.ObjectID `json:"importId"      bson:"_id"`            // Unique identifier for this Import record
+	UserID        primitive.ObjectID `json:"userId"        bson:"userId"`         // User profile that we're importing INTO
+	SourceID      string             `json:"sourceId"      bson:"sourceId"`       // URL or Handle of the account being migrated
+	SourceURL     string             `json:"sourceUrl"     bson:"sourceUrl"`      // URL (ActivityPub ID) of the source account being migrated
+	StateID       string             `json:"stateId"       bson:"stateId"`        // Current state of this import process
+	Message       string             `json:"message"       bson:"message"`        // Human-friendly description of the status of this import process
+	OAuthConfig   oauth2.Config      `json:"-"             bson:"oauthConfig"`    // OAuth 2.0 configuration information
+	OAuthToken    *oauth2.Token      `json:"-"             bson:"oauthToken"`     // OAuth token provided by the source server
+	OAuthVerifier []byte             `json:"-"             bson:"oauthChallenge"` // PKCE code_verifier, whose S256 hash is the code_challenge (stored under its original name)
+	TotalItems    int                `json:"totalItems"    bson:"totalItems"`     // The total number of items to be imported (available after the import plan is made)
+	CompleteItems int                `json:"completeItems" bson:"completeItems"`  // The number of items that have completed
+	PurgeDate     int64              `json:"purgeDate"     bson:"purgeDate"`      // The Unix epoch (in seconds) when this Import can be purged along with all of its items.
 
 	journal.Journal `json:"-" bson:",inline"`
 }
@@ -87,7 +88,7 @@ func (record Import) RolesToPrivilegeIDs(roleIDs ...string) Permissions {
 
 // OAuthCodeURL generates a new (unique) OAuth state and AuthCodeURL for the specified provider
 func (record Import) OAuthCodeURL() string {
-	codeChallengeBytes := sha256.Sum256(record.OAuthChallenge)
+	codeChallengeBytes := sha256.Sum256(record.OAuthVerifier)
 	codeChallenge := oauth2.SetAuthURLParam("code_challenge", random.Base64URLEncode(codeChallengeBytes[:]))
 	codeChallengeMethod := oauth2.SetAuthURLParam("code_challenge_method", "S256")
 	authCodeURL := record.OAuthConfig.AuthCodeURL(record.ImportID.Hex(), codeChallenge, codeChallengeMethod)
@@ -95,10 +96,24 @@ func (record Import) OAuthCodeURL() string {
 	return authCodeURL
 }
 
+// NewOAuthVerifier stores a new PKCE code_verifier of 64 base64url characters (RFC 7636 §4.1)
+func (record *Import) NewOAuthVerifier() error {
+
+	verifier, err := random.GenerateString(64)
+
+	if err != nil {
+		return derp.Wrap(err, "model.Import.NewOAuthVerifier", "Generating PKCE code_verifier")
+	}
+
+	// Stored as bytes because every existing record holds BSON binary under this key
+	record.OAuthVerifier = []byte(verifier)
+	return nil
+}
+
 // ClearOAuthToken erases the OAuth token from this Import record
 func (record *Import) ClearOAuthToken() {
 	record.OAuthToken = nil
-	record.OAuthChallenge = make([]byte, 0)
+	record.OAuthVerifier = make([]byte, 0)
 }
 
 /******************************************

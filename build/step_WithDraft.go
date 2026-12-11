@@ -32,7 +32,7 @@ func (step StepWithDraft) Get(builder Builder, buffer io.Writer) PipelineBehavio
 
 	// Execute the GET build pipeline on the draft
 	status := Pipeline(step.SubSteps).Get(factory, draftBuilder, buffer)
-	status.Error = derp.WrapIF(status.Error, location, "Executing steps on draft")
+	status.Error = derp.WrapIf(status.Error, location, "Executing steps on draft")
 
 	return UseResult(status)
 }
@@ -57,7 +57,7 @@ func (step StepWithDraft) Post(builder Builder, buffer io.Writer) PipelineBehavi
 
 	// Execute the POST build pipeline on the parent
 	result := Pipeline(step.SubSteps).Post(factory, draftBuilder, buffer)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps on draft")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps on draft")
 
 	return UseResult(result)
 }

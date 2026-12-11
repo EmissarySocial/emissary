@@ -28,10 +28,16 @@ func (step StepWithPrevSibling) execute(builder Builder, buffer io.Writer, actio
 
 	const location = "build.StepWithPrevSibling.execute"
 
+	// RULE: This step can only run on a Stream builder
+	streamBuilder, isStream := builder.(Stream)
+
+	if !isStream {
+		return Halt().WithError(derp.Internal(location, "Builder must be a Stream builder"))
+	}
+
 	var sibling model.Stream
 
 	factory := builder.factory()
-	streamBuilder := builder.(Stream)
 	stream := streamBuilder._stream
 
 	if err := factory.Stream().LoadPrevSibling(builder.session(), stream.ParentID, stream.Rank, &sibling); err != nil {
@@ -48,6 +54,6 @@ func (step StepWithPrevSibling) execute(builder Builder, buffer io.Writer, actio
 
 	// Execute the POST build pipeline on the parent
 	result := Pipeline(step.SubSteps).Execute(factory, siblingBuilder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for parent")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for parent")
 	return UseResult(result)
 }

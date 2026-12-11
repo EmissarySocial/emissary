@@ -49,7 +49,8 @@ func PostStreamWithAction(ctx *steranko.Context, factory *service.Factory, sessi
 	return getStreamPipeline(ctx, factory, session, template, stream, build.ActionMethodPost)
 }
 
-// getStreamJSONLD serves a Stream as JSON-LD, routing to the search or stream Actor as its Template requires
+// getStreamJSONLD answers an ActivityPub request for a Stream: a search Actor, the Stream's own
+// JSON-LD, or the HTML page when a search Template is asked for no search.
 func getStreamJSONLD(ctx *steranko.Context, factory *service.Factory, session data.Session, template *model.Template, stream *model.Stream) error {
 
 	const location = "handler.getStreamJSONLD"
@@ -57,8 +58,15 @@ func getStreamJSONLD(ctx *steranko.Context, factory *service.Factory, session da
 	// Special case for "search" templates
 	if template.IsSearch() {
 
-		// Locate/Create the SearchQuery
 		searchQueryService := factory.SearchQuery()
+
+		// RULE: A search page is not an ActivityPub object.  Only a request that names a search
+		// has an Actor to serve; every other request gets the page itself. (BUG-005936)
+		if !searchQueryService.HasSearchValues(ctx.QueryParams()) {
+			return getStreamPipeline(ctx, factory, session, template, stream, build.ActionMethodGet)
+		}
+
+		// Locate/Create the SearchQuery
 		searchQuery, err := searchQueryService.LoadOrCreate(session, ctx.QueryParams())
 
 		if err != nil {

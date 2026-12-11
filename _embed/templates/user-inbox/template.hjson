@@ -3,7 +3,7 @@
 	templateRole: user-inbox
 	category: Special
 	model: Inbox
-	label: Default Inbox
+	label: Emissary (default)
 	description: A simple inbox with a sidebar for folders and several feed layouts
 	icon: inbox
 	extends: ["base-social"]
@@ -231,9 +231,9 @@
 				{do: "set-query-param", folderId: "new"}
 				{do: "with-folder", steps: [
 					{do: "as-modal", steps: [
+						{do: "view-html", file:"folder"}
 						{do: "edit", form: {
 							type: layout-vertical
-							label: New Folder
 							children: [
 								{type: "text", path: "label", label: "Name", options:{autocomplete:"off", validator:"/.validate/folder/name?folderId={{.ID}}"}}
 								{type: "select-icons", path: "icon", label: "Icon", options: {provider: "navigation-icons"}}
@@ -272,7 +272,7 @@
 			roles:["self"]
 			steps:[
 				{do:"with-folder", steps: [
-					{do:"delete", title:"Delete Folder: {{.Label}}?", message:"Deleting this folder will also remove all inbox items inside it."}
+					{do:"delete", title:"Delete Folder: {{.Label}}?", message:"Its posts, and the people you follow in it, will move to your first remaining folder."}
 					{do:"forward-to", url:"/@me/newsfeed/feed"}
 				]}
 			]

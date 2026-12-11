@@ -107,7 +107,7 @@ func (service *Follower) Range(session data.Session, criteria exp.Expression, op
 func (service *Follower) Load(session data.Session, criteria exp.Expression, follower *model.Follower) error {
 
 	if err := service.collection(session).Load(notDeleted(criteria), follower); err != nil {
-		return derp.Wrap(err, "service.Follower.Load", "Loading Follower", criteria)
+		return derp.Wrap(err, "service.Follower.Load", "Loading Follower")
 	}
 
 	return nil
@@ -128,18 +128,18 @@ func (service *Follower) Save(session data.Session, follower *model.Follower, no
 	}
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(follower); err != nil {
-		return derp.Wrap(err, location, "Invalid Follower record", follower)
+	if err := service.Schema().Validate(follower); err != nil {
+		return derp.Wrap(err, location, "Invalid Follower record", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Save the follower to the database
 	if err := service.collection(session).Save(follower, note); err != nil {
-		return derp.Wrap(err, location, "Saving Follower", follower, note)
+		return derp.Wrap(err, location, "Saving Follower", "followerId: "+follower.FollowerID.Hex(), note)
 	}
 
 	// Recalculate the follower count for this user
 	if err := service.userService.CalcFollowerCount(session, follower.ParentID); err != nil {
-		return derp.Wrap(err, location, "Re-calculating follower count", follower)
+		return derp.Wrap(err, location, "Re-calculating follower count", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Mirror this Follower into the User's mailing-list connection, if they have one
@@ -154,7 +154,7 @@ func (service *Follower) Delete(session data.Session, follower *model.Follower, 
 	const location = "service.Follower.Delete"
 
 	if err := service.delete(session, follower, note); err != nil {
-		return derp.Wrap(err, location, "Removing Follower", follower.FollowerID)
+		return derp.Wrap(err, location, "Removing Follower", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// RULE: publish AFTER the delete succeeds, never before. Outside a transaction the publish
@@ -184,7 +184,7 @@ func (service *Follower) delete(session data.Session, follower *model.Follower, 
 
 	// Delete this Follower
 	if err := service.collection(session).Delete(follower, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Follower", follower, note)
+		return derp.Wrap(err, location, "Deleting Follower", "followerId: "+follower.FollowerID.Hex(), note)
 	}
 
 	// Recalculate the follower count for this user.  This mirrors Save (above): without it the
@@ -192,7 +192,7 @@ func (service *Follower) delete(session data.Session, follower *model.Follower, 
 	// the followers collection.  Every deletion path -- all four Undo(Follow) handlers, plus
 	// DeleteByUserID -- funnels through here, so this is the only place it needs to happen.
 	if err := service.userService.CalcFollowerCount(session, follower.ParentID); err != nil {
-		return derp.Wrap(err, location, "Re-calculating follower count", follower)
+		return derp.Wrap(err, location, "Re-calculating follower count", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Maybe delete the SearchQuery if it's no longer needed
@@ -228,7 +228,7 @@ func (service *Follower) Block(session data.Session, follower *model.Follower) e
 	follower.StateID = model.FollowerStateBlocked
 
 	if err := service.collection(session).Save(follower, "Blocked by rule"); err != nil {
-		return derp.Wrap(err, location, "Saving Follower", follower)
+		return derp.Wrap(err, location, "Saving Follower", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	return nil
@@ -243,7 +243,7 @@ func (service *Follower) Reactivate(session data.Session, follower *model.Follow
 	follower.StateID = model.FollowerStateActive
 
 	if err := service.collection(session).Save(follower, "Reactivated after block removed"); err != nil {
-		return derp.Wrap(err, location, "Saving Follower", follower)
+		return derp.Wrap(err, location, "Saving Follower", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	return nil
@@ -369,7 +369,7 @@ func (service *Follower) LoadOrCreate(session data.Session, parentID primitive.O
 	}
 
 	// Other error is bad.  Return the error
-	return result, derp.Wrap(err, "service.Follower.LoadOrCreate", "Loading Follower", parentID, actorID)
+	return result, derp.Wrap(err, "service.Follower.LoadOrCreate", "Loading Follower", "parentId: "+parentID.Hex())
 }
 
 // LoadByID loads a follower using the FollowerID
@@ -378,6 +378,25 @@ func (service *Follower) LoadByID(session data.Session, parentID primitive.Objec
 	// If the token is an ObjectID then load the follower by FollowerID
 	criteria := exp.Equal("_id", followerID).AndEqual("parentId", parentID)
 	return service.Load(session, criteria, follower)
+}
+
+// LoadSearchDomainFollower loads one Follower of the domain-wide search actor, by its FollowerID
+func (service *Follower) LoadSearchDomainFollower(session data.Session, followerID primitive.ObjectID, follower *model.Follower) error {
+
+	const location = "service.Follower.LoadSearchDomainFollower"
+
+	// RULE: Scope by type and the zero parent, so the admin console never reaches a User's Follower
+	criteria := exp.
+		Equal("_id", followerID).
+		AndEqual("parentId", primitive.NilObjectID).
+		AndEqual("type", model.FollowerTypeSearchDomain)
+
+	if err := service.Load(session, criteria, follower); err != nil {
+		return derp.Wrap(err, location, "Loading search index Follower", "followerId: "+followerID.Hex())
+	}
+
+	// You're on the list
+	return nil
 }
 
 // LoadByToken loads a follower using either the FollowerID (if an ObjectID is passed) or the Actor's ProfileURL
@@ -530,7 +549,7 @@ func (service *Follower) DeleteByUserID(session data.Session, userID primitive.O
 	for follower := range service.RangeByUserID(session, userID) {
 
 		if err := service.DeleteWithoutSync(session, &follower, comment); err != nil {
-			return derp.Wrap(err, location, "Deleting follower", follower)
+			return derp.Wrap(err, location, "Deleting follower", "followerId: "+follower.FollowerID.Hex())
 		}
 	}
 
@@ -649,7 +668,7 @@ func (service *Follower) NewActivityPubFollower(session data.Session, parentType
 	// Try to find an existing follower record
 	if err := service.LoadByActor(session, parentID, actor.ID(), follower); err != nil {
 		if !derp.IsNotFound(err) {
-			return derp.Wrap(err, location, "Loading existing follower", actor)
+			return derp.Wrap(err, location, "Loading existing follower", "actorId: "+actor.ID())
 		}
 	}
 
@@ -670,7 +689,7 @@ func (service *Follower) NewActivityPubFollower(session data.Session, parentType
 
 	// Try to save the new follower to the database
 	if err := service.Save(session, follower, "via ActivityPub"); err != nil {
-		return derp.Wrap(err, location, "Saving new follower", follower)
+		return derp.Wrap(err, location, "Saving new follower", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Salút!
@@ -694,7 +713,7 @@ func (service *Follower) RemoteActor(session data.Session, follower *model.Follo
 
 	// RULE: Guarantee that the Follower is using ActivityPub for updates
 	if follower.Method != model.FollowerMethodActivityPub {
-		return streams.NilDocument(), derp.Internal("service.Follower.RemoteActor", "Follower must use ActivityPub method", follower)
+		return streams.NilDocument(), derp.Internal("service.Follower.RemoteActor", "Follower must use ActivityPub method", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	// Return the remote Actor's profile document
@@ -753,17 +772,17 @@ func (service *Follower) SendFollowConfirmation(session data.Session, follower *
 
 	// RULE: This method only applies to EMAIL-type Followers
 	if follower.Method != model.FollowerMethodEmail {
-		return derp.Internal("service.Follower.SendFollowConfirmation", "Follower must use Email method", follower)
+		return derp.Internal("service.Follower.SendFollowConfirmation", "Follower must use Email method", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	actor, err := service.LoadParentActor(session, follower)
 
 	if err != nil {
-		return derp.Wrap(err, "service.Follower.SendFollowConfirmation", "Loading parent actor", follower)
+		return derp.Wrap(err, "service.Follower.SendFollowConfirmation", "Loading parent actor", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	if err := service.domainEmail.SendFollowerConfirmation(actor, follower); err != nil {
-		return derp.Wrap(err, "service.Follower.SendFollowConfirmation", "Sending follow confirmation email", follower)
+		return derp.Wrap(err, "service.Follower.SendFollowConfirmation", "Sending follow confirmation email", "followerId: "+follower.FollowerID.Hex())
 	}
 
 	return nil

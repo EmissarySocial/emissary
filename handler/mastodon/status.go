@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/service/translator"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
@@ -75,9 +76,7 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 
 		// Create the stream for the new mastodon "Status"
 		stream := model.NewStream()
-		// Hard-coded default Template, matching service.Stream.Import (service/stream_import.go).
-		// This will be updated when we make a registry of default templates in profiles.
-		stream.TemplateID = "outbox-message"
+		stream.TemplateID = factory.Template().OutboxTemplateID(user.OutboxTemplate, vocab.ObjectTypeNote)
 		stream.ParentID = authorization.UserID
 		stream.AttributedTo = user.PersonLink()
 		stream.SocialRole = vocab.ObjectTypeNote
@@ -112,13 +111,9 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 	}
 }
 
-// indexStatus brings the search index in line with a Stream, as the web pipeline's search-index step does.
+// indexStatus queues the search index task for a Stream, as the web pipeline's search-index step does.
 func indexStatus(factory *service.Factory, session data.Session, stream *model.Stream) {
-
-	// Reported, not returned: the post is already saved, and failing here would invite a duplicate retry
-	if err := factory.SearchResult().Sync(session, factory.Stream().SearchResult(stream)); err != nil {
-		derp.Report(derp.Wrap(err, "handler.mastodon.indexStatus", "Syncing search index", stream.URL))
-	}
+	factory.SearchResult().QueueIndexStream(session, stream.StreamID)
 }
 
 // https://docs.joinmastodon.org/methods/statuses/#get
@@ -320,36 +315,41 @@ func DeleteStatus(serverFactory *server.Factory) func(model.Authorization, txn.D
 func PostStatus_Translate(serverFactory *server.Factory) func(model.Authorization, txn.PostStatus_Translate) (object.Translation, error) {
 
 	const location = "handler.mastodon.PostStatus_Translate"
+	getStatus := GetStatus(serverFactory)
 
 	return func(auth model.Authorization, t txn.PostStatus_Translate) (object.Translation, error) {
 
-		// Get the Stream from the URL
-		factory, _, stream, err := getStreamFromURL(serverFactory, t.ID)
+		// RULE: Translations cost the server money, so only signed-in users may ask for one
+		if !auth.IsAuthenticated() {
+			return object.Translation{}, derp.Unauthorized(location, "Sign in to translate posts")
+		}
+
+		// Load the status the same way GetStatus does, which also checks that this user may see it
+		status, err := getStatus(auth, txn.GetStatus{Host: t.Host, ID: t.ID})
 
 		if err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Loading stream")
+			return object.Translation{}, derp.Wrap(err, location, "Loading status", t.ID)
 		}
 
 		// Get a database session for this request
-		session, cancel, err := factory.Session(time.Minute)
+		factory, session, cancel, err := statusSession(serverFactory, t.Host, location)
 
 		if err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Creating session")
+			return object.Translation{}, err
 		}
 
 		defer cancel()
 
-		// Validate that this user is allowed to view this Stream
-		if err := userCanStream(factory, session, &auth, &stream, "view"); err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Viewing stream")
+		// Translate it with this Domain's vendor
+		result, err := translateStatus(status, t.Lang, func(texts []string, source string, target string) (translator.Result, error) {
+			return factory.Translate().Translate(session, texts, source, target)
+		})
+
+		if err != nil {
+			return object.Translation{}, derp.Wrap(err, location, "Translating status", t.ID)
 		}
 
-		result := object.Translation{
-			Content:                stream.Content.HTML,
-			DetectedSourceLanguage: "xx",
-			Provider:               "No Translation Available.",
-		}
-
+		// Bonjour, monde
 		return result, nil
 	}
 }

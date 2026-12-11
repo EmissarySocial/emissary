@@ -2,6 +2,9 @@ package model
 
 import (
 	"encoding/json"
+	"maps"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,6 +140,90 @@ func TestStreamSchema_Aliases(t *testing.T) {
 		got, err := s.Get(&stream, "summary")
 		require.Nil(t, err)
 		require.Equal(t, "VIA-SUMMARY", got)
+	}
+}
+
+// TestStreamSchema_ParentTemplateID confirms that templateId and parentTemplateId
+// are stored in separate fields, whichever one is written last
+func TestStreamSchema_ParentTemplateID(t *testing.T) {
+
+	s := schema.New(StreamSchema())
+
+	// Write the parent's template last, so it would clobber a shared field
+	{
+		stream := NewStream()
+		require.Nil(t, s.Set(&stream, "templateId", "CHILD"))
+		require.Nil(t, s.Set(&stream, "parentTemplateId", "PARENT"))
+
+		require.Equal(t, "CHILD", stream.TemplateID)
+		require.Equal(t, "PARENT", stream.ParentTemplateID)
+
+		templateID, err := s.Get(&stream, "templateId")
+		require.Nil(t, err)
+		require.Equal(t, "CHILD", templateID)
+
+		parentTemplateID, err := s.Get(&stream, "parentTemplateId")
+		require.Nil(t, err)
+		require.Equal(t, "PARENT", parentTemplateID)
+	}
+
+	// Write the Stream's own template last, for the same reason
+	{
+		stream := NewStream()
+		require.Nil(t, s.Set(&stream, "parentTemplateId", "PARENT"))
+		require.Nil(t, s.Set(&stream, "templateId", "CHILD"))
+
+		require.Equal(t, "CHILD", stream.TemplateID)
+		require.Equal(t, "PARENT", stream.ParentTemplateID)
+	}
+}
+
+// TestStream_GetPointerFieldsAreDistinct confirms that no two StreamSchema properties
+// share a field through GetPointer, except for the declared aliases
+func TestStream_GetPointerFieldsAreDistinct(t *testing.T) {
+
+	// Each alias names the property whose field it shares
+	aliases := map[string]string{
+		"name": "label",
+	}
+
+	object, isObject := StreamSchema().(schema.Object)
+	require.True(t, isObject, "StreamSchema must be a schema.Object")
+
+	stream := NewStream()
+	owners := make(map[any]string)
+
+	for _, name := range slices.Sorted(maps.Keys(object.Properties)) {
+
+		// Properties served by a typed getter, such as isPublished, have no pointer
+		pointer, ok := stream.GetPointer(name)
+		if !ok {
+			continue
+		}
+
+		// RULE: Map keys must be comparable, so every accessor must return a pointer
+		require.Equal(t, reflect.Pointer, reflect.ValueOf(pointer).Kind(), "GetPointer(%q) must return a pointer", name)
+
+		owner := name
+		if target, isAlias := aliases[name]; isAlias {
+			owner = target
+		}
+
+		if previous, exists := owners[pointer]; exists {
+			require.Equal(t, previous, owner, "schema properties %q and %q point at the same field", previous, name)
+			continue
+		}
+
+		owners[pointer] = owner
+	}
+
+	// Each alias must point at the field it claims to share
+	for alias, target := range aliases {
+		aliasPointer, aliasOK := stream.GetPointer(alias)
+		targetPointer, targetOK := stream.GetPointer(target)
+		require.True(t, aliasOK, "alias %q must have a GetPointer case", alias)
+		require.True(t, targetOK, "alias target %q must have a GetPointer case", target)
+		require.Equal(t, targetPointer, aliasPointer, "alias %q must point at the same field as %q", alias, target)
 	}
 }
 
@@ -598,4 +685,19 @@ func TestStreamToot_EditedAt(t *testing.T) {
 
 	require.Equal(t, MastodonDate(time.Unix(stream.EditDate, 0)), status.EditedAt)
 	require.Equal(t, MastodonDate(time.Unix(stream.PublishDate, 0)), status.CreatedAt, "editing does not move created_at")
+}
+
+// TestStream_Update_CopiesEditDate confirms that Update carries the edit date, so a promoted draft keeps it
+func TestStream_Update_CopiesEditDate(t *testing.T) {
+
+	source := NewStream()
+	source.EditDate = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC).Unix()
+
+	target := NewStream()
+	target.Update(source)
+	require.Equal(t, source.EditDate, target.EditDate)
+
+	// An Update from a Stream that was never edited clears it
+	target.Update(NewStream())
+	require.Zero(t, target.EditDate)
 }

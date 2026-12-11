@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -350,12 +351,7 @@ func newIntegrationTestStorage(t *testing.T) MongoStorage {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	mongotest.Require(t, mongoTestConnection)
 
 	args := CommandLineArgs{
 		Source:     ConfigSourceCommandLine,
@@ -364,15 +360,8 @@ func newIntegrationTestStorage(t *testing.T) MongoStorage {
 		Collection: DefaultConfigCollection,
 	}
 
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(args.Location))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + mongoTestConnection)
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		t.Skip("Skipping: no MongoDB at " + mongoTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(args.Location))
+	require.NoError(t, err)
 
 	done, cancelFunc := context.WithCancel(context.Background())
 

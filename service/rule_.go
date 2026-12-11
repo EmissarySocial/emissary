@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"iter"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -120,28 +122,27 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 
 	const location = "service.Rule.Save"
 
+	// RULE: Every stored Rule has an action.  The schema cannot require it, because a form must
+	// be able to clear the action of a Rule that its pipeline is about to delete.
+	if rule.Action == "" {
+		return derp.Validation("Choose Label, Mute, or Block for this rule.")
+	}
+
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(rule); err != nil {
+	if err := service.Schema().Validate(rule); err != nil {
 		return derp.Wrap(err, location, "Validating Rule", rule)
 	}
 
-	// Resolve the value the MatchKey is derived from -- WITHOUT touching the user-entered Trigger. A
-	// hand-typed ACTOR Trigger may be a webfinger handle (@user@host) or an alias/redirecting profile
-	// URL, neither of which equals the actor URL that inbound activities carry, so keying on it verbatim
-	// would produce a rule that silently never matches. We resolve it to the canonical actor id for the
-	// key only, leaving Trigger as the friendly value the user typed (for display). A Trigger that will
-	// not resolve is REFUSED, not saved inert (a block that looks active but isn't is worse than a
-	// visible error).
-	matchKeyTrigger, err := service.resolveMatchKeyTrigger(rule)
+	// Recompute the MatchKey from the canonical actor id, leaving Trigger as the friendly value the
+	// user typed. UNCONDITIONAL: a MatchKey that disagreed with the posted Trigger would silently stop
+	// matching. Never sourced from a form (absent from RuleSchema).
+	matchKey, err := service.calcMatchKey(session, rule)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Resolving actor address", rule.Trigger)
 	}
 
-	// Recompute the derived match key from the (now-validated) Type and resolved trigger. UNCONDITIONAL:
-	// the edit form posts Trigger, and a MatchKey that disagreed with it would silently stop matching --
-	// a block that quietly stops blocking. Never sourced from a form (absent from RuleSchema).
-	rule.MatchKey = model.RuleMatchKey(rule.Type, matchKeyTrigger)
+	rule.MatchKey = matchKey
 
 	// Reconcile against any existing rule with the same (userId, matchKey): adopt its identity so this
 	// save UPDATES that row in place rather than inserting a second row that would violate the unique
@@ -233,27 +234,86 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 	return nil
 }
 
-// resolveMatchKeyTrigger returns the value the Rule's MatchKey should be derived from, WITHOUT
-// modifying the user-entered Trigger. For an ACTOR rule it loads the actor through the ActivityStream
-// stack (which resolves webfinger @user@host handles and follows profile aliases/redirects) and
-// returns its canonical id -- the exact value inbound activities carry, so the key matches. For other
-// types (and empty triggers) it returns the Trigger unchanged. An ACTOR address that will not resolve
-// to a real Actor is reported as a Validation error so the caller refuses the save rather than
-// persisting a rule whose MatchKey can never match.
-func (service *Rule) resolveMatchKeyTrigger(rule *model.Rule) (string, error) {
+// calcMatchKey returns the Rule's MatchKey, falling back to the stored key or a typed profile URL
+// when an ACTOR address does not resolve. It returns a Validation error when neither applies.
+func (service *Rule) calcMatchKey(session data.Session, rule *model.Rule) (string, error) {
+
+	// Key on the canonical actor id when the address resolves
+	matchKey, err := service.resolveMatchKey(rule)
+
+	if err == nil {
+		return matchKey, nil
+	}
+
+	// Otherwise, fall back to the stored key or the typed profile URL
+	previous := service.previousRuleState(session, rule.RuleID)
+
+	if fallbackKey, isFallback := fallbackMatchKey(*rule, previous); isFallback {
+		return fallbackKey, nil
+	}
+
+	// A handle that has never resolved cannot be keyed at all
+	return "", err
+}
+
+// resolveMatchKey returns the Rule's MatchKey, keying an ACTOR rule on its canonical actor id.
+// It returns a Validation error when an ACTOR address does not resolve, and never modifies the Rule.
+func (service *Rule) resolveMatchKey(rule *model.Rule) (string, error) {
 
 	// RULE: Only ACTOR triggers name an actor; DOMAIN (host) and TAG (token) resolve differently.
 	if rule.Type != model.RuleTypeActor {
-		return rule.Trigger, nil
+		return model.RuleMatchKey(rule.Type, rule.Trigger), nil
 	}
 
 	// An empty trigger is a caller/validation concern, not something to network-resolve.
 	if rule.Trigger == "" {
-		return rule.Trigger, nil
+		return model.RuleMatchKey(rule.Type, rule.Trigger), nil
 	}
 
-	// Key on the canonical id; the caller keeps rule.Trigger as the friendly value the user typed.
-	return service.resolveActorAddress(rule.Trigger)
+	// Look up the canonical id, which is the value inbound activities carry
+	actorID, err := service.resolveActorAddress(rule.Trigger)
+
+	if err != nil {
+		return "", err
+	}
+
+	return model.RuleMatchKey(rule.Type, actorID), nil
+}
+
+// fallbackMatchKey returns the MatchKey for an ACTOR rule whose address did not resolve, and
+// false when there is none: an unchanged Trigger keeps its stored key, and a profile URL keys on itself.
+func fallbackMatchKey(rule, previous model.Rule) (string, bool) {
+
+	// Keep the stored key when the Trigger is unchanged, so editing a rule while its server is
+	// offline cannot re-key it away from the canonical id it resolved to earlier.
+	if (previous.MatchKey != "") && (previous.Type == rule.Type) && (previous.Trigger == rule.Trigger) {
+		return previous.MatchKey, true
+	}
+
+	// A profile URL keys on itself. It matches only when it equals the actor id, as on Emissary.
+	if isProfileURL(rule.Trigger) {
+		return model.RuleMatchKey(rule.Type, rule.Trigger), true
+	}
+
+	// Handles (and anything else) cannot be keyed without resolving them
+	return "", false
+}
+
+// isProfileURL returns TRUE if the value is an absolute http or https URL with a host
+func isProfileURL(value string) bool {
+
+	parsed, err := url.Parse(strings.TrimSpace(value))
+
+	if err != nil {
+		return false
+	}
+
+	if parsed.Host == "" {
+		return false
+	}
+
+	scheme := strings.ToLower(parsed.Scheme)
+	return (scheme == "http") || (scheme == "https")
 }
 
 // resolveActorAddress resolves a Fediverse address -- a webfinger @user@host handle or an
@@ -418,7 +478,8 @@ func (service *Rule) Schema() schema.Schema {
  * Custom Queries
  ******************************************/
 
-// LoadByID retrieves a single Rule using its unique ID
+// LoadByID retrieves one of the provided User's own Rules using its unique ID.
+// Domain-wide Rules are never returned; the admin console uses LoadServerWideByID.
 func (service *Rule) LoadByID(session data.Session, userID primitive.ObjectID, ruleID primitive.ObjectID, rule *model.Rule) error {
 
 	// RULE: UserID cannot be zero
@@ -431,8 +492,9 @@ func (service *Rule) LoadByID(session data.Session, userID primitive.ObjectID, r
 		return derp.Validation("RuleID cannot be zero")
 	}
 
+	// RULE: Only the User's own Rule, because callers may change or delete what they load (BUG-310)
 	criteria := exp.Equal("_id", ruleID).
-		And(service.byUserID(userID))
+		AndEqual("userId", userID)
 
 	return service.Load(session, criteria, rule)
 }
@@ -472,7 +534,7 @@ func (service *Rule) LoadByToken(session data.Session, userID primitive.ObjectID
 	return service.Load(session, criteria, rule)
 }
 
-// LoadByMatchKey retrieves the single Rule for the provided User and RuleType whose derived MatchKey
+// LoadByMatchKey retrieves the provided User's own Rule (never a domain-wide one) whose derived MatchKey
 // equals RuleMatchKey(ruleType, trigger). The caller passes the CANONICAL trigger value -- an actor
 // URL, Mastodon account id, or domain, NEVER a raw @user@host handle. The lookup keys on MatchKey
 // (the rule's identity under the unique {userId, matchKey} index), NOT the stored Trigger, so it finds
@@ -506,7 +568,9 @@ func (service *Rule) LoadByMatchKey(session data.Session, userID primitive.Objec
 		return derp.NotFound(location, "No rule matches the provided trigger", ruleType, trigger)
 	}
 
-	criteria := service.byUserID(userID).AndEqual("matchKey", matchKey)
+	// RULE: Only the User's own Rule. Callers change or delete what they load, and a byUserID filter
+	// would hand them the Domain's Rule instead (BUG-310)
+	criteria := exp.Equal("userId", userID).AndEqual("matchKey", matchKey)
 
 	return service.Load(session, criteria, rule)
 }
@@ -779,9 +843,8 @@ func (service *Rule) reconcileDuplicate(session data.Session, rule *model.Rule) 
 	return nil
 }
 
-// byUserID generates a criteria expression that searches for:
-// 1) Rules that belong to the provided User
-// 2) Rules that belong to no User (i.e. domain-wide/admin rules)
+// byUserID generates a criteria expression that matches the provided User's Rules and the Domain's.
+// It serves rule evaluation only, never a lookup whose caller may change or delete what it finds.
 //
 // Expressed as a single IN (not an OR of equalities) so the query planner sees one bound set against
 // the {userId, matchKey} index instead of an OR-of-ORs.

@@ -26,6 +26,8 @@ func ImportSchema() schema.Element {
 					ImportStateReviewing,
 					ImportStateDoMove,
 					ImportStateDone,
+					ImportStateDoUndo,
+					ImportStateDeleted,
 				},
 				Required: true},
 			"message":       schema.String{Format: "text", MaxLength: 1024},

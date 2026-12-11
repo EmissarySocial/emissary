@@ -43,7 +43,6 @@ var emulatedSources = []emulatedSource{
 	{Pattern: "../model/template.go", Names: []string{"templateModelRegistry", "templateModelForName", "Template.BaseSchema", "Template.NewObject"}, UsedBy: "templateContexts, isStreamModel"},
 	{Pattern: "../model/step/step.go", Names: []string{"New"}, UsedBy: "nestedSteps, newPostCase, unpinnedPostReaders"},
 	{Pattern: "../server/factory_core.go", Names: []string{"factoryCore.EditorJS"}, UsedBy: "loadGroup, editorJS"},
-	{Pattern: "module:github.com/benpate/rosetta/schema/schema_set.go", Names: []string{"Schema.SetURLValues"}, UsedBy: "setURLValuesInOrder"},
 }
 
 // TestEmulatedSources fails when production code that this suite reproduces has changed.

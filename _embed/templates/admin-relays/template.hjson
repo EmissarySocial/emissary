@@ -1,0 +1,92 @@
+{
+	templateId: admin-relays
+	templateRole: admin
+	category: Admin
+	model: Relay
+	extends: ["admin-common"]
+	containedBy: ["admin"]
+	label: Relays
+	description: Send this site's public posts to Mastodon-style relays
+	actions: {
+		index: {
+			roles: ["owner"]
+			steps: [
+				{do: "view-html"}
+			]
+		}
+
+		add: {
+			roles: ["owner"]
+			steps: [{
+				do: "as-modal"
+				steps: [
+					{
+						do: "edit"
+						form: {
+							label: Add a Relay
+							description: Enter the inbox of any Mastodon-style relay. The relays in the catalog are already on this page.
+							type: layout-vertical
+							children: [
+								{type: "text", label: "Inbox URL", path: "inboxUrl", description: "Such as https://relay.example/inbox"}
+								{type: "text", label: "Label", path: "label", description: "A friendly name to help you manage this relay"}
+								{type: "toggle", path: "isActive", options: {true-text: "Sending public posts to this relay", false-text: "Send public posts to this relay?"}}
+							]
+						}
+					}
+					{do: "save", comment: "Relay added"}
+					{do: "refresh-page"}
+				]
+			}]
+		}
+
+		edit: {
+			roles: ["owner"]
+			steps: [{
+				do: "as-modal"
+				steps: [
+					{
+						do: "if"
+						condition: "{{.IsCustom}}"
+						then: [
+							{do: "view-html", file: "edit"}
+							{
+								do: "edit"
+								options: ["delete:/admin/relays/{{.ID}}/delete"]
+								form: {
+									type: layout-vertical
+									children: [
+										{type: "toggle", path: "isActive", options: {true-text: "Sending public posts to this relay", false-text: "Send public posts to this relay?"}}
+										{type: "text", label: "Label", path: "label", description: "A friendly name to help you manage this relay"}
+									]
+								}
+							}
+						]
+						// A relay from the catalog can only be switched on and off
+						else: [
+							{do: "view-html", file: "view"}
+							{
+								do: "edit"
+								form: {
+									type: layout-vertical
+									children: [
+										{type: "toggle", path: "isActive", options: {true-text: "Sending public posts to this relay", false-text: "Send public posts to this relay?"}}
+									]
+								}
+							}
+						]
+					}
+					{do: "save", comment: "Relay updated"}
+					{do: "refresh-page"}
+				]
+			}]
+		}
+
+		delete: {
+			roles: ["owner"]
+			steps: [
+				{do: "delete"}
+				{do: "refresh-page"}
+			]
+		}
+	}
+}

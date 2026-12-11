@@ -62,6 +62,7 @@
       "$numberLong": "1700000000000"
     }
   },
+  "stateId": "ACCEPTED",
   "targets": [
     "mastodon",
     "bluesky"

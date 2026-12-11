@@ -15,83 +15,207 @@ import (
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/steranko"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/maypok86/otter"
+	"github.com/puzpuzpuz/xsync/v4"
 )
 
-// JWT is a SHARED SERVICE that generates and validates JWT keys.
+// jwtKeyDateFormat names each day's signing key, which every domain on the server shares
+const jwtKeyDateFormat = "20060102"
+
+// jwtCacheCapacity is how many keys one domain keeps in memory before it starts over
+const jwtCacheCapacity = 128
+
+// JWT is one domain's service that signs and verifies JSON Web Tokens.  Every token
+// it signs names this domain, and it accepts no token that names another.
 type JWT struct {
-	server   data.Server                 // Server instance for database access
-	cache    otter.Cache[string, []byte] // In-Memory cache for frequently used keys
-	hasCache bool                        // Flag to indicate if the cache is enabled
+	getCommonDatabase func() data.Server         // read LIVE on every use, because a config reload can reconnect the common database
+	cache             *xsync.Map[string, []byte] // keys already loaded; a stored key never changes
+	issuer            string                     // this domain's hostname, written into every token as "iss"
+	audience          string                     // this domain's DomainID, written into every token as "aud"
 }
 
-// NewJWT returns an empty JWT service, which Refresh populates
-func NewJWT() JWT {
-	return JWT{}
-}
-
-/******************************************
- * Lifecycle Methods
- ******************************************/
-
-// Refresh updates this service with the latest configuration values
-func (service *JWT) Refresh(server data.Server) {
-
-	service.server = server
-
-	builder := otter.MustBuilder[string, []byte](32).
-		WithTTL(24 * time.Hour)
-
-	if cache, err := builder.Build(); err == nil {
-		service.cache = cache
-		service.hasCache = true
-	} else {
-		derp.Report(derp.Wrap(err, "service.JWT.Refresh", "Creating memory cache"))
-		service.hasCache = false
+// NewJWT returns the JWT service for one domain, which reads its keys through getCommonDatabase
+func NewJWT(getCommonDatabase func() data.Server, hostname string, domainID string) JWT {
+	return JWT{
+		getCommonDatabase: getCommonDatabase,
+		cache:             xsync.NewMap[string, []byte](),
+		issuer:            jwtIssuer(hostname),
+		audience:          domainID,
 	}
 }
 
-// Close stops any background processes controlled by this service
-func (service *JWT) Close() {
-	service.cache.Close()
+// jwtIssuer normalizes a hostname the way the server's domain registry keys it
+func jwtIssuer(hostname string) string {
+	hostname, _, _ = strings.Cut(hostname, ":")
+	hostname = strings.ToLower(hostname)
+	return strings.TrimPrefix(hostname, "www.")
+}
+
+/******************************************
+ * Domain Methods
+ ******************************************/
+
+// Stamp writes this domain's hostname ("iss") and DomainID ("aud") into a token's claims.
+// It accepts jwt.MapClaims and *model.Authorization, and refuses any other type.
+func (service *JWT) Stamp(claims jwt.Claims) error {
+
+	const location = "service.JWT.Stamp"
+
+	if err := service.validate(); err != nil {
+		return derp.Wrap(err, location, "Validating JWT service")
+	}
+
+	switch typed := claims.(type) {
+
+	case jwt.MapClaims:
+
+		// RULE: Writing into a nil map panics
+		if typed == nil {
+			return derp.Internal(location, "Claims map is nil")
+		}
+
+		typed["iss"] = service.issuer
+		typed["aud"] = service.audience
+
+	case *model.Authorization:
+
+		// RULE: Writing through a nil pointer panics
+		if typed == nil {
+			return derp.Internal(location, "Authorization is nil")
+		}
+
+		typed.Issuer = service.issuer
+		typed.Audience = jwt.ClaimStrings{service.audience}
+
+	default:
+		return derp.Internal(location, "Claims of this type cannot name a domain")
+	}
+
+	// Signed, sealed, delivered
+	return nil
+}
+
+// checkDomain refuses claims that do not name this domain as both their issuer and their audience
+func (service *JWT) checkDomain(claims jwt.Claims) error {
+
+	const location = "service.JWT.checkDomain"
+
+	// RULE: A token must carry claims
+	if claims == nil {
+		return derp.Unauthorized(location, "Token has no claims")
+	}
+
+	// RULE: The token's issuer must be this domain's hostname (BUG-305)
+	issuer, err := claims.GetIssuer()
+
+	if err != nil {
+		return derp.Unauthorized(location, "Token issuer cannot be read")
+	}
+
+	if issuer != service.issuer {
+		return derp.Unauthorized(location, "Token was not issued by this domain", service.issuer)
+	}
+
+	// RULE: The token's only audience must be this domain's DomainID (BUG-305)
+	audience, err := claims.GetAudience()
+
+	if err != nil {
+		return derp.Unauthorized(location, "Token audience cannot be read")
+	}
+
+	if (len(audience) != 1) || (audience[0] != service.audience) {
+		return derp.Unauthorized(location, "Token was not issued for this domain", service.issuer)
+	}
+
+	// You shall pass
+	return nil
+}
+
+// validate returns an error unless this service can name its domain and reach its keys
+func (service *JWT) validate() error {
+
+	const location = "service.JWT.validate"
+
+	if service == nil {
+		return derp.Internal(location, "JWT service is nil")
+	}
+
+	// RULE: Every token names its domain, so a service that cannot name one signs and verifies nothing
+	if service.issuer == "" {
+		return derp.Internal(location, "Domain has no hostname")
+	}
+
+	if service.audience == "" {
+		return derp.Internal(location, "Domain has no DomainID in its configuration", service.issuer)
+	}
+
+	if service.getCommonDatabase == nil {
+		return derp.Internal(location, "JWT service has no database", service.issuer)
+	}
+
+	return nil
 }
 
 /******************************************
  * sternako.KeyService Methods
  ******************************************/
 
-// GetCurrentKey returns a the currently in-use encryption key.
+// GetCurrentKey returns the name and value of today's signing key, creating it if necessary.
 // This method is a part of the steranko.KeyService interface.
 func (service *JWT) GetCurrentKey() (string, any, error) {
 
 	const location = "service.JWT.GetCurrentKey"
 
+	if err := service.validate(); err != nil {
+		return "", nil, derp.Wrap(err, location, "Validating JWT service")
+	}
+
 	// New keys are generated for each day
-	keyName := time.Now().Format("20060102")
+	keyName := time.Now().Format(jwtKeyDateFormat)
 
 	// If the key exists in the cache or database, then return it
-	if plaintext, err := service.load(keyName); err == nil {
+	plaintext, err := service.load(keyName)
+
+	if err == nil {
 		return keyName, plaintext, nil
 	}
 
-	// If not found, then we will make a new key
-	plaintext, err := service.create(keyName)
+	// RULE: Only a missing key is created.  Any other failure is returned, so a lost
+	// connection never creates a second key under a name that already has one (BUG-305)
+	if !derp.IsNotFound(err) {
+		return "", nil, derp.Wrap(err, location, "Loading JWT key", keyName)
+	}
+
+	// Today's key does not exist yet, so make it
+	plaintext, err = service.create(keyName)
 
 	if err != nil {
-		return "", nil, derp.Wrap(err, location, "Creating JWT key")
+		return "", nil, derp.Wrap(err, location, "Creating JWT key", keyName)
 	}
 
 	// Return the new key to the caller
 	return keyName, plaintext, nil
 }
 
-// FindKey returns the key named in the token.  It uses
-// a cache to store frequently used keys, and a database for
-// persistent storage.
+// FindKey returns the key that verifies a token, once the token proves that it names this domain.
 // This method is a part of the steranko.KeyService interface.
 func (service *JWT) FindKey(token *jwt.Token) (any, error) {
 
 	const location = "service.JWT.FindKey"
+
+	if err := service.validate(); err != nil {
+		return nil, derp.Wrap(err, location, "Validating JWT service")
+	}
+
+	// RULE: Token must exist
+	if token == nil {
+		return nil, derp.Unauthorized(location, "Token is missing")
+	}
+
+	// RULE: Check the domain before anything else.  golang-jwt decodes the claims before it calls
+	// FindKey and checks the signature after, so a forged domain still fails the signature (BUG-305)
+	if err := service.checkDomain(token.Claims); err != nil {
+		return nil, derp.Wrap(err, location, "Checking the token's domain")
+	}
 
 	// Load the key from the cache/database
 	keyName := convert.String(token.Header["kid"])
@@ -140,12 +264,24 @@ func (service *JWT) ParseString(tokenString string) (*jwt.Token, error) {
  * Database Methods
  ******************************************/
 
-// collection returns the JWT collection for the provided database session
+// collection returns the JWT collection in the common database
 func (service *JWT) collection(ctx context.Context) (data.Collection, error) {
 
 	const location = "service.JWT.collection"
 
-	session, err := service.server.Session(ctx)
+	// RULE: The database getter must exist
+	if service.getCommonDatabase == nil {
+		return nil, derp.Internal(location, "JWT service has no database")
+	}
+
+	server := service.getCommonDatabase()
+
+	// RULE: The common database must be connected
+	if server == nil {
+		return nil, derp.Internal(location, "Common database is not connected")
+	}
+
+	session, err := server.Session(ctx)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Connecting to database")
@@ -158,7 +294,7 @@ func (service *JWT) collection(ctx context.Context) (data.Collection, error) {
 	return session.Collection("JWT"), nil
 }
 
-// create creates a new plaintext jwt key
+// create stores a new key, and returns whichever key the database holds under its name
 func (service *JWT) create(keyName string) ([]byte, error) {
 
 	const location = "service.JWT.create"
@@ -167,14 +303,14 @@ func (service *JWT) create(keyName string) ([]byte, error) {
 	plaintext, err := random.GenerateBytes(128)
 
 	if err != nil {
-		return []byte{}, derp.Wrap(err, location, "Generating random bytes")
+		return nil, derp.Wrap(err, location, "Generating random bytes")
 	}
 
 	// Get encrypted value of the key
 	encrypted, err := service.encrypt(plaintext)
 
 	if err != nil {
-		return []byte{}, derp.Wrap(err, location, "Encrypting JWT key")
+		return nil, derp.Wrap(err, location, "Encrypting JWT key")
 	}
 
 	// Set the plaintext value of the key
@@ -182,11 +318,6 @@ func (service *JWT) create(keyName string) ([]byte, error) {
 	record.Algorithm = "PLAINTEXT"
 	record.KeyName = keyName
 	record.Encrypted = hex.EncodeToString(encrypted)
-
-	// Apply the item back into the cache
-	if service.hasCache {
-		service.cache.Set(keyName, plaintext)
-	}
 
 	// Create a request context that times out after 30 seconds
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -197,31 +328,36 @@ func (service *JWT) create(keyName string) ([]byte, error) {
 	collection, err := service.collection(ctx)
 
 	if err != nil {
-		return []byte{}, derp.Wrap(err, location, "Connecting to JWT collection")
-	}
-
-	if collection == nil {
-		return []byte{}, derp.Internal(location, "JWT collection is nil. This should never happen.")
+		return nil, derp.Wrap(err, location, "Connecting to JWT collection")
 	}
 
 	if err := collection.Save(&record, "New key created"); err != nil {
-		return []byte{}, derp.Wrap(err, location, "Saving JWT key")
+
+		// The unique index refused this key because another server stored one first,
+		// so everyone signs with the stored key instead (BUG-305)
+		if derp.IsConflict(err) {
+			return service.load(keyName)
+		}
+
+		return nil, derp.Wrap(err, location, "Saving JWT key", keyName)
 	}
+
+	// RULE: Cache a key only once it is stored, or this server signs with a key nobody else can find
+	service.cacheKey(keyName, plaintext)
 
 	// Return the plaintext value of the key
 	return plaintext, nil
 }
 
-// load retrieves a key from the cache or database.  Automatically
-// decrypting its plaintext value.  If the key is not found, an
-// error is returned.
+// load retrieves a key from the cache or database, and decrypts it.
+// A key that is not stored returns a NotFound error.
 func (service *JWT) load(keyName string) ([]byte, error) {
 
 	const location = "service.JWT.load"
 
 	// If the key is in the cache, then return it
-	if service.hasCache {
-		if plaintext, exists := service.cache.Get(keyName); exists {
+	if service.cache != nil {
+		if plaintext, exists := service.cache.Load(keyName); exists {
 			return plaintext, nil
 		}
 	}
@@ -235,47 +371,65 @@ func (service *JWT) load(keyName string) ([]byte, error) {
 	collection, err := service.collection(ctx)
 
 	if err != nil {
-		return []byte{}, derp.Wrap(err, location, "Connecting to JWT collection")
+		return nil, derp.Wrap(err, location, "Connecting to JWT collection")
 	}
 
 	criteria := exp.Equal("keyName", keyName)
 	jwtKey := model.NewJWTKey()
 
 	if err := collection.Load(criteria, &jwtKey); err != nil {
-		return []byte{}, derp.Wrap(err, location, "Loading JWT key")
+		return nil, derp.Wrap(err, location, "Loading JWT key", keyName)
 	}
 
 	// Decode Base64 text into a slice of bytes
 	encrypted, err := hex.DecodeString(jwtKey.Encrypted)
 
 	if err != nil {
-		return []byte{}, derp.Wrap(err, location, "Decoding base64 key")
+		return nil, derp.Wrap(err, location, "Decoding base64 key", keyName)
 	}
 
 	// Decrypt the encrypted value into a usable plaintext
 	plaintext, err := service.decrypt(encrypted)
 
 	if err != nil {
-		return []byte{}, derp.Wrap(err, location, "Decrypting JWT key")
+		return nil, derp.Wrap(err, location, "Decrypting JWT key", keyName)
 	}
 
 	// Save the plaintext in the memory cache
-	if service.hasCache {
-		service.cache.Set(keyName, plaintext)
-	}
+	service.cacheKey(keyName, plaintext)
 
 	// Return the plaintext to the rest of the application
 	return plaintext, nil
 }
 
+// cacheKey keeps a stored key in memory, and empties the cache when it is full
+func (service *JWT) cacheKey(keyName string, plaintext []byte) {
+
+	if service.cache == nil {
+		return
+	}
+
+	// A full cache starts over, because a stored key can always be read again
+	if service.cache.Size() >= jwtCacheCapacity {
+		service.cache.Clear()
+	}
+
+	service.cache.Store(keyName, plaintext)
+}
+
 /******************************************
- * Encryption Methods
+ * Token Methods
  ******************************************/
 
-// NewToken signs the provided claims into an encoded JWT, using the current signing key
+// NewToken names this domain in the provided claims, and signs them into an encoded JWT
 func (service *JWT) NewToken(claims jwt.Claims) (string, error) {
 
 	const location = "service.JWT.NewToken"
+
+	// Every token names the domain that signed it (BUG-305)
+	if err := service.Stamp(claims); err != nil {
+		return "", derp.Wrap(err, location, "Naming this domain in the token")
+	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
 

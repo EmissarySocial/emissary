@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/uri"
@@ -59,9 +60,12 @@ func FuzzManualConfigSetURLValues(f *testing.F) {
 
 		value := newTestFormValue()
 
-		require.NoError(t, config.SetURLValues(&value, map[string][]string{
+		// A refused value is a validation error and nothing else
+		if err := config.SetURLValues(&value, map[string][]string{
 			key: {postedValue},
-		}, testLookupProvider{}))
+		}, testLookupProvider{}); err != nil {
+			require.True(t, derp.IsValidation(err), "%v", err)
+		}
 
 		requireOnlySchemaPaths(t, config, value, "data")
 		requireOnlySchemaPaths(t, config, value, "vault")

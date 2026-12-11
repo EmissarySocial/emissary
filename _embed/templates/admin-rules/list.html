@@ -14,7 +14,7 @@
 			</tbody>
 	{{- end -}}
 
-	<tbody hx-trigger="revealed" hx-get="/admin/rules/list?trigger=gt:{{$rules.Last.Trigger | queryEscape}}" hx-target="#rules" hx-swap="beforeend" hx-push-url="false">
+	<tbody hx-trigger="intersect once" hx-get="/admin/rules/list?trigger=gt:{{$rules.Last.Trigger | queryEscape}}" hx-target="#rules" hx-swap="beforeend" hx-push-url="false">
 		{{- range $rules -}}
 			<tr class="clickable">
 				<td role="link" hx-get="/admin/rules/{{.RuleID.Hex}}/edit" class="width-100%">

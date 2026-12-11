@@ -18,9 +18,11 @@
 		index: {
 			roles:["owner"]
 			steps: [
-				{do: "set-data", defaults:{"data.mls-active":"NONE"}}
 				{do: "view-html"}
 				{do: "set-data", from-form:["mlsMode","mlsGroupIds"]}
+
+				// A Domain saved with no radio button checked stores NONE, not an empty mode
+				{do: "set-data", defaults:{"mlsMode":"NONE"}}
 				{do: "save"}
 				{do: "inline-save-button"}
 				{do: "reload-page"}

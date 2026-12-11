@@ -19,7 +19,6 @@ func TestUserConnection(t *testing.T) {
 		{"userConnectionId", "123412341234123412341234", nil},
 		{"userId", "123456781234567812345678", nil},
 		{"type", UserConnectionTypeMailchimp, nil},
-		{"status", UserConnectionStatusReady, nil},
 		{"isActive", true, nil},
 		{"data." + UserConnectionDataCenter, "us6", nil},
 		{"data." + UserConnectionDataAudienceID, "abc123", nil},
@@ -27,6 +26,58 @@ func TestUserConnection(t *testing.T) {
 	}
 
 	tableTest_Schema(t, &s, &userConnection, table)
+}
+
+// TestUserConnection_StateIsReadOnly confirms no form can write a connection's state, which
+// only the service decides
+func TestUserConnection_StateIsReadOnly(t *testing.T) {
+
+	userConnection := NewUserConnection()
+	userConnection.StateMessage = "Mailchimp said no"
+	s := schema.New(UserConnectionSchema())
+
+	require.Error(t, s.Set(&userConnection, "stateId", UserConnectionStateReady))
+	require.Error(t, s.Set(&userConnection, "stateMessage", ""))
+
+	require.Equal(t, UserConnectionStatePending, userConnection.StateID.Value())
+	require.Equal(t, "Mailchimp said no", userConnection.StateMessage)
+
+	// Both still read, for the settings page and for validation
+	stateID, err := s.Get(&userConnection, "stateId")
+	require.NoError(t, err)
+	require.Equal(t, UserConnectionStatePending, stateID)
+}
+
+// TestUserConnection_IsConnecting pins the predicate the settings page waits on
+func TestUserConnection_IsConnecting(t *testing.T) {
+
+	table := []struct {
+		name     string
+		isActive bool
+		state    string
+		message  string
+		expected bool
+	}{
+		{"saved, no answer yet", true, UserConnectionStatePending, "", true},
+		{"new key saved over a refused one", true, UserConnectionStateReconnect, "", true},
+		{"answered: set up", true, UserConnectionStateReady, "", false},
+		{"answered: unfinished", true, UserConnectionStatePending, "Add an Audience ID", false},
+		{"answered: refused", true, UserConnectionStateReconnect, "Mailchimp said no", false},
+		{"switched off", false, UserConnectionStatePending, "", false},
+	}
+
+	for _, test := range table {
+
+		t.Run(test.name, func(t *testing.T) {
+
+			userConnection := NewUserConnection()
+			userConnection.IsActive.Set(test.isActive)
+			userConnection.StateID.Set(test.state)
+			userConnection.StateMessage = test.message
+
+			require.Equal(t, test.expected, userConnection.IsConnecting())
+		})
+	}
 }
 
 // TestUserConnection_IsActiveTracksChanges pins the switch that drives connect and disconnect
@@ -72,11 +123,11 @@ func TestUserConnection_IsReady(t *testing.T) {
 		status   string
 		expected bool
 	}{
-		{"switched on and set up", true, UserConnectionStatusReady, true},
-		{"switched on, setup unfinished", true, UserConnectionStatusPending, false},
-		{"switched on but rejected", true, UserConnectionStatusReconnect, false},
-		{"switched off", false, UserConnectionStatusReady, false},
-		{"switched off and rejected", false, UserConnectionStatusReconnect, false},
+		{"switched on and set up", true, UserConnectionStateReady, true},
+		{"switched on, setup unfinished", true, UserConnectionStatePending, false},
+		{"switched on but rejected", true, UserConnectionStateReconnect, false},
+		{"switched off", false, UserConnectionStateReady, false},
+		{"switched off and rejected", false, UserConnectionStateReconnect, false},
 	}
 
 	// The second row is the one that changed with D39.  A connection whose API key works but
@@ -89,7 +140,7 @@ func TestUserConnection_IsReady(t *testing.T) {
 
 			userConnection := NewUserConnection()
 			userConnection.IsActive.Set(test.isActive)
-			userConnection.Status = test.status
+			userConnection.StateID.Set(test.status)
 
 			require.Equal(t, test.expected, userConnection.IsReady())
 		})
@@ -108,9 +159,9 @@ func TestUserConnection_SetupStates(t *testing.T) {
 		isConfigured   bool
 		needsReconnect bool
 	}{
-		{UserConnectionStatusPending, true, false, false},
-		{UserConnectionStatusReady, false, true, false},
-		{UserConnectionStatusReconnect, false, false, true},
+		{UserConnectionStatePending, true, false, false},
+		{UserConnectionStateReady, false, true, false},
+		{UserConnectionStateReconnect, false, false, true},
 
 		// An empty status is NO state at all -- not even "needs setup" -- which is why upgrade
 		// slot 31 rewrites every pre-D48 row to PENDING rather than leaving them to fall through.
@@ -122,7 +173,7 @@ func TestUserConnection_SetupStates(t *testing.T) {
 		t.Run(test.status, func(t *testing.T) {
 
 			userConnection := NewUserConnection()
-			userConnection.Status = test.status
+			userConnection.StateID.Set(test.status)
 
 			require.Equal(t, test.needsSetup, userConnection.NeedsSetup())
 			require.Equal(t, test.isConfigured, userConnection.IsConfigured())
@@ -166,7 +217,7 @@ func TestNewUserConnection_StartsPending(t *testing.T) {
 	// matches none of the three predicates, so the settings row would render it as nothing.
 	userConnection := NewUserConnection()
 
-	require.Equal(t, UserConnectionStatusPending, userConnection.Status)
+	require.Equal(t, UserConnectionStatePending, userConnection.StateID.Value())
 	require.True(t, userConnection.NeedsSetup())
 }
 
@@ -180,15 +231,15 @@ func TestUserConnection_EveryStatusValidates(t *testing.T) {
 
 	s := schema.New(UserConnectionSchema())
 
-	for _, status := range []string{UserConnectionStatusPending, UserConnectionStatusReady, UserConnectionStatusReconnect} {
+	for _, status := range []string{UserConnectionStatePending, UserConnectionStateReady, UserConnectionStateReconnect} {
 
 		t.Run(status, func(t *testing.T) {
 
 			userConnection := NewUserConnection()
 			userConnection.Type = UserConnectionTypeMailchimp
-			userConnection.Status = status
+			userConnection.StateID.Set(status)
 
-			_, err := s.Validate(&userConnection)
+			err := s.Validate(&userConnection)
 			require.NoError(t, err)
 		})
 	}
@@ -199,9 +250,9 @@ func TestUserConnection_EveryStatusValidates(t *testing.T) {
 
 		userConnection := NewUserConnection()
 		userConnection.Type = UserConnectionTypeMailchimp
-		userConnection.Status = ""
+		userConnection.StateID.Set("")
 
-		_, err := s.Validate(&userConnection)
+		err := s.Validate(&userConnection)
 		require.Error(t, err)
 	})
 }

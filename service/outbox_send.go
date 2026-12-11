@@ -220,7 +220,7 @@ func (service *Outbox) DeliverDeleteQuoteAuthorization(session data.Session, arg
 func deleteQuoteAuthorizationActivity(actorURL string, authorization mapof.Any, quoterURL string, followersURL string) mapof.Any {
 
 	// The quoting actor is addressed only when the quote post still names one
-	to := []string{vocab.NamespacePublic}
+	to := []string{vocab.NamespaceActivityStreamsPublic}
 
 	if quoterURL != "" {
 		to = append(to, quoterURL)

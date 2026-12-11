@@ -83,7 +83,7 @@ func NewStreamWithoutTemplate(factory Factory, session data.Session, request *ht
 	template, err := templateService.Load(stream.TemplateID)
 
 	if err != nil {
-		return Stream{}, derp.Wrap(err, location, "Loading Template", stream)
+		return Stream{}, derp.Wrap(err, location, "Loading Template", stream.StreamID.Hex(), stream.TemplateID)
 	}
 
 	// Return a fully populated service
@@ -323,7 +323,7 @@ func (w Stream) ContentFormat() string {
 
 // ContentHTML returns the body content as an HTML template
 func (w Stream) ContentHTML() template.HTML {
-	return template.HTML(w._stream.Content.HTML) // #nosec G203 -- Content.HTML is produced and sanitized by service.Content.New
+	return template.HTML(w._stream.Content.HTML) // #nosec G203 -- every service.Content writer sanitizes Content.HTML, and Stream.Save sanitizes it again
 }
 
 // Location returns the location of the Stream being built
@@ -366,6 +366,12 @@ func (w Stream) CreateDate() int64 {
 // date, or its create date when it has never entered the outbox
 func (w Stream) PublishDate() int64 {
 	return w._stream.DisplayDate()
+}
+
+// EditDate returns when the author last edited the Stream being built after publishing it, in
+// SECONDS, or 0 when it was never edited
+func (w Stream) EditDate() int64 {
+	return w._stream.EditDate
 }
 
 // UpdateDate returns the UpdateDate of the stream being built
@@ -597,7 +603,7 @@ func (w Stream) Grandparent(actionID string) (Stream, error) {
 // ParentOutbox returns an Outbox builder containing the parent of the current stream
 func (w Stream) ParentOutbox(actionID string) (Outbox, error) {
 
-	const location = "build.Stream.Parent"
+	const location = "build.Stream.ParentOutbox"
 
 	var user model.User
 
@@ -759,30 +765,6 @@ func (w Stream) getFirstStream(criteria exp.Expression, sortOption option.Option
 
 	// Fall through means no streams are valid.  Return an empty builder instead.
 	return Stream{}
-}
-
-// RepliesAfter returns the cached replies to this Stream published after the provided date, each labeled with the viewer's rule verdict
-func (w Stream) RepliesAfter(dateString string, maxRows int) sliceof.Object[streams.Document] {
-
-	activityStreamsService := w._factory.ActivityStream()
-	minDate := convert.Int64(dateString)
-	values := activityStreamsService.QueryRepliesAfterDate(w._request.Context(), w._stream.URL, minDate, int64(maxRows))
-
-	// Map cached values into documents, then stamp each with the viewer's rule verdict, so
-	// templates can render D2 placeholders for hidden replies without a per-reply rules query.
-	result := make(sliceof.Object[streams.Document], 0, len(values))
-
-	// RULE: A cached value carries no client, and a template reads each reply's author through
-	// the reply, so every document is bound to the viewer's client before it is handed over
-	client := activityStreamsService.UserClient(w.AuthenticatedID())
-
-	for _, value := range values {
-		result = append(result, value.AsDocument().AddOptions(streams.WithClient(client)))
-	}
-
-	w._factory.Rule().LabelDocuments(w._session, w.AuthenticatedID(), result)
-
-	return result
 }
 
 // ReplyLinksAfter returns the reply links in this Stream's Replies collection created after the provided date
@@ -988,7 +970,7 @@ func (w Stream) makeStreamQueryBuilder(criteria exp.Expression) QueryBuilder[mod
 
 	result := NewQueryBuilder[model.StreamSummary](w._factory.Stream(), w._session, criteria).By(w._template.ChildSortType)
 
-	if w._template.ChildSortDirection == "desc" {
+	if w._template.IsChildSortDescending() {
 		result = result.Reverse()
 	}
 
@@ -1023,7 +1005,8 @@ func (w Stream) StreamHasPrivileges() bool {
 	return w._stream.HasPrivileges()
 }
 
-// MerchantAccounts returns a QueryBuilder that lists this Domain's payment providers
+// MerchantAccounts returns a QueryBuilder that lists the merchant accounts of this Stream's author that
+// have finished onboarding
 func (w Stream) MerchantAccounts() QueryBuilder[model.MerchantAccount] {
 
 	expressionBuilder := builder.NewBuilder().
@@ -1032,6 +1015,7 @@ func (w Stream) MerchantAccounts() QueryBuilder[model.MerchantAccount] {
 	criteria := exp.And(
 		expressionBuilder.Evaluate(w._request.URL.Query()),
 		exp.Equal("userId", w._stream.AttributedTo.UserID),
+		exp.NotEqual("stateId", model.MerchantAccountStatePending),
 	)
 
 	return NewQueryBuilder[model.MerchantAccount](w._factory.MerchantAccount(), w._session, criteria)

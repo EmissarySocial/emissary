@@ -8,11 +8,11 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/exp"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -27,25 +27,11 @@ func newAttachmentTestSession(t *testing.T) data.Session {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: Transactions need a replica set
+	mongotest.RequireReplicaSet(t, attachmentTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(attachmentTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + attachmentTestConnection)
-	}
-
-	// RULE: Transactions need a replica set, and a standalone server names none
-	hello := bson.M{}
-	if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil || hello["setName"] == nil {
-		_ = client.Disconnect(ctx) // Nothing to report: the test is skipped either way
-		t.Skip("Skipping: no MongoDB replica set at " + attachmentTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(attachmentTestConnection))
+	require.NoError(t, err)
 
 	database := client.Database("emissary_attachmenttest_" + primitive.NewObjectID().Hex())
 
@@ -87,13 +73,14 @@ func (stubStreamService) ObjectType() string {
 }
 
 // stubAttachmentBuilder satisfies the Builder interface by embedding it (nil) and overriding the
-// five methods the attachment steps reach for
+// six methods the attachment steps reach for
 type stubAttachmentBuilder struct {
 	Builder
 	_request  *http.Request
 	_session  data.Session
 	_factory  Factory
 	_objectID primitive.ObjectID
+	_object   data.Object
 }
 
 // request returns the POST being handled. Implements the Builder interface.
@@ -114,6 +101,11 @@ func (builder stubAttachmentBuilder) factory() Factory {
 // objectID returns the ID of the Stream whose attachments are under test. Implements the Builder interface.
 func (builder stubAttachmentBuilder) objectID() primitive.ObjectID {
 	return builder._objectID
+}
+
+// object returns the record whose attachments are under test, or nil. Implements the Builder interface.
+func (builder stubAttachmentBuilder) object() data.Object {
+	return builder._object
 }
 
 // service returns a model service that names the Stream type. Implements the Builder interface.

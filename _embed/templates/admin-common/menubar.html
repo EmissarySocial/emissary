@@ -1,31 +1,23 @@
-{{- /* menubar lays out every admin page as user-settings lays out its pages: the primary sections in a left-hand
-       sidebar (admin-menu.html), and the open section's pages as tabs across the top of the content.  On mobile the
-       sidebar is left out, and a back arrow opens the full-page menu (admin-domain/mobile.html) instead.
-
-       It OPENS .app and .app-content and leaves both open: a page calls it first, and the page's own closing </div>
-       closes .app-content.  The browser closes .app at the end of <main>, as it already closed the pages (such as
-       admin-domain/index.html) whose later steps render below this one. */ -}}
+<!-- The admin sidebar and section tabs. RULE: it opens .app and .app-content and leaves both open (see README.md) -->
 {{- $token := .Token -}}
 <div class="app" script="init send SelectNav(id:'admin')">
 
-	{{- if .IsDesktop -}}
-		<div id="app-sidebar" class="expanded">
-			{{- template "admin-menu" $token -}}
-		</div>
-	{{- end -}}
+	<div id="app-sidebar" class="expanded mobile-hide">
+		{{- template "admin-menu" $token -}}
+	</div>
 
 	<div class="app-content padding">
 
-		{{- /* Only People, Search, and External have pages of their own, so only they draw tabs.  On mobile, every
-		       section draws the bar, because its back arrow is the only way to the admin menu. */ -}}
-		{{- $hasTabs := in $token "users" "groups" "search" "followers" "following" "tags" "connections" "mls" "syndication" "sso" -}}
-		{{- if or $hasTabs .IsMobile -}}
+		<!-- RULE: a section without tabs still draws the bar on a phone, for its back arrow (see README.md) -->
+		{{- $hasTabs := in $token "users" "groups" "search" "followers" "following" "tags" "connections" "mls" "relays" "syndication" "sso" -}}
+		{{- if $hasTabs -}}
 		<div id="menu-bar" hx-push-url="true">
+		{{- else -}}
+		<div id="menu-bar" class="mobile-show" hx-push-url="true">
+		{{- end -}}
 			<div class="left">
 
-				{{- if .IsMobile -}}
-					<a href="/admin/domain/mobile" class="turboclick" hx-boost="true" aria-label="Admin Menu">{{icon "back"}}</a>
-				{{- end -}}
+				<a href="/admin/domain/mobile" class="turboclick mobile-show" hx-boost="true" aria-label="Admin Menu">{{icon "back"}}</a>
 
 				{{- if in $token "users" "groups" -}}
 
@@ -39,10 +31,11 @@
 					<a href="/admin/followers/index" hx-boost="true" class="turboclick {{if eq `followers` $token}}selected{{end}}">Followers</a>
 					<a href="/admin/search/index" hx-boost="true" class="turboclick {{if eq `search` $token}}selected{{end}}">Indexes</a>
 
-				{{- else if in $token "connections" "mls" "syndication" "sso" -}}
+				{{- else if in $token "connections" "mls" "relays" "syndication" "sso" -}}
 
 					<a href="/admin/connections/index" hx-boost="true" class="turboclick {{if eq `connections` $token}}selected{{end}}">API Keys</a>
 					<a href="/admin/mls/index" hx-boost="true" class="turboclick {{if eq `mls` $token}}selected{{end}}">Encrypted Messaging</a>
+					<a href="/admin/relays/index" hx-boost="true" class="turboclick {{if eq `relays` $token}}selected{{end}}">Relays</a>
 					<a href="/admin/sso/index" hx-boost="true" class="turboclick {{if eq `sso` $token}}selected{{end}}">Single Sign On</a>
 					<a href="/admin/syndication/index" hx-boost="true" class="turboclick {{if eq `syndication` $token}}selected{{end}}">Syndication</a>
 
@@ -50,6 +43,5 @@
 
 			</div>
 		</div>
-		{{- end -}}
 
 		{{- template "startup" . -}}

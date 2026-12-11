@@ -263,7 +263,7 @@ func inbox_SaveActivity(context Context, activity streams.Document, disposition 
 	inboxActivity.Context = activity.Context()
 	inboxActivity.ActivityType = activity.Type()
 	inboxActivity.ObjectType = object.Type()
-	inboxActivity.ObjectID = object.ID()
+	inboxActivity.ObjectID = inbox_ObjectID(activity, object)
 	inboxActivity.MediaType = object.MediaType()
 	inboxActivity.ReceivedDate = time.Now().UnixMilli()
 	inboxActivity.RawActivity = activity.Map()
@@ -285,4 +285,15 @@ func inbox_SaveActivity(context Context, activity streams.Document, disposition 
 
 	// Suxxess
 	return nil
+}
+
+// inbox_ObjectID returns the id of an activity's object, falling back to the id that the activity
+// names when the object itself could not be loaded.
+func inbox_ObjectID(activity streams.Document, object streams.Document) string {
+
+	if objectID := object.ID(); objectID != "" {
+		return objectID
+	}
+
+	return activity.Object().ID()
 }

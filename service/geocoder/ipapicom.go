@@ -26,9 +26,7 @@ func (geocoder IPAPICOM) GeocodeNetwork(ipAddress string) (point geo.Point, err 
 
 	result := mapof.NewAny()
 
-	txn := remote.Get("http://ip-api.com/json/" + ipAddress).Result(&result)
-
-	if err := txn.Send(); err != nil {
+	if err := geocoder.request(ipAddress, &result).Send(); err != nil {
 		return geo.Point{}, derp.Wrap(err, location, "Calling IPAPICOM")
 	}
 
@@ -36,4 +34,17 @@ func (geocoder IPAPICOM) GeocodeNetwork(ipAddress string) (point geo.Point, err 
 	longitude := result.GetFloat("lon")
 
 	return geo.NewPoint(longitude, latitude), nil
+}
+
+// request builds the lookup for one IP address: the Pro endpoint with the key when one is set,
+// and otherwise the free endpoint, which is plain HTTP only.
+func (geocoder IPAPICOM) request(ipAddress string, result *mapof.Any) *remote.Transaction {
+
+	if geocoder.apiKey == "" {
+		return remote.Get("http://ip-api.com/json/" + ipAddress).Result(result)
+	}
+
+	return remote.Get("https://pro.ip-api.com/json/"+ipAddress).
+		Query("key", geocoder.apiKey).
+		Result(result)
 }

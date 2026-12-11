@@ -13,8 +13,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// RepairStripeConnect replaces a Domain's Stripe Connect webhook endpoint whose signing secret was
-// never stored, then queues a reconciliation of the Privileges that its failed webhooks missed.
+// RepairStripeConnect replaces a Domain's Stripe Connect webhook endpoint whose signing secret was never
+// stored, or updates its events.  A replaced secret queues a reconciliation of what the webhooks missed.
 func RepairStripeConnect(factory *service.Factory, session data.Session, _ mapof.Any) queue.Result {
 
 	const location = "consumer.RepairStripeConnect"
@@ -26,7 +26,7 @@ func RepairStripeConnect(factory *service.Factory, session data.Session, _ mapof
 		return requeue(derp.Wrap(err, location, "Repairing Stripe Connect webhook", factory.Hostname()))
 	}
 
-	// Another server already repaired it, and queued the reconciliation itself
+	// Only the events changed, or another server already repaired it and queued the reconciliation itself
 	if !repaired {
 		return queue.Success()
 	}

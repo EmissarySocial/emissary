@@ -34,11 +34,11 @@ Every step that applies POSTed values through the form or schema packages become
 | `read-form` | `schema.Set` into a new `mapof.Any`, then `Validate` |
 | `edit-template` | `schema.Set` of a template ID that passes the step's allow-list |
 | `edit-widget` | `form.SetURLValues` on each widget definition's data |
-| `edit-registration` | `schema.SetURLValues` on each registration's data |
+| `edit-registration` | `schema.SetURLValues` on each registration's data, a stand-in `secret` when none was posted, then `Validate` |
 
 Each case runs inside the object and schema its builder would provide: the template's schema for Stream templates, the model's schema for every other builder, and each visible theme in turn for Domain templates. Steps nested in `as-modal`, `if`, `with-draft`, and the model `with-*` steps run in their sub-builder's context.
 
-Each case posts four **scenarios**: `typical` values, `empty` strings, `hostile` input (markup, bad formats, over-long text), and `absent` (nothing posted). For each, the golden file records the error, every stored value that changed (read through BSON, as `type value`), and the Go type left at each posted path.
+Each case posts four **scenarios**: `typical` values, `empty` strings, `hostile` input (markup, bad formats, over-long text), and `absent` (nothing posted). A `typical` value is what the field's own widget would post: a `date` or `datetime` widget posts a date whatever its schema type, and an enum posts its first value. A `typical` error is therefore a form its visitors cannot save, with one known exception: a `multiselect` fed by a lookup provider (`productIds`) posts a made-up value, because the suite has no provider. For each, the golden file records the error, every stored value that changed (read through BSON, as `type value`), and the Go type left at each posted path.
 
 ## Files
 

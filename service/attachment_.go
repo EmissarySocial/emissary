@@ -126,7 +126,7 @@ func (service *Attachment) Save(session data.Session, attachment *model.Attachme
 	const location = "service.Attachment.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(attachment); err != nil {
+	if err := service.Schema().Validate(attachment); err != nil {
 		return derp.Wrap(err, location, "Validating Attachment", attachment)
 	}
 
@@ -205,20 +205,6 @@ func (service *Attachment) QueryIDOnly(session data.Session, criteria exp.Expres
 	options = append(options, option.Fields("_id"))
 	err := service.collection(session).Query(&result, notDeleted(criteria), options...)
 	return result, err
-}
-
-// HardDeleteByID removes a specific Attachment record, without applying any additional business rules
-func (service *Attachment) HardDeleteByID(session data.Session, userID primitive.ObjectID, attachmentID primitive.ObjectID) error {
-
-	const location = "service.Attachment.HardDeleteByID"
-
-	criteria := exp.Equal("userId", userID).AndEqual("_id", attachmentID)
-
-	if err := service.collection(session).HardDelete(criteria); err != nil {
-		return derp.Wrap(err, location, "Deleting Attachment", "userID: "+userID.Hex(), "attachmentID: "+attachmentID.Hex())
-	}
-
-	return nil
 }
 
 /******************************************
@@ -501,7 +487,7 @@ func (service *Attachment) CountByCriteria(session data.Session, objectType stri
 // DeleteByCriteria removes all attachments from the provided object/type within a criteria expression (virtual delete)
 func (service *Attachment) DeleteByCriteria(session data.Session, objectType string, objectID primitive.ObjectID, criteria exp.Expression, note string) error {
 
-	const location = "service.Attachment.DeleteByStream"
+	const location = "service.Attachment.DeleteByCriteria"
 
 	// Append the object/type criteria to the provided criteria
 	criteria = criteria.

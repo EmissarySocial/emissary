@@ -98,6 +98,25 @@ func TestWritableDomain_JSONOmitsTheJournal(t *testing.T) {
 	require.Equal(t, "example.com", document["hostname"])
 }
 
+// The stamped host belongs to one server's configuration, so neither BSON nor JSON carries it
+func TestWritableDomain_HostIsNeverStored(t *testing.T) {
+
+	writableDomain := newWritableDomainFixture()
+	writableDomain.SetHost("http://example.com:9999")
+
+	encodedBSON, err := bson.Marshal(writableDomain)
+	require.NoError(t, err)
+	require.NotContains(t, string(encodedBSON), "9999")
+
+	encodedJSON, err := json.Marshal(writableDomain)
+	require.NoError(t, err)
+	require.NotContains(t, string(encodedJSON), "9999")
+
+	decoded := NewWritableDomain()
+	require.NoError(t, bson.Unmarshal(encodedBSON, &decoded))
+	require.Equal(t, "https://example.com", decoded.Host())
+}
+
 // The constructor starts from NewDomain, so every map and slice is allocated and the journal is blank.
 func TestNewWritableDomain(t *testing.T) {
 

@@ -5,7 +5,10 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
+	"github.com/EmissarySocial/emissary/service"
+	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 )
 
@@ -14,18 +17,15 @@ func GetHome(serverFactory *server.Factory) echo.HandlerFunc {
 
 	const location = "handler.GetHome"
 
+	// WithFactory reads the session cookie and detaches OAuth access tokens. It refuses a
+	// personalized hostname, so only the Domain branch below goes through it.
+	domainHome := WithFactory(serverFactory, getHome_Domain)
+
 	return func(ctx echo.Context) error {
 
 		// If this is a valid domain, then redirect to the user's home page. (Handles 99% of requests)
-		if factory, err := serverFactory.ByContext(ctx); err == nil {
-
-			// Read the cached Domain record and find the forwarding URL
-			readOnlyDomain := factory.Domain().Cached()
-			authorization := getAuthorization(ctx)
-			homePage := readOnlyDomain.DefaultPage(authorization)
-
-			// Redirect the user to the appropriate home page
-			return ctx.Redirect(http.StatusTemporaryRedirect, homePage)
+		if _, err := serverFactory.ByContext(ctx); err == nil {
+			return domainHome(ctx)
 		}
 
 		// Otherwise, look up the hostname to see if this is a personalized domain (Like: yomama.server.social)
@@ -56,4 +56,15 @@ func GetHome(serverFactory *server.Factory) echo.HandlerFunc {
 		// Forward the visitor to this User's profile on the parent Domain
 		return ctx.Redirect(http.StatusTemporaryRedirect, parentFactory.Host()+"/@"+username)
 	}
+}
+
+// getHome_Domain redirects the caller to the home page this Domain names for how they are signed in
+func getHome_Domain(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
+	return ctx.Redirect(http.StatusTemporaryRedirect, homePage(ctx, factory.Domain().Cached()))
+}
+
+// homePage returns the home page that a Domain names for the caller's session
+func homePage(ctx *steranko.Context, readOnlyDomain *model.Domain) string {
+	authorization := getAuthorization(ctx)
+	return readOnlyDomain.DefaultPage(authorization)
 }

@@ -85,7 +85,7 @@ func TestDeleteQuoteAuthorizationActivity(t *testing.T) {
 	require.Equal(t, "https://local.example/my-post/pub/quoteAuthorization/1#delete", remove.GetString(vocab.PropertyID))
 	require.Equal(t, vocab.ActivityTypeDelete, remove.GetString(vocab.PropertyType))
 	require.Equal(t, "https://local.example/@author", remove.GetString(vocab.PropertyActor))
-	require.Equal(t, []string{vocab.NamespacePublic, "https://remote.example/users/bob"}, remove[vocab.PropertyTo])
+	require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic, "https://remote.example/users/bob"}, remove[vocab.PropertyTo])
 	require.Equal(t, []string{"https://local.example/@author/pub/followers"}, remove[vocab.PropertyCC])
 
 	// The embedded QuoteAuthorization keeps every field but its @context
@@ -107,7 +107,7 @@ func TestDeleteQuoteAuthorizationActivity_NoQuoter(t *testing.T) {
 	authorization := mapof.Any{vocab.PropertyID: "https://local.example/my-post/pub/quoteAuthorization/1"}
 	remove := deleteQuoteAuthorizationActivity("https://local.example/@author", authorization, "", "https://local.example/@author/pub/followers")
 
-	require.Equal(t, []string{vocab.NamespacePublic}, remove[vocab.PropertyTo])
+	require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic}, remove[vocab.PropertyTo])
 	require.Equal(t, []string{"https://local.example/@author/pub/followers"}, remove[vocab.PropertyCC])
 }
 
@@ -145,7 +145,7 @@ func TestOutbox_DeliverDeleteQuoteAuthorization(t *testing.T) {
 
 	remove := delivered[0].Arguments
 	require.Equal(t, "https://local.example/@author", remove.GetString(vocab.PropertyActor))
-	require.Equal(t, []string{vocab.NamespacePublic, "https://remote.example/users/bob"}, remove[vocab.PropertyTo])
+	require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic, "https://remote.example/users/bob"}, remove[vocab.PropertyTo])
 
 	object, ok := remove[vocab.PropertyObject].(mapof.Any)
 	require.True(t, ok)

@@ -38,7 +38,7 @@ func (step StepSave) Post(builder Builder, buffer io.Writer) PipelineBehavior {
 // Post saves the object to the database
 func (step StepSave) do(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepSave.Post"
+	const location = "build.StepSave.do"
 
 	// Let each Widget derive its stored values before the object is written
 	if err := executeWidgetSaveSteps(builder, buffer, actionMethod); err != nil {
@@ -64,7 +64,7 @@ func (step StepSave) do(builder Builder, buffer io.Writer, actionMethod ActionMe
 
 	// Otherwise, execute the "on-error" pipeline instead of failing.
 	result := Pipeline(step.OnError).Execute(builder.factory(), builder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for child")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for child")
 
 	return UseResult(result)
 }

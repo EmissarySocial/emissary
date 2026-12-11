@@ -34,10 +34,9 @@ func (service *Stream) Import(session data.Session, importRecord *model.Import, 
 	stream.CreateDate = 0                   // Reset the createDate so that we will INSERT the record
 
 	// RULE: Every Stream must have a Template, but imported documents may not name one.
-	// Default to "outbox-message", matching the Mastodon API (handler/mastodon/status.go).
-	// This will be updated when we make a registry of default templates in profiles.
+	// The User's outbox Template picks one from the document's type, so an imported Article stays an Article.
 	if stream.TemplateID == "" {
-		stream.TemplateID = "outbox-message"
+		stream.TemplateID = service.templateService.OutboxTemplateID(user.OutboxTemplate, stream.SocialRole)
 	}
 
 	// Map the ParentID
@@ -100,17 +99,9 @@ func (service *Stream) UndoImport(session data.Session, importItem *model.Import
 
 	const location = "service.Stream.UndoImport"
 
-	// Remove all Attachments
-	attachments, err := service.attachmentService.QueryByObjectID(session, model.AttachmentObjectTypeStream, importItem.LocalID)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Listing Attachments for Stream", importItem.LocalID)
-	}
-
-	for _, attachment := range attachments {
-		if err := service.attachmentService.UndoImport(session, importItem.UserID, attachment.AttachmentID); err != nil {
-			derp.Report(derp.Wrap(err, location, "Deleting Stream", attachment.AttachmentID))
-		}
+	// Remove all Attachments.  Their files are removed by a queued task, after the commit.
+	if err := service.attachmentService.DeleteAll(session, model.AttachmentObjectTypeStream, importItem.LocalID, "Import undone"); err != nil {
+		return derp.Wrap(err, location, "Deleting Attachments for Stream", importItem.LocalID)
 	}
 
 	// Remove the Stream

@@ -1,0 +1,2 @@
+<!-- The text a sensitive post hides behind: its "summary" without markup, or a stand-in when it has none -->
+{{- with .Summary | textOnly -}}{{.}}{{- else -}}Sensitive content{{- end -}}

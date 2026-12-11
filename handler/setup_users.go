@@ -55,7 +55,7 @@ func SetupDomainUsersGet(serverFactory *server.SetupFactory, templates *template
 // SetupDomainUserPost adds or updates an owner on a Domain
 func SetupDomainUserPost(serverFactory *server.SetupFactory, templates *template.Template) echo.HandlerFunc {
 
-	const location = "handler.SetupDomainUsersPost"
+	const location = "handler.SetupDomainUserPost"
 
 	return func(ctx echo.Context) error {
 
@@ -159,15 +159,9 @@ func SetupDomainUserInvite(serverFactory *server.SetupFactory, templates *templa
 			return derp.Wrap(err, location, "Loading user")
 		}
 
-		// RULE: Reset codes are single-use, so mint a new code in case a previous one was used or expired
-		if err := userService.MakeNewPasswordResetCode(session, &user, model.PasswordResetDurationWelcome); err != nil {
-			return derp.Wrap(err, location, "Making password reset code")
-		}
-
-		// Try to (re?)send the email invitation
-		domainEmailService := factory.Email()
-		if err := domainEmailService.SendPasswordReset(&user); err != nil {
-			return derp.Wrap(err, location, "Sending email")
+		// Try to (re?)send the email invitation, with a new code in case a previous one was used or expired
+		if err := userService.SendInvitationEmail(session, &user); err != nil {
+			return derp.Wrap(err, location, "Sending invitation")
 		}
 
 		return nil
@@ -177,7 +171,7 @@ func SetupDomainUserInvite(serverFactory *server.SetupFactory, templates *templa
 // SetupDomainUserDelete removes an owner from a Domain
 func SetupDomainUserDelete(serverFactory *server.SetupFactory, templates *template.Template) echo.HandlerFunc {
 
-	const location = "handler.SetupDomainUsersPost"
+	const location = "handler.SetupDomainUserDelete"
 
 	return func(ctx echo.Context) error {
 

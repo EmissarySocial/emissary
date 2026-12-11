@@ -70,6 +70,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case service.MailingListAddMember:
 		return WithSession(consumer.serverFactory, args, MailingListAddMember)
 
+	case service.TaskUserConnectionConnect:
+		return WithSession(consumer.serverFactory, args, UserConnectionConnect)
+
 	case service.MailingListRemoveMember:
 		return WithSession(consumer.serverFactory, args, MailingListRemoveMember)
 
@@ -137,6 +140,12 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ReceiveActivityPub-Move":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubMove)
 
+	case service.TaskReceiveReaction:
+		return WithSession(consumer.serverFactory, args, ReceiveActivityPubReaction)
+
+	case service.TaskReceiveSharedInbox:
+		return WithSession(consumer.serverFactory, args, ReceiveActivityPubSharedInbox)
+
 	case "ReconcileStripeSubscriptions":
 		return WithFactory(consumer.serverFactory, args, ReconcileStripeSubscriptions)
 
@@ -167,6 +176,21 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "SendNotificationEmails":
 		return WithFactory(consumer.serverFactory, args, SendNotificationEmails)
 
+	case service.TaskSearchIndexRebuild:
+		return WithFactory(consumer.serverFactory, args, SearchIndexRebuild)
+
+	case service.TaskSearchIndexRemove:
+		return WithSession(consumer.serverFactory, args, SearchIndexRemove)
+
+	case service.TaskSearchIndexStream:
+		return WithSession(consumer.serverFactory, args, SearchIndexStream)
+
+	case service.TaskSearchIndexUser:
+		return WithSession(consumer.serverFactory, args, SearchIndexUser)
+
+	case service.TaskSearchIndexUserStreams:
+		return WithFactory(consumer.serverFactory, args, SearchIndexUserStreams)
+
 	case "SendSearchResult":
 		return WithSession(consumer.serverFactory, args, SendSearchResult)
 
@@ -184,6 +208,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case service.TaskSyncStreamSourceAttachment:
 		return WithFactory(consumer.serverFactory, args, SyncStreamSourceAttachment)
+
+	case service.EncryptionKeyUpgradeTaskName:
+		return WithFactory(consumer.serverFactory, args, EncryptionKeyUpgrade)
 
 	case service.StreamFillFingerprintsTaskName:
 		return WithSession(consumer.serverFactory, args, StreamFillFingerprints)

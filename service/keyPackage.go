@@ -96,7 +96,7 @@ func (service *KeyPackage) Save(session data.Session, keyPackage *model.KeyPacka
 	const location = "service.KeyPackage.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(keyPackage); err != nil {
+	if err := service.Schema().Validate(keyPackage); err != nil {
 		return derp.Wrap(err, location, "Validating KeyPackage", keyPackage)
 	}
 
@@ -203,6 +203,26 @@ func (service *KeyPackage) QueryIDOnly(session data.Session, criteria exp.Expres
 // RangeByUser returns an iterator containing all KeyPackages for the specified user
 func (service *KeyPackage) RangeByUser(session data.Session, userID primitive.ObjectID) (iter.Seq[model.KeyPackage], error) {
 	return service.Range(session, exp.Equal("userId", userID))
+}
+
+// DeleteByUserID deletes every KeyPackage that the provided User published (virtual delete)
+func (service *KeyPackage) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	const location = "service.KeyPackage.DeleteByUserID"
+
+	keyPackages, err := service.RangeByUser(session, userID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying KeyPackages", userID)
+	}
+
+	for keyPackage := range keyPackages {
+		if err := service.Delete(session, &keyPackage, note); err != nil {
+			return derp.Wrap(err, location, "Deleting KeyPackage", keyPackage.KeyPackageID)
+		}
+	}
+
+	return nil
 }
 
 // QueryByUser returns a slice containing all KeyPackages for the specified user

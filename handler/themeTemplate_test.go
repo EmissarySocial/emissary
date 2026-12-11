@@ -37,17 +37,26 @@ import (
 // themeTemplateDots maps every Theme template that a handler renders directly to the type
 // of the dot that handler passes it.  Add a row whenever a handler renders a Theme template.
 var themeTemplateDots = map[string]any{
-	"user-signin":         build.Theme{},
-	"user-signout":        build.Theme{},
-	"guest-signin":        build.Theme{},
-	"reset-password":      build.Theme{},
-	"reset-error":         build.Theme{},
-	"reset-confirm":       build.Theme{},
-	"checkout-claim":      build.Theme{},
-	"reset-code":          build.PasswordReset{},
-	"reset-code-invalid":  build.PasswordReset{},
-	"reset-code-inactive": build.PasswordReset{},
-	"oauth":               build.OAuthAuthorization{},
+	"user-signin":               build.Theme{},
+	"user-signout":              build.Theme{},
+	"guest-signin":              build.Theme{},
+	"guest-signin-confirm":      build.GuestLink{},
+	"reset-password":            build.Theme{},
+	"reset-error":               build.Theme{},
+	"reset-confirm":             build.Theme{},
+	"verify-email":              build.Theme{},
+	"verify-email-confirm":      build.Theme{},
+	"verify-email-error":        build.Theme{},
+	"verify-email-invalid":      build.Theme{},
+	"checkout-claim":            build.Theme{},
+	"checkout-pending":          build.Theme{},
+	"register-complete-invalid": build.Theme{},
+	"register-complete-taken":   build.Theme{},
+	"register-complete-used":    build.Theme{},
+	"reset-code":                build.PasswordReset{},
+	"reset-code-invalid":        build.PasswordReset{},
+	"reset-code-inactive":       build.PasswordReset{},
+	"oauth":                     build.OAuthAuthorization{},
 }
 
 // TestThemeTemplateDots verifies that every accessor a handler-rendered Theme template

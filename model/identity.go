@@ -17,6 +17,7 @@ type Identity struct {
 	WebfingerUsername string             `json:"webfingerUsername" bson:"webfingerUsername"`    // Webfinger Username (e.g., "@john@connor.mil")
 	ActivityPubActor  string             `json:"activityPubActor"  bson:"activityPubActor"`     // ActivityPub Actor URL (https://connor.mil/@john) possibly derived from a WebFinger handle
 	PrivilegeIDs      id.Slice           `json:"privileges"        bson:"privileges,omitempty"` // List of privileges associated with this Identity, either a circleID, or a remoteProductID
+	UserID            primitive.ObjectID `json:"userId,omitzero"   bson:"userId,omitempty"`     // The User who owns this Identity, or zero for a guest. Written only by Identity.LoadOrCreateForUser (BUG-314)
 
 	// Embed journal to track changes
 	journal.Journal `json:"-" bson:",inline"`
@@ -45,6 +46,7 @@ func (identity Identity) Fields() []string {
 		"activityPubActor",
 		"webfingerUsername",
 		"privileges",
+		"userId",
 	}
 }
 
@@ -94,6 +96,16 @@ func (identity Identity) IsEmpty() bool {
 
 	// An actor without a preferredUsername leaves the handle empty, so the actor must count on its own
 	return !identity.HasActivityPubActor()
+}
+
+// IsOwned returns TRUE if a User owns this Identity, so that no guest link may change it
+func (identity Identity) IsOwned() bool {
+	return !identity.UserID.IsZero()
+}
+
+// IsGuest returns TRUE if no User owns this Identity
+func (identity Identity) IsGuest() bool {
+	return identity.UserID.IsZero()
 }
 
 // HasEmailAddress returns TRUE if the Identity has an email address.

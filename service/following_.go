@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/asrules"
 	"github.com/benpate/data"
@@ -121,23 +122,50 @@ func (service *Following) Load(session data.Session, criteria exp.Expression, re
 	return nil
 }
 
+// retriesOnSave returns TRUE when saving a Following in this status retries its connection:
+// one that shows its owner a problem, or one the owner has asked to resume
+func retriesOnSave(status string) bool {
+
+	switch status {
+
+	case model.FollowingStatusFailure,
+		model.FollowingStatusPaused,
+		model.FollowingStatusGone:
+		return true
+
+	// The owner of a BLOCKED Following is asking to follow it again
+	case model.FollowingStatusDoResume:
+		return true
+	}
+
+	return false
+}
+
 // reconnectsOnSave returns TRUE when saving a Following in this status should restart its
 // connection: the first connection for NEW, and a retry for every status that shows a problem
 func reconnectsOnSave(status string) bool {
 
-	switch status {
+	// RULE: SUCCESS is healthy, and reconnecting would send a fresh Follow on every folder edit.
+	// LOADING is already connecting.  IMPORT-PENDING is owned by BUG-156.  BLOCKED stays
+	// blocked until its owner asks for DO-RESUME (R11).
+	return (status == model.FollowingStatusNew) || retriesOnSave(status)
+}
 
-	case model.FollowingStatusNew,
-		model.FollowingStatusFailure,
-		model.FollowingStatusPaused,
-		model.FollowingStatusGone:
-		return true
+// errHiddenProfile returns the refusal shown to a User whose hidden profile cannot follow people
+func errHiddenProfile() error {
+	return derp.Validation("Your profile is hidden. Make your profile public to follow people.")
+}
+
+// userIsPublic returns TRUE if the profile of the User with this ID is public
+func (service *Following) userIsPublic(session data.Session, userID primitive.ObjectID) (bool, error) {
+
+	user := model.NewUser()
+
+	if err := service.userService.LoadByID(session, userID, &user); err != nil {
+		return false, derp.Wrap(err, "service.Following.userIsPublic", "Loading User", userID)
 	}
 
-	// RULE: SUCCESS is healthy, and reconnecting would send a fresh Follow on every folder edit.
-	// LOADING is already connecting.  IMPORT-PENDING is owned by BUG-156.  BLOCKED never
-	// reaches here, because Save refuses it first.
-	return false
+	return user.IsPublic, nil
 }
 
 // Save adds/updates an Following in the database
@@ -145,26 +173,19 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	const location = "service.Following.Save"
 
-	// RULE: A BLOCKED Following is read-only.  R11 makes re-following an explicit decision that
-	// goes through Follow(), never a side effect of saving a folder name.  Block() writes
-	// through the collection directly, so this gate does not touch the cleanup path.
-	if following.Status == model.FollowingStatusBlocked {
-		return derp.Validation("You have blocked this account. Remove the block rule to edit or resume this follow.")
-	}
-
 	// Default following behavior
 	if following.Behavior == "" {
 		following.Behavior = model.FollowingBehaviorPostsAndReplies
 	}
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(following); err != nil {
-		return derp.Wrap(err, location, "Validating Following record", following)
+	if err := service.Schema().Validate(following); err != nil {
+		return derp.Wrap(err, location, "Validating Following record", following.FollowingID)
 	}
 
-	// RULE: R11 -- following an actor this User has blocked is refused at creation. Existing
-	// records stay editable, so block-driven pause/cleanup flows can still update them.
-	if following.IsNew() {
+	// RULE: R11 -- following an actor this User has blocked is refused at creation, and again
+	// at DO-RESUME, before anything is written.  Other records stay editable, BLOCKED included.
+	if following.IsNew() || (following.Status == model.FollowingStatusDoResume) {
 
 		keys := append(model.ActorMatchKeys(following.URL), model.ActorMatchKeys(following.ProfileURL)...)
 		disposition, err := service.ruleService.DispositionForKeys(session, following.UserID, keys, time.Now().Unix())
@@ -180,7 +201,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// RULE: The Folder MUST belong to this User
 	if err := service.setFolder(session, following); err != nil {
-		return derp.Wrap(err, location, "Setting Folder", following)
+		return derp.Wrap(err, location, "Setting Folder", following.FollowingID)
 	}
 
 	// RULE: IF the Folder changed, then move related inbox items into it
@@ -195,7 +216,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 	if err := service.reconcileAndSave(session, following, func() error {
 		return service.collection(session).Save(following, note)
 	}); err != nil {
-		return derp.Wrap(err, location, "Saving Following", following, note)
+		return derp.Wrap(err, location, "Saving Following", following.FollowingID, note)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -203,9 +224,27 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// RULE: If the record is showing the user a problem, saving it retries (D5).  A NEW record
 	// connects for the first time; FAILURE, PAUSED, and GONE reconnect because a save from any
-	// of them is the owner trying to fix it.  Everything else is left alone.
+	// of them is the owner trying to fix it; DO-RESUME asks outright.  The rest are left alone.
 	if !reconnectsOnSave(following.Status) {
 		return nil
+	}
+
+	// Connect overwrites the status, so the kind of connection is decided first
+	isRetry := retriesOnSave(following.Status)
+
+	// RULE: A hidden profile keeps its edit of a FAILURE, PAUSED, or GONE row, but does not
+	// reconnect it.  DO-RESUME asks to follow again, so connect refuses it instead (BUG-159).
+	if isRetry && (following.Status != model.FollowingStatusDoResume) {
+
+		isPublic, err := service.userIsPublic(session, following.UserID)
+
+		if err != nil {
+			return derp.Wrap(err, location, "Checking profile visibility", following.UserID)
+		}
+
+		if !isPublic {
+			return nil
+		}
 	}
 
 	// Fall through means we have to connect to external services
@@ -219,7 +258,15 @@ func (service *Following) Save(session data.Session, following *model.Following,
 	}
 
 	// Run follow-on tasks asynchronously
-	if err := service.Connect(session, following); err != nil {
+	failureRecorded, err := service.connect(session, following)
+
+	// RULE: A retry that fails has already written FAILURE to the record.  Returning that error
+	// would roll back the owner's edit along with it, so the save succeeds and the status tells.
+	if isRetry && failureRecorded {
+		return nil
+	}
+
+	if err != nil {
 		return derp.Wrap(err, location, "Initiating external service connection")
 	}
 
@@ -237,7 +284,7 @@ func (service *Following) Delete(session data.Session, following *model.Followin
 	// the Undo. (Previously this line spawned `go service.Disconnect(...)`, a goroutine that
 	// used the request's session after the transaction returned — a use-after-free hazard. F4.)
 	if err := service.deleteNoStats(session, following, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Following", following, note)
+		return derp.Wrap(err, location, "Deleting Following", following.FollowingID, note)
 	}
 
 	// Recalculate the follower count for this user
@@ -263,12 +310,12 @@ func (service *Following) deleteNoStats(session data.Session, following *model.F
 
 	// Remove the Following record
 	if err := service.collection(session).Delete(following, comment); err != nil {
-		return derp.Wrap(err, location, "Deleting Following", following, comment)
+		return derp.Wrap(err, location, "Deleting Following", following.FollowingID, comment)
 	}
 
 	// Remove any messages received from this Following
 	if err := service.newsFeedService.DeleteByOrigin(session, following.FollowingID, "Parent record deleted"); err != nil {
-		return derp.Wrap(err, location, "Deleting streams for Following", following)
+		return derp.Wrap(err, location, "Deleting streams for Following", following.FollowingID)
 	}
 
 	// Disconnect from external services (e.g. Undo/Follow) if necessary. This only ENQUEUES a
@@ -430,12 +477,6 @@ func (service *Following) RangeByUserID(session data.Session, userID primitive.O
 	return service.Range(session, criteria)
 }
 
-// RangeByFolderID returns an iterator containing all of the Folders for a given user/folder
-func (service *Following) RangeByFolderID(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) (iter.Seq[model.Following], error) {
-	criteria := exp.Equal("userId", userID).AndEqual("_id", folderID)
-	return service.Range(session, criteria)
-}
-
 // LoadByID retrieves an Following from the database.  UserID is required to prevent
 // people from snooping on other's following.
 func (service *Following) LoadByID(session data.Session, userID primitive.ObjectID, followingID primitive.ObjectID, result *model.Following) error {
@@ -488,7 +529,7 @@ func (service *Following) LoadByURL(session data.Session, userID primitive.Objec
 // GetFollowingID returns the ID of the User's Following record for the provided URI, if one exists
 func (service *Following) GetFollowingID(session data.Session, userID primitive.ObjectID, uri string) (string, error) {
 
-	const location = "service.Following.IsFollowing"
+	const location = "service.Following.GetFollowingID"
 
 	// Load the ActivityStream document.
 	//
@@ -540,7 +581,7 @@ func (service *Following) DeleteByUserID(session data.Session, userID primitive.
 	// Delete each Following record
 	for following := range rangeFunc {
 		if err := service.deleteNoStats(session, &following, comment); err != nil {
-			return derp.Wrap(err, location, "Deleting following", following)
+			return derp.Wrap(err, location, "Deleting following", following.FollowingID)
 		}
 	}
 
@@ -548,20 +589,19 @@ func (service *Following) DeleteByUserID(session data.Session, userID primitive.
 	return nil
 }
 
-// DeleteByFolder removes all Following records for the provided folderID
-func (service *Following) DeleteByFolder(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, comment string) error {
+// MoveByFolder refiles every Following in one Folder into another, leaving each one active
+func (service *Following) MoveByFolder(session data.Session, userID primitive.ObjectID, fromFolderID primitive.ObjectID, to *model.Folder) error {
 
-	rangeFunc, err := service.RangeByFolderID(session, userID, folderID)
+	const location = "service.Following.MoveByFolder"
 
-	if err != nil {
-		return derp.Wrap(err, "service.Folder.DeleteByFolder", "Listing folders", userID, folderID)
+	// One statement refiles every follow, where load-and-save would cost two round trips each.
+	// Never Delete or Save here, so no Undo is sent and no Follow is resent
+	if err := queries.FollowingsMoveFolder(session.Context(), service.collection(session), userID, fromFolderID, to.FolderID, to.Label, time.Now().UnixMilli()); err != nil {
+		return derp.Wrap(err, location, "Moving Following records", userID, fromFolderID, to.FolderID)
 	}
 
-	for folder := range rangeFunc {
-		if err := service.Delete(session, &folder, comment); err != nil {
-			return derp.Wrap(err, "service.Folder.DeleteByFolder", "Deleting folder", folder)
-		}
-	}
+	// Notify the user that their Following list has been changed
+	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(userID)
 
 	// Skibidi.
 	return nil
@@ -571,13 +611,13 @@ func (service *Following) DeleteByFolder(session data.Session, userID primitive.
 // TODO: HIGH: This should be rescheduled to run less frequently
 func (service *Following) PurgeNewsFeed(session data.Session, following model.Following) error {
 
-	const location = "service.Following.PurgeFollowing"
+	const location = "service.Following.PurgeNewsFeed"
 
 	// Check each following for expired items.
 	messages, err := service.newsFeedService.RangePurgeable(session, &following)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Querying purgeable items", following)
+		return derp.Wrap(err, location, "Querying purgeable items", following.FollowingID)
 	}
 
 	// Purge each item that has expired
@@ -601,6 +641,12 @@ func (service *Following) Move(session data.Session, following *model.Following,
 		return nil
 	}
 
+	// RULE: R11 -- a BLOCKED Following stays where it is.  Resetting it to NEW would pass Save's
+	// refusal and follow the blocked actor at its new address (BUG-157).
+	if following.Status == model.FollowingStatusBlocked {
+		return nil
+	}
+
 	// Reset this Following record to connect to the new URL
 	following.ProfileURL = targetURL
 	following.Status = model.FollowingStatusNew
@@ -610,7 +656,7 @@ func (service *Following) Move(session data.Session, following *model.Following,
 
 	// Save the updated Following record
 	if err := service.Save(session, following, "Moving to new URL"); err != nil {
-		return derp.Wrap(err, location, "Saving moved Following", following)
+		return derp.Wrap(err, location, "Saving moved Following", following.FollowingID)
 	}
 
 	// Win!
@@ -631,7 +677,7 @@ func (service *Following) SetStatusLoading(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusLoading", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusLoading", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -650,7 +696,7 @@ func (service *Following) SetStatusPolling(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPolling", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPolling", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -672,7 +718,7 @@ func (service *Following) SetStatusSuccess(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusSuccess", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusSuccess", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -750,7 +796,7 @@ func (service *Following) SetStatusPollSuccess(session data.Session, following *
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPollSuccess", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPollSuccess", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -758,6 +804,32 @@ func (service *Following) SetStatusPollSuccess(session data.Session, following *
 
 	// Another day, another successful poll
 	return nil
+}
+
+// PauseWhileHidden moves the next poll of a Following one poll interval ahead, without fetching
+// anything, when its User's hidden profile cannot follow it.  It returns TRUE if it did.
+func (service *Following) PauseWhileHidden(session data.Session, user *model.User, following *model.Following) (bool, error) {
+
+	// RULE: A public profile follows everything
+	if user.IsPublic {
+		return false, nil
+	}
+
+	// RULE: A hidden profile may still poll a feed.  Every other source is, or may be, a person,
+	// and only a fetch signed with the hidden profile's key could tell (BUG-159).
+	if following.Method == model.FollowingMethodPoll {
+		return false, nil
+	}
+
+	// RULE: Status, LastPolled, and ErrorCount are untouched, so the record resumes as it was
+	// on the first poll after its User makes their profile public.  Nothing is sent.
+	following.NextPoll = nextPollDate(following, time.Now().Unix())
+
+	if err := service.collection(session).Save(following, "Paused while profile is hidden"); err != nil {
+		return false, derp.Wrap(err, "service.Following.PauseWhileHidden", "Saving Following", following.FollowingID)
+	}
+
+	return true, nil
 }
 
 // SetStatusGone marks a Following whose actor the remote server has declared deleted
@@ -773,7 +845,7 @@ func (service *Following) SetStatusGone(session data.Session, following *model.F
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusGone", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusGone", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -808,7 +880,7 @@ func (service *Following) SetStatusPollFailure(session data.Session, following *
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPollFailure", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPollFailure", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -848,7 +920,7 @@ func (service *Following) SetStatusFailure(session data.Session, following *mode
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusFailure", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusFailure", "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -857,10 +929,8 @@ func (service *Following) SetStatusFailure(session data.Session, following *mode
 	return nil
 }
 
-// Block suspends a Following that a BLOCK rule now covers (R8): it sends the Undo/Follow
-// (enqueued, delivered post-commit), then marks the row BLOCKED so polling stops. The row is
-// kept, never auto-resumed -- the blocked Following is the one-click re-follow affordance, and
-// re-following runs the normal Connect flow.
+// Block suspends a Following that a BLOCK rule now covers (R8): it sends the Undo/Follow, then
+// marks the row BLOCKED so polling stops.  The row is kept until its owner saves it as DO-RESUME.
 func (service *Following) Block(session data.Session, following *model.Following) error {
 
 	const location = "service.Following.Block"
@@ -879,7 +949,7 @@ func (service *Following) Block(session data.Session, following *model.Following
 
 	// Save the Following to the database (no other business rules)
 	if err := service.collection(session).Save(following, "Blocked by rule"); err != nil {
-		return derp.Wrap(err, location, "Saving Following", following)
+		return derp.Wrap(err, location, "Saving Following", following.FollowingID)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -976,7 +1046,7 @@ func (service *Following) reconcileAndSave(session data.Session, following *mode
 	// already-followed actor updates that row instead of inserting a duplicate. (For a brand-new
 	// follow, profileUrl is not resolved until Connect, so this is a no-op here.)
 	if err := service.reconcileDuplicate(session, following); err != nil {
-		return derp.Wrap(err, location, "Reconciling duplicate Following", following)
+		return derp.Wrap(err, location, "Reconciling duplicate Following", following.FollowingID)
 	}
 
 	// First attempt
@@ -987,15 +1057,15 @@ func (service *Following) reconcileAndSave(session data.Session, following *mode
 		// saves of the same actor converge on one record instead of erroring. Anything else is a
 		// genuine failure.
 		if !derp.IsConflict(err) {
-			return derp.Wrap(err, location, "Saving Following", following)
+			return derp.Wrap(err, location, "Saving Following", following.FollowingID)
 		}
 
 		if err := service.reconcileDuplicate(session, following); err != nil {
-			return derp.Wrap(err, location, "Reconciling duplicate Following after conflict", following)
+			return derp.Wrap(err, location, "Reconciling duplicate Following after conflict", following.FollowingID)
 		}
 
 		if err := save(); err != nil {
-			return derp.Wrap(err, location, "Saving Following after conflict", following)
+			return derp.Wrap(err, location, "Saving Following after conflict", following.FollowingID)
 		}
 	}
 

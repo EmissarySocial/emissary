@@ -7,7 +7,6 @@ import (
 
 	"github.com/EmissarySocial/emissary/build"
 	"github.com/EmissarySocial/emissary/config"
-	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
@@ -98,7 +97,7 @@ func SetupDomainPost(serverFactory *server.SetupFactory) echo.HandlerFunc {
 			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, location, "One or more settings could not be saved"))
 		}
 
-		if _, err := s.Validate(&domain); err != nil {
+		if err := s.Validate(&domain); err != nil {
 			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, location, "Validating config values"))
 		}
 
@@ -136,6 +135,9 @@ func SetupDomainDelete(factory *server.SetupFactory) echo.HandlerFunc {
 		// Get the domain ID
 		domainID := ctx.Param("domain")
 
+		// Unsubscribe from relays while the domain can still sign, or they keep sending it posts
+		unsubscribeDomainRelays(factory, domainID)
+
 		// Delete the domain
 		if err := factory.DeleteDomain(domainID); err != nil {
 			return derp.Wrap(err, "handler.SetupDomainDelete", "Deleting domain")
@@ -147,49 +149,27 @@ func SetupDomainDelete(factory *server.SetupFactory) echo.HandlerFunc {
 	}
 }
 
-// SetupDomainSigninPost signs you in to the requested domain as an administrator
-func SetupDomainSigninPost(serverFactory *server.SetupFactory) echo.HandlerFunc {
+// unsubscribeDomainRelays finds a domain and has it unsubscribe from its relays.  A domain that
+// cannot be found is reported, and is still deleted.
+func unsubscribeDomainRelays(factory *server.SetupFactory, domainID string) {
 
-	const location = "handler.SetupDomainSigninPost"
+	const location = "handler.unsubscribeDomainRelays"
 
-	return func(ctx echo.Context) error {
+	domainConfig, err := factory.FindDomain(domainID)
 
-		// Get the domain config requested in the URL (by index)
-		domain, err := serverFactory.FindDomain(ctx.Param("domain"))
-
-		if err != nil {
-			return derp.Wrap(err, location, "Loading configuration")
-		}
-
-		// Get the real factory for this domain
-		factory, err := serverFactory.ByHostname(domain.Hostname)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Loading Domain")
-		}
-
-		// Create a new database session
-		session, cancel, err := factory.Session(time.Minute)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Opening database session")
-		}
-
-		defer cancel()
-
-		// Create a fake "User" record for the system administrator and sign in
-		administrator := model.NewUser()
-		administrator.DisplayName = "Server Administrator"
-		administrator.IsOwner = true
-
-		// Sign the Administrator into the system
-		if err := factory.Steranko(session).SigninUser(ctx, &administrator); err != nil {
-			return derp.Wrap(err, location, "Signing in administrator")
-		}
-
-		// Redirect to the admin page of this domain
-		return ctx.Redirect(http.StatusTemporaryRedirect, "//"+domain.Hostname+"/startup")
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Finding domain", domainID))
+		return
 	}
+
+	domainFactory, err := factory.ByHostname(domainConfig.Hostname)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading domain", domainConfig.Hostname))
+		return
+	}
+
+	domainFactory.Domain().UnsubscribeRelays()
 }
 
 // setupDomainForm returns the form definition used to create and edit a Domain

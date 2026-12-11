@@ -88,7 +88,7 @@ func (service *OAuthUserToken) Save(session data.Session, application *model.OAu
 
 	// Validate the value (using the global application schema) before saving.  Errors name the
 	// grant's ID, never the grant, whose Data holds its PKCE challenge.
-	if _, err := service.Schema().Validate(application); err != nil {
+	if err := service.Schema().Validate(application); err != nil {
 		return derp.Wrap(err, location, "Validating OAuthUserToken using OAuthUserTokenSchema", application.OAuthUserTokenID)
 	}
 
@@ -219,12 +219,8 @@ func (service *OAuthUserToken) LoadByUserAndScope(session data.Session, userID p
 	return service.Load(session, criteria, result)
 }
 
-// LoadByClientAndID loads the grant identified by its ObjectID for the given
-// client.  The ObjectID is both the authorization code (code grant) and the grant
-// ID embedded in a refresh token (refresh grant).  It performs NO authentication:
-// the caller MUST authenticate the redemption (a matching client_secret for a
-// confidential client, or PKCE / the refresh secret for a public client) before
-// issuing a token.
+// LoadByClientAndID loads the grant with this ID for the given client, without authenticating anything.
+// The caller checks the code or refresh secret, and the client's secret or PKCE verifier, before issuing a token.
 func (service *OAuthUserToken) LoadByClientAndID(session data.Session, userTokenID primitive.ObjectID, clientID primitive.ObjectID, result *model.OAuthUserToken) error {
 
 	criteria := exp.Equal("_id", userTokenID).
@@ -334,6 +330,13 @@ func (service *OAuthUserToken) Create(session data.Session, client model.OAuthCl
 		result.CodeRedeemed = true // there is no authorization code in this path
 	}
 
+	// RULE: The code grant gets a random, single-use code, and only its hash is stored
+	if transaction.ResponseType == "code" {
+		if err := result.InitCode(); err != nil {
+			return model.OAuthUserToken{}, derp.Wrap(err, location, "Generating authorization code")
+		}
+	}
+
 	// Save the grant to the database
 	if err := service.Save(session, &result, "Create"); err != nil {
 		return model.OAuthUserToken{}, derp.Wrap(err, location, "Saving OAuthUserToken", result.OAuthUserTokenID)
@@ -361,26 +364,31 @@ func (service *OAuthUserToken) ExchangeCode(session data.Session, grant *model.O
 	// Mint the access token + initial refresh token for this grant.  A failure from here on is
 	// the server's, so it is reported and the redemption rolls back with it.
 	if err := service.mintInitialTokens(grant, time.Now()); err != nil {
-		return derp.Wrap(err, location, "Minting tokens", derp.WithInternalError())
+		return derp.Wrap(err, location, "Minting tokens", derp.WithInternal())
 	}
 
 	// RULE: Persist the refresh hash so the refresh token can be validated later.
 	if err := service.Save(session, grant, "Exchange authorization code"); err != nil {
-		return derp.Wrap(err, location, "Saving grant", derp.WithInternalError())
+		return derp.Wrap(err, location, "Saving grant", derp.WithInternal())
 	}
 
 	return nil
 }
 
 // RedeemCode spends an authorization code exactly once, and mints nothing (IndieAuth §5.3.2).  The
-// caller has already authenticated the client.
+// caller has already matched the code's secret and authenticated the client.
 func (service *OAuthUserToken) RedeemCode(session data.Session, grant *model.OAuthUserToken) error {
 
 	const location = "service.OAuthUserToken.RedeemCode"
 
-	// RULE: An authorization code is single-use (RFC 6749 §4.1.2).
+	// RULE: A grant with no code (implicit, or created for a User) has nothing to redeem, and is left alone
+	if grant.CodeHash == "" {
+		return derp.BadRequest(location, "Grant has no authorization code")
+	}
+
+	// RULE: A reused code revokes the grant it issued (RFC 6749 §4.1.2)
 	if grant.CodeRedeemed {
-		return derp.BadRequest(location, "Authorization code has already been used")
+		return service.revokeReusedCode(session, grant)
 	}
 
 	// RULE: An authorization code is short-lived.
@@ -395,14 +403,28 @@ func (service *OAuthUserToken) RedeemCode(session data.Session, grant *model.OAu
 		return derp.Wrap(err, location, "Marking authorization code redeemed", grant.OAuthUserTokenID)
 	}
 
+	// RULE: Another request redeemed the code first, so this one is a reuse too
 	if !redeemed {
-		return derp.BadRequest(location, "Authorization code has already been used")
+		return service.revokeReusedCode(session, grant)
 	}
 
 	grant.CodeRedeemed = true
 
 	// Mischief managed
 	return nil
+}
+
+// revokeReusedCode deletes the grant behind a code that was presented twice, and returns the client error that refuses it
+func (service *OAuthUserToken) revokeReusedCode(session data.Session, grant *model.OAuthUserToken) error {
+
+	const location = "service.OAuthUserToken.revokeReusedCode"
+
+	// The caller answers this refusal itself, so the transaction commits and the deletion sticks
+	if err := service.Delete(session, grant, "Authorization code reused"); err != nil {
+		return derp.Wrap(err, location, "Revoking grant", grant.OAuthUserTokenID)
+	}
+
+	return derp.BadRequest(location, "Authorization code has already been used; grant revoked")
 }
 
 // mintInitialTokens mints an access token and the INITIAL (generation-1) refresh
@@ -526,6 +548,16 @@ func (service *OAuthUserToken) DeleteByClient(session data.Session, clientID pri
 	return service.DeleteMany(session, criteria, note)
 }
 
+// DeleteByUserID marks every OAuth grant that the provided User authorized as deleted
+func (service *OAuthUserToken) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	if err := service.DeleteMany(session, exp.Equal("userId", userID), note); err != nil {
+		return derp.Wrap(err, "service.OAuthUserToken.DeleteByUserID", "Deleting OAuthUserTokens", userID)
+	}
+
+	return nil
+}
+
 // JWT encodes an access token that carries the provided grant's ID, valid for lifetime (no expiry
 // when zero)
 func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.ObjectID, scopes string, lifetime time.Duration) (string, error) {
@@ -546,6 +578,11 @@ func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.
 	// never refresh and revocation works through the per-request grant check instead.
 	if lifetime > 0 {
 		claims["exp"] = jwt.NewNumericDate(now.Add(lifetime))
+	}
+
+	// Every token names the domain that signed it (BUG-305)
+	if err := service.jwtService.Stamp(claims); err != nil {
+		return "", derp.Wrap(err, "service.OAuthUserToken.JWT", "Naming this domain in the token")
 	}
 
 	// Create the token

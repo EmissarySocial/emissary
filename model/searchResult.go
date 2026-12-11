@@ -29,6 +29,10 @@ type SearchResult struct {
 	Rank            int64              `json:"rank"                   bson:"rank"`                   // Rank is the rank of this SearchResult in the search index.
 	Shuffle         int64              `json:"shuffle"                bson:"shuffle"`                // Shuffle is a random number used to shuffle the search results.
 	Local           bool               `json:"local"                  bson:"local"`                  // Local is true if this SearchResult originates on the local server.  Only local SearchResults will be syndicated to external servers.
+	SourceDomain    string             `json:"sourceDomain"           bson:"sourceDomain"`           // SourceDomain is the hostname (without a port) of the server whose content this SearchResult describes.
+	ObjectID        primitive.ObjectID `json:"objectId"               bson:"objectId"`               // ObjectID is the local User or Stream that this SearchResult describes.  Zero for a remote SearchResult.
+	OwnerID         primitive.ObjectID `json:"ownerId"                bson:"ownerId"`                // OwnerID is the local User who owns the object: the User itself, or a Stream's author.  Zero when nobody does.
+	IndexDate       int64              `json:"indexDate"              bson:"indexDate"`              // IndexDate is the Unix epoch SECONDS when this SearchResult was last written by the indexer.
 	Labels          metadata.LabelSet  `json:"-"                      bson:"-"`                      // Labels is the viewer's rule verdict for this SearchResult. Per-viewer and display-only, so it is never persisted or serialized.
 	journal.Journal `json:"-"                      bson:",inline"`
 }
@@ -50,7 +54,9 @@ func (searchResult SearchResult) ID() string {
 	return searchResult.SearchResultID.Hex()
 }
 
-// Update copies the values from another SearchResult into this SearchResult
+// Update copies the indexed values from another SearchResult into this SearchResult, and returns
+// TRUE if any of them changed.  Values that Save derives (Index, ReIndexDate, IndexDate) and
+// the Shuffle order are not compared or copied.
 func (searchResult *SearchResult) Update(other SearchResult) bool {
 
 	changed := false
@@ -100,18 +106,8 @@ func (searchResult *SearchResult) Update(other SearchResult) bool {
 		changed = true
 	}
 
-	if searchResult.Index.NotEqual(other.Index) {
-		searchResult.Index = other.Index
-		changed = true
-	}
-
 	if searchResult.Tags.NotEqual(other.Tags) {
 		searchResult.Tags = other.Tags
-		changed = true
-	}
-
-	if searchResult.ReIndexDate != other.ReIndexDate {
-		searchResult.ReIndexDate = other.ReIndexDate
 		changed = true
 	}
 
@@ -120,8 +116,23 @@ func (searchResult *SearchResult) Update(other SearchResult) bool {
 		changed = true
 	}
 
-	if searchResult.Shuffle != other.Shuffle {
-		searchResult.Shuffle = other.Shuffle
+	if searchResult.Local != other.Local {
+		searchResult.Local = other.Local
+		changed = true
+	}
+
+	if searchResult.SourceDomain != other.SourceDomain {
+		searchResult.SourceDomain = other.SourceDomain
+		changed = true
+	}
+
+	if searchResult.ObjectID != other.ObjectID {
+		searchResult.ObjectID = other.ObjectID
+		changed = true
+	}
+
+	if searchResult.OwnerID != other.OwnerID {
+		searchResult.OwnerID = other.OwnerID
 		changed = true
 	}
 

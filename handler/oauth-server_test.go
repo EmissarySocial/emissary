@@ -13,6 +13,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/emissary/tools/dataset"
+	"github.com/EmissarySocial/emissary/tools/mongotest"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
@@ -23,7 +24,6 @@ import (
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -130,11 +130,13 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 		}
 	}
 
-	// A confidential client whose stored secret is the one the form presents, so a request passes client authentication
+	// A confidential client whose stored secret is the one the form presents, so a request passes client
+	// authentication, and whose code is bound to oauthValidVerifier, so presenting that verifier passes PKCE
 	authenticated := func() (*model.OAuthClient, *model.OAuthUserToken) {
 		client := newOAuthClient(oauthPresentedSecret)
-		grant := newOAuthGrant(client)
+		grant := newOAuthGrant(t, client)
 		grant.SetRedirectURI("https://client.example/callback")
+		grant.SetPKCEChallenge(oauthValidVerifier, model.PKCEMethodPlain)
 		return client, grant
 	}
 
@@ -170,26 +172,58 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 	t.Run("UnknownCode", func(t *testing.T) {
 		client := newOAuthClient(oauthStoredSecret)
 		session := oauthSession{client: client}
-		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", primitive.NewObjectID().Hex()), "invalid_grant", "Loading OAuthUserToken")
+		code := model.BuildAuthorizationCode(primitive.NewObjectID(), "unknown-code-secret")
+		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", code), "invalid_grant", "Loading OAuthUserToken")
+	})
+
+	t.Run("OldFormatCode", func(t *testing.T) {
+		client, grant := authenticated()
+		session := oauthSession{client: client, grant: grant}
+		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.OAuthUserTokenID.Hex()), "invalid_grant", "Invalid code")
+	})
+
+	t.Run("WrongCodeSecret", func(t *testing.T) {
+		client, grant := authenticated()
+		session := oauthSession{client: client, grant: grant}
+		code := model.BuildAuthorizationCode(grant.OAuthUserTokenID, "wrong-code-secret")
+		values := form(client.ClientID.Hex(), "authorization_code", code)
+		values.Set("code_verifier", oauthValidVerifier)
+		requireOAuthRefusal(t, session, values, "invalid_grant", "Invalid code")
+	})
+
+	t.Run("CodeSecretBeforeClientSecret", func(t *testing.T) {
+		client := newOAuthClient(oauthStoredSecret)
+		grant := newOAuthGrant(t, client)
+		session := oauthSession{client: client, grant: grant}
+		code := model.BuildAuthorizationCode(grant.OAuthUserTokenID, "wrong-code-secret")
+		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", code), "invalid_grant", "Invalid code")
+	})
+
+	t.Run("CodelessGrant", func(t *testing.T) {
+		client, grant := authenticated()
+		grant.CodeHash = "" // an implicit grant, or one created for a User, has no code
+		grant.CodeRedeemed = true
+		session := oauthSession{client: client, grant: grant}
+		code := model.BuildAuthorizationCode(grant.OAuthUserTokenID, "any-code-secret")
+		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", code), "invalid_grant", "Invalid code")
 	})
 
 	t.Run("WrongSecretForCode", func(t *testing.T) {
 		client := newOAuthClient(oauthStoredSecret)
-		grant := newOAuthGrant(client)
+		grant := newOAuthGrant(t, client)
 		session := oauthSession{client: client, grant: grant}
 		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_client", "Invalid client_secret")
 	})
 
 	t.Run("PublicClientWithoutPKCE", func(t *testing.T) {
 		client := newOAuthClient("")
-		grant := newOAuthGrant(client)
+		grant := newOAuthGrant(t, client)
 		session := oauthSession{client: client, grant: grant}
 		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_grant", "This client must use PKCE (a code_verifier is required)")
 	})
 
 	t.Run("WrongVerifier", func(t *testing.T) {
 		client, grant := authenticated()
-		grant.SetPKCEChallenge(oauthValidVerifier, model.PKCEMethodPlain)
 		session := oauthSession{client: client, grant: grant}
 		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_grant", "Invalid PKCE code_verifier")
 	})
@@ -198,6 +232,7 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 		client, grant := authenticated()
 		session := oauthSession{client: client, grant: grant}
 		values := form(client.ClientID.Hex(), "authorization_code", grant.Code())
+		values.Set("code_verifier", oauthValidVerifier)
 		values.Set("redirect_uri", "https://evil.example/callback")
 		requireOAuthRefusal(t, session, values, "invalid_grant", "Invalid redirect_uri")
 	})
@@ -205,7 +240,7 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 	t.Run("URLClientWithoutRedirectURI", func(t *testing.T) {
 		client := newOAuthClient("")
 		client.ClientURL = "https://client.example/"
-		grant := newOAuthGrant(client)
+		grant := newOAuthGrant(t, client)
 		grant.SetRedirectURI("https://client.example/callback")
 		grant.SetPKCEChallenge(oauthValidVerifier, model.PKCEMethodPlain)
 		session := oauthSession{client: client, grant: grant}
@@ -217,7 +252,9 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 	t.Run("UnknownUser", func(t *testing.T) {
 		client, grant := authenticated()
 		session := oauthSession{client: client, grant: grant}
-		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_grant", "Loading User")
+		values := form(client.ClientID.Hex(), "authorization_code", grant.Code())
+		values.Set("code_verifier", oauthValidVerifier)
+		requireOAuthRefusal(t, session, values, "invalid_grant", "Loading User")
 	})
 
 	t.Run("NoScopeForAUserTheDomainDoesNotVouchFor", func(t *testing.T) {
@@ -229,7 +266,9 @@ func TestPostOAuthToken_AnswersClientMistakesAsJSON(t *testing.T) {
 		session := oauthSession{client: client, grant: grant, user: &user}
 
 		// Refused before the code is spent: redeeming it would reach the database, which this session lacks
-		requireOAuthRefusal(t, session, form(client.ClientID.Hex(), "authorization_code", grant.Code()), "invalid_grant", "This code carries no scope, and this server vouches for no identity to return")
+		values := form(client.ClientID.Hex(), "authorization_code", grant.Code())
+		values.Set("code_verifier", oauthValidVerifier)
+		requireOAuthRefusal(t, session, values, "invalid_grant", "This code carries no scope, and this server vouches for no identity to return")
 	})
 
 	t.Run("WrongSecretForRefresh", func(t *testing.T) {
@@ -283,7 +322,7 @@ func TestPostOAuthToken_IdentityOnlyCode(t *testing.T) {
 	user.ProfileURL = "https://example.com/@" + user.UserID.Hex()
 	require.NoError(t, session.Collection("User").Save(&user, "test"))
 
-	grant := newOAuthGrant(client)
+	grant := newOAuthGrant(t, client)
 	grant.UserID = user.UserID
 	grant.Scopes = sliceof.String{""}
 	grant.SetRedirectURI("https://client.example/callback")
@@ -307,6 +346,57 @@ func TestPostOAuthToken_IdentityOnlyCode(t *testing.T) {
 	recorder = postOAuthTokenInTransaction(t, server, values)
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.JSONEq(t, `{"error":"invalid_grant","error_description":"Exchanging authorization code"}`, recorder.Body.String())
+
+	// RULE: ...and a reuse revokes the grant, in a refusal that commits
+	stored := model.NewOAuthUserToken()
+	require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
+	require.True(t, stored.IsDeleted(), "a reused code revokes its grant")
+}
+
+// TestPostOAuthToken_ReusedCodeRevokesItsTokens replays a spent code inside a transaction, as every POST is, and
+// requires the refusal to commit the revocation, so the first redemption's refresh token stops working
+func TestPostOAuthToken_ReusedCodeRevokesItsTokens(t *testing.T) {
+
+	const refreshSecret = "first-redemption-refresh-secret"
+
+	server, session := newOAuthTestServer(t)
+
+	client := newOAuthClient("")
+	require.NoError(t, session.Collection("OAuthClient").Save(client, "test"))
+
+	// A grant as its first redemption leaves it: code spent, refresh secret issued.  These tests
+	// have no JWT keys, so the first redemption is recorded rather than run.
+	grant := newOAuthGrant(t, client)
+	grant.UserID = storeOAuthTestUser(t, session).UserID
+	grant.Scopes = sliceof.String{"read"}
+	grant.SetPKCEChallenge(oauthValidVerifier, model.PKCEMethodPlain)
+	grant.CodeRedeemed = true
+	grant.InitRefresh(refreshSecret, time.Now())
+	require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
+
+	// The replayed code is refused
+	recorder := postOAuthTokenInTransaction(t, server, url.Values{
+		"grant_type":    {"authorization_code"},
+		"client_id":     {client.ClientID.Hex()},
+		"code":          {grant.Code()},
+		"code_verifier": {oauthValidVerifier},
+	})
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	require.JSONEq(t, `{"error":"invalid_grant","error_description":"Exchanging authorization code"}`, recorder.Body.String())
+
+	// RULE: The refusal commits, so the grant stays revoked
+	stored := model.NewOAuthUserToken()
+	require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
+	require.True(t, stored.IsDeleted(), "a reused code revokes its grant")
+
+	// RULE: The first redemption's refresh token no longer works
+	recorder = postOAuthTokenInTransaction(t, server, url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {client.ClientID.Hex()},
+		"refresh_token": {model.BuildRefreshToken(grant.OAuthUserTokenID, grant.Generation, refreshSecret)},
+	})
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	require.JSONEq(t, `{"error":"invalid_grant","error_description":"Invalid refresh_token"}`, recorder.Body.String())
 }
 
 // TestPostOAuthToken_RefreshReuseRevocationCommits replays a superseded refresh token inside a
@@ -318,9 +408,10 @@ func TestPostOAuthToken_RefreshReuseRevocationCommits(t *testing.T) {
 	client := newOAuthClient("")
 	require.NoError(t, session.Collection("OAuthClient").Save(client, "test"))
 
-	// A grant already rotated to generation 2, past the grace window of generation 1
+	// A grant already rotated to generation 2, past the grace window of generation 1, for a live User
 	const firstSecret = "first-refresh-secret"
-	grant := newOAuthGrant(client)
+	grant := newOAuthGrant(t, client)
+	grant.UserID = storeOAuthTestUser(t, session).UserID
 	grant.InitRefresh(firstSecret, time.Now())
 	grant.RotateRefresh("second-refresh-secret", time.Now().Add(-model.OAuthRefreshGracePeriod-time.Minute))
 	require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
@@ -340,6 +431,102 @@ func TestPostOAuthToken_RefreshReuseRevocationCommits(t *testing.T) {
 	require.True(t, stored.IsDeleted(), "a reused refresh token revokes the grant")
 }
 
+// TestPostOAuthToken_RefreshForADeletedUser refreshes a grant whose User was deleted, and requires the
+// refusal to come back as invalid_grant with the grant revoked
+func TestPostOAuthToken_RefreshForADeletedUser(t *testing.T) {
+
+	const secret = "current-refresh-secret"
+
+	server, session := newOAuthTestServer(t)
+
+	client := newOAuthClient("")
+	require.NoError(t, session.Collection("OAuthClient").Save(client, "test"))
+
+	user := storeOAuthTestUser(t, session)
+	require.NoError(t, session.Collection("User").Delete(&user, "test"))
+
+	grant := newOAuthGrant(t, client)
+	grant.UserID = user.UserID
+	grant.InitRefresh(secret, time.Now())
+	require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
+
+	recorder := postOAuthTokenInTransaction(t, server, url.Values{
+		"grant_type":    {"refresh_token"},
+		"client_id":     {client.ClientID.Hex()},
+		"refresh_token": {model.BuildRefreshToken(grant.OAuthUserTokenID, grant.Generation, secret)},
+	})
+
+	requireOAuthError(t, recorder, "invalid_grant")
+	require.NotContains(t, recorder.Body.String(), `"access_token"`)
+
+	// RULE: The refusal commits, so the grant stays revoked
+	stored := model.NewOAuthUserToken()
+	require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
+	require.True(t, stored.IsDeleted(), "a deleted User's grant is revoked")
+	require.Equal(t, 1, stored.Generation, "the grant was not rotated")
+}
+
+// TestRequireGrantUser passes a grant whose User exists, and refuses and revokes one whose User is gone
+func TestRequireGrantUser(t *testing.T) {
+
+	// check runs requireGrantUser for a new grant, and returns the stored grant and the error
+	check := func(t *testing.T, userID func(session data.Session) primitive.ObjectID) (model.OAuthUserToken, error) {
+
+		t.Helper()
+		_, session := newOAuthTestServer(t)
+
+		grant := newOAuthGrant(t, newOAuthClient(""))
+		grant.UserID = userID(session)
+		require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
+
+		err := requireGrantUser(&service.Factory{}, session, grant)
+
+		stored := model.NewOAuthUserToken()
+		require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
+
+		return stored, err
+	}
+
+	t.Run("LiveUser", func(t *testing.T) {
+		stored, err := check(t, func(session data.Session) primitive.ObjectID {
+			return storeOAuthTestUser(t, session).UserID
+		})
+		require.NoError(t, err)
+		require.False(t, stored.IsDeleted())
+	})
+
+	t.Run("DeletedUser", func(t *testing.T) {
+		stored, err := check(t, func(session data.Session) primitive.ObjectID {
+			user := storeOAuthTestUser(t, session)
+			require.NoError(t, session.Collection("User").Delete(&user, "test"))
+			return user.UserID
+		})
+		require.True(t, derp.IsClientError(err), "a missing User is the client's problem: %v", err)
+		require.True(t, stored.IsDeleted())
+	})
+
+	t.Run("NeverExisted", func(t *testing.T) {
+		stored, err := check(t, func(data.Session) primitive.ObjectID {
+			return primitive.NewObjectID()
+		})
+		require.True(t, derp.IsClientError(err), "a missing User is the client's problem: %v", err)
+		require.True(t, stored.IsDeleted())
+	})
+}
+
+// storeOAuthTestUser saves a public User for a grant to belong to
+func storeOAuthTestUser(t *testing.T, session data.Session) model.User {
+
+	t.Helper()
+
+	user := model.NewUser()
+	user.IsPublic = true
+	user.ProfileURL = "https://example.com/@" + user.UserID.Hex()
+	require.NoError(t, session.Collection("User").Save(&user, "test"))
+
+	return user
+}
+
 // TestPostOAuthRevoke_RefreshTokenNeedsItsSecret confirms a refresh token revokes its grant only with a secret the grant issued
 func TestPostOAuthRevoke_RefreshTokenNeedsItsSecret(t *testing.T) {
 
@@ -355,7 +542,7 @@ func TestPostOAuthRevoke_RefreshTokenNeedsItsSecret(t *testing.T) {
 		client := newOAuthClient("")
 		require.NoError(t, session.Collection("OAuthClient").Save(client, "test"))
 
-		grant := newOAuthGrant(client)
+		grant := newOAuthGrant(t, client)
 		grant.InitRefresh(firstSecret, time.Now())
 		grant.RotateRefresh(secondSecret, time.Now())
 		require.NoError(t, session.Collection("OAuthUserToken").Save(grant, "test"))
@@ -398,11 +585,19 @@ func TestPostOAuthAuthorization_ReturnsTheIssuer(t *testing.T) {
 
 	grant := model.NewOAuthUserToken()
 	grant.Token = "header.payload.signature"
+	require.NoError(t, grant.InitCode())
 
 	transaction := model.OAuthAuthorizationRequest{
 		RedirectURI: "https://client.example/callback?keep=1",
 		State:       "a&iss=https://evil.example b",
 	}
+
+	t.Run("no code", func(t *testing.T) {
+		ctx, recorder := oauthAuthorizationResponse()
+		err := postOAuthAuthorization_code(ctx, issuer, model.NewOAuthUserToken(), transaction)
+		require.True(t, derp.IsServerError(err))
+		require.Empty(t, recorder.Header().Get("Location"), "no redirect carries an empty code")
+	})
 
 	t.Run("code", func(t *testing.T) {
 		ctx, recorder := oauthAuthorizationResponse()
@@ -580,7 +775,7 @@ func TestPostOAuthAuthorizationRedemption_AnswersClientMistakesAsJSON(t *testing
 	issued := func() (*model.OAuthClient, *model.OAuthUserToken) {
 		client := newOAuthClient("")
 		client.ClientURL = "https://client.example/"
-		grant := newOAuthGrant(client)
+		grant := newOAuthGrant(t, client)
 		grant.SetRedirectURI("https://client.example/callback")
 		grant.SetPKCEChallenge(oauthValidVerifier, model.PKCEMethodPlain)
 		return client, grant
@@ -691,7 +886,7 @@ func TestPostOAuthAuthorizationRedemption(t *testing.T) {
 	// issue saves a PKCE-bound grant for the User with the given scopes, and returns the form that redeems it
 	issue := func(scopes ...string) (*model.OAuthUserToken, url.Values) {
 
-		grant := newOAuthGrant(client)
+		grant := newOAuthGrant(t, client)
 		grant.UserID = user.UserID
 		grant.Scopes = scopes
 		grant.SetRedirectURI("https://client.example/callback")
@@ -722,14 +917,18 @@ func TestPostOAuthAuthorizationRedemption(t *testing.T) {
 		require.True(t, stored.CodeRedeemed)
 		require.Empty(t, stored.RefreshHash)
 
-		// RULE: The code is single-use, here and at the token endpoint
+		// RULE: The code is single-use, and a reuse revokes the grant
 		recorder = postOAuthInTransaction(t, server, PostOAuthAuthorizationRedemption, values)
 		require.Equal(t, http.StatusBadRequest, recorder.Code)
 		require.JSONEq(t, `{"error":"invalid_grant","error_description":"Redeeming authorization code"}`, recorder.Body.String())
 
+		require.NoError(t, session.Collection("OAuthUserToken").Load(exp.Equal("_id", grant.OAuthUserTokenID), &stored))
+		require.True(t, stored.IsDeleted(), "a reused code revokes its grant")
+
+		// ...so the token endpoint no longer finds it
 		recorder = postOAuthTokenInTransaction(t, server, values)
 		require.Equal(t, http.StatusBadRequest, recorder.Code)
-		require.JSONEq(t, `{"error":"invalid_grant","error_description":"Exchanging authorization code"}`, recorder.Body.String())
+		require.JSONEq(t, `{"error":"invalid_grant","error_description":"Loading OAuthUserToken"}`, recorder.Body.String())
 	})
 
 	t.Run("MissingGrantType", func(t *testing.T) {
@@ -818,10 +1017,12 @@ func newOAuthClient(clientSecret string) *model.OAuthClient {
 	return &client
 }
 
-// newOAuthGrant returns a grant issued to the client, with no PKCE challenge
-func newOAuthGrant(client *model.OAuthClient) *model.OAuthUserToken {
+// newOAuthGrant returns a grant issued to the client, with its code minted and no PKCE challenge
+func newOAuthGrant(t *testing.T, client *model.OAuthClient) *model.OAuthUserToken {
+	t.Helper()
 	grant := model.NewOAuthUserToken()
 	grant.ClientID = client.ClientID
+	require.NoError(t, grant.InitCode())
 	return &grant
 }
 
@@ -861,25 +1062,11 @@ func newOAuthTestServer(t *testing.T) (data.Server, data.Session) {
 
 	t.Helper()
 
-	if testing.Short() {
-		t.Skip("Skipping MongoDB integration test in -short mode")
-	}
+	// RULE: Transactions need a replica set
+	mongotest.RequireReplicaSet(t, oauthTestConnection)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(oauthTestConnection))
-
-	if err != nil {
-		t.Skip("Skipping: no MongoDB at " + oauthTestConnection)
-	}
-
-	// RULE: Transactions need a replica set, and a standalone server names none
-	hello := bson.M{}
-	if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil || hello["setName"] == nil {
-		_ = client.Disconnect(ctx) // Nothing to report: the test is skipped either way
-		t.Skip("Skipping: no MongoDB replica set at " + oauthTestConnection)
-	}
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(oauthTestConnection))
+	require.NoError(t, err)
 
 	database := client.Database("emissary_oauthtest_" + primitive.NewObjectID().Hex())
 

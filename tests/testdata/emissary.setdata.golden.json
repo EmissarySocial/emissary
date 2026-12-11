@@ -69,67 +69,7 @@
 				}
 			}
 		},
-		"template:admin-mls/index@theme=default/0:set-data": {
-			"fields": [
-				"data.mls-active (defaults, schema.String)"
-			],
-			"defaults": {
-				"data.mls-active": "\"NONE\""
-			},
-			"results": {
-				"GET/empty": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/hostile": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/literal": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"GET/prefilled": {},
-				"GET/typical": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/empty": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/hostile": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/literal": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				},
-				"POST/prefilled": {},
-				"POST/typical": {
-					"changes": {
-						"data": "removed",
-						"data.mls-active": "string NONE"
-					}
-				}
-			}
-		},
-		"template:admin-mls/index@theme=default/2:set-data": {
+		"template:admin-mls/index@theme=default/1:set-data": {
 			"fields": [
 				"mlsGroupIds (from-form, schema.String)",
 				"mlsMode (from-form, schema.String)"
@@ -143,7 +83,8 @@
 				"POST/empty": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -160,7 +101,8 @@
 				"POST/literal": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -188,6 +130,26 @@
 						"mlsMode": "string"
 					}
 				}
+			}
+		},
+		"template:admin-mls/index@theme=default/2:set-data": {
+			"fields": [
+				"mlsMode (defaults, schema.String)"
+			],
+			"defaults": {
+				"mlsMode": "\"NONE\""
+			},
+			"results": {
+				"GET/empty": {},
+				"GET/hostile": {},
+				"GET/literal": {},
+				"GET/prefilled": {},
+				"GET/typical": {},
+				"POST/empty": {},
+				"POST/hostile": {},
+				"POST/literal": {},
+				"POST/prefilled": {},
+				"POST/typical": {}
 			}
 		},
 		"template:admin-sso/themes@theme=default/0:as-modal.SubSteps/1:set-data": {
@@ -390,7 +352,7 @@
 			],
 			"values": {
 				"content.format": "EDITORJS (literal)",
-				"content.raw": "{} (literal)",
+				"content.raw": "{\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]} (literal)",
 				"data.width": "FULL (literal)",
 				"label": "New Article (literal)"
 			},
@@ -403,7 +365,7 @@
 				"GET/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"data.width": "string FULL",
 						"label": "string New Article"
 					}
@@ -411,7 +373,7 @@
 				"GET/prefilled": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"label": "string New Article"
 					}
 				},
@@ -431,7 +393,7 @@
 				"POST/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"data.width": "string FULL",
 						"label": "string New Article"
 					}
@@ -439,7 +401,7 @@
 				"POST/prefilled": {
 					"changes": {
 						"content.format": "string EDITORJS",
-						"content.raw": "string {}",
+						"content.raw": "string {\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"\"}}]}",
 						"label": "string New Article"
 					}
 				},
@@ -2025,8 +1987,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -2066,8 +2027,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -2222,8 +2182,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -2252,8 +2211,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -2278,7 +2236,7 @@
 				}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/0:set-data": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/0:set-data": {
 			"fields": [
 				"folderId (from-url, schema.String)"
 			],
@@ -2289,8 +2247,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}
@@ -2319,8 +2276,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}
@@ -2404,10 +2360,14 @@
 					"error": ": stateId: Must be one of the specified values"
 				},
 				"GET/literal": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"GET/prefilled": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"GET/typical": {},
 				"POST/empty": {
@@ -2417,12 +2377,226 @@
 					"error": ": stateId: Must be one of the specified values"
 				},
 				"POST/literal": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"POST/prefilled": {
-					"error": ": stateId: Must be one of the specified values"
+					"changes": {
+						"stateId": "string DO-UNDO"
+					}
 				},
 				"POST/typical": {}
+			}
+		},
+		"template:waitlist-entry/create/1:set-data": {
+			"fields": [
+				"data.email (from-form, schema.String)",
+				"data.fediverse (from-form, schema.String)",
+				"data.status (values, schema.String)",
+				"label (from-form, schema.String)"
+			],
+			"values": {
+				"data.status": "WAITING (literal)"
+			},
+			"results": {
+				"GET/empty": {
+					"error": ": data.status: Value is required"
+				},
+				"GET/hostile": {
+					"error": ": data.status: Must be one of the specified values"
+				},
+				"GET/literal": {
+					"changes": {
+						"data.status": "string WAITING"
+					}
+				},
+				"GET/prefilled": {},
+				"GET/typical": {
+					"changes": {
+						"data.status": "string WAITING"
+					}
+				},
+				"POST/empty": {
+					"error": ": label: Value is required",
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"label": "string"
+					}
+				},
+				"POST/hostile": {
+					"error": ": data.email: Invalid email Address",
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"label": "string"
+					}
+				},
+				"POST/literal": {
+					"error": ": label: Value is required",
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"label": "string"
+					}
+				},
+				"POST/prefilled": {
+					"error": ": label: Value is required",
+					"types": {
+						"data.email": "string",
+						"data.fediverse": "string",
+						"label": "string"
+					}
+				},
+				"POST/typical": {
+					"changes": {
+						"data.email": "string visitor@example.com",
+						"data.fediverse": "string Sample data.fediverse",
+						"data.status": "string WAITING",
+						"label": "string Sample label"
+					},
+					"types": {
+						"data.email": "string",
+						"data.fediverse": "string",
+						"label": "string"
+					}
+				}
+			}
+		},
+		"template:waitlist/create/0:set-data": {
+			"fields": [
+				"data.buttonLabel (values, schema.String)",
+				"data.promptContent (values, schema.String)",
+				"data.successMessage (values, schema.String)",
+				"label (values, schema.String)"
+			],
+			"values": {
+				"data.buttonLabel": "Join the Waitlist (literal)",
+				"data.promptContent": "We are not quite ready yet.  Leave your name and email address, and we will let you know when your spot opens up. (literal)",
+				"data.successMessage": "You are on the list.  We will email you as soon as your spot opens up. (literal)",
+				"label": "Join the Waitlist (literal)"
+			},
+			"results": {
+				"GET/empty": {
+					"error": "varies with map order",
+					"orderDependent": true
+				},
+				"GET/hostile": {
+					"changes": {
+						"data.buttonLabel": "string alert(1)‮\txxxxxxxxxxxxxx",
+						"data.promptContent": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (8194 bytes, sha256 ddc53dd27ee4)",
+						"data.successMessage": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (2050 bytes, sha256 2eaea600e2c2)",
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					}
+				},
+				"GET/literal": {
+					"changes": {
+						"data.buttonLabel": "string Join the Waitlist",
+						"data.promptContent": "string \"We are not quite ready yet.  Leave your \"... (113 bytes, sha256 6cb2b1bed9ff)",
+						"data.successMessage": "string You are on the list.  We will email you as soon as your spot opens up.",
+						"label": "string Join the Waitlist"
+					}
+				},
+				"GET/prefilled": {
+					"changes": {
+						"data.buttonLabel": "string Join the Waitlist",
+						"data.promptContent": "string \"We are not quite ready yet.  Leave your \"... (113 bytes, sha256 6cb2b1bed9ff)",
+						"data.successMessage": "string You are on the list.  We will email you as soon as your spot opens up.",
+						"label": "string Join the Waitlist"
+					}
+				},
+				"GET/typical": {
+					"changes": {
+						"data.buttonLabel": "string Sample data.buttonLabel",
+						"data.promptContent": "string Sample data.promptContent",
+						"data.successMessage": "string Sample data.successMessage",
+						"label": "string Sample label"
+					}
+				},
+				"POST/empty": {
+					"error": "varies with map order",
+					"orderDependent": true
+				},
+				"POST/hostile": {
+					"changes": {
+						"data.buttonLabel": "string alert(1)‮\txxxxxxxxxxxxxx",
+						"data.promptContent": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (8194 bytes, sha256 ddc53dd27ee4)",
+						"data.successMessage": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (2050 bytes, sha256 2eaea600e2c2)",
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					}
+				},
+				"POST/literal": {
+					"changes": {
+						"data.buttonLabel": "string Join the Waitlist",
+						"data.promptContent": "string \"We are not quite ready yet.  Leave your \"... (113 bytes, sha256 6cb2b1bed9ff)",
+						"data.successMessage": "string You are on the list.  We will email you as soon as your spot opens up.",
+						"label": "string Join the Waitlist"
+					}
+				},
+				"POST/prefilled": {
+					"changes": {
+						"data.buttonLabel": "string Join the Waitlist",
+						"data.promptContent": "string \"We are not quite ready yet.  Leave your \"... (113 bytes, sha256 6cb2b1bed9ff)",
+						"data.successMessage": "string You are on the list.  We will email you as soon as your spot opens up.",
+						"label": "string Join the Waitlist"
+					}
+				},
+				"POST/typical": {
+					"changes": {
+						"data.buttonLabel": "string Sample data.buttonLabel",
+						"data.promptContent": "string Sample data.promptContent",
+						"data.successMessage": "string Sample data.successMessage",
+						"label": "string Sample label"
+					}
+				}
+			}
+		},
+		"template:waitlist/widgets/0:set-data": {
+			"fields": [
+				"data.width (from-form, schema.String)"
+			],
+			"results": {
+				"GET/empty": {},
+				"GET/hostile": {},
+				"GET/literal": {},
+				"GET/prefilled": {},
+				"GET/typical": {},
+				"POST/empty": {
+					"types": {
+						"data.width": "unreadable"
+					}
+				},
+				"POST/hostile": {
+					"error": ": data.width: Must be one of the specified values",
+					"types": {
+						"data.width": "unreadable"
+					}
+				},
+				"POST/literal": {
+					"types": {
+						"data.width": "unreadable"
+					}
+				},
+				"POST/prefilled": {
+					"changes": {
+						"data.width": "removed"
+					},
+					"types": {
+						"data.width": "unreadable"
+					}
+				},
+				"POST/typical": {
+					"changes": {
+						"data.width": "string FULL"
+					},
+					"types": {
+						"data.width": "string"
+					}
+				}
 			}
 		},
 		"widget:markdown/saveSteps/0:set-data": {

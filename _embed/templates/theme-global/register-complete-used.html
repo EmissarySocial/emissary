@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Sign In &middot; {{.DomainLabel}}</title>
+	{{template "includes-head" .}}
+</head>
+<body>
+
+	<main class="flex-justify-center flex-align-center" style="display:flex; height:clamp(400px, 100vh, 1000px);">
+
+		<div class="card" style="width:clamp(540px, 50%, 720px); margin:auto; padding:16px 32px; line-height:150%;">
+			<div class="bold text-gray text-lg margin-vertical-none">{{.DomainLabel}}</div>
+			<h1 class="margin-top-none">{{icon "user"}} Your Account Is Already Set Up</h1>
+			<p>This link has already been used, so your account exists. Sign in to continue.</p>
+			<p>If you have not chosen a password yet, use &ldquo;Forgot Password?&rdquo; on the sign-in page and we will email you a link to set one.</p>
+			<p><a href="/signin" class="button">Sign In &rarr;</a></p>
+		</div>
+	</main>
+
+	{{template "includes-foot" .}}
+</body>
+</html>

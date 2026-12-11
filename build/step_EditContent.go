@@ -11,6 +11,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/formdata"
+	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/html"
 )
@@ -149,6 +150,21 @@ func (step StepEditContent) Post(builder Builder, _ io.Writer) PipelineBehavior 
 func markEdited(stream *model.Stream, rawContent string, now time.Time) {
 
 	if stream.IsPublished() && rawContent != stream.Content.Raw {
+		stream.EditDate = now.Unix()
+	}
+}
+
+// markAttachmentsEdited records an edit date when files are added to or removed from a
+// published Stream.  Other objects are left alone.
+func markAttachmentsEdited(object data.Object, now time.Time) {
+
+	stream, isStream := object.(*model.Stream)
+
+	if !isStream {
+		return
+	}
+
+	if stream.IsPublished() {
 		stream.EditDate = now.Unix()
 	}
 }

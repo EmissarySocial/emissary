@@ -71,7 +71,7 @@ func (step StepEditWidget) Post(builder Builder, _ io.Writer) PipelineBehavior {
 // common locates the widget and its configuration
 func (step StepEditWidget) common(builder Builder) (model.Widget, model.StreamWidget, Stream, error) {
 
-	const location = "build.StepEditWidget.doStep"
+	const location = "build.StepEditWidget.common"
 
 	// WithWidget can only be used on a Stream
 	streamBuilder, ok := builder.(Stream)

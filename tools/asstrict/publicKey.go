@@ -88,7 +88,7 @@ func (publicKey PublicKey) Raw() any {
 	return publicKey
 }
 
-// Clone returns a deep copy of a value
-func (publicKey PublicKey) Clone() property.Value {
-	return publicKey
+// Clone returns a copy of this value, which holds nothing that can be shared.
+func (publicKey PublicKey) Clone() (property.Value, error) {
+	return publicKey, nil
 }

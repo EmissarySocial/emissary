@@ -17,6 +17,7 @@ import (
 	builder "github.com/benpate/exp-builder"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/channel"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/schema"
@@ -80,7 +81,7 @@ func (w Inbox) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.NewsFeed.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.NewsFeed.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!
@@ -211,6 +212,12 @@ func (w Inbox) RuleCount() int {
 // DisplayName returns the display name of the Inbox being built
 func (w Inbox) DisplayName() string {
 	return w._user.DisplayName
+}
+
+// UserIsPublic returns TRUE if the profile of the User whose Inbox is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Inbox) UserIsPublic() bool {
+	return w._user.IsPublic
 }
 
 // ProfileURL returns the profile URL of the Inbox being built
@@ -457,6 +464,7 @@ func (w Inbox) Folders() (model.FolderList, error) {
 
 	result.Folders = folders
 	result.HasUnreadNotifications = w.HasUnreadNotifications()
+	result.UserIsPublic = w.UserIsPublic()
 	return result, nil
 }
 
@@ -684,30 +692,6 @@ func (w Inbox) LikesBefore(url string, dateString string, maxRows int) sliceof.O
 	return slice.Filter(result, func(document streams.Document) bool {
 		return !document.Metadata.Labels.IsHidden()
 	})
-}
-
-// RepliesAfter returns replies to the specified URL after the specified date
-func (w Inbox) RepliesAfter(url string, dateString string, maxRows int) sliceof.Object[streams.Document] {
-
-	activityService := w._factory.ActivityStream()
-	minDate := convert.Int64(dateString)
-	values := activityService.QueryRepliesAfterDate(w._request.Context(), url, minDate, int64(maxRows))
-
-	// Map cached values into documents, then stamp each with the viewer's rule verdict, so
-	// templates can render D2 placeholders for hidden replies without a per-reply rules query.
-	result := make(sliceof.Object[streams.Document], 0, len(values))
-
-	// RULE: A cached value carries no client, and a template reads each reply's author through
-	// the reply, so every document is bound to the viewer's client before it is handed over
-	client := activityService.UserClient(w.AuthenticatedID())
-
-	for _, value := range values {
-		result = append(result, value.AsDocument().AddOptions(streams.WithClient(client)))
-	}
-
-	w._factory.Rule().LabelDocuments(w._session, w.AuthenticatedID(), result)
-
-	return result
 }
 
 // AmFollowing returns the Following record for the specified URL.
