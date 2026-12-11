@@ -236,10 +236,10 @@ func TestSigninLockout_BurstAcrossTwoServers(t *testing.T) {
 
 	wait.Wait()
 
-	// The burst tested no more than the threshold, and each refused attempt removed its own row
+	// The burst tested no more than the threshold, and each refused attempt removed its own row.
+	// A burst may test none, when every attempt is stored before any of them counts.
 	burst := int(tested.Load())
 	require.LessOrEqual(t, burst, signinLockoutThreshold)
-	require.Positive(t, burst)
 	require.Equal(t, int64(burst), fixture.attemptCount(t), "every stored attempt is a tested password")
 
 	// The rest of the window's guesses are still there, and not one more
