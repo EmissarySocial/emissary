@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/stretchr/testify/require"
@@ -27,11 +25,6 @@ func (builder stubDeleteBuilder) QueryParam(name string) string {
 // postDelete runs the step against a POST whose query string carries the given attachmentId, when one is given.
 // The Attachment service has no media server here, so these tests cover only the paths that delete nothing.
 func (fixture attachmentFixture) postDelete(step StepDeleteAttachments, attachmentID string) PipelineResult {
-	return fixture.postDeleteOn(step, attachmentID, nil)
-}
-
-// postDeleteOn runs postDelete with the given record as the builder's object
-func (fixture attachmentFixture) postDeleteOn(step StepDeleteAttachments, attachmentID string, object data.Object) PipelineResult {
 
 	target := "/000000000000000000000000/delete-photo"
 
@@ -46,7 +39,6 @@ func (fixture attachmentFixture) postDeleteOn(step StepDeleteAttachments, attach
 		_session:  fixture.session,
 		_factory:  stubAttachmentFactory{attachment: fixture.service},
 		_objectID: fixture.objectID,
-		_object:   object,
 	}}
 
 	return applyBehavior(step.Post(builder, nil))
@@ -114,23 +106,6 @@ func TestStepDeleteAttachments_MinimumCountsOnlyWhatWouldGo(t *testing.T) {
 	require.Nil(t, result.Error)
 	require.False(t, result.Halt)
 	require.Equal(t, "true", result.Events["attachments-updated"])
-	require.Equal(t, 1, fixture.photoCount(t))
-}
-
-// TestStepDeleteAttachments_NothingDeletedIsNoEdit leaves a published Stream's edit date alone when the delete matches nothing
-func TestStepDeleteAttachments_NothingDeletedIsNoEdit(t *testing.T) {
-
-	fixture := newAttachmentFixture(t, 1)
-	cover := fixture.store(t, "cover", 1, "")
-
-	stream := model.NewStream()
-	stream.PublishDate = 1_800_000_000
-	stream.IsOutbox.Set(true)
-
-	result := fixture.postDeleteOn(StepDeleteAttachments{Category: "photo"}, cover.Hex(), &stream)
-
-	require.Nil(t, result.Error)
-	require.Zero(t, stream.EditDate)
 	require.Equal(t, 1, fixture.photoCount(t))
 }
 

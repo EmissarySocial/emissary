@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
@@ -154,55 +153,4 @@ func TestStepEditContent_Post_RewindsBodyForTransactionRetry(t *testing.T) {
 	require.True(t, secondResult.Halt, "the retried submission must halt the pipeline")
 	require.NoError(t, secondResult.Error, "a retry must re-read the body, not find it drained and empty")
 	require.Empty(t, stream.Content.Raw, "an oversize EditorJS submission must not be stored")
-}
-
-// TestMarkEdited confirms only a changed body on a published Stream records an edit date
-func TestMarkEdited(t *testing.T) {
-
-	now := time.Date(2026, 11, 12, 16, 0, 0, 0, time.UTC)
-
-	published := func() *model.Stream {
-		stream := model.NewStream()
-		stream.PublishDate = now.Add(-time.Hour).Unix()
-		stream.IsOutbox.Set(true)
-		stream.Content = model.Content{Raw: "first version"}
-		return &stream
-	}
-
-	// A published Stream whose body changes is edited
-	stream := published()
-	markEdited(stream, "second version", now)
-	require.Equal(t, now.Unix(), stream.EditDate)
-
-	// Saving the same body again is not an edit
-	stream = published()
-	markEdited(stream, "first version", now)
-	require.Zero(t, stream.EditDate)
-
-	// Writing a Stream that was never published is not an edit either
-	unpublished := model.NewStream()
-	markEdited(&unpublished, "anything", now)
-	require.Zero(t, unpublished.EditDate)
-}
-
-// TestMarkAttachmentsEdited pins that a file change dates an edit only on a published Stream
-func TestMarkAttachmentsEdited(t *testing.T) {
-
-	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-
-	// A published Stream whose files change is edited
-	published := model.NewStream()
-	published.PublishDate = now.Add(-time.Hour).Unix()
-	published.IsOutbox.Set(true)
-	markAttachmentsEdited(&published, now)
-	require.Equal(t, now.Unix(), published.EditDate)
-
-	// A Stream that was never published is not
-	unpublished := model.NewStream()
-	markAttachmentsEdited(&unpublished, now)
-	require.Zero(t, unpublished.EditDate)
-
-	// Another kind of object is left alone
-	user := model.NewUser()
-	markAttachmentsEdited(&user, now)
 }

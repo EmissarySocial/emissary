@@ -2,7 +2,6 @@ package build
 
 import (
 	"io"
-	"time"
 
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
@@ -101,21 +100,9 @@ func (step StepDeleteAttachments) Post(builder Builder, _ io.Writer) PipelineBeh
 		}
 	}
 
-	// Count what the delete removes, because a delete that matches nothing is not an edit
-	deleting, err := attachmentService.CountByCriteria(builder.session(), objectType, objectID, criteria)
-
-	if err != nil {
-		return Halt().WithError(derp.Wrap(err, location, "Counting attachments to delete"))
-	}
-
 	// Delete the attachments that match the object and criteria
 	if err := attachmentService.DeleteByCriteria(builder.session(), objectType, objectID, criteria, "Deleted by Workflow Step"); err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Deleting all attachments"))
-	}
-
-	// Removing files from a published Stream is an edit, which federates as its "updated" date
-	if deleting > 0 {
-		markAttachmentsEdited(builder.object(), time.Now())
 	}
 
 	// Notify the client
