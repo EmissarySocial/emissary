@@ -1,14 +1,10 @@
-{{- $isDesktop := .IsDesktop -}}
-{{- $isMobile := not $isDesktop -}}
 {{- $merchantAccounts := .MerchantAccounts.Slice -}}
 
 <div class="app" script="init send SelectNav(id:'settings')">
 	<title>Payments</title>
-	{{- if $isDesktop -}}
-		<div id="app-sidebar" class="flex-column flex-justify-between expanded">
-			{{- template "menu" "payments" -}}	
-		</div>
-	{{- end -}}
+	<div id="app-sidebar" class="flex-column flex-justify-between expanded mobile-hide">
+		{{- template "menu" "payments" -}}	
+	</div>
 	
 	<div class="app-content padding">
 
@@ -18,16 +14,10 @@
 
 			{{- if $connections.IsEmpty -}}
 
-				{{- if $isDesktop -}}
-					<h1 class="text-xl bold margin-none">
-						Payments Not Available
-					</h1>
-				{{- else -}}
-					<div class="flex-row text-xl bold margin-none margin-bottom-lg">
-						<a class="turboclick" href="/@me/settings/mobile">{{icon "back"}}</a>
-						<div class="bold flex-grow">Payments Not Available</div>
-					</div>
-				{{- end -}}
+				<div class="flex-row flex-align-center">
+					<a class="turboclick mobile-show margin-right-sm" href="/@me/settings/mobile" aria-label="Settings Menu">{{icon "back"}}</a>
+					<h1 class="text-xl bold margin-none">Payments Not Available</h1>
+				</div>
 				
 				<div class="margin-top margin-bottom-lg md:width-80% lg:width-60%">
 					This server has not been configured to support payments. Please ask your server administrator
@@ -35,16 +25,10 @@
 				</div>
 			{{- else -}}
 
-				{{- if $isDesktop -}}
-					<h1 class="text-xl bold">
-						Accept Payments for your Posts
-					</h1>
-				{{- else -}}
-					<h1 class="text-xl bold">
-						<a class="turboclick" href="/@me/settings/mobile">{{icon "back"}}</a>
-						Accept Payments for your Posts
-					</h1>
-				{{- end -}}
+				<div class="flex-row flex-align-center">
+					<a class="turboclick mobile-show margin-right-sm" href="/@me/settings/mobile" aria-label="Settings Menu">{{icon "back"}}</a>
+					<h1 class="text-xl bold">Accept Payments for your Posts</h1>
+				</div>
 				
 				<div class="margin-bottom-lg  md:width-80% lg:width-60%">
 					To sell access to your online posts, you must first sign up and connect to one of the supported payment procesors below.
@@ -62,18 +46,11 @@
 
 		{{- else -}}
 
-			{{- if $isDesktop -}}
-				<div class="flex-row flex-align-center margin-bottom">
-					<h1 class="text-xl bold margin-none flex-grow">Merchant Accounts</h1>
-					<a href="https://emissary.dev/payments" target="_blank" rel="noopener noreferrer" class="link">{{icon "help"}} Help</a>
-				</div>
-			{{- else -}}
-				<div class="flex-row flex-align-center text-xl margin-none margin-bottom">
-					<a class="turboclick" href="/@me/settings/mobile">{{icon "back"}}</a>
-					<h1 class="bold flex-grow">Merchant Accounts</h1>
-					<a href="https://emissary.dev/payments" target="_blank" rel="noopener noreferrer" class="link">{{icon "help"}}</a>
-				</div>
-			{{- end -}}
+			<div class="flex-row flex-align-center margin-bottom">
+				<a class="turboclick mobile-show margin-right-sm" href="/@me/settings/mobile" aria-label="Settings Menu">{{icon "back"}}</a>
+				<h1 class="text-xl bold margin-none flex-grow">Merchant Accounts</h1>
+				<a href="https://emissary.dev/payments" target="_blank" rel="noopener noreferrer" class="link">{{icon "help"}}<span class="mobile-hide"> Help</span></a>
+			</div>
 				
 			<div class="table margin-top">
 				{{- range  $index, $merchantAccount := $merchantAccounts -}}

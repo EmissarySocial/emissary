@@ -1,4 +1,3 @@
-{{- $isDesktop := .IsDesktop -}}
 {{- $mailchimp := .UserConnection "MAILCHIMP" -}}
 
 <!-- RULE: the Audience ID is editable until one is stored (D43, see AGENTS.md) -->
@@ -10,25 +9,21 @@
 <div class="app" script="init send SelectNav(id:'settings')">
 	<title>Connections</title>
 
-	{{- if $isDesktop -}}
-		<div id="app-sidebar" class="flex-column flex-justify-between expanded">
-			{{- template "menu" "connections" -}}
-		</div>
-	{{- end -}}
+	<div id="app-sidebar" class="flex-column flex-justify-between expanded mobile-hide">
+		{{- template "menu" "connections" -}}
+	</div>
 
 	<div class="app-content padding">
 
 		<div id="menu-bar">
 			<div class="left">
-				{{ if not $isDesktop }}
-					<a class="turboclick" href="/@me/settings/mobile" hx-boost="true">{{icon "back"}}</a>
-				{{ end }}
+				<a class="turboclick mobile-show" href="/@me/settings/mobile" hx-boost="true" aria-label="Settings Menu">{{icon "back"}}</a>
 				<a href="/@me/settings/connections" class="selected turboclick" hx-boost="true">Connections</a>
 			</div>
 			<div class="right">
 				<a href="https://emissary.dev/user-connections" target="_blank" rel="noopener noreferrer" class="link">
 					{{icon "help"}}
-					{{ if $isDesktop }} Help {{ end }}
+					<span class="mobile-hide">Help</span>
 				</a>
 			</div>
 		</div>
