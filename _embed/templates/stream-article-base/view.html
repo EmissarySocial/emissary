@@ -9,6 +9,11 @@
 	{{- end -}}
 
 	<article class="content margin-bottom">
+		{{- if .UserCan "edit" -}}
+			<div class="floating-action">
+				<a class="text-xs button secondary" href="/{{.StreamID}}/edit">Edit {{icon "chevron-right"}}</a>
+			</div>
+		{{- end -}}
 		{{- .Widgets "LEFT" -}}
 		<div class="content-main">
 			<div class="layout-{{.Data `width`}}">
@@ -19,12 +24,6 @@
 		</div>
 		{{- .Widgets "RIGHT" -}}
 	</article>
-
-	{{- if .UserCan "edit" -}}
-		<div class="action top right">
-			<a class="text-xs button secondary" href="/{{.StreamID}}/edit">Edit {{icon "chevron-right"}}</a>
-		</div>
-	{{- end -}}
 
 	<div 
 		hx-get="/{{.StreamID}}" 

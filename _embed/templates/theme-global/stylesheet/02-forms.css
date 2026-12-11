@@ -793,3 +793,9 @@ button.edit-circle,
 	right: calc(var(--rhythm) * 2);
 	z-index: 1;
 }
+
+.floating-action {
+	position: absolute;
+	top: 0;
+	right: 0;
+}
