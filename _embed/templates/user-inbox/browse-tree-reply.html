@@ -60,6 +60,13 @@
 					</div>
 				</div>
 
+				<!-- Labels from the viewer's LABEL rules -->
+				{{- if $document.Metadata.Labels.HasAnnotations -}}
+					<div class="margin-bottom">
+						{{- template "label-chips" $document.Metadata.Labels.Annotations -}}
+					</div>
+				{{- end -}}
+
 				<!-- A sensitive reply shows only its warning ("summary") until opened.
 				     ShowMore measures again once it can see the reply. -->
 				{{- $sensitive := ($document.Get "sensitive").Bool -}}
