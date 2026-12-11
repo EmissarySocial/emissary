@@ -716,8 +716,8 @@ func (stream *Stream) UpdateAttachmentURLs(remoteURL string, localURL string) {
 	}
 }
 
-// Update copies the provided Stream's editable values into this Stream.  It leaves the
-// location, the move, the edit date and the counters alone.
+// Update copies the provided Stream's editable values and edit date into this Stream.  It
+// leaves the location, the move and the counters alone.
 func (stream *Stream) Update(other Stream) {
 	stream.StreamID = other.StreamID
 	stream.ParentID = other.ParentID
@@ -752,6 +752,7 @@ func (stream *Stream) Update(other Stream) {
 	stream.Data = other.Data
 	stream.Syndication = other.Syndication
 	stream.PublishDate = other.PublishDate
+	stream.EditDate = other.EditDate
 	stream.IsFeatured = other.IsFeatured
 	stream.IsOutbox = other.IsOutbox
 	stream.Fingerprint = other.Fingerprint

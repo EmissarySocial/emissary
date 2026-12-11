@@ -686,3 +686,18 @@ func TestStreamToot_EditedAt(t *testing.T) {
 	require.Equal(t, MastodonDate(time.Unix(stream.EditDate, 0)), status.EditedAt)
 	require.Equal(t, MastodonDate(time.Unix(stream.PublishDate, 0)), status.CreatedAt, "editing does not move created_at")
 }
+
+// TestStream_Update_CopiesEditDate confirms that Update carries the edit date, so a promoted draft keeps it
+func TestStream_Update_CopiesEditDate(t *testing.T) {
+
+	source := NewStream()
+	source.EditDate = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC).Unix()
+
+	target := NewStream()
+	target.Update(source)
+	require.Equal(t, source.EditDate, target.EditDate)
+
+	// An Update from a Stream that was never edited clears it
+	target.Update(NewStream())
+	require.Zero(t, target.EditDate)
+}
