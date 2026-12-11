@@ -37,6 +37,7 @@ Extend each test's reach rather than working around it.
 - **A page opens at most one `sse-connect`.** Each EventSource takes one of the browser's six HTTP/1.1 connections per host, so extra streams across tabs starve htmx and fragment loads hang.
 - **`turboclick` on a container is intentional.** It clicks the element pressed, not the `.turboclick` ancestor. Keep its `.folder-handle` bail for drag handles and its left-button, no-modifier test.
 - **Do not put `turboclick` on a link that leaves a page whose editor saves on `blur`.** It clicks on mousedown, before focus moves, so navigation starts before the save.
+- **A search box triggers on `input delay:`, not `keyup throttle:`.** htmx 1.9 throttle sends the first keystroke and drops the rest of its window with no trailing request, so results lag the typed text. Add `hx-sync="this:replace"` so a slow earlier search cannot land last.
 - **A click on an icon inside a button targets the icon.** Test with `event.target.closest(…)`, limited to the behavior's own element.
 
 ## Hyperscript

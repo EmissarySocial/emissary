@@ -45,7 +45,7 @@
 		</div>
 
 		<div class="card padding margin-bottom">
-			<form hx-get="/admin/users/list" hx-trigger="change, keyup throttle:500ms" hx-target="#users" hx-swap="innerHTML" hx-push-url="false">
+			<form hx-get="/admin/users/list" hx-trigger="change, input delay:300ms" hx-sync="this:replace" hx-target="#users" hx-swap="innerHTML" hx-push-url="false">
 				<div class="flex-row">
 					<div>
 						<label for="groupId" class="text-xs text-gray">GROUP</label>

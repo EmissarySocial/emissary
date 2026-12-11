@@ -6,7 +6,7 @@
 	{{- /* menubar opens .app and .app-content; this page's closing </div> closes .app-content */ -}}
 	{{template "menubar" .}}
 
-    <form hx-get="/admin/tags/list" hx-trigger="refreshPage from:window, change, keyup throttle:500ms" hx-target="#results" hx-swap="innerHTML" hx-push-url="false">
+    <form hx-get="/admin/tags/list" hx-trigger="refreshPage from:window, change, input delay:300ms" hx-sync="this:replace" hx-target="#results" hx-swap="innerHTML" hx-push-url="false">
         <div class="flex-row">
 
             <div>
