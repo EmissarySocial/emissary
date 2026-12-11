@@ -96,7 +96,8 @@ func TestRedactMailError(t *testing.T) {
 
 	t.Run("other error is redacted", func(t *testing.T) {
 		err := errors.New("Mail Error: mail: no angle-addr; Header: [To] Address: [sarah@connor.example]")
-		require.Equal(t, "Mail Error: mail: no angle-addr; Header: [To] Address: [REDACTED]", redactMailError(err).Error())
+		// Square brackets are legal inside an address, so redact replaces them with the address
+		require.Equal(t, "Mail Error: mail: no angle-addr; Header: [To] Address: REDACTED", redactMailError(err).Error())
 	})
 
 	t.Run("other error without an address is kept", func(t *testing.T) {
