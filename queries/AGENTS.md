@@ -8,7 +8,7 @@ See [README.md](README.md). The rule against re-purposing an upgrade slot is in 
 - **`parentId` does not mean "owner".** Follower's `parentId` is a User, Stream, or Search ID depending on `type`, so add a `type` clause. CollectionItem's is the parent object, so collection queries filter on `collectionId` alone.
 - **A pipeline `$set` that references the field it replaces broadcasts over an array.** `{$set: {loc: {type: "Point", coordinates: "$loc"}}}` yields one document per element. Use a plain `$set` with a value computed in Go.
 - **A Stream's rank starts at 1, and 0 means "not set".** `Stream.Save` replaces 0 with the next rank from `MaxRank`, and Bandwagon publishes rank as a track number.
-- **SearchResults are not purged by age.** They are hard-deleted, so `Recycle` does not reach them, and the collection has no TTL index.
+- **SearchResults are not purged by age.** They are hard-deleted, so `Recycle` does not reach them, and the collection has no TTL index. A search index rebuild's sweep (`service.SearchResult.DeleteStale`) is what removes the records of objects that are gone; its `$or` includes a `$ne`, so it scans the collection once per rebuild.
 
 ## Change streams
 
@@ -24,7 +24,8 @@ See [README.md](README.md). The rule against re-purposing an upgrade slot is in 
 - **A new database runs no slot.** `service.Domain.bootstrap` stamps `CurrentDatabaseVersion()`, so a default for new records goes in the model's constructor. Keep the stamp out of `model.NewDomain`, or a record with no `databaseVersion` decodes as current and skips every slot.
 - **A slot on disk has already run somewhere.** Any dev server that booted with it recorded it, so correct it in the next slot, not in place.
 - **Slot 38 stays empty.** Local databases recorded 38 for several unreleased migrations, so a body there would be skipped. `TestUpgradeMongoDB_CopiesTheLegacyOutbox` fails if the outbox copy moves into it.
-- **Slots 43 and 44 also exist on the `dev-Charles` branch.** Whichever merges second renumbers.
+- **Slots 43, 44, and 45 also exist on the `dev-Charles` branch.** Whichever merges second renumbers.
+- **v045 fills `objectId`, `ownerId`, and `sourceDomain` only where they are empty, and only on local SearchResults.** A record whose User or Stream is gone keeps a zero `objectId`, and the next search index rebuild sweeps it.
 - **Upgrades run in the background after the Domain starts serving.** Readers must accept a record its slot has not converted yet: keep the legacy `syndication` decoder (v040), and expect a key lookup in the seconds before v042 names `RSA` to miss and create a new RSA key.
 - **v040's filter `{syndication: {$type: "object"}}` is safe only because the list contains strings.** `$type` also matches an array containing that type. Query the list as `syndication`, not `syndication.values`.
 - **v041 sets `isOutbox` from the outbox rows, not the State's name,** and writes `PENDING` only where the fingerprint is empty, which makes a rerun safe. `PlanVersion41` is a write-free dry run.
