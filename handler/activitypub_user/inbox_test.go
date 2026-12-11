@@ -1,12 +1,18 @@
 package activitypub_user
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/service"
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/steranko"
+	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,8 +35,8 @@ func inboxActivityDocument(activityType string, addressing []any, object any) st
 	return streams.NewDocument(value)
 }
 
-// TestInbox_SuppressStorage pins the 4B storage gate: only a MUTED actor's plain, non-public,
-// non-MLS Create is suppressed. Everything else stores.
+// TestInbox_SuppressStorage pins the 4B storage gate: a MUTED actor's plain, non-public Create, and
+// MLS for a User the Domain bars from MLS, are suppressed. Everything else stores.
 func TestInbox_SuppressStorage(t *testing.T) {
 
 	muted := model.RuleDisposition{Action: model.RuleActionMute}
@@ -45,29 +51,64 @@ func TestInbox_SuppressStorage(t *testing.T) {
 
 	// The one suppressed shape: muted + Create + non-public + non-MLS
 	directMessage := inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, plainNote)
-	require.True(t, inbox_SuppressStorage(muted, directMessage))
+	require.True(t, inbox_SuppressStorage(muted, directMessage, true))
 
 	// A clean or blocked disposition never suppresses (blocked non-MLS never reaches this gate anyway)
-	require.False(t, inbox_SuppressStorage(clean, directMessage))
-	require.False(t, inbox_SuppressStorage(blocked, directMessage))
+	require.False(t, inbox_SuppressStorage(clean, directMessage, true))
+	require.False(t, inbox_SuppressStorage(blocked, directMessage, true))
 
-	// MLS is never dropped, even from a muted sender (4B)
+	// MLS is never dropped, even from a muted or blocked sender (4B)
 	mlsMessage := inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, mlsNote)
-	require.False(t, inbox_SuppressStorage(muted, mlsMessage))
+	require.False(t, inbox_SuppressStorage(muted, mlsMessage, true))
+	require.False(t, inbox_SuppressStorage(blocked, mlsMessage, true))
+	require.False(t, inbox_SuppressStorage(clean, mlsMessage, true))
+
+	// MLS for a User the Domain bars from MLS is never stored, whatever the sender's disposition
+	require.True(t, inbox_SuppressStorage(clean, mlsMessage, false))
+	require.True(t, inbox_SuppressStorage(muted, mlsMessage, false))
+	require.True(t, inbox_SuppressStorage(blocked, mlsMessage, false))
+
+	// Barring MLS does not touch plain messages: only the mute rule decides those
+	require.True(t, inbox_SuppressStorage(muted, directMessage, false))
+	require.False(t, inbox_SuppressStorage(clean, directMessage, false))
+
+	// Public-addressed or link-shaped "MLS" is not an MLS Create, so it keeps the normal rules
+	publicMLS := inboxActivityDocument(vocab.ActivityTypeCreate, publicTo, mlsNote)
+	require.False(t, inbox_SuppressStorage(clean, publicMLS, false))
+
+	linkedMLS := inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, "https://example.com/mls/1")
+	require.False(t, inbox_SuppressStorage(clean, linkedMLS, false))
 
 	// A muted actor's public post stores as today; the newsfeed walk hides it instead
 	publicPost := inboxActivityDocument(vocab.ActivityTypeCreate, publicTo, plainNote)
-	require.False(t, inbox_SuppressStorage(muted, publicPost))
+	require.False(t, inbox_SuppressStorage(muted, publicPost, true))
 
 	// RULE: only Create is suppressed. Likes and Undos carry no addressing (IsPublic is FALSE for
 	// them), so an addressing-only test would swallow muted aggregates (R9) and subtractive
 	// actions (D6).
 	mutedLike := inboxActivityDocument(vocab.ActivityTypeLike, nil, "https://this.server/post/1")
-	require.False(t, inbox_SuppressStorage(muted, mutedLike))
+	require.False(t, inbox_SuppressStorage(muted, mutedLike, true))
 
 	mutedUndo := inboxActivityDocument(vocab.ActivityTypeUndo, nil, "https://example.com/likes/1")
-	require.False(t, inbox_SuppressStorage(muted, mutedUndo))
+	require.False(t, inbox_SuppressStorage(muted, mutedUndo, true))
 
 	mutedDelete := inboxActivityDocument(vocab.ActivityTypeDelete, nil, "https://example.com/notes/1")
-	require.False(t, inbox_SuppressStorage(muted, mutedDelete))
+	require.False(t, inbox_SuppressStorage(muted, mutedDelete, true))
+}
+
+// TestGetInboxCollection_DirectMessages_MLS_RefusesAUserTheDomainBars verifies that the MLS inbox
+// answers 403, before reading the inbox, when the Domain's MLS mode does not allow the User.
+func TestGetInboxCollection_DirectMessages_MLS_RefusesAUserTheDomainBars(t *testing.T) {
+
+	request := httptest.NewRequest(http.MethodGet, "https://example.com/@me/pub/inbox/direct-messages/mls", nil)
+	recorder := httptest.NewRecorder()
+	ctx := &steranko.Context{Context: echo.New().NewContext(request, recorder)}
+
+	// A zero Factory caches a new Domain, whose MLS mode is NONE, and has no inbox to read
+	user := model.NewUser()
+	err := GetInboxCollection_DirectMessages_MLS(ctx, &service.Factory{}, nil, &user)
+
+	require.Error(t, err)
+	require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
+	require.Empty(t, recorder.Body.String())
 }

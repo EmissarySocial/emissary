@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
@@ -351,4 +352,66 @@ func TestDomain_Clone_SharesNestedValues(t *testing.T) {
 	clone.Connections["stripe"].Data["mode"] = "edited"
 
 	require.Equal(t, "edited", original.Connections["stripe"].Data["mode"])
+}
+
+// TestDomain_UserCanMLS pins the MLS mode for every kind of User: the owner always passes,
+// ALL lets everyone in, GROUPS only listed members, and NONE or an unknown mode nobody else.
+func TestDomain_UserCanMLS(t *testing.T) {
+
+	listedGroup := primitive.NewObjectID()
+	otherGroup := primitive.NewObjectID()
+
+	owner := &User{IsOwner: true}
+	member := &User{GroupIDs: id.Slice{otherGroup, listedGroup}}
+	outsider := &User{GroupIDs: id.Slice{otherGroup}}
+	noGroups := &User{}
+
+	check := func(mode string, groupIDs sliceof.String, user *User, expected bool) {
+		t.Helper()
+		readOnlyDomain := NewDomain()
+		readOnlyDomain.MLSMode = mode
+		readOnlyDomain.MLSGroupIDs = groupIDs
+		require.Equal(t, expected, readOnlyDomain.UserCanMLS(user), "mode %q, groups %v", mode, groupIDs)
+	}
+
+	listed := sliceof.String{listedGroup.Hex()}
+
+	// No User is never allowed, in any mode
+	check(DomainMLSModeAll, nil, nil, false)
+	check(DomainMLSModeGroups, listed, nil, false)
+	check(DomainMLSModeNone, nil, nil, false)
+
+	// The owner is always allowed, even when the mode is NONE
+	check(DomainMLSModeAll, nil, owner, true)
+	check(DomainMLSModeGroups, nil, owner, true)
+	check(DomainMLSModeNone, nil, owner, true)
+	check("", nil, owner, true)
+
+	// ALL allows everyone
+	check(DomainMLSModeAll, nil, member, true)
+	check(DomainMLSModeAll, nil, outsider, true)
+	check(DomainMLSModeAll, nil, noGroups, true)
+
+	// GROUPS allows only members of a listed Group
+	check(DomainMLSModeGroups, listed, member, true)
+	check(DomainMLSModeGroups, listed, outsider, false)
+	check(DomainMLSModeGroups, listed, noGroups, false)
+	check(DomainMLSModeGroups, sliceof.String{otherGroup.Hex(), listedGroup.Hex()}, outsider, true)
+
+	// GROUPS with no Groups listed allows nobody but the owner
+	check(DomainMLSModeGroups, nil, member, false)
+	check(DomainMLSModeGroups, sliceof.String{}, member, false)
+
+	// A malformed Group ID is skipped, not matched, and does not hide a valid one after it
+	check(DomainMLSModeGroups, sliceof.String{"", "not-an-id"}, member, false)
+	check(DomainMLSModeGroups, sliceof.String{"not-an-id", listedGroup.Hex()}, member, true)
+
+	// The Group list counts only in GROUPS mode
+	check(DomainMLSModeNone, listed, member, false)
+
+	// NONE, a blank mode, and an unknown mode all deny everyone but the owner
+	check(DomainMLSModeNone, nil, member, false)
+	check("", nil, member, false)
+	check("all", nil, member, false)
+	check("EVERYONE", nil, member, false)
 }

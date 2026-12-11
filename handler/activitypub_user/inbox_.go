@@ -49,6 +49,13 @@ func GetInboxCollection_DirectMessages(ctx *steranko.Context, factory *service.F
 // GetInboxCollection_DirectMessages_MLS serves the MLS-encrypted direct messages in the User's inbox.
 func GetInboxCollection_DirectMessages_MLS(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
+	const location = "handler.activitypub_user.GetInboxCollection_DirectMessages_MLS"
+
+	// RULE: Verify that the Domain allows MLS messages for this User
+	if readOnlyDomain := factory.Domain().Cached(); !readOnlyDomain.UserCanMLS(user) {
+		return derp.Forbidden(location, "MLS messages not allowed for this User")
+	}
+
 	// Items carry the "emissary:labels" property (4C) -- essential here, because MLS from
 	// blocked/muted senders is stored rather than dropped and the labels are how the client knows.
 	inboxService := factory.Inbox()
@@ -123,10 +130,11 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 		return derp.Wrap(err, location, "Validating ActivityPub request", activity.Value())
 	}
 
-	// RULE: A muted actor's plain (non-MLS) direct message is accepted but never stored (4B):
-	// invisible to the sender, gone for the viewer, and idempotent on redelivery (no row, no dedup
-	// hit). Returning here also skips notifications and routing, which follow storage.
-	if inbox_SuppressStorage(disposition, activity) {
+	// RULE: A muted actor's plain DM, and MLS for a User the Domain bars from it, are accepted but
+	// never stored (4B), so the sender cannot tell. Returning here also skips notifications and routing.
+	userCanMLS := factory.Domain().Cached().UserCanMLS(user)
+
+	if inbox_SuppressStorage(disposition, activity, userCanMLS) {
 		return ctx.String(http.StatusOK, "")
 	}
 
@@ -206,12 +214,18 @@ func inbox_ValidateActivity(context Context, activity streams.Document) (model.R
 }
 
 // inbox_SuppressStorage returns TRUE for activities that are accepted but never stored: a muted
-// actor's plain (non-MLS) direct message.
-func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.Document) bool {
+// actor's plain (non-MLS) direct message, and MLS for a User the Domain does not allow to use it.
+func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.Document, userCanMLS bool) bool {
 
 	// The Create-only scope below is important: Likes and Undos usually carry no addressing at all
 	// (so IsPublic is FALSE for them), and suppressing those would break muted-actor aggregates (R9)
 	// and subtractive actions (D6).
+
+	// RULE: MLS is never dropped for its sender (4B), only for a recipient the Domain bars from MLS.
+	// A peer that saved this User's keys before the mode changed can still deliver ciphertext.
+	if activitypub.IsMLSCreate(activity) {
+		return !userCanMLS
+	}
 
 	// Only MUTE suppresses storage: blocked non-MLS content never gets this far, and clean
 	// content always stores
@@ -226,11 +240,6 @@ func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.D
 
 	// Public posts store as today: the newsfeed walk (3F) already keeps them out of view
 	if activity.IsPublic() {
-		return false
-	}
-
-	// MLS is never dropped (4B)
-	if activitypub.IsMLSCreate(activity) {
 		return false
 	}
 

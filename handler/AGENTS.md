@@ -56,6 +56,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 - **A hannibal Document with no type reports `vocab.Unknown`, not `""`.** Test for the type you need.
 - **The `@application` inbox uses `activitypub.ReceiveSigned`, because a relay signs posts by other actors.** The signature proves who delivered an activity, not who wrote it. When the signer is not the activity's actor, `queueRelayed` queues it only if `Relay.IsAccepted`. When it is, `Rule.IsActorBlocked` runs before the router. Every outcome answers 202, so blocks and followed relays are not revealed.
 - **An `Accept` or `Reject` changes a Relay only when `Relay.LoadByFollowActivityID` finds it and the verified sender matches.** The handlers pass `senderID`, not the body's `actor`.
+- **Every MLS route and the inbound MLS path check `Domain.UserCanMLS`.** The admin's encrypted-messaging mode is enforced nowhere else, so a route without the check ignores it (BUG-004357). Inbound MLS for a barred User is accepted and not stored (`inbox_SuppressStorage`), so the sender cannot tell.
 - **The `/@:userId/sse` alias stays unguarded.** It ignores `:userId`, and an ownership 404 would flood the error log from stale tabs.
 
 ## OAuth and IndieAuth
