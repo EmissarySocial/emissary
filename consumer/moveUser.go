@@ -86,79 +86,9 @@ func MoveUser(factory *service.Factory, session data.Session, user *model.User, 
 		return queue.Error(derp.Wrap(err, location, "Deleting related Streams"))
 	}
 
-	// Delete related Annotations
-	if err := factory.Annotation().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Annotations"))
-	}
-
-	// Delete related Outbox Messages
-	if err := factory.Outbox().DeleteByParentID(session, model.ActorTypeUser, user.UserID); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Outbox messages"))
-	}
-
-	// Delete related Outbox2 activities
-	if err := factory.Outbox2().DeleteByActor(session, model.ActorTypeUser, user.UserID); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Outbox2 activities"))
-	}
-
-	// Delete related NewsFeed/NewsItem
-	if err := factory.NewsFeed().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related NewsFeed/NewsItems"))
-	}
-
-	// Delete related Collections
-	if err := factory.Collection().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Collections"))
-	}
-
-	// Delete related Folders
-	if err := factory.Folder().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Folders"))
-	}
-
-	// Delete related Rules
-	if err := factory.Rule().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Rules"))
-	}
-
-	// Delete related Following
-	if err := factory.Following().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Following records"))
-	}
-
-	// Delete related Followers
-	if err := factory.Follower().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Followers"))
-	}
-
-	// Delete related Privileges
-	if err := factory.Privilege().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Privileges"))
-	}
-
-	// Delete related Products
-	if err := factory.Product().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Products"))
-	}
-
-	// Delete related Merchant Accounts
-	if err := factory.MerchantAccount().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related MerchantAccounts"))
-	}
-
-	// Delete related Circles
-	if err := factory.Circle().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Circles"))
-	}
-
-	// Delete related Notifications (owned by this User as recipient)
-	if err := factory.Notification().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Notifications"))
-	}
-
-	// Delete related Responses
-	if err := factory.Response().DeleteByUserID(session, user.UserID, "moved"); err != nil {
-		return queue.Error(derp.Wrap(err, location, "Deleting related Responses"))
+	// Remove everything else the User leaves behind. Their Identity, keys, and Mailchimp list stay.
+	if err := factory.User().DeleteOwnedRecords(session, user.UserID, "moved"); err != nil {
+		return queue.Error(derp.Wrap(err, location, "Deleting related records"))
 	}
 
 	// Woot.
