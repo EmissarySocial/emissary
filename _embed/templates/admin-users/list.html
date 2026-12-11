@@ -1,4 +1,5 @@
 {{- $users := .Users.Top12.ByDisplayName.Slice -}}
+{{- $isFirstPage := eq "" (.QueryParam "displayName") -}}
 {{- if not $users.IsEmpty }}
 
     {{$groupID := .QueryParam "groupId"}}
@@ -63,5 +64,12 @@
 
 		{{- end -}}
     </tbody>
+
+{{- else if $isFirstPage -}}
+
+	<!-- Later pages append to this table, so only the first page shows the empty state. -->
+	<tbody>
+		<tr><td colspan="4" class="text-gray padding-lg align-center">No people match this filter.</td></tr>
+	</tbody>
 
 {{- end -}}
