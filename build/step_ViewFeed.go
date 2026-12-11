@@ -45,20 +45,13 @@ func (step StepViewFeed) Get(builder Builder, buffer io.Writer) PipelineBehavior
 	// This is NOT a search builder
 	case false:
 
-		// Get the child streams that the CURRENT VIEWER is permitted to see.  This mirrors
-		// the HTML/collection views (build.Stream.Children): the feed applies the same
-		// defaultAllow permission filter, so gated (circle/paid/non-anonymous) children
-		// are never leaked through the feed.
-		criteria := exp.Equal("parentId", builder.objectID()).
-			And(builder.defaultAllowed())
-
-		children, err := builder.factory().Stream().List(builder.session(), criteria, feedListOptions()...)
+		streams, err := feedStreams(builder)
 
 		if err != nil {
-			return Halt().WithError(derp.Wrap(err, location, "Querying child streams"))
+			return Halt().WithError(derp.Wrap(err, location, "Querying feed streams"))
 		}
 
-		streams := feedOrder(iterator.Slice(children, model.NewStream))
+		streams = feedOrder(streams)
 
 		// Special case for JSONFeed
 		if mimeType == model.MimeTypeJSONFeed {
@@ -140,14 +133,50 @@ func (step StepViewFeed) detectMimeType(builder Builder) string {
 	return model.MimeTypeRSS
 }
 
+// feedStreams returns the Streams in a feed that is not a search: a profile's public outbox,
+// or the children of any other object that the viewer may see
+func feedStreams(builder Builder) ([]model.Stream, error) {
+
+	const location = "build.feedStreams"
+
+	// A profile's feed matches its ActivityPub outbox, at every depth and the same for every viewer
+	switch builder.(type) {
+	case Outbox, *Outbox:
+		streams, err := builder.factory().Stream().QueryPublicOutbox(builder.session(), builder.objectID(), feedPageOptions()...)
+
+		if err != nil {
+			return nil, derp.Wrap(err, location, "Querying public outbox")
+		}
+
+		return streams, nil
+	}
+
+	// RULE: The children apply the viewer's defaultAllow filter, as the HTML view
+	// (build.Stream.Children) does, so gated children never leak through the feed
+	criteria := exp.Equal("parentId", builder.objectID()).
+		And(builder.defaultAllowed())
+
+	children, err := builder.factory().Stream().List(builder.session(), criteria, feedListOptions()...)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Querying child streams")
+	}
+
+	return iterator.Slice(children, model.NewStream), nil
+}
+
 // feedListOptions returns the query options for a feed's child streams: the feedMaxItems
 // created most recently, loading only the fields the feed converters read
 func feedListOptions() []option.Option {
 
 	// RULE: Every Stream has a create date, and a page that was never sent to followers has
 	// no publish date, so the newest are chosen by "createDate" and put in order by feedOrder
+	return append([]option.Option{option.SortDesc("createDate")}, feedPageOptions()...)
+}
+
+// feedPageOptions returns the row limit and field list shared by every feed query, without a sort
+func feedPageOptions() []option.Option {
 	return []option.Option{
-		option.SortDesc("createDate"),
 		option.MaxRows(feedMaxItems),
 		option.Fields(convert.StreamFeedFields()...),
 	}

@@ -1915,7 +1915,7 @@ Renders a template file and serves it as a stylesheet.
 
 ## view-feed
 
-Renders the Stream's children — or a search query — as RSS, Atom, or JSONFeed. The format comes from the `format` query parameter (`json`, `atom`, `rss`), falling back to `Accept` header negotiation. Child Streams are filtered by the *viewer's* permissions, so gated content is never leaked through a feed.
+Renders the Stream's children — or a search query — as RSS, Atom, or JSONFeed. The format comes from the `format` query parameter (`json`, `atom`, `rss`), falling back to `Accept` header negotiation. Child Streams are filtered by the *viewer's* permissions, so gated content is never leaked through a feed. On a profile (the `Outbox` builder) it lists the User's public outbox instead: every post the User sent to followers that anyone may view, at any depth, the same for every viewer.
 
 **Attributes**
 
