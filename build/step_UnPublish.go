@@ -35,19 +35,15 @@ func (step StepUnPublish) Post(builder Builder, _ io.Writer) PipelineBehavior {
 
 	factory := streamBuilder.factory()
 
-	// Try to UnPublish the Stream from the search index
-	searchResultService := factory.SearchResult()
-
-	if err := searchResultService.DeleteByURL(builder.session(), streamBuilder._stream.URL); err != nil {
-		return Halt().WithError(derp.Wrap(err, location, "Deleting search result", streamBuilder._stream.URL))
-	}
-
 	// Move the Stream into its new state.  The save queues the task that tells followers.
 	streamService := factory.Stream()
 
 	if err := streamService.UnPublish(builder.session(), streamBuilder._stream, step.StateID); err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Unpublishing stream", streamBuilder._stream.StreamID))
 	}
+
+	// Remove the Stream from the search index once the unpublish commits
+	factory.SearchResult().QueueRemove(builder.session(), streamBuilder._stream.StreamID)
 
 	return nil
 }
