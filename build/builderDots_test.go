@@ -54,6 +54,14 @@ func TestBuilderDots_UserInbox(t *testing.T) {
 	require.ElementsMatch(t, knownUserInboxProblems, checker.checkAll())
 }
 
+// TestBuilderDots_AdminSearch confirms that every admin-search template calls only what the Domain builder has
+func TestBuilderDots_AdminSearch(t *testing.T) {
+
+	checker := loadDotChecker(t, reflect.TypeFor[Domain](), "admin-search", "admin-common")
+	require.Contains(t, checker.actions, "status")
+	require.Empty(t, checker.checkAll())
+}
+
 // TestBuilderDots_FindsBUG330 confirms that a browse modal redrawn from inside with-annotation is reported
 func TestBuilderDots_FindsBUG330(t *testing.T) {
 

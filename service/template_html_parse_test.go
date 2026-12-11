@@ -76,7 +76,7 @@ func TestEmbeddedTemplates_HTMLParses(t *testing.T) {
 	// cross-file variables like $title and therefore do not parse standalone.  Every directory
 	// that CAN parse standalone belongs here — nothing else parses these files before a visitor
 	// asks for one.
-	dirs := []string{"base-outbox", "user-inbox", "user-notifications", "user-settings", "user-outbox", "base-intent", "theme-default", "stream-article-base", "stream-article-remote", "stream-outbox-message", "admin-common", "admin-domain", "admin-relays", "admin-searchTags", "admin-users", "stream-waitlist"}
+	dirs := []string{"base-outbox", "user-inbox", "user-notifications", "user-settings", "user-outbox", "base-intent", "theme-default", "stream-article-base", "stream-article-remote", "stream-outbox-message", "admin-common", "admin-domain", "admin-relays", "admin-search", "admin-searchTags", "admin-users", "stream-waitlist"}
 
 	for _, name := range dirs {
 		dir := filepath.Join(root, name)

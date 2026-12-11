@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -195,6 +196,22 @@ func (w Domain) StateID() string {
 // StartupTasks returns the startup tasks of the Domain being built
 func (w Domain) StartupTasks() sliceof.String {
 	return w._writableDomain.StartupTasks
+}
+
+// SearchIndex returns the progress of the Domain's latest search index rebuild, which is empty
+// when no rebuild has run
+func (w Domain) SearchIndex() model.DomainSearchIndex {
+
+	if w._writableDomain.SearchIndex == nil {
+		return model.DomainSearchIndex{}
+	}
+
+	return *w._writableDomain.SearchIndex
+}
+
+// SearchIndexIsRunning returns TRUE if a search index rebuild is in progress and still reporting
+func (w Domain) SearchIndexIsRunning() bool {
+	return w.SearchIndex().IsRunning(time.Now().Unix() - service.SearchIndexStaleSeconds)
 }
 
 // PropertyForm returns the custom property form for this Domain,
