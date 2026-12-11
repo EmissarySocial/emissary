@@ -72,12 +72,13 @@ func IndexAllUsers(ctx *steranko.Context, factory *service.Factory, session data
 
 	for user := range allUsers {
 
-		// Recompute Hashtags
+		// Recompute Hashtags, and the tag URL copied from the outbox Template
 		originalHashtags := user.Hashtags // nolint:scopeguard (caching value about to be changed)
 		userService.CalculateTags(session, &user)
+		isTagURLChanged := userService.RefreshTagURL(&user)
 
-		// If necessary, re-save the User (this also backfills the denormalized TagURL)
-		if !slice.Equal(user.Hashtags, originalHashtags) {
+		// If necessary, re-save the User
+		if isTagURLChanged || !slice.Equal(user.Hashtags, originalHashtags) {
 			if err := userService.Save(session, &user, "Updating Hashtags"); err != nil {
 				derp.Report(derp.Wrap(err, location, "Saving User"))
 			}

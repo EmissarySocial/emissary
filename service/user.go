@@ -75,6 +75,7 @@ type User struct {
 	queue                   *queue.Queue
 	sseUpdateChannel        chan<- realtime.Message
 	host                    string
+	hostname                string
 }
 
 // NewUser returns a fully populated User service
@@ -129,6 +130,7 @@ func (service *User) Refresh(factory *Factory) {
 	service.queue = factory.Queue()
 
 	service.host = factory.Host()
+	service.hostname = factory.Hostname()
 
 }
 
@@ -1058,34 +1060,57 @@ func (service *User) CalculateTags(session data.Session, user *model.User) {
 	user.Hashtags = hashtagNames
 }
 
+// RefreshTagURL copies the tag URL from the User's outbox Template onto the User, and returns TRUE
+// if it changed. User.Save does the same, so a TRUE result means the User needs saving.
+func (service *User) RefreshTagURL(user *model.User) bool {
+
+	const location = "service.User.RefreshTagURL"
+
+	// Load the Template (to get TagURL)
+	template, err := service.templateService.Load(user.OutboxTemplate)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading template", user.OutboxTemplate))
+		return false
+	}
+
+	// RULE: Nothing changes when the User already matches its Template
+	if user.TagURL == template.TagURL {
+		return false
+	}
+
+	user.TagURL = template.TagURL
+	return true
+}
+
 /******************************************
  * SearchResulter Interface
  ******************************************/
 
-// SearchResult returns the search index entry for the provided User: a live record for
-// public+indexable Users, or a delete marker for everyone else.
+// SearchResult returns the search index entry for the provided User: a live record for a
+// searchable User, or a delete marker for everyone else.
 func (service *User) SearchResult(user *model.User) model.SearchResult {
 
 	result := model.NewSearchResult()
+	result.URL = user.ProfileURL
+	result.Local = true
+	result.SourceDomain = service.hostname
+	result.ObjectID = user.UserID
+	result.OwnerID = user.UserID
 
-	if user.IsPublic && user.IsIndexable {
-
-		result.Type = "Person"
-		result.Name = user.DisplayName
-		result.AttributedTo = "@" + user.Username
-		result.Summary = user.StatusMessage
-		result.URL = user.ProfileURL
-		result.IconURL = user.ActivityPubIconURL()
-		result.Tags = user.Hashtags
-		result.Text = user.DisplayName + " " + user.Username + " " + strings.Join(user.Hashtags, " ")
-		result.Local = true
-
+	// RULE: Only a public User who allows indexing is searchable
+	if !user.IsSearchable() {
+		result.DeleteDate = time.Now().Unix()
 		return result
 	}
 
-	result.URL = user.ProfileURL
-	result.DeleteDate = time.Now().Unix()
+	result.Type = "Person"
+	result.Name = user.DisplayName
+	result.AttributedTo = "@" + user.Username
+	result.Summary = user.StatusMessage
+	result.IconURL = user.ActivityPubIconURL()
+	result.Tags = user.Hashtags
+	result.Text = user.DisplayName + " " + user.Username + " " + strings.Join(user.Hashtags, " ")
 
 	return result
-
 }
