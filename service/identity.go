@@ -516,6 +516,12 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 	// Send the Guest Code to an Email Address
 	case model.IdentifierTypeEmail:
 
+		// RULE: identifierType can come straight from a form, so an address that does not parse is refused
+		// here, with no detail, before the mail library quotes it into an error (BUG-006096)
+		if _, err := mail.ParseAddress(identifierValue); err != nil {
+			return derp.BadRequest(location, "Please enter a valid email address")
+		}
+
 		// An add code is checked before it is sent, so most refusals arrive before any mail does
 		if err := service.checkAddCode(session, identity, identifierType, identifierValue); err != nil {
 			return derp.Wrap(err, location, "Checking identifier", identifierType)

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
@@ -574,6 +575,24 @@ func TestSendGuestCode_ErrorCarriesNoCode(t *testing.T) {
 		require.Equal(t, "service.DomainEmail.Send", derp.Location(derp.Unwrap(err)))
 	})
 
+	t.Run("a recipient the mail server refuses", func(t *testing.T) {
+		serverEmail := testServerEmail()
+		serverEmail.emails["user-guest-code"] = loadEmbeddedEmail(t, "email-guest-code", "user-guest-code")
+
+		service, session := newIdentityTestService(&stubActorLoader{})
+		service.emailService = &DomainEmail{
+			serverEmail:   &serverEmail,
+			domainService: &Domain{},
+			smtp:          fakeSMTPConnection(t, true),
+			owner:         config.Owner{DisplayName: "Owner", EmailAddress: "owner@site.example"},
+		}
+
+		// BUG-006096: the server's refusal names the recipient
+		err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, address)
+		requireNoCode(t, err)
+		require.Equal(t, "service.ServerEmail.Send", derp.RootLocation(err))
+	})
+
 	t.Run("a code that cannot be signed", func(t *testing.T) {
 		service, session := newIdentityTestService(&stubActorLoader{})
 
@@ -585,6 +604,30 @@ func TestSendGuestCode_ErrorCarriesNoCode(t *testing.T) {
 		requireNoCode(t, err)
 		require.Equal(t, unreachableServerLocation, derp.Location(derp.Unwrap(err)))
 	})
+}
+
+// TestSendGuestCode_RefusesMalformedAddress verifies that an address that does not parse is refused
+// as the guest's mistake, before any code is minted, and without quoting it
+func TestSendGuestCode_RefusesMalformedAddress(t *testing.T) {
+
+	// BUG-006096: PostIdentityIdentifier takes identifierType from the form, so nothing upstream parses the address
+	for _, address := range []string{"sarah connor at example", "sarah..connor@connor.example", "", "<>"} {
+		t.Run(address, func(t *testing.T) {
+
+			// A JWT service that cannot sign proves that no code is minted first
+			service, session := newIdentityTestService(&stubActorLoader{})
+			jwtService := newTestJWT(unreachableServer{})
+			service.jwtService = &jwtService
+
+			err := service.SendGuestCode(session, nil, model.IdentifierTypeEmail, address)
+			require.True(t, derp.IsBadRequest(err), "address %q: %v", address, err)
+			require.Equal(t, "Please enter a valid email address", derp.RootMessage(err))
+
+			if address != "" {
+				secretcheck.RequireAbsent(t, err, address)
+			}
+		})
+	}
 }
 
 /******************************************

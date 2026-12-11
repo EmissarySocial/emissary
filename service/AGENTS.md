@@ -57,6 +57,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A non-owner is not `IsPrimary`, and a new primary clears the others before its own write.** `recordPrimaryUser` keeps `Domain.PrimaryUserID` in step.
 - **`User.Save` normalizes with `UserSchemaForTemplate`.** A stored value that a new or stricter `data.*` format refuses blocks every save of that User, so repair stored values before tightening a format.
 - **`User.GetJSONLD()` stays deterministic.** `ProfileFingerprint` hashes it on every save, and a change sends an Update to every follower (`TestUser_CalcProfileFingerprint`).
+- **Every model with a `userId` field has a step in [user_delete.go](user_delete.go) or an entry in `userDeleteExceptions`.** `TestUser_DeleteReachesEveryUserIDModel` fails otherwise. `User.Delete` and the `MoveUser` task share `DeleteOwnedRecords`; only `deletedUserRecords` is theirs alone, because a moved profile still answers with a redirect.
+- **Deleting a User keeps what the person or the site still needs.** Their Identity loses its `userId` and stays a guest with its Privileges in other Circles, Streams outside the profile lose `attributedTo.userId` and keep the byline, and Mailchimp is never told (MAILING-LISTS.md D14).
 - **The unread-notification email is gated by `NotificationEmailDate`, moved only by `ClaimNotificationEmail`.** No schema declares it.
 
 ## Identity
@@ -149,5 +151,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **Follower:** `Follower.Save` lowercases email addresses; `LoadByActor` does not normalize, so an email caller normalizes first.
 - **Folder:** `Folder.Delete` moves Followings and NewsItems (`MoveByFolder`), and does not call `Following.Delete`, which would unfollow. The last folder cannot be deleted.
 - **Email:** go-simple-mail escapes header values but not names. Guard an optional header line with `{{if}}`, or it renders `<no value>`.
+- **Email:** `ServerEmail.Send` wraps a mail error only through `redactMailError`, never as it arrives. A mail server's refusal and go-simple-mail's header errors quote the address, and derp stores the wrapped error whole, not just its text (BUG-006096).
+- **Email:** `Identity.SendGuestCode` parses an email address before minting a code, because `PostIdentityIdentifier` takes `identifierType` from the form. An address with no `@` would pass through `redact.Email` unchanged.
 - **StreamArchive:** `Create` closes a failed archive before removing it, because an S3 export cache uploads at `Close` and would put the removed file back as a complete archive. A cleanup ignores a file that is already gone (BUG-005905).
 - **Geocoder:** tests pin two known bugs in `mapGoogleSearchResult` and `mapMaptilerAddress`, so a fix fails them.
