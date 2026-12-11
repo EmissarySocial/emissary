@@ -380,6 +380,25 @@ func (service *Follower) LoadByID(session data.Session, parentID primitive.Objec
 	return service.Load(session, criteria, follower)
 }
 
+// LoadSearchDomainFollower loads one Follower of the domain-wide search actor, by its FollowerID
+func (service *Follower) LoadSearchDomainFollower(session data.Session, followerID primitive.ObjectID, follower *model.Follower) error {
+
+	const location = "service.Follower.LoadSearchDomainFollower"
+
+	// RULE: Scope by type and the zero parent, so the admin console never reaches a User's Follower
+	criteria := exp.
+		Equal("_id", followerID).
+		AndEqual("parentId", primitive.NilObjectID).
+		AndEqual("type", model.FollowerTypeSearchDomain)
+
+	if err := service.Load(session, criteria, follower); err != nil {
+		return derp.Wrap(err, location, "Loading search index Follower", "followerId: "+followerID.Hex())
+	}
+
+	// You're on the list
+	return nil
+}
+
 // LoadByToken loads a follower using either the FollowerID (if an ObjectID is passed) or the Actor's ProfileURL
 func (service *Follower) LoadByToken(session data.Session, parentID primitive.ObjectID, token string, follower *model.Follower) error {
 
