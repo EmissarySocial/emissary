@@ -125,19 +125,6 @@
 			]
 		}
 
-		edit-template: {
-			roles:["self"]
-			steps:[{
-				do:"as-modal"
-				steps:[
-					{do:"edit-template", title:"Choose Profile Template", inboxTemplate:true, outboxTemplate:true}
-					{do:"save"}
-					{do:"refresh-page"}
-				],
-				background:"view"
-			}]
-		}
-
 		links: {
 			roles: ["self"]
 			steps: [

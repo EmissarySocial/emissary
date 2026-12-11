@@ -3643,45 +3643,6 @@
 				}
 			}
 		},
-		"template:atlas-outbox/edit-template/0:as-modal.SubSteps/0:edit-template": {
-			"fields": [
-				"inboxTemplate (edit-template, schema.String)",
-				"outboxTemplate (edit-template, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"error": "tests.editTemplateCase: Template is not allowed",
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"empty": {
-					"error": "tests.editTemplateCase: Template is not allowed",
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"hostile": {
-					"error": "tests.editTemplateCase: Template is not allowed",
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"inboxTemplate": "string user-inbox",
-						"outboxTemplate": "string atlas-outbox"
-					},
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				}
-			}
-		},
 		"template:atlas-outbox/edit/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
@@ -6667,45 +6628,6 @@
 						"icon": "string",
 						"label": "string",
 						"layout": "string"
-					}
-				}
-			}
-		},
-		"template:user-outbox/edit-template/0:as-modal.SubSteps/0:edit-template": {
-			"fields": [
-				"inboxTemplate (edit-template, schema.String)",
-				"outboxTemplate (edit-template, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"error": "tests.editTemplateCase: Template is not allowed",
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"empty": {
-					"error": "tests.editTemplateCase: Template is not allowed",
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"hostile": {
-					"error": "tests.editTemplateCase: Template is not allowed",
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"inboxTemplate": "string user-inbox",
-						"outboxTemplate": "string atlas-outbox"
-					},
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
 					}
 				}
 			}
