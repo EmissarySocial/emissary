@@ -73,13 +73,14 @@ func (stubStreamService) ObjectType() string {
 }
 
 // stubAttachmentBuilder satisfies the Builder interface by embedding it (nil) and overriding the
-// five methods the attachment steps reach for
+// six methods the attachment steps reach for
 type stubAttachmentBuilder struct {
 	Builder
 	_request  *http.Request
 	_session  data.Session
 	_factory  Factory
 	_objectID primitive.ObjectID
+	_object   data.Object
 }
 
 // request returns the POST being handled. Implements the Builder interface.
@@ -100,6 +101,11 @@ func (builder stubAttachmentBuilder) factory() Factory {
 // objectID returns the ID of the Stream whose attachments are under test. Implements the Builder interface.
 func (builder stubAttachmentBuilder) objectID() primitive.ObjectID {
 	return builder._objectID
+}
+
+// object returns the record whose attachments are under test, or nil. Implements the Builder interface.
+func (builder stubAttachmentBuilder) object() data.Object {
+	return builder._object
 }
 
 // service returns a model service that names the Stream type. Implements the Builder interface.

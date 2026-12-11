@@ -179,8 +179,30 @@ func TestMarkEdited(t *testing.T) {
 	markEdited(stream, "first version", now)
 	require.Zero(t, stream.EditDate)
 
-	// Writing an unpublished draft is not an edit either
-	draft := model.NewStream()
-	markEdited(&draft, "anything", now)
-	require.Zero(t, draft.EditDate)
+	// Writing a Stream that was never published is not an edit either
+	unpublished := model.NewStream()
+	markEdited(&unpublished, "anything", now)
+	require.Zero(t, unpublished.EditDate)
+}
+
+// TestMarkAttachmentsEdited pins that a file change dates an edit only on a published Stream
+func TestMarkAttachmentsEdited(t *testing.T) {
+
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+
+	// A published Stream whose files change is edited
+	published := model.NewStream()
+	published.PublishDate = now.Add(-time.Hour).Unix()
+	published.IsOutbox.Set(true)
+	markAttachmentsEdited(&published, now)
+	require.Equal(t, now.Unix(), published.EditDate)
+
+	// A Stream that was never published is not
+	unpublished := model.NewStream()
+	markAttachmentsEdited(&unpublished, now)
+	require.Zero(t, unpublished.EditDate)
+
+	// Another kind of object is left alone
+	user := model.NewUser()
+	markAttachmentsEdited(&user, now)
 }

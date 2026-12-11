@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
@@ -114,6 +115,9 @@ func (step StepUploadAttachments) Post(builder Builder, buffer io.Writer) Pipeli
 	if err := attachmentService.MakeRoom(builder.session(), objectType, objectID, step.Category, step.Action, step.Maximum, len(files)); err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Making room for new Attachments"))
 	}
+
+	// New files on a published Stream are an edit, which federates as its "updated" date
+	markAttachmentsEdited(object, time.Now())
 
 	// New files rank after everything the category holds, in the order posted
 	nextRank := nextRankAfter(step.Action, existing)
