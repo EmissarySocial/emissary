@@ -826,6 +826,12 @@ func (service *Stream) save(session data.Session, stream *model.Stream, note str
 	// RULE: Calculate privileges for this stream
 	service.calcPrivilegeIDs(stream)
 
+	// RULE: A change to what the author wrote on a published Stream is an edit, dated after
+	// Normalize and calcOutbox so that it compares stored values with stored values
+	if err := calcEditDate(stream, time.Now()); err != nil {
+		return derp.Wrap(err, location, "Calculating edit date", stream.StreamID)
+	}
+
 	// Try to save the Stream to the database
 	if err := service.collection(session).Save(stream, note); err != nil {
 		return derp.Wrap(err, location, "Saving Stream", "StreamID: "+stream.StreamID.Hex())

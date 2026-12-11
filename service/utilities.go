@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"html/template"
 	"io/fs"
 	"iter"
@@ -486,4 +489,20 @@ func canTrace() bool {
 // for instance: marshalling a JSON object for logging.
 func canLog(level zerolog.Level) bool {
 	return zerolog.GlobalLevel() <= level
+}
+
+// fingerprint returns a SHA-256 hash of the values, encoded together as one JSON array, which is
+// equal for equal values in the same order
+func fingerprint(values ...any) (string, error) {
+
+	const location = "service.fingerprint"
+
+	encoded, err := json.Marshal(values)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Marshalling values")
+	}
+
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:]), nil
 }

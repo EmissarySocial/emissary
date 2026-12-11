@@ -57,7 +57,7 @@ type Stream struct {
 	Syndication      delta.Slice[string]     `json:"syndication,omitzero"      bson:"syndication,omitempty"`  // List of external services that this Stream has been syndicated to.
 	MovedTo          string                  `json:"movedTo"                   bson:"movedTo,omitempty"`      // If present, then this stream has been moved to a new location.
 	PublishDate      int64                   `json:"publishDate,omitzero"      bson:"publishDate"`            // Unix epoch SECONDS when this document first entered the outbox, or a date its author set (0 = never entered the outbox).  It hides nothing.
-	EditDate         int64                   `json:"editDate,omitzero"         bson:"editDate,omitempty"`     // Unix epoch SECONDS when the author last edited this document after publishing it (0 = never edited).
+	EditDate         int64                   `json:"editDate,omitzero"         bson:"editDate,omitempty"`     // Unix epoch SECONDS when the author last edited this document after publishing it (0 = never edited).  The Stream service sets it from ContentFingerprint.
 	IsFeatured       bool                    `json:"isFeatured,omitzero"       bson:"isFeatured"`             // TRUE if this Stream is featured by its parent container.
 	IsSubscribable   bool                    `json:"isSubscribable,omitzero"   bson:"isSubscribable"`         // TRUE if this Stream uses the Products service to determine access rights.
 	ReplyPolicy      string                  `json:"replyPolicy,omitzero"      bson:"replyPolicy,omitempty"`  // Who may reply: ReplyPolicyEveryone (or empty) or ReplyPolicyNobody.  Enforced when an inbound reply is recorded.
@@ -69,6 +69,9 @@ type Stream struct {
 	// Outbox fields are written by the Stream service alone.  No form can set them.
 	IsOutbox    delta.Bool   `json:"isOutbox,omitzero" bson:"isOutbox"`              // TRUE if this Stream is sent to its author's followers.  Copied from the "outbox" flag of its Template's State.
 	Fingerprint delta.String `json:"-"                 bson:"fingerprint,omitempty"` // Hash of the JSON-LD that followers last received.  Empty when followers hold nothing.
+
+	// ContentFingerprint is written by the Stream service alone, which dates an edit when it changes
+	ContentFingerprint string `json:"-" bson:"contentFingerprint,omitempty"` // Hash of what the author wrote, as of the last save in the outbox.  Empty until then.
 
 	// Deprecated: Permissions maps UserIDs/GroupIDs into Roles for this Stream.
 	// Permissions mapof.Object[sliceof.String] `json:"" bson:"permissions,omitempty"`
@@ -756,6 +759,7 @@ func (stream *Stream) Update(other Stream) {
 	stream.IsFeatured = other.IsFeatured
 	stream.IsOutbox = other.IsOutbox
 	stream.Fingerprint = other.Fingerprint
+	stream.ContentFingerprint = other.ContentFingerprint
 	stream.ReplyPolicy = other.ReplyPolicy
 	stream.Journal = other.Journal
 }

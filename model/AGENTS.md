@@ -30,7 +30,7 @@ Models contain data and vocabulary only; behavior lives in [service](../service/
 - **`ActorTypeSearchQuery` equals `FollowerTypeSearch`, and `ActorTypeSearchDomain` equals `FollowerTypeSearchDomain`.** Code that uses the wrong one works only by coincidence, so never change one value alone.
 - **An empty `MerchantAccount.StateID` means a finished account.** Records saved before states existed have none, so `NewMerchantAccount` leaves it empty, `IsPending()` tests `PENDING` alone, usable-account queries filter `NotEqual("stateId", PENDING)`, and `Save` stores empty as `READY`. An import keeps `PENDING` only when the export says so.
 - **A `Relay` literal reads as switched on.** `IsActive` means "not `OFF`", and only `NewRelay` sets `OFF`. A new catalog field goes into `SetCatalogDetails`, `HasCatalogDetails`, and `RelayFields()` together.
-- **Only the service writes `Stream.IsOutbox` and `Stream.Fingerprint`.** Neither is in `StreamSchema`, and `fingerprint` is `json:"-"`. `IsPublished` returns the flag and does not read a date.
+- **Only the service writes `Stream.IsOutbox`, `Stream.Fingerprint`, `Stream.ContentFingerprint`, and `Stream.EditDate`.** None is in `StreamSchema`, and both fingerprints are `json:"-"`. `IsPublished` returns the flag and does not read a date.
 - **`Stream.MarkSaved` resets every `delta` field, `Syndication` included.** Assign them through `Set`. `service.Stream.Save` passes `Syndication.Added()` and `Deleted()` to the outbox task before the reset.
 - **`publishDateTime` is a lossless view of `PublishDate`.** A posted time in the same minute keeps the stored seconds, a blank leaves the date alone, and years past 9999 are not read or written. `0` is the only special value.
 
