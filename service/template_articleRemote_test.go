@@ -63,17 +63,14 @@ func TestArticleRemoteTemplate_ContentFormats(t *testing.T) {
 	}
 }
 
-// TestArticleRemoteTemplate_TagsAreEnabled pins a pair that is useless by halves.  Template.Inherit
-// deliberately does not pass TagPaths down, so extending article-base brings none -- and Stream.Save
-// skips CalculateTags entirely when the list is empty, which turns the Hashtags field into a value
-// that is stored and never read.  Declaring the paths without offering the field is the same dead
-// configuration from the other side, so both are checked here.
+// TestArticleRemoteTemplate_TagsAreEnabled verifies that article-remote extracts hashtags from a field
+// its form offers, and does not link them, because the core theme has no page to link them to.
 func TestArticleRemoteTemplate_TagsAreEnabled(t *testing.T) {
 
 	template := articleRemoteTemplate(t)
 
 	require.Equal(t, []string{"data.tags"}, template.TagPaths, "tags are extracted from the same path as every other article")
-	require.NotEmpty(t, template.TagURL, "linkification is silently skipped without a tag URL")
+	require.Empty(t, template.TagURL, "core templates name no hashtag page (BUG-004382)")
 
 	_, exists := template.Schema.GetElement("data.tags")
 	require.True(t, exists, "data.tags did not arrive from article-base")

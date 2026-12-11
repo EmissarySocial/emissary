@@ -9,7 +9,6 @@
 	extends:["base-social", "base-intent", "base-outbox"]
 	containedBy: []
 	tagPaths:["statusMessage"]
-	tagUrl:"/search?q="
 	outboxMap: {
 		Note: outbox-message
 	}
@@ -199,13 +198,6 @@
 			]
 		}
 
-		feed: {
-			roles:["anonymous"]
-			steps:[
-				{do:"view-feed"}
-			]
-		}
-		
 		delete: {
 			roles:["self"]
 			steps: [

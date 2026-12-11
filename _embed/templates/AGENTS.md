@@ -65,6 +65,13 @@ Extend each test's reach rather than working around it.
 - **`settings-general` switches on `?tab=`, so a tab bar highlights by `?tab=`, not `.IsAction`.** The tab bar's names and the switch's cases must agree; an outbox that overrides the action repeats the stock cases.
 - **An outbox's schema adds only its `data` String rules to profile validation.** Other fields keep `UserSchema`'s rules, and an invalid value is dropped and logged, not refused.
 
+## Hashtags
+
+- **A `tagUrl` names a page that the template's own theme creates, or stays blank.** Blank extracts hashtags without linking them; a page no theme creates sends every hashtag to a 404 (BUG-004382). Core templates are blank, because the default theme has no search page.
+- **A child cannot blank an inherited `tagUrl`.** `Template.Inherit` fills a blank value from the parent, so an outbox that extends `user-outbox` sets its own.
+- **A post's links come from the post's Template, and a profile's from its outbox Template through `User.TagURL`.** A post Template that every theme uses, such as `outbox-message`, can name no page.
+- **A changed `tagUrl` does not reach stored post HTML.** `Linkify` skips a `#tag` already inside a link, so a stored link changes only when its HTML is rebuilt from the source, as `edit-content` does. Index all users refreshes each profile's copy.
+
 ## Outbox states
 
 - **A state's `outbox: true` decides what followers receive; steps do not.** `save-and-publish`, `unpublish`, and `delete` ignore an `outbox` attribute, and any save in a flagged state can send an Update.
