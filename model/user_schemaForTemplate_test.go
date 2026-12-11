@@ -94,8 +94,6 @@ func newNormalizableUser() User {
 	user.DisplayName = "Sarah Connor"
 	user.EmailAddress = "sarah@connor.example"
 	user.Username = "sarah"
-	user.InboxTemplate = "user-inbox"
-	user.OutboxTemplate = "user-outbox"
 	return user
 }
 
