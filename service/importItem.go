@@ -248,6 +248,16 @@ func (service *ImportItem) DeleteByImportID(session data.Session, userID primiti
 	return nil
 }
 
+// DeleteByUserID HARD DELETEs every ImportItem that belongs to the provided User
+func (service *ImportItem) DeleteByUserID(session data.Session, userID primitive.ObjectID) error {
+
+	if err := service.collection(session).HardDelete(exp.Equal("userId", userID)); err != nil {
+		return derp.Wrap(err, "service.ImportItem.DeleteByUserID", "Deleting ImportItems", userID)
+	}
+
+	return nil
+}
+
 // mapRemoteID replaces the ID of an imported record with its local ID
 func (service *ImportItem) mapRemoteID(session data.Session, userID primitive.ObjectID, value *primitive.ObjectID) error {
 

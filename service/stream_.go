@@ -1427,6 +1427,17 @@ func (service *Stream) SetAttributedTo(user *model.User) {
 	}
 }
 
+// ClearAttributedTo removes a deleted User's ID from every Stream that survives them, keeping the byline
+func (service *Stream) ClearAttributedTo(session data.Session, userID primitive.ObjectID) error {
+
+	// The queries fallback, because one statement must change every Stream the User wrote
+	if err := queries.ClearAttributedTo(session.Context(), service.collection(session), userID); err != nil {
+		return derp.Wrap(err, "service.Stream.ClearAttributedTo", "Clearing attributedTo", userID)
+	}
+
+	return nil
+}
+
 // DeleteByParent deletes all streams that are children of the provided parentID
 func (service *Stream) DeleteByParent(session data.Session, parentID primitive.ObjectID, note string) error {
 

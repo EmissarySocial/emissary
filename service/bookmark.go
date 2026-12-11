@@ -97,6 +97,16 @@ func (service *Bookmark) Schema() schema.Schema {
  * Custom Queries + Behaviors
  ******************************************/
 
+// DeleteByUserID hard-deletes every bookmark that the provided User has placed
+func (service *Bookmark) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	if err := service.collection(session).HardDelete(exp.Equal("userId", userID)); err != nil {
+		return derp.Wrap(err, "service.Bookmark.DeleteByUserID", "Deleting Bookmarks", userID, note)
+	}
+
+	return nil
+}
+
 // QueryByUser returns the User's bookmarks, newest first.
 func (service *Bookmark) QueryByUser(session data.Session, userID primitive.ObjectID, criteria exp.Expression, options ...option.Option) ([]model.Bookmark, error) {
 

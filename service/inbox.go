@@ -345,6 +345,16 @@ func (service *Inbox) RangeByUser(session data.Session, userID primitive.ObjectI
 	return service.Range(session, criteria, options...)
 }
 
+// DeleteByUserID hard-deletes every InboxActivity that the provided User received
+func (service *Inbox) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	if err := service.collection(session).HardDelete(exp.Equal("userId", userID)); err != nil {
+		return derp.Wrap(err, "service.Inbox.DeleteByUserID", "Deleting Inbox activities", userID, note)
+	}
+
+	return nil
+}
+
 // IsDuplicateActivity returns TRUE if the provided activityID has already been processed for this user (e.g. due to retries or multiple deliveries)
 func (service *Inbox) IsDuplicateActivity(session data.Session, userID primitive.ObjectID, activityID string) bool {
 

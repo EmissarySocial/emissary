@@ -526,6 +526,16 @@ func (service *OAuthUserToken) DeleteByClient(session data.Session, clientID pri
 	return service.DeleteMany(session, criteria, note)
 }
 
+// DeleteByUserID marks every OAuth grant that the provided User authorized as deleted
+func (service *OAuthUserToken) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	if err := service.DeleteMany(session, exp.Equal("userId", userID), note); err != nil {
+		return derp.Wrap(err, "service.OAuthUserToken.DeleteByUserID", "Deleting OAuthUserTokens", userID)
+	}
+
+	return nil
+}
+
 // JWT encodes an access token that carries the provided grant's ID, valid for lifetime (no expiry
 // when zero)
 func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.ObjectID, scopes string, lifetime time.Duration) (string, error) {

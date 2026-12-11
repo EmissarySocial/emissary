@@ -167,6 +167,39 @@ func (service *Identity) loadOwnedIdentity(session data.Session, userID primitiv
 	return identity, nil
 }
 
+// ReleaseFromUser returns a deleted User's Identity to the guests, keeping its identifiers and Privileges
+func (service *Identity) ReleaseFromUser(session data.Session, userID primitive.ObjectID, note string) error {
+
+	const location = "service.Identity.ReleaseFromUser"
+
+	// RULE: The zero UserID names every guest, not a User
+	if userID.IsZero() {
+		return derp.Internal(location, "UserID must not be zero")
+	}
+
+	identity, err := service.loadOwnedIdentity(session, userID)
+
+	if err != nil {
+
+		// A User who never signed in may own no Identity at all
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Loading Identity", userID)
+	}
+
+	// SaveOrDelete writes without Save's actor lookup, and drops an Identity left with no identifier
+	identity.UserID = primitive.NilObjectID
+
+	if err := service.SaveOrDelete(session, &identity, note); err != nil {
+		return derp.Wrap(err, location, "Releasing Identity", identity.IdentityID)
+	}
+
+	// Free as a bird
+	return nil
+}
+
 // allowOwnedEmail returns TRUE when the User's address may fill their Identity's email slot: proved, and
 // not already held by another User's Identity (two Users may share an address)
 func (service *Identity) allowOwnedEmail(session data.Session, user *model.User) (bool, error) {
