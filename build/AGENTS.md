@@ -50,7 +50,7 @@ Builders wrap model objects for templates; steps here are the execute side of th
 - **A page that acts on an account loads it with `ActivityStreamActor`.** A block or mute hides the actor from `ActivityStream`. Do not use it to show the account's posts.
 - **A builder method that returns cached documents binds each one to the viewer's client,** as `Inbox.QueryByContext` does with `ActivityStream.UserClient`. Otherwise names and avatars render empty.
 - **`QueryBuilder` and `benpate/table` methods return a copy.** Chain them or assign the result; an unchained call has no effect.
-- **A `QueryBuilder` filter names the bson field, in its stored case.** A wrong name matches no documents and raises no error. `CaseInsensitive` is a collation on values, not field names.
+- **A `QueryBuilder` filter names the bson field, in its stored case.** A wrong name matches no documents and raises no error. exp-builder uses the URL parameter's name as the field unless `WithAlias` renames it, so `?groupId=` on Users needs `WithAlias("groupIds")` (BUG-004106). `CaseInsensitive` is a collation on values, not field names.
 
 ## Individual steps
 

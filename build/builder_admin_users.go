@@ -204,7 +204,7 @@ func (w User) Users() *QueryBuilder[model.UserSummary] {
 	query := builder.NewBuilder().
 		String("search", builder.WithAlias("displayName"), builder.WithDefaultOpContains()).
 		String("displayName").
-		ObjectID("groupId")
+		ObjectID("groupId", builder.WithAlias("groupIds"))
 
 	criteria := exp.And(
 		query.Evaluate(w._request.URL.Query()),
