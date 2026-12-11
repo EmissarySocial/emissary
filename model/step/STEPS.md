@@ -4,7 +4,7 @@
 
 ## add
 
-Displays a modal form for a **new** model object on `GET`, then creates and saves it on `POST`. The `defaults` pipeline runs against the new object before the form is shown, which is how you preset values the user does not edit. Works with any model.
+Displays a form for a **new** model object on `GET`, then creates and saves it on `POST`. The form is a plain `<form>`; wrap the step in [`as-modal`](#as-modal) to show it in a modal. The `defaults` pipeline runs against the new object before the form is shown, which is how you preset values the user does not edit. Works with any model.
 
 **Attributes**
 
@@ -50,7 +50,7 @@ Attaches an HX-Trigger event with the fixed value `"true"` to the response. Unli
 | Attribute | Description |
 | --- | --- |
 | event | **Required.** Name of the client event to fire |
-| method | `get` fires on GET only, `post` on POST only. Defaults to `post` |
+| method | `get` fires on GET only, `post` on POST only, `both` on either. Defaults to `post` |
 
 <br>
 
@@ -68,7 +68,7 @@ Attaches an HX-Trigger event with the fixed value `"true"` to the response. Unli
 
 ## add-stream
 
-Creates a new Stream. `style` decides how the user picks a Template: `chooser` shows a picker, `modal` opens a create dialog, `inline` embeds the widget in the page. Setting `template` skips the choice entirely, which is what makes this step usable inside a larger pipeline.
+Creates a new Stream. `style` decides how the user picks a Template: `chooser` shows a picker, `modal` opens a create dialog, `inline` embeds the widget in the page. Setting `template` fixes the Template that `POST` creates; the `inline` widget offers only that Template, but the `chooser` still draws every eligible Template and `POST` replaces the visitor's pick with `template`.
 
 **Attributes**
 
@@ -78,7 +78,7 @@ Creates a new Stream. `style` decides how the user picks a Template: `chooser` s
 | title | Heading on the create modal. Defaults to `+ Add a Page` |
 | location | `top`, `child`, or `outbox`. Anything else falls back to `top`. The struct comment in [addStream.go](addStream.go) claims `child`, but `val.Enum` returns the first enum value |
 | state | Initial state of the new Stream. Defaults to `default`, and must be defined in the Template's `states` |
-| template | Exact Template to use. Skips the picker entirely |
+| template | Template to create. Limits the `inline` widget to this Template; the `chooser` still lists every eligible Template |
 | roles | Acceptable template roles when `template` is empty. An empty list allows every Template valid for this container |
 | with&#8209;data | Map of values (each a template) preset on the new Stream |
 | redirect&#8209;to | Template URL to send the user to after creation. When empty, the pipeline continues normally |
@@ -148,7 +148,7 @@ Wraps the sub-pipeline's output in a modal window. On a partial (HTMX) request �
 | Attribute | Description |
 | --- | --- |
 | steps | **Required.** Sub-pipeline rendered inside the modal |
-| options | Modal options passed to the modal wrapper (size, dismissal behavior, …), each evaluated as a template |
+| options | Modal options, each evaluated as a template. The wrapper reads only `class:`, which sets the class on `#modal-window` |
 | background | Name of the action to render behind the modal on a full-page request |
 | background-url | Local URL of a page to render behind the modal on a full-page request, evaluated as a template. Tried before `background` |
 | replace-url | Local URL to show in the address bar while the modal is open, evaluated as a template |
@@ -295,14 +295,14 @@ Removes a cached Stream archive on `POST`. Requires the `Stream` model.
 
 ## delete-attachments
 
-Removes attachments from the current object. The `attachmentId` query parameter, when present, narrows the selection to that one attachment, and a value that is not an AttachmentID halts with a 400 rather than widening the delete. With none of the three selecting attributes set, the step does nothing.
+Removes attachments from the current object. The `attachmentId` query parameter, when present, narrows the selection to that one attachment, and a value that is not an AttachmentID halts with a 400 rather than widening the delete. With none of the three selecting attributes set, the step deletes only the attachment that `attachmentId` names, and without one it deletes no files.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | all | Delete every attachment on this object |
-| field | Delete only the attachment named by this property, which holds its AttachmentID or its URL (as `set-thumbnail` writes into `iconUrl`), and clear the property |
+| field | Delete only the attachment whose AttachmentID is in this property, and clear the property. A value that is not an AttachmentID, such as an attachment URL, deletes no files and leaves the property unchanged |
 | category | Delete every attachment in this category |
 | minimum | Fewest attachments the category may be left holding. A delete that would leave fewer halts with a 400 and deletes nothing. Ignored with `field`. Defaults to `0` |
 
@@ -341,14 +341,14 @@ Writes the object — or the evaluated `value` — to the server console with `s
 
 ## edit
 
-Modal form for an **existing** object: renders on `GET`, saves on `POST`. Unlike [`add`](#add), an omitted `form` is allowed — the object's schema then drives the whole editor.
+Form for an **existing** object: renders a plain `<form>` on `GET`, and on `POST` copies the submitted values onto the object without saving it, so a later [`save`](#save) step writes the change. Wrap the step in [`as-modal`](#as-modal) to show it in a modal. Unlike [`add`](#add), an omitted `form` is allowed — the object's schema then drives the whole editor.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | form | Form definition, validated against the Template schema at load time |
-| options | Modal options, each evaluated as a template |
+| options | Form options such as `endpoint:`, `cancel-button:`, or `delete:`, each evaluated as a template. `delete:` options are dropped on a new object |
 
 <br>
 
@@ -440,7 +440,7 @@ Admin modal that configures a connection to an external provider, identified by 
 
 ## edit-content
 
-The long-form content editor. `max-length` is expressed in **kilobytes** for ergonomics and converted to runes internally; it defaults to 64 KB and is clamped to the 1 MB storage ceiling, so an over-large value is capped and logged rather than rejected.
+The long-form content editor. `max-length` counts **characters** (runes), like a schema `maxLength`; it defaults to 65,536 and is clamped to the 1,048,576-character storage ceiling, so an over-large value is capped and logged rather than rejected.
 
 **Attributes**
 
@@ -449,7 +449,7 @@ The long-form content editor. `max-length` is expressed in **kilobytes** for erg
 | format | **Required.** `EDITORJS`, `HTML`, `MARKDOWN`, or `TEXT`. Enforced at load time by schema validation, which makes the `editorjs` fallback in [editContent.go](editContent.go) unreachable |
 | file | Template file used to render the editor. Defaults to the action ID |
 | field | Schema path to edit. Defaults to `content` |
-| max&#8209;length | Maximum content size in KB. Defaults to `64`, clamped to `1024` |
+| max&#8209;length | Maximum content length in characters. Defaults to `65536`, clamped to `1048576` |
 | require&#8209;content | Halt with an error when the submission is empty. Defaults to `false` |
 
 <br>
@@ -460,7 +460,7 @@ The long-form content editor. `max-length` is expressed in **kilobytes** for erg
 {
 	do: "edit-content"
 	format: "EDITORJS"
-	max-length: 128
+	max-length: 131072
 	require-content: true
 }
 ```
@@ -526,7 +526,7 @@ Renders an editable table for an array inside the object's schema. Form fields a
 
 ## edit-widget
 
-Opens the settings form for the Widget named by the request, using that Widget definition's own schema and form. Renders the form on `GET`, saves the Widget's configuration data on `POST`.
+Opens the settings form for the Widget named by the request, using that Widget definition's own schema and form. Renders the form on `GET`. On `POST` it writes the submitted values into the Widget on the in-memory Stream and fires `closeModal`; a later [`save`](#save) step stores the change.
 
 **Attributes**
 
@@ -681,7 +681,7 @@ Looks up another action on the current Template and runs its pipeline inline, in
 
 ## inline-error
 
-Writes an error message into a form without navigating away. Typically used inside a [`save`](#save) step's `on-error` pipeline.
+Writes an error message into a form without navigating away. Typically used inside a [`save`](#save) step's `on-error` pipeline. On `POST` it retargets the response to `#htmx-response-message` and halts the pipeline; `GET` does no work.
 
 **Attributes**
 
@@ -704,7 +704,7 @@ Writes an error message into a form without navigating away. Typically used insi
 
 ## inline-save-button
 
-Re-renders a form's save button, which is how a form signals its own state — saving, saved, disabled — without a page reload.
+Re-renders a form's save button, which is how a form signals its own state — saving, saved, disabled — without a page reload. On `POST` it replaces the element named by `id` and halts the pipeline; `GET` does no work.
 
 **Attributes**
 
@@ -713,6 +713,7 @@ Re-renders a form's save button, which is how a form signals its own state — s
 | id | Template element ID. Defaults to `inline-save-button` |
 | class | CSS class on the button. Defaults to `primary` |
 | label | Template button label. Defaults to `Save Changes` |
+| form | ID of the form the button submits, written as its `form` attribute. Needed when the button sits outside its form, such as in a menu bar |
 
 <br>
 
@@ -730,7 +731,7 @@ Re-renders a form's save button, which is how a form signals its own state — s
 
 ## inline-success
 
-Writes a success message into a form without navigating away.
+Writes a success message into a form without navigating away. On `POST` it retargets the response to `#htmx-response-message` and halts the pipeline; `GET` does no work.
 
 **Attributes**
 
@@ -803,9 +804,9 @@ Marks every unread item in the folder named by the `folderId` query parameter as
 
 ## mark-notifications-read
 
-Marks the current User's notifications as read, on a POST. A GET does nothing. It reads two query parameters:
+Marks the current User's notifications as read, on a POST. A GET does no work. An anonymous request halts with a 401. It reads two query parameters:
 
-- `notificationId` marks that one notification, and nothing else. A notification that is already read, purged, or owned by someone else is left alone.
+- `notificationId` marks that one notification and no other. A notification that is already read, purged, or owned by someone else is left alone, and a value that is not a valid ID halts with a 400.
 - `type` marks every notification in that tab (`MENTION`, `QUOTE`, `ANNOUNCE`, `LIKE`, `FOLLOW`), when no `notificationId` is given. `ALL`, or no `type`, marks every notification.
 
 **Attributes**
@@ -832,7 +833,7 @@ Reformats a Stream's content: converts between formats, optionally strips HTML, 
 | --- | --- |
 | format | `MARKDOWN`, `EDITORJS`, or `HTML`. Any other value is a load-time error; an empty value leaves the format alone |
 | hard&#8209;wraps | A template, executed against the builder. When it gives `true`, every line break in the content becomes a `<br>`; anything else, and the default `false`, keeps standard Markdown, where a line ends with `\` or two spaces to break. Requires `format: "MARKDOWN"`; beside any other format it is a load-time error. Write `true`, or read the choice from the Stream: `"{{.Data \`hardWraps\`}}"` |
-| remove&#8209;html | Strip HTML from the source content |
+| remove&#8209;html | Remove `<a>` tags, keeping their text, from the rendered `content.html`. Other tags and the source `content.raw` are unchanged |
 | add&#8209;links | Convert bare URLs into links |
 | add&#8209;tags | **Deprecated and ignored.** Logs a warning when the Template loads |
 | tag&#8209;path | **Deprecated and ignored.** Logs a warning when the Template loads |
@@ -867,7 +868,7 @@ Reformats a Stream's content: converts between formats, optionally strips HTML, 
 
 Copies a StreamDraft's content over its live Stream and moves the Stream into `state`. Requires the `Stream` model.
 
-Eleven properties are copied: `url`, `token`, `label`, `summary`, `content`, `iconUrl`, `icon`, `widgets`, `data`, `attributedTo`, and `inReplyTo`. Everything else on the Stream — sharing, tree position, publish dates, response counts, journal — is left alone, because a draft's copy of those goes stale the moment anything changes them outside the draft.
+Eleven properties are copied: `url`, `token`, `label`, `summary`, `content`, `iconUrl`, `icon`, `widgets`, `data`, `attributedTo`, and `inReplyTo`. The step also resets the journal's `deleteDate` to 0, and deletes the draft once the Stream is saved. Everything else on the Stream — sharing, tree position, publish dates, response counts, the rest of the journal — is left alone, because a draft's copy of those goes stale the moment anything changes them outside the draft.
 
 `omit` names properties to leave alone as well. It exists for a Stream whose value is written by something other than the author: a draft is a snapshot taken when it was created, so promoting one reverts every change made since. The case this was built for is [article-remote](../../_embed/templates/stream-article-remote/), whose body belongs to a `StreamSource` — and where the revert is permanent, because the source's `ContentHash` still matches what it last wrote, so the next synchronization stops before fetching and **Sync Now** does nothing.
 
@@ -1086,7 +1087,7 @@ A form that asks for the password itself puts `require-password` after its `edit
 
 ## save
 
-Saves the current object to the database. The optional `on-error` pipeline runs when the save fails, which is how a form reports a validation failure inline instead of blowing up the request.
+Saves the current object to the database. On a Stream, it first runs each Widget's `saveSteps` pipeline, so the Widgets can derive their stored values. The optional `on-error` pipeline runs when the save fails, which is how a form reports a validation failure inline instead of blowing up the request.
 
 **Attributes**
 
@@ -1117,7 +1118,7 @@ Saves the current object to the database. The optional `on-error` pipeline runs 
 
 ## save-and-publish
 
-Makes the signed-in User the author, stamps the publish date, moves the Stream into `state`, and saves it. Followers and syndication targets are sent the Stream when that state carries the `outbox` flag, by a task that runs after the save commits.
+Makes the signed-in User the author, moves the Stream into `state`, and saves it on `POST`. When the move enters a state with the `outbox` flag, the save sets the publish date if the Stream has none, and a task that runs after the save commits sends the Stream to followers and syndication targets. Requires a signed-in User (401 otherwise) and a Stream builder; the Template is not checked at load, so on any other builder the `POST` fails with a 500.
 
 **Attributes**
 
@@ -1141,7 +1142,7 @@ Makes the signed-in User the author, stamps the publish date, moves the Stream i
 
 ## schedule-delete
 
-Sets a future delete date on a Stream. All four values are templates, so the delay can be computed from the object. Requires the `Stream` model.
+Schedules the Stream's deletion on `POST`: it removes any delete already queued for this Stream, then queues a `DeleteStream` task, after commit, delayed by the sum of the four values. The Stream itself is unchanged, and `GET` does no work. All four values are templates, so the delay can be computed from the object. Requires the `Stream` model.
 
 **Attributes**
 
@@ -1152,7 +1153,7 @@ Sets a future delete date on a Stream. All four values are templates, so the del
 | minutes | Template number of minutes to wait |
 | seconds | Template number of seconds to wait |
 
-At least one of the four is needed for the step to schedule anything.
+A total of zero queues no task, so it cancels a delete that is already scheduled.
 
 <br>
 
@@ -1169,7 +1170,7 @@ At least one of the four is needed for the step to schedule anything.
 
 ## search-index
 
-Synchronizes the object's search record on `POST`. When `if` evaluates false the record is marked deleted rather than updated, which is how unpublished or private content drops out of search.
+Queues a task, after commit, that synchronizes the object's search record on `POST`. When `if` evaluates false it queues a removal instead, which hard-deletes every search record for the object; this is how unpublished or private content drops out of search. `GET` does no work.
 
 **Attributes**
 
@@ -1194,7 +1195,7 @@ Synchronizes the object's search record on `POST`. When `if` evaluates false the
 
 Sends one of the domain's named emails. The email definition names its own recipient, subject, headers, and the model object its data describes; this step only names the email and supplies the values it interpolates.
 
-`welcome` and `password-reset` are special: each mints a password-reset credential before it sends, so they route through the User service and take no `values`.
+A failed send halts the pipeline. `welcome` and `password-reset` are special: each mints a password-reset credential before it sends, so they route through the User service and ignore `values`. They require a User builder, and halt with a 500 on any other; a failed send is logged and the pipeline continues.
 
 **Attributes**
 
@@ -1205,7 +1206,7 @@ Sends one of the domain's named emails. The email definition names its own recip
 
 <br>
 
-Every key that the email's `to` and `headers` templates interpolate must appear in `values` — those templates reject a missing key outright, and the check runs when Templates are loaded, not when the email is sent.
+Every key that the email's `to`, `subject`, and `headers` templates interpolate must appear in `values`, except `Domain_Owner`, `Domain_URL`, `Domain_Name`, and `Domain_Icon`, which the send supplies — those templates reject a missing key outright, and the check runs when Templates are loaded, not when the email is sent.
 
 **Example**
 
@@ -1342,7 +1343,7 @@ Sets a raw HTTP response header.
 
 ## set-password
 
-Reads `new_password` — and optionally `confirm_password` — from the form POST and updates the User's password. An empty `new_password` is a silent no-op; a mismatched confirmation halts with an inline validation error.
+Reads `new_password` — and optionally `confirm_password` — from the form POST and updates the User's password. An empty `new_password` is a silent no-op; a mismatched confirmation halts with an inline validation error. The new password must pass the server's password policy. When the User already has a password, the form must also post it as `current_password`, or the step halts with an inline error.
 
 The step sets the password on the User the page holds and saves that User, so a `save` before or after it keeps the new password. It works only on a page that holds a User, such as a profile or the settings pages, and refuses a User other than the one signed in, a domain owner included. Place it before `save` when the same form changes other fields, so a refused password halts the action before anything is written.
 
@@ -1362,23 +1363,20 @@ The step sets the password on the User the page holds and saves that User, so a 
 
 ## set-privileges
 
-Product and circle privilege editor for a Stream, driven by the author's merchant accounts. Displays an empty-state prompt when the author has no merchant account configured. Requires the `Stream` model.
+Product and circle privilege editor for a Stream, driven by the author's merchant accounts. Displays an empty-state prompt when the author has no merchant account configured, or has merchant accounts but no Circles and no Products. Requires the `Stream` model.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
-| title | Dialog heading. Defaults to `Product Settings` |
+| title | Parsed, with a default of `Product Settings`, but not drawn; the editor shows no heading |
 
 <br>
 
 **Example**
 
 ```hjson
-{
-	do: "set-privileges"
-	title: "Paid Access"
-}
+{do: "set-privileges"}
 ```
 
 ---
@@ -1453,7 +1451,7 @@ Forces the Stream's sharing settings for a role to a fixed magic Group on `POST`
 
 ## set-simple-sharing
 
-The plain public/private sharing dialog. Requires the `Stream` model.
+The plain sharing dialog, which grants `role` to one audience: Everyone, Signed-In Users Only, Domain Owners, or a chosen set of Groups. An empty choice saves as Domain Owners. Requires the `Stream` model.
 
 **Attributes**
 
@@ -1524,27 +1522,9 @@ Scans the object's attachments in rank order and writes the first image into `pa
 
 ---
 
-## startup-complete
-
-Ends the startup wizard, moving the Domain out of its `STARTUP` state and into production, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin` — ending setup opens the whole Domain to the public, so `Domain` alone would still admit a public-facing Template. A Domain that is already live is left alone, so a double submit does not fail the surrounding action.
-
-**Attributes**
-
-*No attributes.*
-
-<br>
-
-**Example**
-
-```hjson
-{do: "startup-complete"}
-```
-
----
-
 ## share-reply-policy
 
-Copies the current Stream's `replyPolicy` onto every Stream in its User's outbox that uses `template`, on `POST`. It is how a collection that does not hold its items passes its policy on, such as a Notes collection passing it to the User's notes. A collection's own children get its policy through the Template's `shareWithChildren` instead. Requires the `Stream` model. It does nothing for a Stream that is not in an outbox, and it halts when the signed-in User does not own that outbox. Only the Streams whose policy differs are saved, and nothing is republished.
+Copies the current Stream's `replyPolicy` onto every Stream in its User's outbox that uses `template`, on `POST`. It is how a collection that does not hold its items passes its policy on, such as a Notes collection passing it to the User's notes. A collection's own children get its policy through the Template's `shareWithChildren` instead. Requires the `Stream` model. It does no work for a Stream that is not in an outbox, and it halts when the signed-in User does not own that outbox. Only the Streams whose policy differs are saved. Each save queues the outbox task, which sends followers an `Update` for a published Stream whose `interactionPolicy` the change alters.
 
 **Attributes**
 
@@ -1619,7 +1599,7 @@ The step sorts only records that belong to the page it runs on. On a Stream it s
 
 ## sort-widgets
 
-Re-ranks a Stream's widgets and re-assigns them to the Template's widget locations from a form POST. Stream builders only.
+Re-ranks a Stream's widgets and re-assigns them to the Template's widget locations from a form POST. Stream builders only. Each posted location is a comma-separated list: a widget ID moves that widget there, and a widget type name creates a new widget of that type. A posted location drops every widget it does not list, while a location the form does not post is unchanged. Unless a widget was created, the response sends `HX-Reswap: none` so the browser keeps its current layout.
 
 **Attributes**
 
@@ -1631,6 +1611,24 @@ Re-ranks a Stream's widgets and re-assigns them to the Template's widget locatio
 
 ```hjson
 {do: "sort-widgets"}
+```
+
+---
+
+## startup-complete
+
+Ends the startup wizard, moving the Domain out of its `STARTUP` state and into production, on `POST`. Requires the `Domain` model **and** a Template whose `templateRole` is `admin` — ending setup opens the whole Domain to the public, so `Domain` alone would still admit a public-facing Template. A Domain that is already live is left alone, so a double submit does not fail the surrounding action.
+
+**Attributes**
+
+*No attributes.*
+
+<br>
+
+**Example**
+
+```hjson
+{do: "startup-complete"}
 ```
 
 ---
@@ -1762,7 +1760,7 @@ Fires one named HX-Trigger event with a template-evaluated value, on `POST`. Use
 
 ## unpublish
 
-Moves a Stream into `state`, ends its publication, and saves it. The inverse of [`save-and-publish`](#save-and-publish). Followers and syndication targets are told the Stream is gone when that state has no `outbox` flag, by a task that runs after the save commits. Requires the `Stream` model.
+Moves a Stream into `state`, ends its publication, and saves it. The inverse of [`save-and-publish`](#save-and-publish). Followers and syndication targets are told the Stream is gone when that state has no `outbox` flag, by a task that runs after the save commits. Whatever the new state, the step also queues the Stream's removal from the search index. Requires the `Stream` model and a signed-in User; an anonymous `POST` halts with a 401.
 
 **Attributes**
 
@@ -1801,8 +1799,8 @@ Every posted file is checked against `accept-type` before any is stored, so a re
 | accept&#8209;type | MIME type filter, e.g. `image/*` |
 | category | Category applied to each Attachment |
 | maximum | Maximum number of uploads. Defaults to `1`, and can never be lower |
-| minimum | Fewest attachments the category may hold once the upload is done. A post that would leave fewer, including one with no file at all, halts with an inline error. Defaults to `0`, and cannot exceed `maximum` |
-| json&#8209;result | Return a JSON structure instead of HTML. Forces `maximum: 1` |
+| minimum | Fewest attachments the category may hold once the upload is done. A post that would leave fewer, including one with no file at all, halts with a 422, which an htmx request shows as an inline error. Defaults to `0`, and cannot exceed `maximum` |
+| json&#8209;result | Return an EditorJS-style JSON structure for the first stored file instead of HTML, and store no other file. The limits and room-making still use `maximum`, so set `maximum: 1` with it |
 | label | Literal value for `attachment.label` |
 | label&#8209;fieldname | Form field that supplies the label |
 | description | Literal value for `attachment.description` |
@@ -1834,14 +1832,14 @@ Every posted file is checked against `accept-type` before any is stored, so a re
 
 ## view-attachment
 
-Serves the attachment named by the `attachmentId` query parameter, transcoded to match the rules configured here. Stream builders only. Honors `If-None-Match` and answers `304 Not Modified`.
+Serves the attachment named by the `attachmentId` query parameter, or without one the first attachment in `category`, transcoded to match the rules configured here. The `format`, `width`, `height`, and `bitrate` query parameters pick among the allowed values, and a missing or unlisted value uses the first one listed. Stream builders only. Honors `If-None-Match` and answers `304 Not Modified`. `POST` halts with a 400.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | format | **Required.** Allowed output types. At least one, enforced at load time |
-| category | Attachment must belong to one of these categories to be reachable |
+| category | Attachment must belong to one of these categories to be reachable. Not checked at load, but with no category every request answers 404 |
 | width | Allowed widths, for images and video |
 | height | Allowed heights, for images and video |
 | bitrate | Allowed bitrates, for audio and video |
@@ -1894,7 +1892,7 @@ Renders the Stream's children — or a search query — as RSS, Atom, or JSONFee
 
 | Attribute | Description |
 | --- | --- |
-| search&#8209;types | When present, the feed is built from search results of these types instead of child Streams |
+| search&#8209;types | When present, the feed is built from search results of these types instead of child Streams. A search feed is RSS or Atom only; `format=json` returns RSS |
 
 <br>
 
@@ -1917,7 +1915,7 @@ Renders one of the Template's HTML files. The workhorse of nearly every `view` a
 | file | Name of the `.html` file in the Template directory. Defaults to the name of the action that declares the step, even when another action reaches it through `include` |
 | method | `get`, `post`, or `both`. Defaults to `get` |
 | cache&#8209;control | Overrides the default `Cache-Control` policy, which lives in [/build](../../build/) beside the headers it guards |
-| as&#8209;full&#8209;page | Render the full page chrome, not just the fragment |
+| as&#8209;full&#8209;page | Send the rendered file as the whole response, without wrapping it in the theme's page chrome |
 
 <br>
 
@@ -1935,14 +1933,17 @@ Renders one of the Template's HTML files. The workhorse of nearly every `view` a
 
 ## view-json
 
-Evaluates a template expression and writes it as JSON. The value is wrapped in `{{ … | json}}` internally, so write the bare expression without the braces.
+Writes a JSON document on `GET`, as the whole response, from either a template expression (`value`) or a `translate` pipeline (`rules`) applied to the current object through its schema. A step names one of the two, and naming both or neither fails at load time. The `value` is wrapped in `{{ … | json}}` internally, so write the bare expression without the braces. `POST` writes no output.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
-| value | **Required.** Template expression, without the surrounding `{{ }}`. Enforced at load time |
-| jsonp | Callback name that wraps the result as JSONP |
+| value | Template expression, without the surrounding `{{ }}`. Use this or `rules` |
+| rules | `translate` pipeline that builds the document from the object. Parsed at load time. Use this or `value` |
+| schema | Object schema that `rules` write through. Every array in it needs a `maxLength`, checked at load time. Properties it does not declare are allowed unless it sets its own wildcard. Used only with `rules` |
+| jsonp | Callback name that wraps the result as JSONP. Used only with `value` |
+| content&#8209;type | `Content-Type` of the response. Defaults to `application/json` |
 
 <br>
 
@@ -1951,7 +1952,7 @@ Evaluates a template expression and writes it as JSON. The value is wrapped in `
 ```hjson
 {
 	do: "view-json"
-	value: ".JSONLD"
+	value: ".Search.Top120.ByCreateDate.Reverse.Slice"
 }
 ```
 
@@ -2010,7 +2011,7 @@ Switches to the Attachment named by the request and runs `steps` against its Bui
 
 ## with-children
 
-Runs `steps` against **each** child Stream in turn — the only `with-*` step that iterates. Requires the `Stream` model.
+Runs `steps` against **each** child Stream in turn, on `POST` only — the only `with-*` step that iterates. `GET` does no work. Requires the `Stream` model.
 
 **Attributes**
 
@@ -2039,7 +2040,7 @@ Runs `steps` against **each** child Stream in turn — the only `with-*` step th
 
 ## with-circle
 
-Switches to the Circle named by the request and runs `steps` against its Builder.
+Switches to the Circle named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2065,7 +2066,7 @@ Switches to the Circle named by the request and runs `steps` against its Builder
 
 ## with-collection-item
 
-Switches to one CollectionItem that the signed-in User owns, and runs `steps` against its Builder. The `collectionItemId` query parameter names the item. An item owned by anyone else, or of any other collection type, is reported as not found. On `POST`, an item that is already gone is passed on empty, so that deleting it twice still succeeds.
+Switches to one CollectionItem that the signed-in User owns, and runs `steps` against its Builder. The `collectionItemId` query parameter names the item. The User's own item of any other collection type is reported as not found. On `GET`, an item owned by anyone else is also reported as not found. On `POST`, an ID that the signed-in User has no item for is passed on as an empty item of `type` with that ID, so that deleting it twice still succeeds.
 
 Deleting a `Quotes` item rejects that quote: it revokes the FEP-044f `QuoteAuthorization`, removes the author's QUOTE notification, and queues a `Delete` of the authorization for the quoting actor and the author's followers. No other collection type has delete side effects yet.
 
@@ -2180,7 +2181,7 @@ The `followerId` query parameter names the Follower. Without one, the step start
 
 ## with-following
 
-Switches to the Following named by the request and runs `steps` against its Builder.
+Switches to the Following named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2206,7 +2207,7 @@ Switches to the Following named by the request and runs `steps` against its Buil
 
 ## with-import
 
-Switches to the Import named by the request and runs `steps` against its Builder.
+Switches to the Import named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2234,7 +2235,7 @@ Switches to the Import named by the request and runs `steps` against its Builder
 
 ## with-keypackage
 
-Switches to the KeyPackage named by the request and runs `steps` against its Builder. Requires the `Settings` model.
+Switches to the KeyPackage named by the request and runs `steps` against its Builder. Requires the `Settings` model and an authenticated user.
 
 **Attributes**
 
@@ -2259,7 +2260,7 @@ Switches to the KeyPackage named by the request and runs `steps` against its Bui
 
 ## with-merchant-account
 
-Switches to the MerchantAccount named by the request and runs `steps` against its Builder.
+Switches to the MerchantAccount named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2285,7 +2286,7 @@ Switches to the MerchantAccount named by the request and runs `steps` against it
 
 ## with-message
 
-Switches to the Message named by the request and runs `steps` against its Builder.
+Switches to the Message named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2314,7 +2315,7 @@ Switches to the Message named by the request and runs `steps` against its Builde
 
 ## with-next-sibling
 
-Switches to the next sibling of the current Stream and runs `steps` against its Builder. Requires the `Stream` model.
+Switches to the next sibling of the current Stream and runs `steps` against its Builder. After the last sibling it wraps around to the first, and a Stream with no siblings finds itself. Requires the `Stream` model.
 
 **Attributes**
 
@@ -2342,7 +2343,7 @@ Switches to the next sibling of the current Stream and runs `steps` against its 
 
 ## with-notification
 
-Switches to the Notification named by the request and runs `steps` against its Builder.
+Switches to the Notification named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2367,7 +2368,7 @@ Switches to the Notification named by the request and runs `steps` against its B
 
 ## with-oauth-token
 
-Switches to the OAuth user token named by the request and runs `steps` against its Builder.
+Switches to the OAuth user token named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2392,13 +2393,13 @@ Switches to the OAuth user token named by the request and runs `steps` against i
 
 ## with-parent
 
-Switches to the parent of the current Stream and runs `steps` against its Builder. Requires the `Stream` model.
+Switches to the parent of the current Stream and runs `steps` against its Builder, on `POST` only; `GET` does no work. When the parent is the author's User, the sub-steps run against that User's outbox (profile) Builder instead of a Stream Builder. Requires the `Stream` model.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
-| steps | **Required.** Sub-pipeline run against the parent Stream Builder |
+| steps | **Required.** Sub-pipeline run against the parent Stream Builder, or the User's outbox Builder |
 
 <br>
 
@@ -2420,7 +2421,7 @@ Switches to the parent of the current Stream and runs `steps` against its Builde
 
 ## with-prev-sibling
 
-Switches to the previous sibling of the current Stream and runs `steps` against its Builder. Requires the `Stream` model.
+Switches to the previous sibling of the current Stream and runs `steps` against its Builder. Before the first sibling it wraps around to the last, and a Stream with no siblings finds itself. Requires the `Stream` model.
 
 **Attributes**
 
@@ -2448,7 +2449,7 @@ Switches to the previous sibling of the current Stream and runs `steps` against 
 
 ## with-privilege
 
-Switches to the Privilege named by the request and runs `steps` against its Builder.
+Switches to the Privilege named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2473,7 +2474,7 @@ Switches to the Privilege named by the request and runs `steps` against its Buil
 
 ## with-response
 
-Switches to the Response named by the request and runs `steps` against its Builder.
+Switches to the Response named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
@@ -2498,7 +2499,7 @@ Switches to the Response named by the request and runs `steps` against its Build
 
 ## with-rule
 
-Switches to the Rule named by the request and runs `steps` against its Builder.
+Switches to the Rule named by the request and runs `steps` against its Builder. Requires an authenticated user.
 
 **Attributes**
 
