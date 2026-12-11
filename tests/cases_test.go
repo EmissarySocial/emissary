@@ -452,10 +452,15 @@ func editTemplateCase(group *loadedGroup, name string, current step.EditTemplate
 		NewObject: context.NewObject,
 		Apply: func(object any, values url.Values) error {
 			for _, path := range current.Paths {
-				if newTemplateID := values.Get(path); containsString(allowedTemplates(group, path, object), newTemplateID) {
-					if err := context.Schema.Set(object, path, newTemplateID); err != nil {
-						return err
-					}
+
+				newTemplateID := values.Get(path)
+
+				if !containsString(allowedTemplates(group, path, object), newTemplateID) {
+					return derp.BadRequest("tests.editTemplateCase", "Template is not allowed", path, newTemplateID)
+				}
+
+				if err := context.Schema.Set(object, path, newTemplateID); err != nil {
+					return err
 				}
 			}
 			return nil

@@ -228,21 +228,21 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 		}
 	}
 
+	// RULE: Set DEFAULT inbox/outbox values based on the Theme
+	theme := service.domainService.Theme()
+
+	if user.InboxTemplate == "" {
+		user.InboxTemplate = theme.DefaultInbox
+	}
+
+	if user.OutboxTemplate == "" {
+		user.OutboxTemplate = theme.DefaultOutbox
+	}
+
 	isNew := user.IsNew()
 
 	// Special steps to take on initial creation
 	if isNew {
-
-		// RULE: Set DEFAULT inbox/outbox values based on the Theme
-		theme := service.domainService.Theme()
-
-		if user.InboxTemplate == "" {
-			user.InboxTemplate = theme.DefaultInbox
-		}
-
-		if user.OutboxTemplate == "" {
-			user.OutboxTemplate = theme.DefaultOutbox
-		}
 
 		// RULE: If the username is empty, then try to automatically generate one
 		if err := service.CalcNewUsername(session, user); err != nil {

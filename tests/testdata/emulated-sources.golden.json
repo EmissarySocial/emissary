@@ -46,7 +46,7 @@
 	"../build/step_EditModelObject.go StepEditModelObject.getOptions (used by editModelObjectCase, editModelObjectOptions)": "d856188fd545953c",
 	"../build/step_EditRegistration.go StepEditRegistration.Post (used by editRegistrationCase)": "04e78d6c52ca548c",
 	"../build/step_EditTable.go StepTableEditor.Post (used by editTableCase)": "30c1f9357343f08d",
-	"../build/step_EditTemplate.go StepEditTemplate.Post (used by editTemplateCase, allowedTemplates)": "f2eea08f1c92b3e7",
+	"../build/step_EditTemplate.go StepEditTemplate.Post (used by editTemplateCase, allowedTemplates)": "aa8dd8038882da53",
 	"../build/step_EditTemplate.go StepEditTemplate.isTemplateAllowed (used by editTemplateCase, allowedTemplates)": "361b0e92d067502e",
 	"../build/step_EditTemplate.go StepEditTemplate.listTemplates (used by editTemplateCase, allowedTemplates)": "79f88f6f6a96c743",
 	"../build/step_EditWidget.go StepEditWidget.Post (used by editWidgetCase)": "6a3aa8855d29ec92",

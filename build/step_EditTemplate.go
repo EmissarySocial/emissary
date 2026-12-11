@@ -65,7 +65,7 @@ func (step StepEditTemplate) Post(builder Builder, _ io.Writer) PipelineBehavior
 	object := builder.object()
 
 	// Collect inputs from the form
-	transaction, err := formdata.Parse(builder.request())
+	transaction, err := formdata.ParseBody(builder.request())
 
 	if err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Parsing form"))
@@ -74,11 +74,15 @@ func (step StepEditTemplate) Post(builder Builder, _ io.Writer) PipelineBehavior
 	// Multiple Templates may be specified.  So, for each new value...
 	for _, path := range step.Paths {
 
-		// Scan all allowed records
-		if newTemplateID := transaction.Get(path); step.isTemplateAllowed(builder, path, newTemplateID) {
-			if err := schema.Set(object, path, newTemplateID); err != nil {
-				return Halt().WithError(derp.Wrap(err, location, "Setting template", path))
-			}
+		newTemplateID := transaction.Get(path)
+
+		// RULE: Only a Template the dialog offers may be selected
+		if !step.isTemplateAllowed(builder, path, newTemplateID) {
+			return Halt().WithError(derp.BadRequest(location, "Template is not allowed", path, newTemplateID))
+		}
+
+		if err := schema.Set(object, path, newTemplateID); err != nil {
+			return Halt().WithError(derp.Wrap(err, location, "Setting template", path))
 		}
 	}
 

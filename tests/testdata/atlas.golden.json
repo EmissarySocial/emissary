@@ -3650,18 +3650,21 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editTemplateCase: Template is not allowed",
 					"types": {
 						"inboxTemplate": "string",
 						"outboxTemplate": "string"
 					}
 				},
 				"empty": {
+					"error": "tests.editTemplateCase: Template is not allowed",
 					"types": {
 						"inboxTemplate": "string",
 						"outboxTemplate": "string"
 					}
 				},
 				"hostile": {
+					"error": "tests.editTemplateCase: Template is not allowed",
 					"types": {
 						"inboxTemplate": "string",
 						"outboxTemplate": "string"
@@ -6675,18 +6678,21 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editTemplateCase: Template is not allowed",
 					"types": {
 						"inboxTemplate": "string",
 						"outboxTemplate": "string"
 					}
 				},
 				"empty": {
+					"error": "tests.editTemplateCase: Template is not allowed",
 					"types": {
 						"inboxTemplate": "string",
 						"outboxTemplate": "string"
 					}
 				},
 				"hostile": {
+					"error": "tests.editTemplateCase: Template is not allowed",
 					"types": {
 						"inboxTemplate": "string",
 						"outboxTemplate": "string"
