@@ -118,9 +118,12 @@ func (service *User) deletedUserRecords(user *model.User) []ownedRecord {
 	return []ownedRecord{
 		{name: "EncryptionKey", remove: service.keyService.DeleteByParentID},
 
-		// RULE: The search index holds a User by ProfileURL, because it holds no ID that a User can name
-		{name: "SearchResult", remove: func(session data.Session, _ primitive.ObjectID, _ string) error {
-			return service.searchResultService.DeleteByURL(session, user.ProfileURL)
+		// RULE: The index tasks run after the commit, and find the User gone.  The second re-indexes
+		// the Streams this User wrote, which are deleted with the profile or keep only a byline.
+		{name: "SearchResult", remove: func(session data.Session, userID primitive.ObjectID, _ string) error {
+			service.searchResultService.QueueIndexUser(session, userID)
+			service.searchResultService.QueueIndexUserStreams(session, userID)
+			return nil
 		}},
 
 		// Streams inside the profile go; Streams the User wrote elsewhere stay, with their byline

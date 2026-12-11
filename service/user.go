@@ -284,6 +284,11 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 		return derp.Wrap(err, location, "Username is invalid", user.UserID)
 	}
 
+	// RULE: A hidden profile is never indexed, so turning off isPublic turns off isIndexable too
+	if !user.IsPublic {
+		user.IsIndexable.Set(false)
+	}
+
 	// RULE: A hidden profile cannot be bridged to Bluesky
 	if err := validateBlueskyBridge(user); err != nil {
 		return derp.Wrap(err, location, "Validating Bluesky bridge", user.UserID)
@@ -360,6 +365,13 @@ func (service *User) Save(session data.Session, user *model.User, note string) e
 	// This is the last step that can fail, because a Domain save is published before the commit (BUG-176)
 	if err := service.recordPrimaryUser(session, user); err != nil {
 		return derp.Wrap(err, location, "Recording the primary user", user.UserID)
+	}
+
+	// RULE: Index the User after the commit, and their Streams too when their opt-out changes
+	service.searchResultService.QueueIndexUser(session, user.UserID)
+
+	if user.IsIndexable.IsChanged() {
+		service.searchResultService.QueueIndexUserStreams(session, user.UserID)
 	}
 
 	// Notify SSE clients that this User has been updated
