@@ -27,7 +27,7 @@
 							<img src="{{$stream.IconURL}}" loading="lazy" style="border:solid 1px var(--gray40); border-radius:16px; max-width:100%; object-fit:contain;">
 						</div>
 					{{- end -}}
-					<div class="text-sm text-light-gray p-published">{{$stream.PublishDate | humanizeTime}}</div>
+					<div class="text-sm text-light-gray"><span class="dt-published" datetime="{{$stream.PublishDate | isoDate}}">{{$stream.PublishDate | humanizeTime}}</span>{{if $stream.EditDate}} &middot; <span class="dt-updated" datetime="{{$stream.EditDate | isoDate}}">edited {{$stream.EditDate | humanizeTime}}</span>{{end}}</div>
 				</div>
 			</div>
 			{{- if $outboxBuilder.UserCan "edit" -}}

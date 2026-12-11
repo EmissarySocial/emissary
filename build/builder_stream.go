@@ -368,6 +368,12 @@ func (w Stream) PublishDate() int64 {
 	return w._stream.DisplayDate()
 }
 
+// EditDate returns when the author last edited the Stream being built after publishing it, in
+// SECONDS, or 0 when it was never edited
+func (w Stream) EditDate() int64 {
+	return w._stream.EditDate
+}
+
 // UpdateDate returns the UpdateDate of the stream being built
 func (w Stream) UpdateDate() int64 {
 	return w._stream.UpdateDate
