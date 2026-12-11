@@ -16,6 +16,7 @@ Builders wrap model objects for templates; steps here are the execute side of th
 - **`require-password` with `method: post` checks the posted `confirm_password` and draws no dialog;** without `method` it draws its dialog on every GET.
 - **An `include` cycle is refused at Template load (`includeCycles`); an unknown action name fails only at request time.**
 - **`defaultViewFiles` writes each view's default file at load.** Do not give an include its own action ID at run time: `reachedThroughInclude` reads the running action, and many steps type-assert the concrete builder.
+- **An admin Template with `model: Domain` loses the URL's object ID** (`buildAdmin_GetBuilder`), so its `with-*` steps name the record in the query: `with-follower` reads `?followerId=`, and on an admin route loads only search index subscribers (BUG-004385).
 - **A `with-*` step hands its sub-steps a different builder, and `.View` keeps it.** Close it before rendering a page written for another builder. A new `with-*` step needs a row in `withStepBuilders` ([builderDots_test.go](builderDots_test.go)).
 - **[navigation.go](navigation.go) owns `redirect-to` vs. `forward-to`.** Templates do not branch on `.IsPartialRequest`; see the root [AGENTS.md](../AGENTS.md) and [README.md](README.md#navigation-redirect-to-vs-forward-to).
 - **Per-widget behavior goes in the widget's `saveSteps`, not a Go step.** The `widget` action is shared by every widget type.

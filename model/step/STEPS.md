@@ -2178,6 +2178,12 @@ Switches to the Folder named by the request and runs `steps` against its Builder
 
 Switches to the Follower named by the request and runs `steps` against its Builder.
 
+The `followerId` query parameter names the Follower. Without one, the step starts a new Follower. Which Followers it can reach depends on the route:
+
+- **Admin routes** reach only subscribers of the domain-wide search index, by ID.
+- **A signed-in User** reaches only their own Followers, by ID or profile URL.
+- **A `secret` query parameter** reaches the one email Follower it was issued for, from a confirmation or unsubscribe link.
+
 **Attributes**
 
 | Attribute | Description |
