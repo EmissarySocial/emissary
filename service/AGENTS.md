@@ -131,6 +131,16 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A `content.HTML` transform rewrites only text tokens and ends with `markdown.Sanitize`** (`replace.LinkURLs`). A regex over HTML reaches attribute values (BUG-006022).
 - **Every EditorJS tool offered needs a renderer** in `server/factory_core.go` and `NewContent`; `editorJSToHTML` skips a block it cannot render.
 
+## Search index
+
+- **Every search index write is a queued task, published with `postcommit.Publish` by `QueueIndexUser`, `QueueIndexStream`, `QueueIndexUserStreams`, or `QueueRemove`.** `User.Save`, `Stream.Delete`, the `search-index` step, and the Mastodon status handler only queue. Indexing inside the request's transaction slowed every save and was rolled back with it (BUG-004356).
+- **A record names its object (`objectId`), the object's owner (`ownerId`), and its hostname (`sourceDomain`).** Removal goes by `objectId`; `Sync` finds a record by `objectId`, then by URL, so a record stored before these fields is adopted rather than duplicated. v045 fills them in for existing records.
+- **A User is searchable only while public, not deleted, and opted in (`User.IsSearchable`), and a Stream only while its author is.** `User.Save` sets `IsIndexable` to FALSE whenever `IsPublic` is FALSE, and queues `QueueIndexUserStreams` when `IsIndexable` changes. Write `IsIndexable` through `SetBool`, or the change goes unseen.
+- **`Sync` always saves, so `indexDate` proves the object still exists, but announces (`SendSearchResult`) only a new or changed record.** `SearchResult.Update` therefore ignores `Index`, `ReIndexDate`, `IndexDate`, and `Shuffle`, and `Sync` normalizes tags before comparing. A comparison that sees every record as changed re-sends the whole index to every global-search follower on each rebuild.
+- **A rebuild never empties the index first.** Front pages such as Bandwagon's read it while it runs. It walks Users, then Streams, in batches of 100 by `_id`, and then sweeps (`DeleteStale`): records under this hostname with an `indexDate` older than the run's start, less `searchIndexClockSkewSeconds`, and local records under another hostname. A failed batch stops the run before the sweep, because a sweep after a partial walk would delete live records.
+- **Each batch is its own task, at priority 64, and carries the run's progress in its arguments.** One task over the whole site outlasts turbine's eight-minute lock and MongoDB's 60-second transaction limit.
+- **The Domain's `searchIndex` field is the only lock and the only progress report.** `Domain.ClaimSearchIndex` and `SetSearchIndex` write it with one conditional `$set` (`queries.ClaimSearchIndex`, `queries.SetSearchIndex`), never a whole-record save, and publish the result to this server's cache. Another server's cache follows through `WatchDomain`. A run that loses the claim (by `startDate`) stops, and a claim is free once its heartbeat is older than `SearchIndexStaleSeconds`.
+
 ## Attachments
 
 - **`Attachment.Reorder` is the one place ranks move, and every list passes through `sortByRank`,** because `benpate/data` sorts on one key only.

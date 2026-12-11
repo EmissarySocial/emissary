@@ -596,11 +596,8 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 	// only if followers still hold the Stream (BUG-241).
 	service.queueOutbox(session, stream, false)
 
-	// RULE: Remove this Stream from the search index.  Keyed by URL, never by SearchResultID:
-	// the index is a projection of the Stream, so it holds no ID that a Stream can name.
-	if err := service.searchResultService.DeleteByURL(session, stream.URL); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting search result", stream.StreamID.Hex(), note))
-	}
+	// RULE: Remove this Stream from the search index, once the delete commits
+	service.searchResultService.QueueIndexStream(session, stream.StreamID)
 
 	// RULE: Delete all related Children
 	if err := service.DeleteByParent(session, stream.StreamID, note); err != nil {
@@ -2119,52 +2116,69 @@ func (service *Stream) Move(session data.Session, stream *model.Stream, movedTo 
  * SearchResulter Interface
  ******************************************/
 
-// SearchResult returns a SearchResult object that represents this Stream in the search index
-func (service *Stream) SearchResult(stream *model.Stream) model.SearchResult {
+// SearchResult returns the search index entry for the provided Stream: a live record for a
+// searchable Stream, or a delete marker for everyone else.  ownerSearchable reports whether the
+// Stream's author allows their content in search (see User.IsSearchable).
+func (service *Stream) SearchResult(stream *model.Stream, ownerSearchable bool) model.SearchResult {
 
 	result := model.NewSearchResult()
+	result.URL = stream.URL
+	result.Local = true
+	result.SourceDomain = service.Hostname()
+	result.ObjectID = stream.StreamID
+	result.OwnerID = stream.AttributedTo.UserID
 
-	// RULE: A deleted Stream is not searchable. One that is on the site and not in the
+	// RULE: A deleted Stream is not searchable.  One that is on the site and not in the
 	// outbox, as an article is, still is.
-	if stream.DeleteDate == 0 {
-
-		// Only create a search result if the stream is visible by ALL people
-		if stream.DefaultAllowAnonymous() {
-
-			// Try to generate the searchResult.FullText using the Template for this Stream
-			if template, err := service.templateService.Load(stream.TemplateID); err == nil {
-
-				// If SearchOptions are not empty, then Streams using this Template are searchable
-				if len(template.SearchOptions) > 0 {
-
-					result.URL = stream.URL
-					result.Tags = slice.Map(model.TagNames(stream.Tags, vocab.LinkTypeHashtag), model.ToToken)
-					result.Type = firstOf(template.SearchOptions.Execute("type", stream), template.SocialRole)
-					result.Name = firstOf(template.SearchOptions.Execute("name", stream), stream.Label)
-					result.AttributedTo = firstOf(template.SearchOptions.Execute("attributedTo", stream), stream.AttributedTo.Name)
-					result.Summary = firstOf(template.SearchOptions.Execute("summary", stream), stream.Summary)
-					result.IconURL = firstOf(template.SearchOptions.Execute("iconUrl", stream), stream.IconURL)
-					result.Text = template.SearchOptions.Execute("text", stream)
-					result.Date = stream.StartDate.Time
-					result.Local = true
-
-					if stream.Location.NotZero() {
-						result.Location = stream.Location.GeoPoint()
-					}
-
-					if tagString := template.SearchOptions.Execute("tags", stream); tagString != "" {
-						tags := strings.Split(tagString, " ")
-						result.Tags = append(result.Tags, tags...)
-					}
-
-					return result
-				}
-			}
-		}
+	if stream.IsDeleted() {
+		return searchResultRemoved(result)
 	}
 
-	// Fall through means this Stream is not searchable
-	result.URL = stream.URL
+	// RULE: A Stream whose author has opted out of search is not searchable
+	if !ownerSearchable {
+		return searchResultRemoved(result)
+	}
+
+	// RULE: Only a Stream that everyone may view is searchable
+	if !stream.DefaultAllowAnonymous() {
+		return searchResultRemoved(result)
+	}
+
+	// RULE: Only a Template with SearchOptions makes its Streams searchable
+	template, err := service.templateService.Load(stream.TemplateID)
+
+	if err != nil {
+		return searchResultRemoved(result)
+	}
+
+	if len(template.SearchOptions) == 0 {
+		return searchResultRemoved(result)
+	}
+
+	// Populate the SearchResult from the Template's SearchOptions
+	result.Tags = slice.Map(model.TagNames(stream.Tags, vocab.LinkTypeHashtag), model.ToToken)
+	result.Type = firstOf(template.SearchOptions.Execute("type", stream), template.SocialRole)
+	result.Name = firstOf(template.SearchOptions.Execute("name", stream), stream.Label)
+	result.AttributedTo = firstOf(template.SearchOptions.Execute("attributedTo", stream), stream.AttributedTo.Name)
+	result.Summary = firstOf(template.SearchOptions.Execute("summary", stream), stream.Summary)
+	result.IconURL = firstOf(template.SearchOptions.Execute("iconUrl", stream), stream.IconURL)
+	result.Text = template.SearchOptions.Execute("text", stream)
+	result.Date = stream.StartDate.Time
+
+	if stream.Location.NotZero() {
+		result.Location = stream.Location.GeoPoint()
+	}
+
+	if tagString := template.SearchOptions.Execute("tags", stream); tagString != "" {
+		tags := strings.Split(tagString, " ")
+		result.Tags = append(result.Tags, tags...)
+	}
+
+	return result
+}
+
+// searchResultRemoved marks the provided SearchResult as a delete marker, so that Sync removes it
+func searchResultRemoved(result model.SearchResult) model.SearchResult {
 	result.DeleteDate = time.Now().Unix()
 	return result
 }

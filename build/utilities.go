@@ -22,6 +22,7 @@ import (
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // WrapInlineSuccess sends a confirmation message to the #htmx-response-message element
@@ -422,28 +423,39 @@ func getTemplate(builder Builder) (model.Template, bool) {
 	return model.Template{}, false
 }
 
-// getSearchResult returns the SearchResult that represents the object this Builder is displaying
-func getSearchResult(builder Builder) model.SearchResult {
+// searchIndexObjectID returns the ID of the User or Stream that this Builder is displaying,
+// or the zero ID when the Builder displays nothing that the search index holds
+func searchIndexObjectID(builder Builder) primitive.ObjectID {
 
 	switch typed := builder.(type) {
 
 	case Stream:
-		if streamService, isStreamService := typed.service().(*service.Stream); isStreamService {
-			return streamService.SearchResult(typed._stream)
-		}
+		return typed._stream.StreamID
 
 	case User:
-		if userService, isUserService := typed.service().(*service.User); isUserService {
-			return userService.SearchResult(typed._user)
-		}
+		return typed._user.UserID
 
 	case Outbox:
-		if userService, isUserService := typed.service().(*service.User); isUserService {
-			return userService.SearchResult(typed._user)
-		}
+		return typed._user.UserID
 	}
 
-	return model.SearchResult{}
+	return primitive.NilObjectID
+}
+
+// queueSearchIndex queues the index task for the User or Stream that this Builder is displaying
+func queueSearchIndex(builder Builder, searchResultService *service.SearchResult) {
+
+	switch typed := builder.(type) {
+
+	case Stream:
+		searchResultService.QueueIndexStream(builder.session(), typed._stream.StreamID)
+
+	case User:
+		searchResultService.QueueIndexUser(builder.session(), typed._user.UserID)
+
+	case Outbox:
+		searchResultService.QueueIndexUser(builder.session(), typed._user.UserID)
+	}
 }
 
 // mapProductsToLookupCodes converts Products into form lookup codes, sorted by group then label
