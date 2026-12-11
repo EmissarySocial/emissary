@@ -12,7 +12,6 @@ import (
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/rosetta/iterator"
 	"github.com/benpate/rosetta/slice"
 	"github.com/gorilla/feeds"
 	"github.com/kr/jsonfeed"
@@ -156,13 +155,13 @@ func feedStreams(builder Builder) ([]model.Stream, error) {
 	criteria := exp.Equal("parentId", builder.objectID()).
 		And(builder.defaultAllowed())
 
-	children, err := builder.factory().Stream().List(builder.session(), criteria, feedListOptions()...)
+	children, err := builder.factory().Stream().Range(builder.session(), criteria, feedListOptions()...)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Querying child streams")
 	}
 
-	return iterator.Slice(children, model.NewStream), nil
+	return slices.Collect(children), nil
 }
 
 // feedListOptions returns the query options for a feed's child streams: the feedMaxItems

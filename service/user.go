@@ -2,6 +2,7 @@ package service
 
 import (
 	"iter"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,6 @@ import (
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/rosetta/html"
-	"github.com/benpate/rosetta/iterator"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/schema/format"
 	"github.com/benpate/rosetta/slice"
@@ -466,7 +466,7 @@ func (service *User) ListOwners(session data.Session) (data.Iterator, error) {
 // ListOwnersAsSlice returns a slice of UserSummaries for all Users who are marked as owners
 func (service *User) ListOwnersAsSlice(session data.Session) []model.UserSummary {
 	it, _ := service.ListOwners(session)
-	return iterator.Slice(it, model.NewUserSummary)
+	return slices.Collect(RangeFunc(it, model.NewUserSummary))
 }
 
 // ListByIdentities returns all users that appear in the list of identities
