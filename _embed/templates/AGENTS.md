@@ -72,6 +72,12 @@ Extend each test's reach rather than working around it.
 - **A state that `anonymous` may view is a published state.** A page that is on the site but not sent has no flag and `.IsPublished` false, so do not gate what it needs on `.IsPublished`.
 - **Editing a flag moves no existing Stream** until its state next changes.
 
+## Phone layout
+
+- **Choose a phone layout by width, with `mobile-hide` and `mobile-show` (below 640px), never `.IsMobile` or `.IsDesktop`.** A User-Agent check gives iPad Safari and "Request desktop site" the desktop layout on a small screen, and `VaryHTML` does not list User-Agent (BUG-003219).
+- **The four helpers in `theme-global/stylesheet/10-responsive.css` carry `!important`.** An id rule such as `#menu-bar a` sets `display` and would otherwise show what they hide.
+- **A section with a sidebar menu also has a `mobile` action that draws that menu as a full page.** Every page in the section renders its sidebar with `mobile-hide` and a back arrow to `mobile` with `mobile-show`, and each theme's phone navigation opens the `mobile` page first. Newsfeed, Notifications, Settings, and Server Admin follow it; Conversations does the same inside its own app.
+
 ## Resources and bundles
 
 - **`theme-global/resources/` keeps legacy folders on purpose.** Database-stored themes cannot be scanned. A theme that loads a legacy hyperscript cannot parse the shared bundle, so every behavior stops installing.

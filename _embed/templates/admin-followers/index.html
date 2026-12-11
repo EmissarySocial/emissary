@@ -50,7 +50,7 @@
 
 		<table class="table">
 			{{- range $followers -}}
-				<tr class="clickable">
+				<tr class="clickable" role="link" hx-get="/admin/followers/edit?followerId={{.FollowerID.Hex}}">
 					<td style="width:1em;">
 						{{icon "database"}}
 					</td>
