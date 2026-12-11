@@ -483,7 +483,7 @@ func (service *SearchResult) rebuildSweep(session data.Session, status model.Dom
 	status.StateID = model.DomainSearchIndexStateDone
 	status.FinishDate = time.Now().Unix()
 	status.RemovedItems = removed
-	status.Message = "Indexed " + strconv.FormatInt(status.CompleteItems, 10) + ", removed " + strconv.FormatInt(removed, 10)
+	status.Message = "Processed " + strconv.FormatInt(status.CompleteItems, 10) + " records, removed " + strconv.FormatInt(removed, 10)
 
 	return status, nil
 }
