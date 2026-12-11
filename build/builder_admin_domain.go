@@ -261,8 +261,7 @@ func (w Domain) RegistrationTemplateID() string {
 func (w Domain) Followers() QueryBuilder[model.FollowerSummary] {
 
 	query := builder.NewBuilder().
-		String("label").
-		ObjectID("groupId")
+		String("label")
 
 	criteria := exp.And(
 		query.Evaluate(w._request.URL.Query()),
@@ -278,8 +277,7 @@ func (w Domain) Followers() QueryBuilder[model.FollowerSummary] {
 func (w Domain) Following() QueryBuilder[model.FollowingSummary] {
 
 	query := builder.NewBuilder().
-		String("label").
-		ObjectID("groupId")
+		String("label")
 
 	criteria := exp.And(
 		query.Evaluate(w._request.URL.Query()),
