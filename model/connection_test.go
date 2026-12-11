@@ -43,6 +43,20 @@ func TestConnection_Copy_NoToken(t *testing.T) {
 	require.Equal(t, "GIPHY", target.ProviderID)
 }
 
+// TestConnection_Copy_Journal verifies that a copy keeps the original's create and update dates
+func TestConnection_Copy_Journal(t *testing.T) {
+
+	connection := NewConnection()
+	connection.CreateDate = 1000
+	connection.UpdateDate = 2000
+
+	result, err := connection.Clone()
+	require.NoError(t, err)
+
+	require.Equal(t, int64(1000), result.CreateDate)
+	require.Equal(t, int64(2000), result.UpdateDate)
+}
+
 // TestConnection_Copy_Token verifies that a copied Token is a separate value from the original
 func TestConnection_Copy_Token(t *testing.T) {
 

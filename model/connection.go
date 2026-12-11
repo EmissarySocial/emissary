@@ -66,6 +66,7 @@ func (connection Connection) Copy(target *Connection) error {
 	target.Vault = connection.Vault.Clone()
 	target.Token = nil
 	target.Active = connection.Active
+	target.Journal = connection.Journal
 
 	// A Connection without OAuth has no Token
 	if connection.Token != nil {
