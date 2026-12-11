@@ -250,9 +250,6 @@ func newPostCase(group *loadedGroup, name string, current step.Step, context bui
 
 	case step.ReadForm:
 		return readFormCase(name, typed), true
-
-	case step.EditTemplate:
-		return editTemplateCase(group, name, typed, context), true
 	}
 
 	return postCase{}, false
@@ -434,71 +431,6 @@ func readFormCase(name string, current step.ReadForm) postCase {
 	}
 }
 
-// editTemplateCase reproduces build.StepEditTemplate.Post, including its allow-list
-func editTemplateCase(group *loadedGroup, name string, current step.EditTemplate, context builderContext) postCase {
-
-	fields := make([]postField, 0)
-
-	for _, path := range current.Paths {
-		field := newPostField(context.Schema, path, "edit-template")
-		field.Enum = allowedTemplates(group, path, nil)
-		fields = append(fields, field)
-	}
-
-	return postCase{
-		Name:      name,
-		Fields:    fields,
-		Schema:    context.Schema,
-		NewObject: context.NewObject,
-		Apply: func(object any, values url.Values) error {
-			for _, path := range current.Paths {
-
-				newTemplateID := values.Get(path)
-
-				if !containsString(allowedTemplates(group, path, object), newTemplateID) {
-					return derp.BadRequest("tests.editTemplateCase", "Template is not allowed", path, newTemplateID)
-				}
-
-				if err := context.Schema.Set(object, path, newTemplateID); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
-	}
-}
-
-// allowedTemplates reproduces build.StepEditTemplate.listTemplates
-func allowedTemplates(group *loadedGroup, path string, object any) []string {
-
-	result := make([]string, 0)
-
-	switch path {
-
-	case "templateId":
-		if stream, ok := object.(*model.Stream); ok {
-			if parentTemplate, err := group.Templates.Load(stream.ParentTemplateID); err == nil {
-				for _, lookup := range group.Templates.ListByContainer(parentTemplate.TemplateRole) {
-					result = append(result, lookup.Value)
-				}
-			}
-		}
-
-	case "inboxTemplate":
-		for _, lookup := range group.Templates.ListByTemplateRole("user-inbox") {
-			result = append(result, lookup.Value)
-		}
-
-	case "outboxTemplate":
-		for _, lookup := range group.Templates.ListByTemplateRole("user-outbox") {
-			result = append(result, lookup.Value)
-		}
-	}
-
-	sort.Strings(result)
-	return result
-}
-
 // editWidgetCase reproduces build.StepEditWidget.Post for one widget definition
 func editWidgetCase(widget model.Widget) postCase {
 
@@ -616,14 +548,4 @@ func sortedKeys[V any, M ~map[string]V](value M) []string {
 	}
 	sort.Strings(result)
 	return result
-}
-
-// containsString reports whether a slice holds a value
-func containsString(values []string, value string) bool {
-	for _, item := range values {
-		if item == value {
-			return true
-		}
-	}
-	return false
 }

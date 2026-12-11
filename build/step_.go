@@ -69,9 +69,6 @@ func ExecutableStep(stepInfo step.Step) Step {
 	case step.EditRegistration:
 		return StepEditRegistration(s)
 
-	case step.EditTemplate:
-		return StepEditTemplate(s)
-
 	case step.EditWidget:
 		return StepEditWidget(s)
 

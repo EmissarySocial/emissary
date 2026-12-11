@@ -32,7 +32,6 @@ var emulatedSources = []emulatedSource{
 	{Pattern: "../build/step_SetData.go", Names: []string{"StepSetData.Get", "StepSetData.Post", "StepSetData.setURLPaths", "StepSetData.setFormValues", "StepSetData.setDefaults"}, UsedBy: "setDataUse.apply"},
 	{Pattern: "../build/step_EditTable.go", Names: []string{"StepTableEditor.Post"}, UsedBy: "editTableCase"},
 	{Pattern: "../build/step_ReadForm.go", Names: []string{"StepReadForm.Post"}, UsedBy: "readFormCase"},
-	{Pattern: "../build/step_EditTemplate.go", Names: []string{"StepEditTemplate.Post", "StepEditTemplate.isTemplateAllowed", "StepEditTemplate.listTemplates"}, UsedBy: "editTemplateCase, allowedTemplates"},
 	{Pattern: "../build/step_EditWidget.go", Names: []string{"StepEditWidget.Post"}, UsedBy: "editWidgetCase"},
 	{Pattern: "../build/step_EditRegistration.go", Names: []string{"StepEditRegistration.Post"}, UsedBy: "editRegistrationCase"},
 	{Pattern: "../build/step_With*.go", Names: []string{"*"}, UsedBy: "subContext"},

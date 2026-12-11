@@ -32,7 +32,6 @@ Every step that applies POSTed values through the form or schema packages become
 | `add` | `schema.Set` of every key, as a `[]string` |
 | `edit-table` | `schema.Set` of each column, for `?edit=` rows 0 to 16, `-1`, and `first` |
 | `read-form` | `schema.Set` into a new `mapof.Any`, then `Validate` |
-| `edit-template` | `schema.Set` of a template ID that passes the step's allow-list |
 | `edit-widget` | `form.SetURLValues` on each widget definition's data |
 | `edit-registration` | `schema.SetURLValues` on each registration's data, a stand-in `secret` when none was posted, then `Validate` |
 

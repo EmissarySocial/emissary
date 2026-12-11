@@ -45,7 +45,6 @@ func TestNew_Dispatch(t *testing.T) {
 		{"edit-content", mapof.Any{"format": "HTML"}, "edit-content"},
 		{"edit-registration", mapof.Any{}, "edit-registration"},
 		{"edit-table", mapof.Any{"form": map[string]any{"type": "layout-vertical"}}, "edit-table"},
-		{"edit-template", mapof.Any{}, "edit-template"},
 		{"edit-widget", mapof.Any{}, "edit-widget"},
 		{"forward-to", mapof.Any{}, "forward-to"},
 		{"get-archive", mapof.Any{}, "get-archive"},

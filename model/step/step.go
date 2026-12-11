@@ -106,9 +106,6 @@ func New(stepInfo mapof.Any, funcMap template.FuncMap) (Step, error) {
 	case "edit-table":
 		return NewTableEditor(stepInfo)
 
-	case "edit-template":
-		return NewEditTemplate(stepInfo)
-
 	case "edit-widget":
 		return NewEditWidget(stepInfo)
 

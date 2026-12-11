@@ -524,33 +524,6 @@ Renders an editable table for an array inside the object's schema. Form fields a
 
 ---
 
-## edit-template
-
-Lets a user re-assign the object's Template. Only the three named boolean properties are accepted; any other property is a load-time error.
-
-**Attributes**
-
-| Attribute | Description |
-| --- | --- |
-| title | Modal heading |
-| templateId | Offer the primary Template picker |
-| inboxTemplate | Offer the inbox Template picker |
-| outboxTemplate | Offer the outbox Template picker |
-
-<br>
-
-**Example**
-
-```hjson
-{
-	do: "edit-template"
-	title: "Choose a Theme"
-	templateId: true
-}
-```
-
----
-
 ## edit-widget
 
 Opens the settings form for the Widget named by the request, using that Widget definition's own schema and form. Renders the form on `GET`, saves the Widget's configuration data on `POST`.
