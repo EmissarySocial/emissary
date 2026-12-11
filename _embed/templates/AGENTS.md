@@ -57,7 +57,7 @@ Extend each test's reach rather than working around it.
 
 ## Outbox and Profile
 
-- **Every outbox lists `base-outbox` in its own `extends`.** It supplies the Profile tabs and three actions that Go links to (`follow-email-sent`, `follower-confirm`, `follower-unsubscribe`), which otherwise answer 400. `missingProfileTabs` reports a gap on load but does not halt.
+- **Every outbox lists `base-outbox` in its own `extends`.** It supplies the Profile tabs and four actions that Go or WebFinger links to (`feed`, `follow-email-sent`, `follower-confirm`, `follower-unsubscribe`), which otherwise answer 400 (BUG-005903). `missingProfileTabs` reports a gap on load but does not halt.
 - **Do not ship a package that names `base-outbox` before the Emissary release that defines it.** An unknown `extends` halts first boot.
 - **The Follow modal belongs in `base-outbox`, not `base-intent`.** Stream templates extend `base-intent` and lack the Outbox builder methods its views call.
 - **Customize Profile through the outbox, not by reusing the ID `user-settings`.** The last definition of an ID wins for every user on the server.

@@ -162,6 +162,14 @@
 			]
 		}
 
+		// The profile's public RSS, Atom, or JSON feed, which WebFinger links to for every User
+		feed: {
+			roles:["anonymous"]
+			steps:[
+				{do:"view-feed"}
+			]
+		}
+
 		follow: {
 			roles:["anonymous"]
 			steps: [
