@@ -21,6 +21,17 @@ func NewWritableDomain() WritableDomain {
 	}
 }
 
+// Clone returns a copy of this WritableDomain with its own copy of every top-level map and slice,
+// as Domain.Clone makes one
+func (writableDomain WritableDomain) Clone() WritableDomain {
+
+	// The Journal holds only scalars, so it is copied as it is
+	return WritableDomain{
+		Domain:  writableDomain.Domain.Clone(),
+		Journal: writableDomain.Journal,
+	}
+}
+
 // SetHost sets the protocol, hostname, and port that Host and every derived URL begin with
 func (writableDomain *WritableDomain) SetHost(host string) {
 	writableDomain.host = host

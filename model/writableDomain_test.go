@@ -126,6 +126,26 @@ func TestNewWritableDomain(t *testing.T) {
 	require.True(t, writableDomain.IsNew())
 }
 
+// TestWritableDomain_Clone pins that a clone copies the Domain and the Journal, and that an
+// edit to the clone's top-level maps or journal never reaches the original
+func TestWritableDomain_Clone(t *testing.T) {
+
+	original := newWritableDomainFixture()
+	clone := original.Clone()
+
+	require.Equal(t, original, clone)
+
+	clone.Note = "Edited"
+	clone.UpdateDate = 1
+	clone.Data["edited"] = "edited"
+	clone.Connections["edited"] = Connection{ProviderID: "edited"}
+
+	require.Equal(t, "Stored", original.Note)
+	require.Equal(t, int64(1700000001000), original.UpdateDate)
+	require.NotContains(t, original.Data, "edited")
+	require.NotContains(t, original.Connections, "edited")
+}
+
 // The schema setters write through to the embedded Domain
 func TestWritableDomain_SetString(t *testing.T) {
 
