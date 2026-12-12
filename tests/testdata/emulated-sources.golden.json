@@ -134,7 +134,7 @@
 	"../build/utilities.go executeTemplate (used by renderLiteral)": "5f5d5ae105752a1e",
 	"../build/widget_save.go executeWidgetSaveSteps (used by widgetContext)": "939cee866f44dd89",
 	"../handler/admin.go buildAdmin_GetBuilder (used by templateContexts)": "57519c4c197fa9ed",
-	"../model/step/step.go New (used by nestedSteps, newPostCase, unpinnedPostReaders)": "7a543362f449a8de",
+	"../model/step/step.go New (used by nestedSteps, newPostCase, unpinnedPostReaders)": "2748103ca007457e",
 	"../model/template.go Template.BaseSchema (used by templateContexts, isStreamModel)": "66b5ee5e9a18d8f4",
 	"../model/template.go Template.NewObject (used by templateContexts, isStreamModel)": "a321cc325ebba897",
 	"../model/template.go templateModelForName (used by templateContexts, isStreamModel)": "65ce549ef158fd29",

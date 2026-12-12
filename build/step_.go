@@ -153,6 +153,9 @@ func ExecutableStep(stepInfo step.Step) Step {
 	case step.SetData:
 		return StepSetData(s)
 
+	case step.SetFramePolicy:
+		return StepSetFramePolicy(s)
+
 	case step.SetHeader:
 		return StepSetHeader(s)
 

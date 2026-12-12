@@ -72,6 +72,7 @@ func TestNew_Dispatch(t *testing.T) {
 		{"set-args", mapof.Any{}, "set-args"},
 		{"set-circle-sharing", mapof.Any{"role": "editor"}, "set-circle-sharing"},
 		{"set-data", mapof.Any{}, "set-data"},
+		{"set-frame-policy", mapof.Any{"allow": "all"}, "set-frame-policy"},
 		{"set-header", mapof.Any{}, "set-header"},
 		{"set-password", mapof.Any{}, "set-password"},
 		{"set-privileges", mapof.Any{}, "set-privileges"},

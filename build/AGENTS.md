@@ -54,6 +54,7 @@ Builders wrap model objects for templates; steps here are the execute side of th
 
 ## Individual steps
 
+- **An empty value in `PipelineResult.Headers` deletes the header (`WithoutHeader`).** That is how `set-frame-policy` removes the `X-Frame-Options` that `middleware.SecurityHeaders` set before the pipeline ran. It also replaces the whole `Content-Security-Policy`, so a future script policy must be merged into it (BUG-002968).
 - **[StepViewHTML](step_ViewHTML.go) sends ETag/Last-Modified but does not answer 304.** A parent page goes stale when a child changes.
 - **`sort` loads each key inside the owner's scope.** A model with no rule in `sortScope` is refused; a new one needs a rule and a `TestSortScope` row.
 - **`sort-widgets` treats an absent location field as "unchanged" and `""` as "empty".** This keeps a form without placement data from deleting every widget.

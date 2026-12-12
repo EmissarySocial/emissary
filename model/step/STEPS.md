@@ -1318,9 +1318,37 @@ Writes values into the current object. The four sources are applied independentl
 
 ---
 
+## set-frame-policy
+
+Lets other websites show this page in a frame, such as an embeddable player. By default every page may be framed only by its own site (`X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors 'self'`). This step replaces the page's `Content-Security-Policy` with `frame-ancestors *` and removes `X-Frame-Options`. It runs on GET and POST, and does not change `X-Content-Type-Options` or `Referrer-Policy`.
+
+Use it only on pages that are safe for any website to show, which are usually open to anonymous visitors. A framed page on another website loads without the visitor's session cookie, so it renders as if they were signed out.
+
+**Attributes**
+
+| Attribute | Description |
+| --- | --- |
+| allow | **Required.** `all`, the only accepted value, lets any website frame the page |
+
+<br>
+
+**Example**
+
+```hjson
+embed: {
+	roles: ["anonymous"]
+	steps: [
+		{do: "set-frame-policy", allow: "all"}
+		{do: "view-html", as-full-page: true}
+	]
+}
+```
+
+---
+
 ## set-header
 
-Sets a raw HTTP response header.
+Sets a raw HTTP response header. A value that renders empty removes the header, including one Emissary sets by default.
 
 **Attributes**
 
