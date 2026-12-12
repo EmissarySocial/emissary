@@ -6,6 +6,8 @@
 	{{- /* menubar opens .app and .app-content; this page's closing </div> closes .app-content */ -}}
 	{{template "menubar" .}}
 
+    <div class="card padding margin-bottom">
+
     <form hx-get="/admin/tags/list" hx-trigger="refreshPage from:window, change, input delay:300ms" hx-sync="this:replace" hx-target="#results" hx-swap="innerHTML" hx-push-url="false">
         <div class="flex-row">
 
@@ -38,5 +40,7 @@
             {{- .View "list" -}}
         </tbody>
     </table>
+
+    </div>
 
 </div>

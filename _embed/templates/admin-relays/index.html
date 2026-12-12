@@ -25,6 +25,8 @@
 		many other servers on the Fediverse. Use this page to join and activate relays.
 	</div>
 
+	<div class="card padding margin-bottom">
+
 	<table class="table">
 		<!-- Each heading sorts the page by its column, and reverses it on a second click -->
 		<thead hx-target="main" hx-swap="innerHTML" hx-push-url="true">
@@ -46,6 +48,8 @@
 			{{- end -}}
 		</tbody>
 	</table>
+
+	</div>
 
 	<div
 		hx-get="/admin/relays/index?sort={{$sort}}&amp;order={{$order}}"
