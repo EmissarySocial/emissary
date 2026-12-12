@@ -1,41 +1,67 @@
 {{- $search := .QueryParam "search" -}}
-{{- $rules := .Rules.Top12.By "trigger" -}}
+{{- $serverWide := "" -}}
+{{- $query := .Rules -}}
+{{- if eq "true" (.QueryParam "serverWide") -}}
+	{{- $serverWide = "true" -}}
+	{{- $query = .RulesWithServerWide -}}
+{{- end -}}
+{{- $rules := $query.Top12.By "trigger" -}}
 {{- $rules := $rules.Slice -}}
+{{- $dot := . -}}
 
 <tbody>
 {{- range $rules -}}
-	<tr role="button" class="turboclick origin-{{.Origin}}" hx-get="/@me/settings/rule-edit?ruleId={{.RuleID.Hex}}">
+	{{- $isServerWide := eq "ADMIN" .Origin -}}
+	{{- $url := print "/@me/settings/rule-edit?ruleId=" .RuleID.Hex -}}
+	{{- if $isServerWide -}}
+		{{- $url = print "/@me/settings/rule-view-server?ruleId=" .RuleID.Hex -}}
+	{{- else if eq "REMOTE" .Origin -}}
+		{{- $url = print "/@me/settings/rule-edit-remote?ruleId=" .RuleID.Hex -}}
+	{{- end -}}
+	{{- $reason := $dot.DatasetValue "rule-reasons" .ReasonCode -}}
 
-		<td class="flex-row flex-align-center" nowrap>
-			<div>
+	<tr role="button" class="turboclick origin-{{.Origin}}" hx-get="{{$url}}">
+
+		<td class="nowrap">
+			<div class="flex-row flex-align-center">
 				{{- if eq "ACTOR" .Type -}}
-					{{- icon "person"}}
+					{{- icon "person" -}}
 				{{- else if eq "DOMAIN" .Type -}}
-					{{- icon "server"}}
+					{{- icon "server" -}}
 				{{- else -}}
-					{{- icon "hash"}}
+					{{- icon "hash" -}}
 				{{- end -}}
+				<div class="ellipsis">{{.Trigger}}</div>
 			</div>
-			<div class="ellipsis">{{.Trigger}}</div>
 		</td>
-		<td>&rarr;</td>
-		<td class="nowrap" class="flex-row flex-align-center">
+		<td class="nowrap">
 			{{- if eq "BLOCK" .Action -}}
-				{{icon "block"}} Block
+				{{icon "ban"}} Block
 			{{- else if eq "MUTE" .Action -}}
-				{{icon "mute"}} Mute
+				{{icon "mic-mute"}} Mute
 			{{- else -}}
 				{{icon "tag"}} &quot;{{.Label}}&quot;
 			{{- end -}}
 		</td>
-		<td class="nowrap">
-			<div class="text-sm">{{.Summary}}</div>
+		<td class="nowrap text-sm">
+			{{- if ne "" $reason.Label -}}
+				<span class="text-gray">{{$reason.Label}}</span>
+			{{- end -}}
 		</td>
-	</div>
+		<td class="text-sm text-gray width-100%">
+			<!-- RULE: a server-wide rule shows its reason only, never the admin's notes -->
+			{{- if $isServerWide -}}
+				{{icon "globe2"}} Server-wide
+			{{- else -}}
+				<div class="ellipsis">{{.Summary}}</div>
+			{{- end -}}
+		</td>
+	</tr>
 {{- end -}}
 </tbody>
 
 {{- if eq 12 $rules.Length -}}
 	{{- $last := $rules.Last -}}
-	<tbody hx-get="/@me/settings/rules-list?search={{$search}}&trigger=GT:{{$last.Trigger}}" hx-target="this" hx-trigger="intersect once" hx-swap="outerHTML" hx-push-url="false"></tbody>
+	{{- $nextURL := print "/@me/settings/rules-list?serverWide=" $serverWide "&search=" (queryEscape $search) "&trigger=GT:" (queryEscape $last.Trigger) -}}
+	<tbody hx-get="{{$nextURL}}" hx-target="this" hx-trigger="intersect once" hx-swap="outerHTML" hx-push-url="false"></tbody>
 {{- end -}}

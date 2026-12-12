@@ -389,6 +389,16 @@ func (w Settings) OAuthUserTokensForExports() (sliceof.MapOfAny, error) {
 
 // Rules returns a QueryBuilder for Rules owned by the current user
 func (w Settings) Rules() QueryBuilder[model.Rule] {
+	return w.rulesQuery(exp.Equal("userId", w.AuthenticatedID()))
+}
+
+// RulesWithServerWide returns a read-only QueryBuilder for the current user's Rules and the server-wide Rules
+func (w Settings) RulesWithServerWide() QueryBuilder[model.Rule] {
+	return w.rulesQuery(exp.In("userId", []primitive.ObjectID{w.AuthenticatedID(), primitive.NilObjectID}))
+}
+
+// rulesQuery returns a QueryBuilder for the Rules that match the owners criteria and the search in the URL
+func (w Settings) rulesQuery(owners exp.Expression) QueryBuilder[model.Rule] {
 
 	expressionBuilder := builder.NewBuilder().
 		String("search", builder.WithAlias("trigger"), builder.WithDefaultOpContains()).
@@ -396,12 +406,31 @@ func (w Settings) Rules() QueryBuilder[model.Rule] {
 
 	criteria := exp.And(
 		expressionBuilder.Evaluate(w._request.URL.Query()),
-		exp.Equal("userId", w.AuthenticatedID()),
+		owners,
 	)
 
-	result := NewQueryBuilder[model.Rule](w._factory.Rule(), w._session, criteria)
+	return NewQueryBuilder[model.Rule](w._factory.Rule(), w._session, criteria)
+}
 
-	return result
+// ServerWideRule returns the server-wide Rule with the specified token, or a new Rule if there is none
+func (w Settings) ServerWideRule(token string) model.Rule {
+
+	rule := model.NewRule()
+
+	ruleID, err := primitive.ObjectIDFromHex(token)
+
+	if err != nil {
+		return rule
+	}
+
+	if err := w._factory.Rule().LoadServerWideByID(w._session, ruleID, &rule); err != nil {
+		if !derp.IsNotFound(err) {
+			derp.Report(derp.Wrap(err, "build.Settings.ServerWideRule", "Loading server-wide Rule", token))
+		}
+		return model.NewRule()
+	}
+
+	return rule
 }
 
 // RuleByToken returns the Rule with the specified token

@@ -23,3 +23,9 @@ A User whose profile is hidden cannot follow people (BUG-159). Every Follow butt
 - **The edit modal shows one alert for each answer.** Green when `IsConfigured`, a spinner while `IsConnecting`, red with the task's own sentence when `StateMessage` holds one, and the introduction otherwise. `IsConnecting` means switched on, not READY, and no message yet: every answer that leaves a connection unfinished sets a message, so silence means waiting.
 - **The connections page redraws itself every two seconds while `IsConnecting`,** so the row turns green without a reload. The row itself stays two-state (D44). A task that never answers, because the queue keeps failing, keeps the page polling while it is open.
 - **The row opens the form with an editable Audience ID until one is stored,** not only for a new record (D43). The task clears an Audience ID that Mailchimp does not know, so the User can paste another without deleting the connection.
+
+## Server-wide rules are read-only here
+
+- **A server-wide rule opens through `rule-view-server`, never `rule-edit`.** `with-rule` loads only the User's own rules, so a server-wide `ruleId` reaches it as a blank new rule and draws an empty editor.
+- **A server-wide rule shows its Reason, never its Notes.** Notes are the admin's own words and may be internal. `rules-list.html` and `rule-view-server.html` both leave them out.
+- **An imported rule's list row opens `rule-edit-remote` directly.** Its page calls `RuleByToken` and `FollowingByToken`, which only the `Settings` builder has, so drawing it through `rule-edit` inside `with-rule` fails.

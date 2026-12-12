@@ -1,6 +1,8 @@
 {{- $ruleID := .QueryParam "ruleId" -}}
 {{- $rule := .RuleByToken $ruleID -}}
 {{- $following := .FollowingByToken $rule.FollowingID.Hex -}}
+{{- $action := .DatasetValue (print "rule-actions-" (lowerCase $rule.Type)) $rule.Action -}}
+{{- $reason := .DatasetValue "rule-reasons" $rule.ReasonCode -}}
 
 <h2>{{icon "cloud"}} Imported Rule</h2>
 
@@ -31,9 +33,24 @@
 		</td>
 	</tr>
 	<tr>
-		<td>Label</td>
-		<td>{{$rule.Label}}</td>
+		<td>Action</td>
+		<td>
+			<div>{{icon $action.Icon}} <b>{{$action.Label}}</b></div>
+			<div class="text-sm text-gray">{{$action.Description}}</div>
+		</td>
 	</tr>
+	{{- if eq "LABEL" $rule.Action -}}
+		<tr>
+			<td>Content Warning</td>
+			<td>{{$rule.Label}}</td>
+		</tr>
+	{{- end -}}
+	{{- if ne "" $reason.Label -}}
+		<tr>
+			<td>Reason</td>
+			<td>{{$reason.Label}}</td>
+		</tr>
+	{{- end -}}
 	<tr>
 		<td>Sharing</td>
 		<td>Private. Not shared with my followers</td>
