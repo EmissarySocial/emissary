@@ -143,3 +143,30 @@ func TestRegisterWithHEAD_RestoresTheHook(t *testing.T) {
 	require.NotNil(t, e.OnAddRouteHandler)
 	require.Equal(t, []string{"GET /api/v1/things", "HEAD /api/v1/things"}, seen)
 }
+
+// TestCorsMiddleware_PreflightMethods pins that the Mastodon API answers a browser preflight for every
+// method it uses, that the rest of the site stays GET-only, and that neither allows credentials.
+func TestCorsMiddleware_PreflightMethods(t *testing.T) {
+
+	preflight := func(path string, method string) *httptest.ResponseRecorder {
+		e := echo.New()
+		e.Use(corsMiddleware())
+		request := httptest.NewRequest(http.MethodOptions, path, nil)
+		request.Header.Set("Origin", "https://client.example")
+		request.Header.Set("Access-Control-Request-Method", method)
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, request)
+		return recorder
+	}
+
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		recorder := preflight("/api/v1/statuses/1", method)
+		require.Equal(t, http.StatusNoContent, recorder.Code, method)
+		require.Contains(t, recorder.Header().Get("Access-Control-Allow-Methods"), method)
+		require.Empty(t, recorder.Header().Get("Access-Control-Allow-Credentials"))
+	}
+
+	recorder := preflight("/@me/settings", http.MethodDelete)
+	require.NotContains(t, recorder.Header().Get("Access-Control-Allow-Methods"), http.MethodDelete)
+	require.Empty(t, recorder.Header().Get("Access-Control-Allow-Credentials"))
+}

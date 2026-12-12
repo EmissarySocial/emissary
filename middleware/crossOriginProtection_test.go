@@ -101,7 +101,7 @@ func TestCrossOriginProtection_CrossSiteDelete(t *testing.T) {
 // that its neighbours, and its other methods, are still refused
 func TestCrossOriginProtection_OpenRoutes(t *testing.T) {
 
-	protection := CrossOriginProtection("POST /oauth/token", "POST /api/v1/apps")
+	protection := CrossOriginProtection("POST /oauth/token", "POST /api/", "PUT /api/", "PATCH /api/", "DELETE /api/")
 
 	// post sends a cross-site request to the path, and returns the middleware's answer
 	post := func(method string, path string) error {
@@ -115,12 +115,16 @@ func TestCrossOriginProtection_OpenRoutes(t *testing.T) {
 	}
 
 	require.NoError(t, post(http.MethodPost, "/oauth/token"))
-	require.NoError(t, post(http.MethodPost, "/api/v1/apps"))
 
-	for _, path := range []string{"/oauth/authorize", "/oauth/token/extra", "/oauth/tokens", "/@me/settings", "/api/v1/apps/extra", "/api/v1/statuses"} {
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		require.NoError(t, post(method, "/api/v1/apps"), method)
+		require.NoError(t, post(method, "/api/v1/statuses/123"), method)
+	}
+
+	for _, path := range []string{"/oauth/authorize", "/oauth/token/extra", "/oauth/tokens", "/@me/settings", "/apix", "/api"} {
 		require.Equal(t, http.StatusForbidden, derp.ErrorCode(post(http.MethodPost, path)), path)
 	}
 
 	require.Equal(t, http.StatusForbidden, derp.ErrorCode(post(http.MethodDelete, "/oauth/token")))
-	require.Equal(t, http.StatusForbidden, derp.ErrorCode(post(http.MethodPut, "/api/v1/apps")))
+	require.Equal(t, http.StatusForbidden, derp.ErrorCode(post(http.MethodPut, "/oauth/token")))
 }

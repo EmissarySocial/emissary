@@ -269,22 +269,52 @@ func makeStandardRoutes(factory *server.Factory, e *echo.Echo) {
 	e.Pre(middleware.RemoveTrailingSlash())
 
 	// CORS Middleware
-	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		Skipper:          middleware.DefaultSkipper, // Default skipper DOES NOT skip this middleware
-		AllowOrigins:     []string{"*"},             // Allow all origins
-		AllowMethods:     []string{http.MethodGet},  // But only allow GET requests
-		AllowCredentials: false,                     // And DO NOT allow credentials to be sent to remote servers. (this is a default, but it's here to be explicit)
-	}))
+	e.Use(corsMiddleware())
 
 	// CSRF protection: reject state-changing requests from other web origins.
 	// This backstops the SameSite=Lax cookie policy, which is enforced only by the browser.
-	// Three endpoints stay open to browser-based clients, and read no cookie.
-	e.Use(mw.CrossOriginProtection("POST /oauth/token", "POST /oauth/revoke", "POST /api/v1/apps"))
+	// The two OAuth endpoints and the Mastodon API (/api/) stay open to browser-based clients.
+	// They authorize by Bearer token or a value in the body, and read no cookie.
+	e.Use(mw.CrossOriginProtection(
+		"POST /oauth/token",
+		"POST /oauth/revoke",
+		"POST /api/",
+		"PUT /api/",
+		"PATCH /api/",
+		"DELETE /api/",
+	))
 
 	// Restore Steranko in the future
 	// e.Use(steranko.Middleware(factory))
 
 	makeApplicationRoutes(factory, e)
+}
+
+// corsMiddleware allows any origin to read the site, and to call the Mastodon API (/api/) with any
+// method it uses. Credentials are never allowed, so the API's Bearer tokens carry all authorization.
+func corsMiddleware() echo.MiddlewareFunc {
+
+	isAPI := func(ctx echo.Context) bool {
+		return strings.HasPrefix(ctx.Request().URL.Path, "/api/")
+	}
+
+	site := middleware.CORSWithConfig(middleware.CORSConfig{
+		Skipper:          isAPI,
+		AllowOrigins:     []string{"*"},
+		AllowMethods:     []string{http.MethodGet},
+		AllowCredentials: false,
+	})
+
+	api := middleware.CORSWithConfig(middleware.CORSConfig{
+		Skipper:          func(ctx echo.Context) bool { return !isAPI(ctx) },
+		AllowOrigins:     []string{"*"},
+		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowCredentials: false,
+	})
+
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return site(api(next))
+	}
 }
 
 // makeApplicationRoutes registers every application route on the provided Echo instance
