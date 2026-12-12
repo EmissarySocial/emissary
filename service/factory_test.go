@@ -215,7 +215,7 @@ func newClosableFactory(t *testing.T) *Factory {
 	t.Helper()
 
 	jwtService := newTestJWT(nil)
-	jwtService.cacheKey("cached-key", []byte("cached-value"))
+	jwtService.cacheKey("cached-key", []byte("cached-value"), time.Now().UnixMilli())
 
 	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(lazyConnection))
 	require.NoError(t, err)
@@ -303,7 +303,7 @@ func TestFactory_Close(t *testing.T) {
 
 		value, found := factory.jwtService.cache.Load("cached-key")
 		require.True(t, found, "a request still in progress may verify a token after Close")
-		require.Equal(t, []byte("cached-value"), value)
+		require.Equal(t, []byte("cached-value"), value.secret)
 	})
 
 	t.Run("IsSafeToCallTwice", func(t *testing.T) {

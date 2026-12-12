@@ -1,11 +1,14 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/model"
 	querysync "github.com/EmissarySocial/emissary/queries/sync"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/golang-jwt/jwt/v5"
@@ -71,4 +74,62 @@ func TestJWT_TwoServersStoreOneKey(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, serverA.ParseToken(tokenB, &jwt.MapClaims{}))
 	}
+}
+
+// TestJWT_StoredKeyHoldsNoSecret verifies, in the raw document MongoDB stores, that a key's secret appears nowhere
+func TestJWT_StoredKeyHoldsNoSecret(t *testing.T) {
+
+	database := newDomainTestDatabase(t)
+	ctx := context.Background()
+
+	require.NoError(t, querysync.JWT(ctx, database))
+
+	service := newTestJWT(mongodb.NewServer(database))
+	keyName, value, err := service.GetCurrentKey()
+	require.NoError(t, err)
+
+	secret, isBytes := value.([]byte)
+	require.True(t, isBytes)
+
+	raw, err := database.Collection("JWT").FindOne(ctx, bson.M{"keyName": keyName}).Raw()
+	require.NoError(t, err)
+
+	require.False(t, bytes.Contains(raw, secret), "the raw secret must not be stored")
+	require.False(t, bytes.Contains(raw, []byte(hex.EncodeToString(secret))), "the hex secret must not be stored")
+	require.Equal(t, model.JWTKeyAlgorithmVault, raw.Lookup("algorithm").StringValue())
+	require.NotZero(t, raw.Lookup("keyDate").Int64())
+}
+
+// TestJWT_PurgeExpiredKeys verifies that the daily purge deletes only daily keys past retention
+func TestJWT_PurgeExpiredKeys(t *testing.T) {
+
+	database := newDomainTestDatabase(t)
+	ctx := context.Background()
+
+	require.NoError(t, querysync.JWT(ctx, database))
+
+	service := newTestJWT(mongodb.NewServer(database))
+	secret := []byte("any secret will do")
+
+	keyDates := map[string]time.Time{
+		"today":         time.Now(),
+		"insideWindow":  time.Now().Add(-jwtKeyRetention + time.Hour),
+		"outsideWindow": time.Now().Add(-jwtKeyRetention - time.Hour),
+		"ancient":       time.Now().AddDate(-2, 0, 0),
+	}
+
+	for keyName, keyDate := range keyDates {
+		_, err := service.store(keyName, secret, keyDate.UnixMilli())
+		require.NoError(t, err)
+	}
+
+	// The permanent key is older than any daily key, and still stays
+	_, err := service.store(model.JWTKeyNameAPI, secret, time.Now().AddDate(-3, 0, 0).UnixMilli())
+	require.NoError(t, err)
+
+	require.NoError(t, service.PurgeExpiredKeys(ctx))
+
+	remaining, err := database.Collection("JWT").Distinct(ctx, "keyName", bson.M{})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []any{"today", "insideWindow", model.JWTKeyNameAPI}, remaining)
 }

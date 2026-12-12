@@ -1,12 +1,14 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/random"
 	"github.com/benpate/data"
@@ -18,8 +20,20 @@ import (
 	"github.com/puzpuzpuz/xsync/v4"
 )
 
-// jwtKeyDateFormat names each day's signing key, which every domain on the server shares
+// JWTUpgradeTaskName names the startup task that copies a domain's legacy keys into its own database
+const JWTUpgradeTaskName = "JWT-Upgrade"
+
+// JWTPurgeTaskName names the daily task that deletes a domain's expired keys
+const JWTPurgeTaskName = "PurgeJWTKeys"
+
+// jwtKeyDateFormat names each day's signing key
 const jwtKeyDateFormat = "20060102"
+
+// jwtKeyRetention is how long a daily key verifies tokens: steranko's 30-day cookie, plus the day the key signs
+const jwtKeyRetention = 31 * 24 * time.Hour
+
+// jwtKeyBytes is the length of every new secret
+const jwtKeyBytes = 128
 
 // jwtCacheCapacity is how many keys one domain keeps in memory before it starts over
 const jwtCacheCapacity = 128
@@ -27,17 +41,27 @@ const jwtCacheCapacity = 128
 // JWT is one domain's service that signs and verifies JSON Web Tokens.  Every token
 // it signs names this domain, and it accepts no token that names another.
 type JWT struct {
-	getCommonDatabase func() data.Server         // read LIVE on every use, because a config reload can reconnect the common database
-	cache             *xsync.Map[string, []byte] // keys already loaded; a stored key never changes
-	issuer            string                     // this domain's hostname, written into every token as "iss"
-	audience          string                     // this domain's DomainID, written into every token as "aud"
+	getDatabase       func() data.Server               // this domain's own database, which holds its keys.  Read LIVE, because a reload can reconnect it.
+	getCommonDatabase func() data.Server               // the common database, read only for the plaintext keys made before keys moved to each domain
+	getMasterKey      func() string                    // this domain's master key, which seals every key.  Read LIVE, because a reload can change it.
+	cache             *xsync.Map[string, jwtCachedKey] // keys already opened; a stored key never changes
+	issuer            string                           // this domain's hostname, written into every token as "iss"
+	audience          string                           // this domain's DomainID, written into every token as "aud"
 }
 
-// NewJWT returns the JWT service for one domain, which reads its keys through getCommonDatabase
-func NewJWT(getCommonDatabase func() data.Server, hostname string, domainID string) JWT {
+// jwtCachedKey is one opened key, kept in memory with the date that decides when it expires
+type jwtCachedKey struct {
+	secret  []byte // shared by every caller, so nothing may write into it
+	keyDate int64  // Unix epoch (milliseconds) when the secret was made
+}
+
+// NewJWT returns the JWT service for one domain, which keeps its keys in getDatabase, sealed with getMasterKey
+func NewJWT(getDatabase func() data.Server, getCommonDatabase func() data.Server, getMasterKey func() string, hostname string, domainID string) JWT {
 	return JWT{
+		getDatabase:       getDatabase,
 		getCommonDatabase: getCommonDatabase,
-		cache:             xsync.NewMap[string, []byte](),
+		getMasterKey:      getMasterKey,
+		cache:             xsync.NewMap[string, jwtCachedKey](),
 		issuer:            jwtIssuer(hostname),
 		audience:          domainID,
 	}
@@ -148,15 +172,19 @@ func (service *JWT) validate() error {
 		return derp.Internal(location, "Domain has no DomainID in its configuration", service.issuer)
 	}
 
-	if service.getCommonDatabase == nil {
+	if service.getDatabase == nil {
 		return derp.Internal(location, "JWT service has no database", service.issuer)
+	}
+
+	if service.getMasterKey == nil {
+		return derp.Internal(location, "JWT service has no master key", service.issuer)
 	}
 
 	return nil
 }
 
 /******************************************
- * sternako.KeyService Methods
+ * steranko.KeyService Methods
  ******************************************/
 
 // GetCurrentKey returns the name and value of today's signing key, creating it if necessary.
@@ -165,35 +193,30 @@ func (service *JWT) GetCurrentKey() (string, any, error) {
 
 	const location = "service.JWT.GetCurrentKey"
 
-	if err := service.validate(); err != nil {
-		return "", nil, derp.Wrap(err, location, "Validating JWT service")
-	}
-
 	// New keys are generated for each day
 	keyName := time.Now().Format(jwtKeyDateFormat)
-
-	// If the key exists in the cache or database, then return it
-	plaintext, err := service.load(keyName)
-
-	if err == nil {
-		return keyName, plaintext, nil
-	}
-
-	// RULE: Only a missing key is created.  Any other failure is returned, so a lost
-	// connection never creates a second key under a name that already has one (BUG-305)
-	if !derp.IsNotFound(err) {
-		return "", nil, derp.Wrap(err, location, "Loading JWT key", keyName)
-	}
-
-	// Today's key does not exist yet, so make it
-	plaintext, err = service.create(keyName)
+	secret, err := service.loadOrCreate(keyName)
 
 	if err != nil {
-		return "", nil, derp.Wrap(err, location, "Creating JWT key", keyName)
+		return "", nil, derp.Wrap(err, location, "Loading today's JWT key", keyName)
 	}
 
-	// Return the new key to the caller
-	return keyName, plaintext, nil
+	return keyName, secret, nil
+}
+
+// GetAPIKey returns the name and value of this domain's permanent key, creating it if necessary.
+// It signs only the tokens that never expire, because the daily purge never deletes it.
+func (service *JWT) GetAPIKey() (string, any, error) {
+
+	const location = "service.JWT.GetAPIKey"
+
+	secret, err := service.loadOrCreate(model.JWTKeyNameAPI)
+
+	if err != nil {
+		return "", nil, derp.Wrap(err, location, "Loading the permanent JWT key")
+	}
+
+	return model.JWTKeyNameAPI, secret, nil
 }
 
 // FindKey returns the key that verifies a token, once the token proves that it names this domain.
@@ -219,14 +242,14 @@ func (service *JWT) FindKey(token *jwt.Token) (any, error) {
 
 	// Load the key from the cache/database
 	keyName := convert.String(token.Header["kid"])
-	plaintext, err := service.load(keyName)
+	secret, err := service.load(keyName)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Loading JWT Key", keyName)
 	}
 
 	// Return the key plaintext
-	return plaintext, nil
+	return secret, nil
 }
 
 // Parse retrieves a JWT token from the request, and parses it into a JWT token.
@@ -261,37 +284,210 @@ func (service *JWT) ParseString(tokenString string) (*jwt.Token, error) {
 }
 
 /******************************************
- * Database Methods
+ * Maintenance Methods
  ******************************************/
 
-// collection returns the JWT collection in the common database
-func (service *JWT) collection(ctx context.Context) (data.Collection, error) {
+// CopyLegacyKeys seals into this domain's database every unexpired key in the common database that
+// it does not hold yet, and returns how many it copied.  A key that cannot be copied is reported and skipped.
+func (service *JWT) CopyLegacyKeys(ctx context.Context) (int, error) {
 
-	const location = "service.JWT.collection"
+	const location = "service.JWT.CopyLegacyKeys"
 
-	// RULE: The database getter must exist
+	if err := service.validate(); err != nil {
+		return 0, derp.Wrap(err, location, "Validating JWT service")
+	}
+
+	// RULE: A service without the common database has no legacy keys
 	if service.getCommonDatabase == nil {
-		return nil, derp.Internal(location, "JWT service has no database")
+		return 0, nil
 	}
 
-	server := service.getCommonDatabase()
-
-	// RULE: The common database must be connected
-	if server == nil {
-		return nil, derp.Internal(location, "Common database is not connected")
-	}
-
-	session, err := server.Session(ctx)
+	collection, err := service.collection(ctx, service.getCommonDatabase)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to database")
+		return 0, derp.Wrap(err, location, "Connecting to legacy JWT collection")
 	}
 
-	if session == nil {
-		return nil, derp.Internal(location, "Database session is nil. This should never happen.")
+	// An expired key would be refused anyway, so only the keys inside retention are copied
+	iterator, err := collection.Iterator(exp.GreaterOrEqual("createDate", jwtKeyCutoff()))
+
+	if err != nil {
+		return 0, derp.Wrap(err, location, "Listing legacy JWT keys")
 	}
 
-	return session.Collection("JWT"), nil
+	defer derp.ReportFunc(iterator.Close)
+
+	count := 0
+
+	for record := model.NewJWTKey(); iterator.Next(&record); record = model.NewJWTKey() {
+
+		// RULE: A run that is out of time stops, and says so, so that the task is run again
+		if err := ctx.Err(); err != nil {
+			return count, derp.Wrap(err, location, "Stopping before every key was copied")
+		}
+
+		copied, err := service.copyLegacyKey(&record)
+
+		if err != nil {
+			derp.Report(derp.Wrap(err, location, "Copying legacy JWT key", record.KeyName))
+			continue
+		}
+
+		if copied {
+			count++
+		}
+	}
+
+	// A cursor that failed ends the loop just as an empty one does
+	if err := iterator.Error(); err != nil {
+		return count, derp.Wrap(err, location, "Reading legacy JWT keys")
+	}
+
+	return count, nil
+}
+
+// copyLegacyKey seals one legacy key into this domain's database, and returns TRUE unless the domain already held it
+func (service *JWT) copyLegacyKey(record *model.JWTKey) (bool, error) {
+
+	const location = "service.JWT.copyLegacyKey"
+
+	// Skip a key that this domain already holds
+	_, err := service.load(record.KeyName)
+
+	if err == nil {
+		return false, nil
+	}
+
+	if !derp.IsNotFound(err) {
+		return false, derp.Wrap(err, location, "Loading JWT key", record.KeyName)
+	}
+
+	secret, keyDate, err := legacyJWTSecret(record)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Reading legacy JWT key", record.KeyName)
+	}
+
+	if _, err := service.store(record.KeyName, secret, keyDate); err != nil {
+		return false, derp.Wrap(err, location, "Storing JWT key", record.KeyName)
+	}
+
+	return true, nil
+}
+
+// PurgeExpiredKeys deletes every daily key that is too old to verify a token.  The permanent key stays.
+func (service *JWT) PurgeExpiredKeys(ctx context.Context) error {
+
+	const location = "service.JWT.PurgeExpiredKeys"
+
+	if err := service.validate(); err != nil {
+		return derp.Wrap(err, location, "Validating JWT service")
+	}
+
+	collection, err := service.collection(ctx, service.getDatabase)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Connecting to JWT collection")
+	}
+
+	criteria := exp.LessThan("keyDate", jwtKeyCutoff()).AndNotEqual("keyName", model.JWTKeyNameAPI)
+
+	if err := collection.HardDelete(criteria); err != nil {
+		return derp.Wrap(err, location, "Deleting expired JWT keys", service.issuer)
+	}
+
+	// Out with the old
+	return nil
+}
+
+/******************************************
+ * Key Storage Methods
+ ******************************************/
+
+// loadOrCreate returns the named key, creating it if it is not stored
+func (service *JWT) loadOrCreate(keyName string) ([]byte, error) {
+
+	const location = "service.JWT.loadOrCreate"
+
+	if err := service.validate(); err != nil {
+		return nil, derp.Wrap(err, location, "Validating JWT service")
+	}
+
+	// If the key exists in the cache or database, then return it
+	secret, err := service.load(keyName)
+
+	if err == nil {
+		return secret, nil
+	}
+
+	// RULE: Only a missing key is created.  Any other failure is returned, so a lost
+	// connection never creates a second key under a name that already has one (BUG-305)
+	if !derp.IsNotFound(err) {
+		return nil, derp.Wrap(err, location, "Loading JWT key", keyName)
+	}
+
+	// The key does not exist yet, so make it
+	secret, err = service.create(keyName)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Creating JWT key", keyName)
+	}
+
+	return secret, nil
+}
+
+// load retrieves a key from the cache or the domain's database, and opens it.
+// A key that is not stored returns a NotFound error, and an expired key returns Unauthorized.
+func (service *JWT) load(keyName string) ([]byte, error) {
+
+	const location = "service.JWT.load"
+
+	// If the key is in the cache, then return it
+	if cached, exists := service.cache.Load(keyName); exists {
+
+		// RULE: An expired key verifies nothing, even from the cache
+		if isExpiredJWTKey(keyName, cached.keyDate) {
+			return nil, derp.Unauthorized(location, "JWT key has expired", keyName)
+		}
+
+		return cached.secret, nil
+	}
+
+	// Create a request context that times out after 30 seconds
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
+	defer cancel()
+
+	// Try to load the key from the database
+	collection, err := service.collection(ctx, service.getDatabase)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Connecting to JWT collection")
+	}
+
+	record := model.NewJWTKey()
+
+	if err := collection.Load(exp.Equal("keyName", keyName), &record); err != nil {
+		return nil, derp.Wrap(err, location, "Loading JWT key", keyName)
+	}
+
+	// RULE: An expired key verifies nothing, even before the daily purge deletes it
+	if isExpiredJWTKey(keyName, record.KeyDate) {
+		return nil, derp.Unauthorized(location, "JWT key has expired", keyName)
+	}
+
+	// Open the sealed key into a usable secret
+	secret, err := service.open(&record)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Opening JWT key", keyName)
+	}
+
+	// Save the secret in the memory cache
+	service.cacheKey(keyName, secret, record.KeyDate)
+
+	// Return the secret to the rest of the application
+	return secret, nil
 }
 
 // create stores a new key, and returns whichever key the database holds under its name
@@ -299,25 +495,70 @@ func (service *JWT) create(keyName string) ([]byte, error) {
 
 	const location = "service.JWT.create"
 
-	// Generate Key Plaintext
-	plaintext, err := random.GenerateBytes(128)
+	// Adopt a legacy key with this name, so the tokens it signed before keys moved to each domain still verify
+	secret, keyDate, err := service.loadLegacy(keyName)
+
+	if err == nil {
+		return service.store(keyName, secret, keyDate)
+	}
+
+	// RULE: Only a missing legacy key means a new secret.  Making one beside a legacy key would strand its tokens.
+	if !derp.IsNotFound(err) {
+		return nil, derp.Wrap(err, location, "Loading legacy JWT key", keyName)
+	}
+
+	// Generate a new secret
+	secret, err = random.GenerateBytes(jwtKeyBytes)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Generating random bytes")
 	}
 
-	// Get encrypted value of the key
-	encrypted, err := service.encrypt(plaintext)
+	return service.store(keyName, secret, time.Now().UnixMilli())
+}
 
-	if err != nil {
-		return nil, derp.Wrap(err, location, "Encrypting JWT key")
+// loadLegacy returns a plaintext key from the common database, and the date it was made
+func (service *JWT) loadLegacy(keyName string) ([]byte, int64, error) {
+
+	const location = "service.JWT.loadLegacy"
+
+	// RULE: A service without the common database has no legacy keys
+	if service.getCommonDatabase == nil {
+		return nil, 0, derp.NotFound(location, "No legacy JWT keys", keyName)
 	}
 
-	// Set the plaintext value of the key
+	// Create a request context that times out after 30 seconds
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
+	defer cancel()
+
+	collection, err := service.collection(ctx, service.getCommonDatabase)
+
+	if err != nil {
+		return nil, 0, derp.Wrap(err, location, "Connecting to legacy JWT collection")
+	}
+
 	record := model.NewJWTKey()
-	record.Algorithm = "PLAINTEXT"
+
+	if err := collection.Load(exp.Equal("keyName", keyName), &record); err != nil {
+		return nil, 0, derp.Wrap(err, location, "Loading legacy JWT key", keyName)
+	}
+
+	return legacyJWTSecret(&record)
+}
+
+// store seals a secret into this domain's database, and returns whichever key the database holds under its name
+func (service *JWT) store(keyName string, secret []byte, keyDate int64) ([]byte, error) {
+
+	const location = "service.JWT.store"
+
+	record := model.NewJWTKey()
 	record.KeyName = keyName
-	record.Encrypted = hex.EncodeToString(encrypted)
+	record.KeyDate = keyDate
+
+	if err := service.seal(&record, secret); err != nil {
+		return nil, derp.Wrap(err, location, "Sealing JWT key", keyName)
+	}
 
 	// Create a request context that times out after 30 seconds
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -325,7 +566,7 @@ func (service *JWT) create(keyName string) ([]byte, error) {
 	defer cancel()
 
 	// Save the key to the database
-	collection, err := service.collection(ctx)
+	collection, err := service.collection(ctx, service.getDatabase)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Connecting to JWT collection")
@@ -343,67 +584,107 @@ func (service *JWT) create(keyName string) ([]byte, error) {
 	}
 
 	// RULE: Cache a key only once it is stored, or this server signs with a key nobody else can find
-	service.cacheKey(keyName, plaintext)
+	service.cacheKey(keyName, secret, keyDate)
 
-	// Return the plaintext value of the key
-	return plaintext, nil
+	// Return the secret to the caller
+	return secret, nil
 }
 
-// load retrieves a key from the cache or database, and decrypts it.
-// A key that is not stored returns a NotFound error.
-func (service *JWT) load(keyName string) ([]byte, error) {
+// seal puts a secret into a key's Vault with this domain's master key, and proves that it opens again
+func (service *JWT) seal(record *model.JWTKey, secret []byte) error {
 
-	const location = "service.JWT.load"
+	const location = "service.JWT.seal"
 
-	// If the key is in the cache, then return it
-	if service.cache != nil {
-		if plaintext, exists := service.cache.Load(keyName); exists {
-			return plaintext, nil
-		}
-	}
-
-	// Create a request context that times out after 30 seconds
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-
-	defer cancel()
-
-	// Try to load the key from the database
-	collection, err := service.collection(ctx)
+	// RULE: No usable master key means no key at all.  There is no plaintext fallback.
+	masterKey, err := service.masterKey()
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to JWT collection")
+		return derp.Wrap(err, location, "Reading master key")
 	}
 
-	criteria := exp.Equal("keyName", keyName)
-	jwtKey := model.NewJWTKey()
+	record.Vault.SetString(model.JWTKeyVaultSecret, hex.EncodeToString(secret))
 
-	if err := collection.Load(criteria, &jwtKey); err != nil {
-		return nil, derp.Wrap(err, location, "Loading JWT key", keyName)
+	if err := record.Vault.Encrypt(masterKey); err != nil {
+		return derp.Wrap(err, location, "Encrypting JWT key", record.KeyName)
 	}
 
-	// Decode Base64 text into a slice of bytes
-	encrypted, err := hex.DecodeString(jwtKey.Encrypted)
+	record.Algorithm = model.JWTKeyAlgorithmVault
+
+	// RULE: A key is stored only once its sealed copy is known to open to the same secret
+	opened, err := service.open(record)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Decoding base64 key", keyName)
+		return derp.Wrap(err, location, "Opening the sealed JWT key", record.KeyName)
 	}
 
-	// Decrypt the encrypted value into a usable plaintext
-	plaintext, err := service.decrypt(encrypted)
-
-	if err != nil {
-		return nil, derp.Wrap(err, location, "Decrypting JWT key", keyName)
+	if !bytes.Equal(opened, secret) {
+		return derp.Internal(location, "Sealed JWT key does not match the original", record.KeyName)
 	}
 
-	// Save the plaintext in the memory cache
-	service.cacheKey(keyName, plaintext)
-
-	// Return the plaintext to the rest of the application
-	return plaintext, nil
+	// Under lock and key
+	return nil
 }
 
-// cacheKey keeps a stored key in memory, and empties the cache when it is full
-func (service *JWT) cacheKey(keyName string, plaintext []byte) {
+// open returns the secret sealed in a key's Vault
+func (service *JWT) open(record *model.JWTKey) ([]byte, error) {
+
+	const location = "service.JWT.open"
+
+	// RULE: A key outside its Vault is never used, so plaintext cannot return to a domain's database
+	if !record.IsSealed() {
+		return nil, derp.Internal(location, "JWT key is not sealed", record.KeyName)
+	}
+
+	masterKey, err := service.masterKey()
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Reading master key")
+	}
+
+	// RULE: Read only through Decrypt.  The Vault's getters return a mask, which decodes as nothing.
+	values, err := record.Vault.Decrypt(masterKey, model.JWTKeyVaultSecret)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Decrypting JWT key", record.KeyName)
+	}
+
+	// RULE: Decrypt does not fail on a missing value, so check for one
+	encoded := values[model.JWTKeyVaultSecret]
+
+	if encoded == "" {
+		return nil, derp.Internal(location, "JWT key has no secret in its Vault", record.KeyName)
+	}
+
+	secret, err := hex.DecodeString(encoded)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Decoding JWT key", record.KeyName)
+	}
+
+	// Open sesame
+	return secret, nil
+}
+
+// masterKey returns this domain's master key as raw bytes
+func (service *JWT) masterKey() ([]byte, error) {
+
+	const location = "service.JWT.masterKey"
+
+	if service.getMasterKey == nil {
+		return nil, derp.Internal(location, "JWT service has no master key")
+	}
+
+	masterKey, err := config.DecodeMasterKey(service.getMasterKey())
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Decoding master key", service.issuer)
+	}
+
+	return masterKey, nil
+}
+
+// cacheKey keeps an opened key in memory, and empties the cache when it is full
+func (service *JWT) cacheKey(keyName string, secret []byte, keyDate int64) {
 
 	if service.cache == nil {
 		return
@@ -414,7 +695,75 @@ func (service *JWT) cacheKey(keyName string, plaintext []byte) {
 		service.cache.Clear()
 	}
 
-	service.cache.Store(keyName, plaintext)
+	service.cache.Store(keyName, jwtCachedKey{secret: secret, keyDate: keyDate})
+}
+
+// collection returns the JWT collection in the database that getServer names
+func (service *JWT) collection(ctx context.Context, getServer func() data.Server) (data.Collection, error) {
+
+	const location = "service.JWT.collection"
+
+	// RULE: The database getter must exist
+	if getServer == nil {
+		return nil, derp.Internal(location, "JWT service has no database")
+	}
+
+	server := getServer()
+
+	// RULE: The database must be connected
+	if server == nil {
+		return nil, derp.Internal(location, "Database is not connected")
+	}
+
+	session, err := server.Session(ctx)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Connecting to database")
+	}
+
+	if session == nil {
+		return nil, derp.Internal(location, "Database session is nil. This should never happen.")
+	}
+
+	return session.Collection("JWT"), nil
+}
+
+// isExpiredJWTKey returns TRUE if a daily key is too old to verify a token.  The permanent key never expires.
+func isExpiredJWTKey(keyName string, keyDate int64) bool {
+
+	if keyName == model.JWTKeyNameAPI {
+		return false
+	}
+
+	return keyDate < jwtKeyCutoff()
+}
+
+// jwtKeyCutoff returns the Unix epoch (milliseconds) before which a daily key has expired
+func jwtKeyCutoff() int64 {
+	return time.Now().Add(-jwtKeyRetention).UnixMilli()
+}
+
+// legacyJWTSecret returns the plaintext secret of a legacy key, and the date it was made
+func legacyJWTSecret(record *model.JWTKey) ([]byte, int64, error) {
+
+	const location = "service.legacyJWTSecret"
+
+	// RULE: Only a plaintext row can be read.  Rows from before 2024 used another format and have long expired.
+	if record.Algorithm != model.JWTKeyAlgorithmPlaintext {
+		return nil, 0, derp.Internal(location, "Legacy JWT key is not plaintext", record.KeyName)
+	}
+
+	secret, err := hex.DecodeString(record.Encrypted)
+
+	if err != nil {
+		return nil, 0, derp.Wrap(err, location, "Decoding legacy JWT key", record.KeyName)
+	}
+
+	if len(secret) == 0 {
+		return nil, 0, derp.Internal(location, "Legacy JWT key is empty", record.KeyName)
+	}
+
+	return secret, record.CreateDate, nil
 }
 
 /******************************************
@@ -465,25 +814,4 @@ func (service *JWT) ParseToken(tokenString string, claims jwt.Claims) error {
 
 	// You're so beautiful.
 	return nil
-}
-
-/******************************************
- * Encryption Methods
- ******************************************/
-
-// encrypt converts a plaintext JWT key into the form that is stored in the collection.
-func (service *JWT) encrypt(plaintext []byte) ([]byte, error) {
-
-	// TODO: BUG-13: JWT keys are stored WITHOUT encryption.  Restoring the
-	// Key-Encrypting-Key feature requires an AES-GCM implementation (plain AES
-	// truncates at the block boundary) and a decision on where the KEK comes from,
-	// since the unused server-wide masterKey was removed in BUG-110.
-	return plaintext, nil
-}
-
-// decrypt converts a stored JWT key back into its plaintext form.
-func (service *JWT) decrypt(encrypted []byte) ([]byte, error) {
-
-	// Pass-through until the Key-Encrypting-Key feature is restored (see encrypt above)
-	return encrypted, nil
 }

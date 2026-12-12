@@ -37,7 +37,7 @@ func SyncSharedIndexes(ctx context.Context, session *mongo.Database) {
 		derp.Report(err)
 	}
 
-	// Every domain's signing keys live here, so the unique index arbitrates between servers (BUG-305)
+	// Legacy signing keys, read only until every domain holds its own copy (BUG-002966)
 	if err := sync.JWT(ctx, session); err != nil {
 		derp.Report(err)
 	}
@@ -129,6 +129,11 @@ func SyncDomainIndexes(ctx context.Context, session *mongo.Database) { // NOSONA
 	}
 
 	if err := sync.Inbox(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
+	// Each domain's signing keys live here, so the unique index arbitrates between servers (BUG-305)
+	if err := sync.JWT(ctx, session); err != nil {
 		derp.Report(err)
 	}
 

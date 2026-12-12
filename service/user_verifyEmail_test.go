@@ -148,7 +148,7 @@ func TestParseVerifyEmailToken_OtherDomain(t *testing.T) {
 	token, err := service.jwtService.NewToken(verifyEmailClaims(&user, time.Now().Add(time.Hour)))
 	require.NoError(t, err)
 
-	other := NewJWT(service.jwtService.getCommonDatabase, otherJWTHostname, otherDomainID)
+	other := NewJWT(service.jwtService.getDatabase, nil, service.jwtService.getMasterKey, otherJWTHostname, otherDomainID)
 	otherService := &User{jwtService: &other}
 
 	_, _, err = otherService.parseVerifyEmailToken(token)

@@ -128,17 +128,23 @@ func TestFactory_CommonDatabase_NilWhileDisconnected(t *testing.T) {
 	})
 }
 
-// TestJWT_CommonDatabaseDisconnected confirms that a domain's JWT service refuses to sign or verify
-// while the common database is disconnected, instead of panicking on a nil database.
-func TestJWT_CommonDatabaseDisconnected(t *testing.T) {
+// TestJWT_DatabasesDisconnected confirms that a domain's JWT service refuses to sign or verify
+// while its databases are disconnected, instead of panicking on a nil database.
+func TestJWT_DatabasesDisconnected(t *testing.T) {
 
 	factory := Factory{serverFactory: &lifecycleServerFactory{}}
-	jwtService := NewJWT(factory.commonServer, "example.com", "domain-id")
+	jwtService := NewJWT(factory.domainServer, factory.commonServer, staticMasterKey(testJWTMasterKey), "example.com", "domain-id")
 
+	require.Nil(t, factory.domainServer())
 	require.Nil(t, factory.commonServer())
 
 	require.NotPanics(t, func() {
-		_, err := jwtService.collection(t.Context())
+		_, err := jwtService.collection(t.Context(), jwtService.getDatabase)
+		require.Error(t, err)
+	})
+
+	require.NotPanics(t, func() {
+		_, err := jwtService.collection(t.Context(), jwtService.getCommonDatabase)
 		require.Error(t, err)
 	})
 

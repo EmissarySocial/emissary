@@ -148,9 +148,9 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 
 	factory.config.Hostname = domain.Hostname
 
-	// Each domain signs with keys shared in the common database, and names itself in every token.
-	// The closure reads the common database through the factory, so a reload never strands it.
-	jwtService := NewJWT(factory.commonServer, domain.Hostname, domain.DomainID)
+	// Each domain signs with keys in its own database, sealed with its master key, and names itself in every token.
+	// Every getter reads through the factory, so a reload never strands it.  The common database holds only legacy keys.
+	jwtService := NewJWT(factory.domainServer, factory.commonServer, factory.MasterKey, domain.Hostname, domain.DomainID)
 	factory.jwtService = &jwtService
 
 	// Create empty services, which Refresh populates.  This resolves circular dependencies, and lets
@@ -489,6 +489,17 @@ func (factory *Factory) commonServer() data.Server {
 
 // Server returns the connection to this domain's OWN database (not the shared common database)
 func (factory *Factory) Server() mongodb.Server {
+	return factory.server
+}
+
+// domainServer returns this domain's own database as a data.Server, or nil while it is not connected
+func (factory *Factory) domainServer() data.Server {
+
+	// RULE: A nil interface, never the zero Server, which opens a session on a nil database and panics
+	if factory.server.Database() == nil {
+		return nil
+	}
+
 	return factory.server
 }
 

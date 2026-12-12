@@ -13,6 +13,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/sliceof"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -712,7 +713,35 @@ func TestOAuthUserToken_JWT_NamesThisDomain(t *testing.T) {
 	_, err = service.jwtService.ParseString(token)
 	require.NoError(t, err)
 
-	other := NewJWT(service.jwtService.getCommonDatabase, otherJWTHostname, otherDomainID)
+	other := NewJWT(service.jwtService.getDatabase, nil, service.jwtService.getMasterKey, otherJWTHostname, otherDomainID)
 	_, err = other.ParseString(token)
 	require.Error(t, err)
+}
+
+// TestOAuthUserToken_JWT_SignsTokensThatNeverExpireWithTheAPIKey verifies that a token with no expiry is signed
+// with the permanent key, which the daily purge keeps, and that any other token uses today's key
+func TestOAuthUserToken_JWT_SignsTokensThatNeverExpireWithTheAPIKey(t *testing.T) {
+
+	service, _ := newTestOAuthUserTokenService(t)
+
+	for name, test := range map[string]struct {
+		lifetime time.Duration
+		keyName  string
+	}{
+		"NeverExpires": {lifetime: 0, keyName: model.JWTKeyNameAPI},
+		"OneHour":      {lifetime: time.Hour, keyName: time.Now().Format(jwtKeyDateFormat)},
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			token, err := service.JWT(primitive.NewObjectID(), primitive.NewObjectID(), "read", test.lifetime)
+			require.NoError(t, err)
+
+			unverified, _, err := jwt.NewParser().ParseUnverified(token, jwt.MapClaims{})
+			require.NoError(t, err)
+			require.Equal(t, test.keyName, unverified.Header["kid"])
+
+			_, err = service.jwtService.ParseString(token)
+			require.NoError(t, err)
+		})
+	}
 }

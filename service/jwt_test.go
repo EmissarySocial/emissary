@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"testing"
 	"time"
@@ -31,6 +29,12 @@ const otherJWTHostname = "other.example"
 // otherDomainID is the DomainID of a second domain on the same server
 const otherDomainID = "6750a1b2c3d4e5f6a7b8c9d1"
 
+// testJWTMasterKey is the master key that newTestJWT seals keys with
+const testJWTMasterKey = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
+
+// otherJWTMasterKey is a second, different master key
+const otherJWTMasterKey = "cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34cd34"
+
 // newTestJWT returns a JWT service for the test domain, reading keys from the provided server
 func newTestJWT(server data.Server) JWT {
 	return newTestJWTFor(server, testJWTHostname, testDomainID)
@@ -38,7 +42,17 @@ func newTestJWT(server data.Server) JWT {
 
 // newTestJWTFor returns a JWT service for the provided domain, reading keys from the provided server
 func newTestJWTFor(server data.Server, hostname string, domainID string) JWT {
-	return NewJWT(func() data.Server { return server }, hostname, domainID)
+	return NewJWT(func() data.Server { return server }, nil, staticMasterKey(testJWTMasterKey), hostname, domainID)
+}
+
+// newTestJWTWithLegacy returns a JWT service for the test domain, with legacy keys in the provided common server
+func newTestJWTWithLegacy(server data.Server, common data.Server) JWT {
+	return NewJWT(func() data.Server { return server }, func() data.Server { return common }, staticMasterKey(testJWTMasterKey), testJWTHostname, testDomainID)
+}
+
+// staticMasterKey returns a master-key getter that always returns the provided key
+func staticMasterKey(masterKey string) func() string {
+	return func() string { return masterKey }
 }
 
 // signWithKey returns a token carrying the provided claims, signed with the provided key
@@ -112,7 +126,7 @@ func TestJWTCacheHit(t *testing.T) {
 	// The key is cached under its own name
 	cached, found := service.cache.Load(name1)
 	require.True(t, found)
-	require.Equal(t, value1, cached)
+	require.Equal(t, value1, cached.secret)
 
 	// Create Key2
 	name2, value2, err := service.GetCurrentKey()
@@ -155,29 +169,13 @@ func TestJWTCacheStartsOverWhenFull(t *testing.T) {
 	service := newTestJWT(mockdb.New())
 
 	for index := range jwtCacheCapacity {
-		service.cacheKey(fmt.Sprintf("key-%d", index), []byte("value"))
+		service.cacheKey(fmt.Sprintf("key-%d", index), []byte("value"), time.Now().UnixMilli())
 	}
 
 	require.Equal(t, jwtCacheCapacity, service.cache.Size())
 
-	service.cacheKey("one-too-many", []byte("value"))
+	service.cacheKey("one-too-many", []byte("value"), time.Now().UnixMilli())
 	require.Equal(t, 1, service.cache.Size())
-}
-
-// TestJWTEncryptDecrypt verifies that a payload longer than one cipher block survives a round-trip
-func TestJWTEncryptDecrypt(t *testing.T) {
-
-	// Set up mock server and session
-	service := newTestJWT(mockdb.New())
-
-	original := []byte("This is a test.  It has to be very long because the encryption algorithms looked like they were cutting off after, idk, something like 32 bytes.  So this is mos/def more than 32 bytes.")
-
-	ciphertext, err := service.encrypt(original)
-	require.Nil(t, err)
-
-	plaintext, err := service.decrypt(ciphertext)
-	require.Nil(t, err)
-	require.Equal(t, original, plaintext)
 }
 
 // TestJWTIssuer verifies that a hostname is normalized the way the domain registry keys it
@@ -327,10 +325,11 @@ func TestJWT_RefusesTokensThatDoNotNameThisDomain(t *testing.T) {
 func TestJWT_RequiresADomain(t *testing.T) {
 
 	services := map[string]JWT{
-		"NoHostname": newTestJWTFor(mockdb.New(), "", testDomainID),
-		"NoDomainID": newTestJWTFor(mockdb.New(), testJWTHostname, ""),
-		"NoDatabase": NewJWT(nil, testJWTHostname, testDomainID),
-		"ZeroValue":  {},
+		"NoHostname":  newTestJWTFor(mockdb.New(), "", testDomainID),
+		"NoDomainID":  newTestJWTFor(mockdb.New(), testJWTHostname, ""),
+		"NoDatabase":  NewJWT(nil, nil, staticMasterKey(testJWTMasterKey), testJWTHostname, testDomainID),
+		"NoMasterKey": NewJWT(func() data.Server { return mockdb.New() }, nil, nil, testJWTHostname, testDomainID),
+		"ZeroValue":   {},
 	}
 
 	for name, service := range services {
@@ -394,6 +393,7 @@ func TestJWT_LoadFails(t *testing.T) {
 func TestJWT_AdoptsTheStoredKey(t *testing.T) {
 
 	winner := []byte("the key another server stored first")
+	sealer := newTestJWT(mockdb.New())
 
 	service := newTestJWT(jwtFakeServer{
 		Server: mockdb.New(),
@@ -405,7 +405,8 @@ func TestJWT_AdoptsTheStoredKey(t *testing.T) {
 
 			stored := model.NewJWTKey()
 			stored.KeyName = attempt.KeyName
-			stored.Encrypted = hex.EncodeToString(winner)
+			stored.KeyDate = time.Now().UnixMilli()
+			require.NoError(t, sealer.seal(&stored, winner))
 			require.NoError(t, collection.Save(&stored, "Winner"))
 
 			return derp.Conflict("test", "Duplicate key")
@@ -418,18 +419,7 @@ func TestJWT_AdoptsTheStoredKey(t *testing.T) {
 
 	cached, found := service.cache.Load(time.Now().Format(jwtKeyDateFormat))
 	require.True(t, found)
-	require.Equal(t, winner, cached)
-}
-
-// TestJWTKeyEncryptingKey verifies that a key is encrypted at rest with the key-encrypting key
-func TestJWTKeyEncryptingKey(t *testing.T) {
-
-	key := make([]byte, 32)
-
-	_, err := rand.Reader.Read(key)
-	require.Nil(t, err)
-
-	fmt.Println(hex.EncodeToString(key))
+	require.Equal(t, winner, cached.secret)
 }
 
 /******************************************

@@ -16,8 +16,8 @@ import (
 // that the collection has already been de-duplicated.
 const jwtKeyNameIndex = "idx_JWT_KeyName_Unique"
 
-// JWT synchronizes the MongoDB indexes for the JWT collection in the common database,
-// de-duplicating it first so that the unique index can build
+// JWT synchronizes the MongoDB indexes for a JWT collection, in a domain's database or the
+// common database, de-duplicating it first so that the unique index can build
 func JWT(ctx context.Context, database *mongo.Database) error {
 
 	const location = "queries.sync.JWT"
