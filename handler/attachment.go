@@ -233,7 +233,8 @@ func setAttachmentHeaders(ctx *steranko.Context, attachment model.Attachment, fi
 	header.Set("X-Content-Type-Options", "nosniff")
 
 	// Attachments are passive data.  They never need script, subresources, or an origin.
-	header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	// This replaces the default CSP, so it repeats the default frame policy (BUG-002968).
+	header.Set("Content-Security-Policy", "default-src 'none'; sandbox; frame-ancestors 'self'")
 
 	// MediaServer re-encodes this file, so the body is freshly generated media and
 	// `filespec` names the allow-listed format it will be generated in.
