@@ -67,11 +67,11 @@ func NewDomain() Domain {
 func (domain Domain) Clone() Domain {
 
 	result := domain
-	result.StartupTasks = slices.Clone(domain.StartupTasks)
+	result.StartupTasks = domain.StartupTasks.Clone()
 	result.ThemeData = maps.Clone(domain.ThemeData)
-	result.RegistrationData = maps.Clone(domain.RegistrationData)
-	result.MLSGroupIDs = slices.Clone(domain.MLSGroupIDs)
-	result.Data = maps.Clone(domain.Data)
+	result.RegistrationData = domain.RegistrationData.Clone()
+	result.MLSGroupIDs = domain.MLSGroupIDs.Clone()
+	result.Data = domain.Data.Clone()
 	result.Syndication = slices.Clone(domain.Syndication)
 	result.Connections = maps.Clone(domain.Connections)
 
