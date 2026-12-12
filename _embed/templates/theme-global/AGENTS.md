@@ -31,7 +31,7 @@ See [README.md](README.md) for what each stylesheet covers. Every rule here fail
 
 ## Buttons inside widgets
 
-- **The `list` and `upload-multiple` X set their colors with `!important`.** qwerty-theme nests `&:hover` under a selector list that includes `#menu-bar button`, so its hover applies to every button with an ID's weight.
+- **The `list` and `upload-multiple` X and every `.split-button` part set their colors with `!important`.** qwerty-theme nests `&:hover` under a selector list that includes `#menu-bar button`, so its hover applies to every button with an ID's weight. The split button also holds its margins, joined corners, and padding, which theme-default's `#menu-bar button` sets.
 - **The `upload-multiple` X is `.hover-show`, so it sets no `display`.** The utility's `display: initial` on hover would win; the `<i>` centers the glyph. The tile shows its X on `:focus-within`, and a browser test hovers the tile before clicking the X.
 
 ## `upload-multiple`

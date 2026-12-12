@@ -3,6 +3,7 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -76,7 +77,7 @@ func TestEmbeddedTemplates_MenubarActions(t *testing.T) {
 
 		// Publish is the split button's primary action, and the other draft actions sit in its menu
 		require.Contains(t, source, "install SplitButton", "%s must draw the split button", templateID)
-		require.Contains(t, source, "Publish Draft", "%s must label Promote as Publish Draft", templateID)
+		require.Regexp(t, publishButtonLabel, source, "%s must label Promote as Publish", templateID)
 		require.Contains(t, source, "split-button-toggle", "%s must offer the split button's menu", templateID)
 		require.NotContains(t, source, "three-dots", "%s must not keep the old menu", templateID)
 
@@ -85,10 +86,13 @@ func TestEmbeddedTemplates_MenubarActions(t *testing.T) {
 			"%s: promote-draft must run save-and-publish, or Promote cannot take the article live", templateID)
 
 		// Info saves into the draft, so its button says so
-		require.Contains(t, editOptions(t, templateService, templateID, "properties"), "submit-label:Save Draft",
-			"%s: the Info modal's button must say Save Draft", templateID)
+		require.Contains(t, editOptions(t, templateService, templateID, "properties"), "submit-label:Update Draft",
+			"%s: the Info modal's button must say Update Draft", templateID)
 	}
 }
+
+// publishButtonLabel matches a button whose only text is "Publish", padded with spaces or &nbsp;
+var publishButtonLabel = regexp.MustCompile(`>(\s|&nbsp;)*Publish(\s|&nbsp;)*</button>`)
 
 // TestThemeGlobal_SplitButton confirms that the global bundles define the behavior and styles
 // that the article menu bar's split button installs
@@ -101,10 +105,13 @@ func TestThemeGlobal_SplitButton(t *testing.T) {
 	require.Contains(t, string(behavior), "behavior SplitButton")
 	require.Contains(t, string(behavior), "on click from elsewhere", "an outside click must close the menu")
 	require.Contains(t, string(behavior), "key is 'Escape'", "Escape must close the menu")
+	require.Contains(t, string(behavior), "pointerenter[pointerType is 'mouse']", "only a mouse may open the menu by hovering")
+	require.Contains(t, string(behavior), "wait 500ms", "a hovered menu must wait 500ms before closing")
 
 	stylesheet, err := os.ReadFile(filepath.Join(root, "stylesheet", "03-widgets-splitButton.css"))
 	require.NoError(t, err)
 	require.Contains(t, string(stylesheet), ".split-button-menu[hidden]", "the menu's display must not outrank [hidden]")
+	require.Contains(t, string(stylesheet), ".split-button-menu::before", "the gap above the menu must not end a hover")
 }
 
 // promotePublishes reports whether the named Template's `promote-draft` action, as inheritance

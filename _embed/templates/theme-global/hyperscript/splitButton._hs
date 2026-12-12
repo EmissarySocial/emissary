@@ -1,5 +1,6 @@
 -- SplitButton opens and closes the menu of a .split-button: one primary button,
 -- a .split-button-toggle, and a .split-button-menu of [role=menuitem] buttons.
+-- A mouse hovering on the toggle opens the menu; a click, tap, or key pins it open.
 behavior SplitButton
 
 	init
@@ -9,14 +10,45 @@ behavior SplitButton
 		set :toggle's @aria-expanded to "false"
 		set :menu's @role to "menu"
 		set :menu's hidden to true
+		set :pinned to false
+		set :hovering to false
+		set :leaves to 0
 	end
 
+	-- RULE: a click pins a menu that hover opened, rather than closing it
 	on click from <.split-button-toggle/> in me
 		if :menu's hidden then
+			set :pinned to true
 			send splitButtonOpen to me
-		else
+		else if :pinned then
 			send splitButtonClose to me
+		else
+			set :pinned to true
 		end
+	end
+
+	-- RULE: only a mouse hovers.  A tap's pointer events are "touch", and its click opens the menu.
+	on pointerenter[pointerType is 'mouse'] from <.split-button-toggle/> in me
+		if :menu's hidden then
+			send splitButtonOpen to me
+		end
+	end
+
+	on pointerenter[pointerType is 'mouse']
+		set :hovering to true
+	end
+
+	-- RULE: a hovered menu closes only if the mouse is still outside 500ms after its latest
+	-- exit, so a stray exit across a border does not close it.  "every" gives each exit a timer.
+	on every pointerleave[pointerType is 'mouse']
+		set :hovering to false
+		set :leaves to :leaves + 1
+		set thisLeave to :leaves
+		wait 500ms
+		if :hovering or :pinned or (:leaves is not thisLeave) then
+			exit
+		end
+		send splitButtonClose to me
 	end
 
 	-- RULE: a chosen item closes the menu, and its own hx-get still runs
@@ -30,6 +62,7 @@ behavior SplitButton
 
 	on keydown[key is 'ArrowDown'] from <.split-button-toggle/> in me
 		halt the event
+		set :pinned to true
 		send splitButtonOpen to me
 		focus the first <[role=menuitem]/> in :menu
 	end
@@ -65,6 +98,7 @@ behavior SplitButton
 	end
 
 	on splitButtonClose
+		set :pinned to false
 		set :menu's hidden to true
 		set :toggle's @aria-expanded to "false"
 	end
