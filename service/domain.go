@@ -519,11 +519,14 @@ func (service *Domain) publish(writableDomain model.WritableDomain) {
 // stamped returns a copy of writableDomain, with its own maps and slices, that builds its URLs from this server's host
 func (service *Domain) stamped(writableDomain model.WritableDomain) *model.WritableDomain {
 
-	// The caller keeps its value and may go on editing it, so the copy holds its own maps and slices.
-	// Clone is the embedded Domain's; the Journal holds only scalars and is copied as-is.
-	clone := model.WritableDomain{
-		Domain:  writableDomain.Clone(),
-		Journal: writableDomain.Journal,
+	// The caller keeps its value and may go on editing it, so the copy holds its own maps and slices
+	clone := writableDomain.Clone()
+
+	// RULE: Publish only what the database stores, so no unsealed vault value reaches the cache.
+	// clone.Connections is the clone's own map, so replacing its entries changes nothing else.
+	for providerID, connection := range clone.Connections {
+		connection.Vault = connection.Vault.Sealed()
+		clone.Connections[providerID] = connection
 	}
 
 	clone.SetHost(service.Host())

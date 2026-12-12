@@ -381,6 +381,30 @@ func TestDomain_Publish_KeepsItsOwnCopy(t *testing.T) {
 	requireSharesNoMapOrSlice(t, writableDomain.Domain, *service.Cached())
 }
 
+// TestDomain_Publish_DropsUnsealedVaultValues pins that the cache holds only what the database
+// stores, so a secret that was never sealed cannot reach any other request
+func TestDomain_Publish_DropsUnsealedVaultValues(t *testing.T) {
+
+	service := NewDomain()
+
+	connection := model.NewConnection()
+	connection.ProviderID = model.ConnectionProviderGiphy
+	connection.Vault.Encrypted = mapof.String{"sealed": "stored-ciphertext"}
+	connection.Vault.SetString("apiKey", "unsealed-secret")
+
+	writableDomain := model.NewWritableDomain()
+	writableDomain.Connections[connection.ProviderID] = connection
+	service.publish(writableDomain)
+
+	cached := service.Cached().Connections[model.ConnectionProviderGiphy]
+	require.False(t, cached.Vault.NeedsEncryption())
+	require.False(t, cached.Vault.HasString("apiKey"))
+	require.Equal(t, mapof.String{"sealed": "stored-ciphertext"}, cached.Vault.Encrypted)
+
+	// The publisher keeps its own unsealed value
+	require.True(t, writableDomain.Connections[model.ConnectionProviderGiphy].Vault.NeedsEncryption())
+}
+
 // TestDomain_Publish_Concurrent pins that readers and a background publisher can run at once.
 // It proves nothing without -race.
 func TestDomain_Publish_Concurrent(t *testing.T) {

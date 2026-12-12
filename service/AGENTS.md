@@ -27,7 +27,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **The stored hostname has no port, so `Load` and `publish` stamp `SetHost(factory.Host())` on every copy.** A blank configured hostname does not overwrite a stored one (`needsHostnameStamp`).
 - **`Factory` reads the common database, queue, and server email through `serverFactory` on every call.** A captured copy goes stale on a config reload and fails with `client is disconnected` or drops tasks silently.
 - **`Factory.Close` does not close a service the server passed in, or `sseUpdateChannel`.** Those are shared by every domain, and a send on a closed channel panics.
-- **`Connection.Load` clones `Data` and the whole `Vault`.** Callers write into them; `Query`, `QueryAll`, `ActiveByType`, and `AllAsMap` return shared values, so treat those as read-only.
+- **`Connection.Load` returns a `Connection.Copy`, which shares no map or Token with the cache.** Callers write into `Data`; `Query`, `QueryAll`, `ActiveByType`, and `AllAsMap` return shared values, so treat those as read-only.
+- **`stamped` publishes each Connection's Vault through `Sealed()`, so the cache holds only what the database stores.** A secret that was set but never sealed stays with the request that set it.
 - **`Connection.Save` seals the vault after `provider.Connect`,** because Connect can add a secret (Stripe's webhook secret). `MerchantAccount.Save` still seals first.
 - **A value a `show-if` hides is set in the provider's `BeforeSave`,** which runs after the form and before validation (`GeocodeTiles`).
 - **Replacing a lost Stripe webhook secret deletes the old endpoint and cancels its retries,** so it is followed by `ReconcileStripeSubscriptions`, outside a transaction.
@@ -54,6 +55,9 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **The TTL index `idx_SigninAttempt_Expires` deletes attempts by `expiresAt`.** It reads only a BSON date; `model.SigninAttemptRetention` must outlast `signinLockoutWindow`.
 - **A welcome token is readable by anyone, so it contains no secret or password.** `Validate` checks the invite secret on the form, and the token path calls `ValidateSigned` alone, so a caller without a signed token calls `Validate` first. The User takes the token's `UserID`, so `_id` refuses a replay.
 - **Every token names its domain (`iss` hostname, `aud` DomainID), and `FindKey` refuses any other.** A new token goes through `NewToken` or calls `Stamp`.
+- **A domain's signing keys live in its own database, sealed in each key's Vault with its `masterKey`.** `open` reads a key only through `Decrypt`, so a key that will not open, or a domain with no usable `masterKey`, is an error and never a reason to make another key.
+- **Daily keys expire after `jwtKeyRetention` (31 days: steranko's 30-day cookie, plus the day a key signs).** `load` refuses an expired key before the daily `PurgeJWTKeys` deletes it, and `TestJWT_RetentionCoversTheSessionCookie` pins the pair. A token that never expires signs with the permanent `APIKEY`, which the purge keeps.
+- **The common database's `JWT` collection holds only legacy plaintext keys (BUG-002966).** Two readers use it: `create`, which seals today's legacy key instead of making one beside it, and the `JWT-Upgrade` startup task, which copies the unexpired rest. Both go when the legacy collection is dropped.
 - **Username uniqueness ignores case, because every lookup passes `option.CaseSensitive(false)`.** `SetOwner` compares with `strings.EqualFold`.
 - **A non-owner is not `IsPrimary`, and a new primary clears the others before its own write.** `recordPrimaryUser` keeps `Domain.PrimaryUserID` in step.
 - **`User.Save` normalizes with `UserSchemaForTemplate`.** A stored value that a new or stricter `data.*` format refuses blocks every save of that User, so repair stored values before tightening a format.
