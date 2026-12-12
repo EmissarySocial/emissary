@@ -74,10 +74,37 @@ func TestEmbeddedTemplates_MenubarActions(t *testing.T) {
 		require.Contains(t, source, "saveAndPromote()", "%s must offer Promote", templateID)
 		require.Contains(t, source, "discard-draft", "%s must offer Discard Draft", templateID)
 
+		// Publish is the split button's primary action, and the other draft actions sit in its menu
+		require.Contains(t, source, "install SplitButton", "%s must draw the split button", templateID)
+		require.Contains(t, source, "Publish Draft", "%s must label Promote as Publish Draft", templateID)
+		require.Contains(t, source, "split-button-toggle", "%s must offer the split button's menu", templateID)
+		require.NotContains(t, source, "three-dots", "%s must not keep the old menu", templateID)
+
 		// The draft workflow is what Promote drives, so the action behind it has to publish
 		require.True(t, promotePublishes(t, templateService, templateID),
 			"%s: promote-draft must run save-and-publish, or Promote cannot take the article live", templateID)
+
+		// Info saves into the draft, so its button says so
+		require.Contains(t, editOptions(t, templateService, templateID, "properties"), "submit-label:Save Draft",
+			"%s: the Info modal's button must say Save Draft", templateID)
 	}
+}
+
+// TestThemeGlobal_SplitButton confirms that the global bundles define the behavior and styles
+// that the article menu bar's split button installs
+func TestThemeGlobal_SplitButton(t *testing.T) {
+
+	const root = "../_embed/templates/theme-global"
+
+	behavior, err := os.ReadFile(filepath.Join(root, "hyperscript", "splitButton._hs"))
+	require.NoError(t, err)
+	require.Contains(t, string(behavior), "behavior SplitButton")
+	require.Contains(t, string(behavior), "on click from elsewhere", "an outside click must close the menu")
+	require.Contains(t, string(behavior), "key is 'Escape'", "Escape must close the menu")
+
+	stylesheet, err := os.ReadFile(filepath.Join(root, "stylesheet", "03-widgets-splitButton.css"))
+	require.NoError(t, err)
+	require.Contains(t, string(stylesheet), ".split-button-menu[hidden]", "the menu's display must not outrank [hidden]")
 }
 
 // promotePublishes reports whether the named Template's `promote-draft` action, as inheritance
@@ -99,4 +126,39 @@ func promotePublishes(t *testing.T, templateService *Template, templateID string
 	}
 
 	return false
+}
+
+// editOptions returns the source of every option on the `edit` steps inside the named action,
+// searching through with-draft and as-modal wrappers
+func editOptions(t *testing.T, templateService *Template, templateID string, actionID string) []string {
+
+	t.Helper()
+
+	template, exists := templateService.templatePrep[templateID]
+	require.True(t, exists, "template %q is not loaded", templateID)
+
+	action, exists := template.Actions[actionID]
+	require.True(t, exists, "template %q has no %s action", templateID, actionID)
+
+	result := make([]string, 0)
+	pending := action.Steps
+
+	for len(pending) > 0 {
+
+		item := pending[0]
+		pending = pending[1:]
+
+		switch typed := item.(type) {
+		case step.WithDraft:
+			pending = append(pending, typed.SubSteps...)
+		case step.AsModal:
+			pending = append(pending, typed.SubSteps...)
+		case step.EditModelObject:
+			for _, option := range typed.Options {
+				result = append(result, option.Root.String())
+			}
+		}
+	}
+
+	return result
 }

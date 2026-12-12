@@ -219,9 +219,11 @@
 				{do:"with-draft", steps:[
 					{do:"as-modal", steps: [
 						{do:"edit"
+							options: ["submit-label:Update Draft"]
 							form: {
 								type:"layout-vertical"
-								label:"Article Info"
+								label:"Info (Draft)"
+								description:"Change settings for this draft. Click 'Publish Changes' to make them live."
 								children: [
 									{type:"text", path:"name", label:"Name"}
 									{type:"textarea", path:"summary", label:"Description"}

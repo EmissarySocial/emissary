@@ -182,22 +182,25 @@
 		{{- end -}}
 	</div>
 
-	<div class="dropdown right">
+	<div class="right">
 		<span id="htmx-response-message" class="margin-right-sm"></span>
-		<a class="button icon stretch margin-left-xs">{{icon "three-dots"}}</a>
-		<div class="dropdown-content">
-			{{- if .UserCan "promote-draft" -}}
-				<button hx-on:click="saveAndPromote()" class="turboclick dropdown-item">Promote Draft</button>
-			{{- end -}}
 
-			{{- if .UserCan "discard-draft" -}}
-				<button hx-get="/{{.StreamID}}/discard-draft" class="turboclick dropdown-item">Discard Draft</button>
-			{{- end -}}
+		<!-- Publish Draft promotes the draft; the toggle opens the other draft actions -->
+		{{- if .UserCan "promote-draft" -}}
+			<div class="split-button" script="install SplitButton">
+				<button type="button" hx-on:click="saveAndPromote()" class="turboclick primary">&nbsp;&nbsp; Publish &nbsp;&nbsp;</button>
+				<button type="button" class="split-button-toggle primary" aria-label="More actions">{{icon "chevron-down"}}</button>
+				<div class="split-button-menu" hidden>
+					{{- if .UserCan "discard-draft" -}}
+						<button type="button" role="menuitem" hx-get="/{{.StreamID}}/discard-draft" class="turboclick">Discard Draft</button>
+					{{- end -}}
 
-			{{- if .UserCan "delete" -}}
-				<a hx-get="/{{.StreamID}}/delete" class="turboclick dropdown-item text-red">Delete Article</a>
-			{{- end -}}
-		</div>
+					{{- if .UserCan "delete" -}}
+						<button type="button" role="menuitem" hx-get="/{{.StreamID}}/delete" class="turboclick text-red">Delete Article</button>
+					{{- end -}}
+				</div>
+			</div>
+		{{- end -}}
 	</div>
 
 </div>
