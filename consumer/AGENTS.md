@@ -20,6 +20,10 @@ Turbine reports a task's error exactly once, when the task fails: a `queue.Failu
 
 **A remote answering HTML to an ActivityPub request is a 502, not a 4xx.** `remote.Transaction.decodeResponseBody` hands a 2xx it has no decoder for (HTML, plain text, or an unrecognized type) to `undecodableResponse`, which wraps it with `derp.WithBadGateway()`. `derp.Wrap` applies its options *after* computing the inner code, so the 502 wins over the 200 underneath, and `remote.IsUndecodableResponse` recognizes the result. A JSON or XML body that fails to parse is still a 500. Before remote v0.27.0 the HTML case was a 500 too, so older error-log records carry that code. This is the largest single error class `CrawlContext` produced, and `derp.IsClientError` matches none of it — the same trap as the dead-domain rule below, arriving from the opposite direction.
 
+## An outbox item that is already an object is not fetched again
+
+`loadOutboxItem` in [pollFollowing-record.go](pollFollowing-record.go) fetches a reference but uses an inline object as it came, when it has an `id` and a `type` and shares the Actor's origin. `Document.Load` always fetches by ID, even for a map, and Bridgy Fed's `/internal/` item IDs answer `301` to a web page whatever the `Accept` header says, so fetching them logged an HTML error on every poll (BUG-245). A cross-origin or incomplete inline object is fetched, so a server vouches only for its own documents.
+
 ## Polling has two clocks, and they own different questions
 
 `Following.NextPoll` answers **"how often do we check this source?"** — a cadence, in hours. Turbine's task retry answers **"did that one HTTP call blip?"** — recovery, in minutes. Keeping them separate is deliberate; the two used to be conflated in an exponential backoff written onto `NextPoll`, at a 1m–256m timescale that matched neither the four-hour sweep nor the 24-hour poll interval (BUG-148).

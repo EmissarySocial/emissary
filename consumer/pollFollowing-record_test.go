@@ -9,6 +9,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
@@ -139,4 +140,47 @@ func answeredWith(code int, contentType string) error {
 	}
 
 	return derp.Wrap(inner, "remote.Transaction.decodeResponseBody", inner.Message, derp.WithBadGateway())
+}
+
+// TestLoadOutboxItem_Inline confirms that an inline item on the Actor's origin is used without a fetch.
+func TestLoadOutboxItem_Inline(t *testing.T) {
+
+	actor := streams.NewDocument(map[string]any{"id": "https://bsky.brid.gy/bsky.brid.gy", "type": "Service"})
+	item := streams.NewDocument(map[string]any{
+		"id":   "https://bsky.brid.gy/internal/snarfed.org/2026-12-04_repost-19",
+		"type": "Announce",
+	})
+
+	// The item's client is nil, so a fetch would fail: success proves that none was made
+	result, err := loadOutboxItem(actor, item)
+
+	require.NoError(t, err)
+	require.Equal(t, item.ID(), result.ID())
+	require.Equal(t, "Announce", result.Type())
+}
+
+// TestLoadOutboxItem_Fetched confirms that an inline item is fetched, not trusted, when it cannot
+// vouch for itself.  The nil client makes each fetch fail, which is how a fetch shows here.
+func TestLoadOutboxItem_Fetched(t *testing.T) {
+
+	actor := streams.NewDocument(map[string]any{"id": "https://bsky.brid.gy/bsky.brid.gy", "type": "Service"})
+
+	tests := map[string]streams.Document{
+		"other host":     streams.NewDocument(map[string]any{"id": "https://evil.example.com/post", "type": "Note"}),
+		"other scheme":   streams.NewDocument(map[string]any{"id": "http://bsky.brid.gy/post", "type": "Note"}),
+		"lookalike host": streams.NewDocument(map[string]any{"id": "https://bsky.brid.gy.evil.example.com/post", "type": "Note"}),
+		"no type":        streams.NewDocument(map[string]any{"id": "https://bsky.brid.gy/post"}),
+		"no id":          streams.NewDocument(map[string]any{"type": "Note"}),
+		"reference":      streams.NewDocument("https://bsky.brid.gy/post"),
+	}
+
+	for name, item := range tests {
+		t.Run(name, func(t *testing.T) {
+			result, err := loadOutboxItem(actor, item)
+			if err == nil {
+				// An empty ID loads as a nil document; it must not come back as the inline item
+				require.True(t, result.IsNil() || !result.IsMap(), "inline item was trusted")
+			}
+		})
+	}
 }

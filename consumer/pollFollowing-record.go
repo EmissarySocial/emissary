@@ -10,6 +10,8 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/collections"
+	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/ranges"
 	"github.com/benpate/turbine/queue"
@@ -44,8 +46,8 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 	// Try to add each message into the database until done
 	for _, document := range documents {
 
-		// Try to load the document from the Actor's outbox
-		result, err := document.Load()
+		// Use the document from the Actor's outbox, fetching it only when it is a reference
+		result, err := loadOutboxItem(actor, document)
 
 		if err != nil {
 
@@ -86,6 +88,26 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 
 	// Success!
 	return queue.Success()
+}
+
+// loadOutboxItem returns an outbox item that is ready to save.  A reference is fetched; an inline
+// object is used as it came.
+func loadOutboxItem(actor streams.Document, item streams.Document) (streams.Document, error) {
+
+	// RULE: A reference holds only an ID, so the document has to be fetched.
+	if !item.IsMap() {
+		return item.Load()
+	}
+
+	// RULE: An inline object is trusted only when it names itself and shares the Actor's origin,
+	// so a server vouches only for its own documents.  Anything else is fetched, as a reference is.
+	if (item.ID() == "") || (item.Type() == vocab.Unknown) || !item.IsSameOrigin(actor.ID()) {
+		return item.Load()
+	}
+
+	// Bridgy Fed outbox items live at /internal/ URLs that redirect to a web page, so fetching
+	// them can never work.  The inline copy is the only one there is.
+	return item, nil
 }
 
 // pauseWhileHidden pauses a Following that its User's hidden profile cannot follow.  It returns
