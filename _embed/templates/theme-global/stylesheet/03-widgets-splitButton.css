@@ -1,0 +1,84 @@
+/******************************************
+ * Split Button
+ * A primary button joined to a toggle that opens a menu of other actions.
+ * The SplitButton behavior (hyperscript/splitButton._hs) opens and closes it.
+ ******************************************/
+
+.split-button {
+	position: relative;
+	display: inline-flex;
+	vertical-align: middle;
+	white-space: nowrap;
+}
+
+/* RULE: !important holds the joined edges and colors against #menu-bar button (see AGENTS.md) */
+.split-button > button {
+	margin: 0px !important;
+}
+
+.split-button > button.primary {
+	background-color: var(--button-primary-background) !important;
+	color: var(--button-primary-color) !important;
+}
+
+.split-button > button.primary:hover,
+.split-button > button.primary:focus-visible,
+.split-button > button.primary[aria-expanded=true] {
+	background-color: var(--button-primary-background-hover) !important;
+	color: var(--button-primary-color-hover) !important;
+}
+
+.split-button > button:first-child {
+	border-top-right-radius: 0px !important;
+	border-bottom-right-radius: 0px !important;
+}
+
+.split-button > .split-button-toggle {
+	border-top-left-radius: 0px !important;
+	border-bottom-left-radius: 0px !important;
+	border-left: solid 1px color-mix(in srgb, var(--button-primary-color) 35%, transparent) !important;
+	padding-left: calc(var(--rhythm) * 1.25) !important;
+	padding-right: calc(var(--rhythm) * 1.25) !important;
+}
+
+/* The menu spans the split button exactly, from its left edge to its right */
+.split-button-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0px;
+	right: 0px;
+	z-index: 100;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	padding: calc(var(--rhythm) / 2);
+	background-color: var(--gray00);
+	border: solid 1px var(--gray20);
+	border-radius: var(--border-radius);
+	box-shadow: 0px var(--rhythm) var(--rhythm) 0px rgba(0, 0, 0, 0.2);
+	text-align: left;
+}
+
+/* The menu's display: flex outranks normalize's [hidden] rule */
+.split-button-menu[hidden] {
+	display: none;
+}
+
+.split-button-menu > [role=menuitem] {
+	display: block;
+	width: 100%;
+	margin: 0px !important;
+	text-align: left;
+	white-space: normal;
+	background-color: transparent !important;
+	color: var(--gray90) !important;
+}
+
+.split-button-menu > [role=menuitem]:hover,
+.split-button-menu > [role=menuitem]:focus-visible {
+	background-color: var(--gray10) !important;
+}
+
+.split-button-menu > [role=menuitem].text-red {
+	color: var(--red60) !important;
+}

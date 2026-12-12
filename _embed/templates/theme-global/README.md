@@ -109,6 +109,7 @@ Text inputs, `textarea`, `select`, and anything with `.input` or `[role="textbox
 - **`[disabled]`**, `.inactive` — muted, non-interactive.
 - **`.barberpole`** — an animated diagonal-stripe progress state (there is a blue "working" version and a gray idle version).
 - **`.button-group`** — joins adjacent buttons into a single segmented control with shared borders and rounded ends.
+- **`.split-button`** ([03-widgets-splitButton.css](stylesheet/03-widgets-splitButton.css), [hyperscript/splitButton._hs](hyperscript/splitButton._hs)) — a primary button joined to a `.split-button-toggle` that opens a `.split-button-menu` of `[role=menuitem]` buttons below it, as wide as the split button. Install the `SplitButton` behavior on the container and send the menu with `hidden`. The toggle opens and closes the menu and reports it in `aria-expanded`; a chosen item, a click outside, Escape, or Tab closes it, and the arrow keys move between items. The article editor's Publish Draft button is the first one.
 
 A Share button installs the `Share` behavior ([hyperscript/share._hs](hyperscript/share._hs)), which opens the OS share menu. The button carries `data-share-url`, plus optional `data-share-title` and `data-share-text`, and the menu gets a title or text only when the button carries one. The button is sent with `hidden`, and the behavior removes it only where the browser has `navigator.share`. That rules out desktop Firefox, and every browser on a site served over plain http from anywhere but localhost. Closing the menu is not an error, and nothing is logged.
 

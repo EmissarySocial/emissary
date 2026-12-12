@@ -1,0 +1,72 @@
+-- SplitButton opens and closes the menu of a .split-button: one primary button,
+-- a .split-button-toggle, and a .split-button-menu of [role=menuitem] buttons.
+behavior SplitButton
+
+	init
+		set :toggle to the first <.split-button-toggle/> in me
+		set :menu to the first <.split-button-menu/> in me
+		set :toggle's @aria-haspopup to "menu"
+		set :toggle's @aria-expanded to "false"
+		set :menu's @role to "menu"
+		set :menu's hidden to true
+	end
+
+	on click from <.split-button-toggle/> in me
+		if :menu's hidden then
+			send splitButtonOpen to me
+		else
+			send splitButtonClose to me
+		end
+	end
+
+	-- RULE: a chosen item closes the menu, and its own hx-get still runs
+	on click from <[role=menuitem]/> in me
+		send splitButtonClose to me
+	end
+
+	on click from elsewhere
+		send splitButtonClose to me
+	end
+
+	on keydown[key is 'ArrowDown'] from <.split-button-toggle/> in me
+		halt the event
+		send splitButtonOpen to me
+		focus the first <[role=menuitem]/> in :menu
+	end
+
+	on keydown[key is 'ArrowDown'] from <[role=menuitem]/> in me
+		halt the event
+		set item to the next <[role=menuitem]/> from the target within :menu with wrapping
+		focus the item
+	end
+
+	on keydown[key is 'ArrowUp'] from <[role=menuitem]/> in me
+		halt the event
+		set item to the previous <[role=menuitem]/> from the target within :menu with wrapping
+		focus the item
+	end
+
+	on keydown[key is 'Escape']
+		if :menu's hidden then
+			exit
+		end
+		halt the event
+		send splitButtonClose to me
+		focus :toggle
+	end
+
+	on keydown[key is 'Tab']
+		send splitButtonClose to me
+	end
+
+	on splitButtonOpen
+		set :menu's hidden to false
+		set :toggle's @aria-expanded to "true"
+	end
+
+	on splitButtonClose
+		set :menu's hidden to true
+		set :toggle's @aria-expanded to "false"
+	end
+
+end
