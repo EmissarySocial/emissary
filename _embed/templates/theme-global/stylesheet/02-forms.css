@@ -28,9 +28,10 @@ textarea.code {
 }
 
 select {
-	background: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0Ljk1IDEwIj48cGF0aCBmaWxsPSIjNDQ0IiBkPSJNMS40MSA0LjY3IDIuNDggMy4xOCAzLjU0IDQuNjd6TTMuNTQgNS4zMyAyLjQ4IDYuODIgMS40MSA1LjMzeiIvPjwvc3ZnPg==)
-		no-repeat 99% 50%;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%238d8d8d' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		no-repeat right var(--rhythm) center / 1em 1em;
 	background-color: var(--input-background);
+	padding-right: calc(var(--rhythm) * 2 + 1em);
 	-moz-appearance: none;
 	-webkit-appearance: none;
 	appearance: none;
