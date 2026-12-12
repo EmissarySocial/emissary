@@ -6,6 +6,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -44,4 +45,31 @@ func TestInbox_RealtimeTopics(t *testing.T) {
 	require.Equal(t,
 		[]int{realtime.TopicInboxActivity, realtime.TopicInboxActivity_DirectMessage, realtime.TopicInboxActivity_DirectMessage_MLS},
 		realtimeTopics(t, mls))
+}
+
+// TestInbox_RealtimeLabels confirms that every topic, the main Inbox topic included, carries the
+// stored rule labels, as every inbox collection serves them.
+func TestInbox_RealtimeLabels(t *testing.T) {
+
+	mls := model.NewInboxActivity()
+	mls.UserID = primitive.NewObjectID()
+	mls.MediaType = vocab.MediaTypeMLS
+	mls.RawActivity = mapof.Any{"type": vocab.ActivityTypeCreate}
+	mls.Disposition = model.RuleDisposition{Action: model.RuleActionBlock, Tier: model.RuleOriginUser}
+
+	argsList := inboxRealtimeArgs("https://example.com", &mls)
+	require.Len(t, argsList, 3)
+
+	for _, args := range argsList {
+		require.Contains(t, args.GetString("data"), model.PropertyEmissaryLabels, "topic %d", args.GetInt("topic"))
+	}
+
+	// A clean public activity carries no labels
+	public := model.NewInboxActivity()
+	public.IsPublic = true
+	public.RawActivity = mapof.Any{"type": vocab.ActivityTypeCreate}
+
+	argsList = inboxRealtimeArgs("https://example.com", &public)
+	require.Len(t, argsList, 1)
+	require.NotContains(t, argsList[0].GetString("data"), model.PropertyEmissaryLabels)
 }

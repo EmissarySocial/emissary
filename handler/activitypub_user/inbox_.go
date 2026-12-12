@@ -20,12 +20,14 @@ import (
 // GetInboxCollection serves the User's ActivityPub inbox as a paged collection.
 func GetInboxCollection(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
+	// Items carry the "emissary:labels" property (4C), as the DM collections do, because this
+	// collection also holds MLS from blocked senders and rows stored before a rule existed.
 	inboxService := factory.Inbox()
 
 	return collection.Serve(ctx.Response(), ctx.Request(),
 		user.ActivityPubURL()+"/pub/inbox",
 		inboxService.CollectionCount(session, user.UserID, exp.All()),
-		inboxService.CollectionIterator(session, user.UserID, exp.All()),
+		inboxService.CollectionIteratorWithLabels(session, user.UserID, exp.All(), factory.Rule()),
 		collection.WithSSEEndpoint(user.ActivityPubSSEEndpoint_Inbox()),
 	)
 }

@@ -16,7 +16,6 @@ import (
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
-	"github.com/benpate/rosetta/ranges"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/turbine/queue"
@@ -393,20 +392,18 @@ func (service *Inbox) publishRealtime(session data.Session, activity *model.Inbo
 // inboxRealtimeArgs returns PublishRealtimeMessage arguments for each topic an InboxActivity's visibility calls for
 func inboxRealtimeArgs(host string, activity *model.InboxActivity) []mapof.Any {
 
+	// Every topic carries the rule labels (4C), matching what its collection serves
+	payload := activity.LabeledJSON()
+
 	// Every activity nudges the "Inbox" topic for this User
 	result := []mapof.Any{
-		inboxRealtimeTopic(host, activity, realtime.TopicInboxActivity, activity.String()),
+		inboxRealtimeTopic(host, activity, realtime.TopicInboxActivity, payload),
 	}
 
 	// RULE: Public activities nudge nothing else
 	if activity.IsPublic {
 		return result
 	}
-
-	// The DM/MLS topics carry the rule labels (4C), matching what their collections serve.
-	// TODO(ben): revisit once the client half lands -- the labels in SSE payloads are not
-	// consumed yet, and this may be trimmable back to String() to save the work.
-	payload := activity.LabeledJSON()
 
 	result = append(result, inboxRealtimeTopic(host, activity, realtime.TopicInboxActivity_DirectMessage, payload))
 
@@ -444,35 +441,6 @@ func (service *Inbox) CollectionCount(session data.Session, userID primitive.Obj
 // collection page (collection.maxItemsPerPage) and trims client-side, so without this limit
 // MongoDB materializes and sorts the user's entire inbox only to have all but 60 rows discarded.
 const inboxPageMaxRows = 60
-
-// CollectionIterator returns the iterator function for this collection
-func (service *Inbox) CollectionIterator(session data.Session, userID primitive.ObjectID, criteria exp.Expression) collection.IteratorFunc {
-
-	const location = "service.Inbox.CollectionIterator"
-
-	return func(startAfter string) (iter.Seq[mapof.Any], error) {
-
-		// Add the "startAfter" criteria (if applicable)
-		if startAfter != "" {
-			marker := model.NewInboxActivity()
-			if err := service.LoadByActivityID(session, userID, startAfter, &marker); err == nil {
-				criteria = criteria.AndGreaterThan("_id", marker.InboxActivityID)
-			}
-		}
-
-		// Get InboxActivitys for this User (sorted by insertion date), capped at one page
-		result, err := service.RangeByUser(session, userID, criteria, option.SortAsc("_id"), option.MaxRows(inboxPageMaxRows))
-
-		if err != nil {
-			return nil, derp.Wrap(err, location, "Creating iterator", "userID", userID.Hex())
-		}
-
-		// Map into a range of JSON-LD objects
-		return ranges.Map(result, func(item model.InboxActivity) mapof.Any {
-			return item.GetJSONLD()
-		}), nil
-	}
-}
 
 // labelChunkSize is the batching knob for CollectionIteratorWithLabels: one rules query per this
 // many items. It is deliberately independent of the collection page size -- if the two drift, the
