@@ -284,6 +284,56 @@ func (service *JWT) ParseString(tokenString string) (*jwt.Token, error) {
 }
 
 /******************************************
+ * Token Methods
+ ******************************************/
+
+// NewToken names this domain in the provided claims, and signs them into an encoded JWT
+func (service *JWT) NewToken(claims jwt.Claims) (string, error) {
+
+	const location = "service.JWT.NewToken"
+
+	// Every token names the domain that signed it (BUG-305)
+	if err := service.Stamp(claims); err != nil {
+		return "", derp.Wrap(err, location, "Naming this domain in the token")
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+
+	// Get the signing key from the KeyService
+	keyID, key, err := service.GetCurrentKey()
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Retrieving JWT key")
+	}
+
+	token.Header["kid"] = keyID
+
+	// Try to generate encoded token
+	result, err := token.SignedString(key)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Signing JWT token")
+	}
+
+	// Return the encoded JWT
+	return result, nil
+}
+
+// ParseToken parses and verifies a JWT, unmarshalling it into the provided claims
+func (service *JWT) ParseToken(tokenString string, claims jwt.Claims) error {
+
+	const location = "service.JWT.ParseToken"
+
+	// Try to parse the JWT token using this key service.  The error never carries the token (BUG-173)
+	if _, err := jwt.ParseWithClaims(tokenString, claims, service.FindKey, jwt.WithValidMethods([]string{"HS512"})); err != nil {
+		return derp.Wrap(err, location, "Parsing JSON Web Token")
+	}
+
+	// You're so beautiful.
+	return nil
+}
+
+/******************************************
  * Maintenance Methods
  ******************************************/
 
@@ -764,54 +814,4 @@ func legacyJWTSecret(record *model.JWTKey) ([]byte, int64, error) {
 	}
 
 	return secret, record.CreateDate, nil
-}
-
-/******************************************
- * Token Methods
- ******************************************/
-
-// NewToken names this domain in the provided claims, and signs them into an encoded JWT
-func (service *JWT) NewToken(claims jwt.Claims) (string, error) {
-
-	const location = "service.JWT.NewToken"
-
-	// Every token names the domain that signed it (BUG-305)
-	if err := service.Stamp(claims); err != nil {
-		return "", derp.Wrap(err, location, "Naming this domain in the token")
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
-
-	// Get the signing key from the KeyService
-	keyID, key, err := service.GetCurrentKey()
-
-	if err != nil {
-		return "", derp.Wrap(err, location, "Retrieving JWT key")
-	}
-
-	token.Header["kid"] = keyID
-
-	// Try to generate encoded token
-	result, err := token.SignedString(key)
-
-	if err != nil {
-		return "", derp.Wrap(err, location, "Signing JWT token")
-	}
-
-	// Return the encoded JWT
-	return result, nil
-}
-
-// ParseToken parses and verifies a JWT, unmarshalling it into the provided claims
-func (service *JWT) ParseToken(tokenString string, claims jwt.Claims) error {
-
-	const location = "service.JWT.ParseToken"
-
-	// Try to parse the JWT token using this key service.  The error never carries the token (BUG-173)
-	if _, err := jwt.ParseWithClaims(tokenString, claims, service.FindKey, jwt.WithValidMethods([]string{"HS512"})); err != nil {
-		return derp.Wrap(err, location, "Parsing JSON Web Token")
-	}
-
-	// You're so beautiful.
-	return nil
 }
