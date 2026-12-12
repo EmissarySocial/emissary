@@ -44,7 +44,9 @@ Models contain data and vocabulary only; behavior lives in [service](../service/
 ## Security
 
 - **`Encrypt` mints a fresh nonce for every value on every seal.** A reused (key, nonce) pair breaks AES-GCM. `nonceFor` length-checks stored nonces because GCM panics on a bad length, and `Decrypt` keeps its fallback to the legacy `Nonce` field.
-- **`Encrypt` sets the plaintext map to nil, and a `Vault` that is kept is handed out as `Clone()`.** A struct copy shares its maps. Assign nil rather than `clear()`, because a published copy may still reference the map.
+- **No `Vault` method writes into a map in place; each write replaces the map (`withKey`, `withoutKey`, and `Encrypt`'s fresh maps).** A struct copy of a cached Connection shares every map with the cache, so an in-place write reaches every request and two at once crash the process (`TestVault_StructCopy_Concurrent`).
+- **Every successful `Encrypt` sets the plaintext map to nil, and a failed one changes nothing.** Assign nil rather than `clear()`, because a struct copy may still reference the map.
+- **A `Clone` or `Copy` shares no memory with its original, and its test walks every field (`requireNoSharedMemory`, `requireEveryFieldSet`).** A field added to `Vault` or `Connection` fails those tests until the copy handles it.
 - **`Follower.Data["secret"]` is plaintext on purpose.** It authorizes only that address's confirm and unsubscribe links; do not move it into a `Vault`.
 - **`DetectContentType` uses a filename only to choose audio or video inside a byte-confirmed container.** Byte sniffing is the security boundary (`TestDetectContentType_FilenameCannotPromote`).
 

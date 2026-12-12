@@ -2,7 +2,10 @@ package model
 
 import (
 	"testing"
+	"time"
 
+	"github.com/benpate/data/journal"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
@@ -72,4 +75,43 @@ func TestConnection_Copy_Token(t *testing.T) {
 
 	require.Equal(t, "original", connection.Token.AccessToken)
 	require.Equal(t, "original", connection.Data["key"])
+}
+
+// TestConnection_Copy_SharesNoMemory walks every field of a copy, so a new field that Copy misses fails here
+func TestConnection_Copy_SharesNoMemory(t *testing.T) {
+
+	vault := newPublishedVault(t)
+	vault.SetString("pending", "pending-secret")
+
+	original := Connection{
+		ConnectionID: NewConnection().ConnectionID,
+		ProviderID:   "GIPHY",
+		Type:         "IMAGE",
+		Data:         mapof.Any{"key": "value", "nested": mapof.Any{"inner": "value"}, "list": []any{"one", "two"}},
+		Vault:        vault,
+		Token:        &oauth2.Token{AccessToken: "access", RefreshToken: "refresh", Expiry: time.Now()},
+		Active:       true,
+		Journal:      journal.Journal{CreateDate: 1000, UpdateDate: 2000, Note: "note", Revision: 3},
+	}
+	requireEveryFieldSet(t, original)
+
+	t.Run("Copy", func(t *testing.T) {
+
+		// A target full of other values proves that Copy replaces every field
+		target := NewConnection()
+		target.Token = &oauth2.Token{AccessToken: "stale"}
+		target.Data["stale"] = "stale"
+
+		require.NoError(t, original.Copy(&target))
+		require.Equal(t, original, target)
+		requireNoSharedMemory(t, original, target)
+	})
+
+	t.Run("Clone", func(t *testing.T) {
+
+		clone, err := original.Clone()
+		require.NoError(t, err)
+		require.Equal(t, original, clone)
+		requireNoSharedMemory(t, original, clone)
+	})
 }
