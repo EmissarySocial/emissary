@@ -185,7 +185,7 @@
 	<div class="right">
 		<span id="htmx-response-message" class="margin-right-sm"></span>
 
-		<!-- Publish Draft promotes the draft; the toggle opens the other draft actions -->
+		<!-- Publish promotes the draft; the toggle opens the other draft actions -->
 		{{- if .UserCan "promote-draft" -}}
 			<div class="split-button" script="install SplitButton">
 				<button type="button" hx-on:click="saveAndPromote()" class="turboclick primary">&nbsp;&nbsp; Publish &nbsp;&nbsp;</button>

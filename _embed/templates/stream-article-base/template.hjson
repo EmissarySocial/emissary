@@ -223,7 +223,7 @@
 							form: {
 								type:"layout-vertical"
 								label:"Info (Draft)"
-								description:"Change settings for this draft. Click 'Publish Changes' to make them live."
+								description:"Change settings for this draft. Click 'Publish' to make them live."
 								children: [
 									{type:"text", path:"name", label:"Name"}
 									{type:"textarea", path:"summary", label:"Description"}
