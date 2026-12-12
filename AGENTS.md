@@ -9,6 +9,13 @@
 - **Only the database arbitrates between servers.** Use a unique index, an atomic update or upsert, or a lease document, and test with two writers that share only the database; read-then-write and delete-then-insert race.
 - **A restart or config reload reaches one server.** The others keep their stale templates, caches, and settings.
 
+## Values held in memory
+
+- **A cache copies on the way in and never changes a value it has published.** `Domain.publish` stores a copy (`stamped`), so the caller's later edits stay its own, and a Vault is published only as `Sealed()`.
+- **A value read from a cache (`Domain.Cached()`, `Query`, `List`, `Get`) is shared and read-only.** Go cannot enforce this. A write into a map reached through it changes every request, and two at once crash the process (BUG-005928).
+- **A method that hands out a value for editing returns a copy the caller owns,** deep enough for whatever the caller writes (`Connection.Load` returns `Connection.Copy`). A `WritableDomain` is always loaded from the database, never from the cache.
+- **Do not copy on every read.** A deep Domain copy costs about 58 allocations and 10 KB, and templates read the cache many times per page.
+
 ## Where code goes
 
 - **New behavior is a service method; a new pipeline step is the last resort.** Add a step only when the Template author must control where it runs, its arguments, or a GET form. A step's `do:` name is public to external templates, and removing one breaks them with "Unrecognized step type".
