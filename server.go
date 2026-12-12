@@ -278,8 +278,8 @@ func makeStandardRoutes(factory *server.Factory, e *echo.Echo) {
 
 	// CSRF protection: reject state-changing requests from other web origins.
 	// This backstops the SameSite=Lax cookie policy, which is enforced only by the browser.
-	// The two OAuth endpoints stay open to browser-based clients, and read no cookie.
-	e.Use(mw.CrossOriginProtection("POST /oauth/token", "POST /oauth/revoke"))
+	// Three endpoints stay open to browser-based clients, and read no cookie.
+	e.Use(mw.CrossOriginProtection("POST /oauth/token", "POST /oauth/revoke", "POST /api/v1/apps"))
 
 	// Restore Steranko in the future
 	// e.Use(steranko.Middleware(factory))
