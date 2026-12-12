@@ -14,7 +14,26 @@
 	overflow-x: auto;
 	overflow-y: hidden;
 	overscroll-behavior:none;
+
+
+	/* Special case for split-buttons */
+	&:has(.split-button) {
+		overflow: visible;
+
+		/* This lets tabs scroll in place */
+		& > .tabs {
+			min-width: 0px;
+			overflow-x: auto;
+			overflow-y: hidden;
+			overscroll-behavior: none;
+		}
+
+		& > .right {
+			flex-shrink: 0;
+		}
+	}
 }
+
 
 #menu-bar div {
 	white-space: nowrap;
