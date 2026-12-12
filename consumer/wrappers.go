@@ -23,8 +23,9 @@ func WithFactory(serverFactory ServerFactory, args mapof.Any, handler func(facto
 	hostname := getHostnameFromArgs(args)
 
 	if hostname == "" {
-		// If we don't have a hostname, we'll never be able to run this task, so hard fail
-		return queue.Failure(derp.Internal(location, "Missing 'hostname' argument", args))
+		// If we don't have a hostname, we'll never be able to run this task, so hard fail.
+		// RULE: The error names the arguments, never their values, which can hold a whole activity
+		return queue.Failure(derp.Internal(location, "Missing 'hostname' argument", args.Keys()))
 	}
 
 	// Load the factory
@@ -32,7 +33,7 @@ func WithFactory(serverFactory ServerFactory, args mapof.Any, handler func(facto
 
 	if err != nil {
 		// If we can't load the factory, maybe we can in the future, so try again.
-		return queue.Error(derp.Wrap(err, location, "Invalid 'hostname' argument.", args))
+		return queue.Error(derp.Wrap(err, location, "Invalid 'hostname' argument.", hostname))
 	}
 
 	return handler(factory, args)
@@ -52,7 +53,7 @@ func WithFollowing(serverFactory ServerFactory, args mapof.Any, handler func(*se
 
 		// Load the Following record
 		if err := followingService.LoadByToken(session, user.UserID, followingToken, &following); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load following", args))
+			return queue.Error(derp.Wrap(err, location, "Cannot load following", user.UserID, followingToken))
 		}
 
 		return handler(factory, session, user, &following, args)
@@ -182,7 +183,7 @@ func WithStream(serverFactory ServerFactory, args mapof.Any, handler func(*servi
 		stream := model.NewStream()
 
 		if err := streamService.LoadByToken(session, args.GetString("streamId"), &stream); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load stream", args))
+			return queue.Error(derp.Wrap(err, location, "Cannot load stream", args.GetString("streamId")))
 		}
 
 		return handler(factory, session, streamService, &stream, args)
@@ -200,7 +201,7 @@ func WithUser(serverFactory ServerFactory, args mapof.Any, handler func(*service
 		user := model.NewUser()
 
 		if err := userService.LoadByToken(session, args.GetString("userId"), &user); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load user", args))
+			return queue.Error(derp.Wrap(err, location, "Cannot load user", args.GetString("userId")))
 		}
 
 		return handler(factory, session, &user, args)
