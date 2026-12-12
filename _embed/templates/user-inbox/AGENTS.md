@@ -22,9 +22,9 @@ The one-row `.Inbox.Top1` query in [index.html](index.html) is the only test for
 
 A User whose profile is hidden cannot follow people (BUG-159), so `.UserIsPublic` decides what the inbox offers. For that User, both welcomes show [newsfeed-hidden.html](newsfeed-hidden.html) in place of the Follow pitch and button. index.html shows the same notice as a card above a list that is not a welcome, and the menu's Follow Someone renders disabled. The dot in [newsfeed-menu.html](newsfeed-menu.html) is a `model.FolderList`, so the flag travels on it, as `HasUnreadNotifications` does. Every other Follow link still opens `following-search` in user-settings, which shows the same explanation, so a new Follow link needs no check of its own.
 
-## Hidden posts reveal through `?reveal=true`
+## Hidden posts reveal through `?reveal=true`, one post at a time
 
-A post hidden by the viewer's rules renders as a placeholder. Inside a reply tree, clicking it re-renders the same view with `?reveal=true`, which lifts only that post's hide. In the list, the placeholder opens the `browse` modal instead, which shows its main post without a rule check, so only that post is revealed and each reply below stays gated on its own rules.
+Every view that draws a live post checks `Metadata.IsRuleHidden` and draws a placeholder for a hidden one, because asrules returns a post hidden by its content in full, with only the verdict stamped on it. Clicking a placeholder loads the view again with `?reveal=true`, and `Common.ActivityStream` lifts the hide only for the URL in `?url=`, so the hidden posts drawn around it stay hidden. A revealed post keeps its verdict, so the template decides from the request, not the document: [browse-parent.html](browse-parent.html) draws the post loaded from `?url=` and shows it when hidden only under `?reveal=true`, and [browse-ancestor.html](browse-ancestor.html) draws each parent, which is never revealed. A parent refused before its fetch is an empty document with no `inReplyTo`, so the climb ends at its placeholder; a parent hidden by its content was loaded, so the climb continues above it. qwertylicious' `qwerty-inbox` has its own copies of these templates.
 
 ## Every view of a post draws its LABEL chips
 

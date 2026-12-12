@@ -13,6 +13,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/turbine/queue"
@@ -673,6 +674,36 @@ func (service *Rule) ActorDisposition(session data.Session, userID primitive.Obj
 
 	// Actor keys only; content/TAG filtering belongs to newsfeed ingest, not to "is this actor filtered?".
 	return service.DispositionForKeys(session, userID, model.ActorMatchKeys(document.ActorID()), now)
+}
+
+// ReceivedDisposition evaluates an activity delivered to this User's inbox, by its sender and by
+// `content`, the post it carries (model.ObjectContent). `now` is the current Unix seconds.
+func (service *Rule) ReceivedDisposition(session data.Session, user *model.User, activity, content streams.Document, now int64) (model.RuleDisposition, error) {
+	return service.DispositionForKeys(session, user.UserID, receivedMatchKeys(activity, content, user.ActivityPubURL()), now)
+}
+
+// receivedMatchKeys returns the keys a delivered activity is judged by: its sender, plus the post's
+// host, author, and hashtags when it delivers someone else's post. Reads only loaded values.
+func receivedMatchKeys(activity, content streams.Document, recipientURL string) []string {
+
+	senderKeys := model.ActorMatchKeys(activity.ActorID())
+
+	switch activity.Type() {
+	case vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate, vocab.ActivityTypeAnnounce:
+	default:
+		return senderKeys
+	}
+
+	// RULE: a muted hashtag on the recipient's own post must not silence reactions to it
+	if content.IsMap() && (content.AttributedTo().ID() == recipientURL) {
+		return senderKeys
+	}
+
+	// The post's URL is judged as asrules judges a link before fetching it, so a post that could
+	// not be loaded is still caught by a rule on its host
+	result := append(senderKeys, model.ActorMatchKeys(activity.Object().ID())...)
+
+	return append(result, model.DocumentMatchKeys(content)...)
 }
 
 // IsActorBlocked returns TRUE if the document's actor is BLOCK-ed for this User (plus admin-tier

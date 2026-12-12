@@ -201,7 +201,7 @@ func (service *Notification) notify(session data.Session, user *model.User, acti
 	// RULE: a blocked OR muted actor -- or a payload carrying a blocked/muted hashtag (D12) --
 	// generates no notifications (R9/R16). Unlike the wire gate, MUTE counts here -- a muted actor
 	// is silent. LABEL never suppresses; labels attach at render (Phase 6).
-	disposition, err := service.ruleService.DispositionForKeys(session, user.UserID, notificationMatchKeys(activity), time.Now().Unix())
+	disposition, err := service.ruleService.ReceivedDisposition(session, user, activity, model.ActivityObject(activity), time.Now().Unix())
 
 	if err != nil {
 		return derp.Wrap(err, location, "Checking notification rules", user.UserID, activity.ActorID())
@@ -266,14 +266,6 @@ func (service *Notification) notify(session data.Session, user *model.User, acti
 	service.enqueueWebPush(session, notification)
 
 	return nil
-}
-
-// notificationMatchKeys returns the rule keys an activity's notification is judged by: the delivering
-// actor's identity keys plus the unwrapped payload's own keys (author, hashtags). Wrapper activities
-// carry their tags on the inner object, so the activity is unwrapped before reading content keys; a
-// link-shaped (bare string) object contributes nothing, because reading it would fetch.
-func notificationMatchKeys(activity streams.Document) []string {
-	return append(model.ActorMatchKeys(activity.ActorID()), model.DocumentMatchKeys(activity.UnwrapActivity())...)
 }
 
 /******************************************

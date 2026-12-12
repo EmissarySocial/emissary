@@ -705,7 +705,7 @@ func (w Common) ActivityStream(url string) streams.Document {
 	// nothing: an anonymous or other-user viewer has different rules, not fewer.
 	options := make([]any, 0, 1)
 
-	if w.QueryParam("reveal") == "true" {
+	if w.revealsURL(url) {
 		options = append(options, asrules.WithReveal(true))
 	}
 
@@ -725,6 +725,17 @@ func (w Common) ActivityStream(url string) streams.Document {
 
 	// Return the result
 	return result
+}
+
+// revealsURL returns TRUE if this request reveals the document at the provided URL. A reveal names
+// one post in its `url` parameter, so the hidden posts drawn around it stay hidden.
+func (w Common) revealsURL(url string) bool {
+
+	if w.QueryParam("reveal") != "true" {
+		return false
+	}
+
+	return url == w.QueryParam("url")
 }
 
 // ActivityStreamCollection returns the item URLs in the remote ActivityPub collection at the provided URL

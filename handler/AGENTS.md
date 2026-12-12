@@ -47,6 +47,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 
 ## ActivityPub
 
+- **The inbox judges a delivery twice: the wire gate by sender identity, then `Rule.ReceivedDisposition` by sender and content once the object is loaded.** Someone else's Create, Update, or Announce that a MUTE or BLOCK matches is accepted and never stored or notified, and is still routed, so replies keep their thread and boosts their counts (`inbox_DropContent`). Only the identity check answers 401 (RULES.md D3). Likes, Undos, Deletes, and MLS are never dropped for their content.
 - **Collection pages drop any item with an empty `id`, and single-activity routes answer 404.** Paging reads the query results, not the rendered items, so an omitted item does not end the collection.
 - **Outboxes read `service.Outbox2` only.** `PagingSummary` applies the reader's permissions to `totalItems`, `PagedCollection` returns a map so a zero `totalItems` survives, and a hidden activity answers 404.
 - **`outbox_Wildcard` refuses an activity with no `to`, `cc`, `bto`, or `bcc`.** The check stays there, not in `Outbox2.PutUserActivity`, where a refusal would roll back the caller's own write.
@@ -77,4 +78,5 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 
 ## Stripe
 
+- **Every Stripe webhook event is signature-verified, whatever the connection's mode, and an empty signing secret refuses every event,** because anyone can sign with an empty secret (BUG-003347).
 - **`PostSignupWebhook` returns an error for any event it cannot apply,** so Stripe retries; reapplying is safe. Empty Group tokens are refused, because seeded Groups have one (BUG-006095).

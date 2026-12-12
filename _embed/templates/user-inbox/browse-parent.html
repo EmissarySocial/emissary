@@ -4,19 +4,22 @@
 {{- $inReplyTo := $document.InReplyTo.ID -}}
 
 {{- if eq "" $inReplyTo -}}
-	<div 
+	<div
 		hx-get="/@me/newsfeed/browse-tree?url={{$document.ID}}"
 		hx-trigger="click from:#nestedButton"
-		hx-target="#modal-window" 
-		hx-swap="innerHTML transition:true" 
+		hx-target="#modal-window"
+		hx-swap="innerHTML transition:true"
 		hx-push-url="false"
-		class="turboclick" 
+		class="turboclick"
 		style="display:none">
 	</div>
 {{- else -}}
-	{{- $parent := $builder.ActivityStream $inReplyTo -}}
-	{{- template "browse-parent" (array $builder $parent "") -}}
-	<div class="text-xs text-gray margin-top margin-bottom-xs">{{icon "reply-fill"}} Replying to {{first $parent.AttributedTo.Name "..."}}</div>
+	{{- template "browse-ancestor" (array $builder $inReplyTo) -}}
 {{- end -}}
 
-{{- template "browse-document" (array $builder $document $panel) -}}
+<!-- RULE: the selected post is the one ?reveal=true names, so only a reveal shows it when hidden (see AGENTS.md). -->
+{{- if and $document.Metadata.IsRuleHidden (ne "true" ($builder.QueryParam "reveal")) -}}
+	{{- template "browse-hidden" (array ($builder.QueryParam "url") $document) -}}
+{{- else -}}
+	{{- template "browse-document" (array $builder $document $panel) -}}
+{{- end -}}

@@ -13,6 +13,7 @@ import (
 	"github.com/benpate/exp"
 	"github.com/benpate/hannibal"
 	"github.com/benpate/hannibal/collection"
+	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/ranges"
@@ -545,18 +546,18 @@ func (service *Inbox) CollectionIteratorWithLabels(session data.Session, userID 
 	}
 }
 
-// chunkRules queries the viewer's Rules matching any sender in the chunk: ONE indexed query for
-// the whole chunk, evaluated per-item in memory afterward.
+// chunkRules queries the viewer's Rules matching any item in the chunk, by sender or content: ONE
+// indexed query for the whole chunk, evaluated per-item in memory afterward.
 func (service *Inbox) chunkRules(session data.Session, userID primitive.ObjectID, chunk []model.InboxActivity, ruleService *Rule) []model.RuleSummary {
 
 	const location = "service.Inbox.chunkRules"
 
-	// Union the actor match keys across the chunk (the engine re-checks membership per item,
-	// so a broader set is safe by design)
-	keys := make([]string, 0, len(chunk)*2)
+	// Union the match keys across the chunk (the engine re-checks membership per item, so a
+	// broader set is safe by design)
+	keys := make([]string, 0, len(chunk)*4)
 
 	for _, item := range chunk {
-		keys = append(keys, model.ActorMatchKeys(item.ActorID)...)
+		keys = append(keys, inboxMatchKeys(item)...)
 	}
 
 	rules, err := ruleService.QueryByMatchKeys(session, userID, keys)
@@ -579,10 +580,10 @@ func labeledChunkJSON(chunk []model.InboxActivity, rules []model.RuleSummary, no
 
 	for _, item := range chunk {
 
-		// Evaluate the viewer's current rules against this sender, then merge with the
+		// Evaluate the viewer's current rules against this item, then merge with the
 		// receive-time stamp (ties keep the current attribution -- the persisted rule may have
 		// been deleted since)
-		current := model.NewRuleDispositionForKeys(model.ActorMatchKeys(item.ActorID), rules, now)
+		current := model.NewRuleDispositionForKeys(inboxMatchKeys(item), rules, now)
 		merged := current.Merge(item.Disposition)
 
 		// Apply (or scrub) the reserved labels property on the served JSON
@@ -597,4 +598,10 @@ func labeledChunkJSON(chunk []model.InboxActivity, rules []model.RuleSummary, no
 	}
 
 	return result
+}
+
+// inboxMatchKeys returns the keys a stored inbox row is judged by: its sender, and the author and
+// hashtags of the post it carries. The stored activity has no client, so nothing is fetched.
+func inboxMatchKeys(item model.InboxActivity) []string {
+	return append(model.ActorMatchKeys(item.ActorID), model.DocumentMatchKeys(model.ActivityObject(streams.NewDocument(item.RawActivity)))...)
 }

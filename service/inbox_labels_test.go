@@ -83,3 +83,61 @@ func TestInbox_LabeledChunkJSON_ExpiredRule(t *testing.T) {
 	result := labeledChunkJSON([]model.InboxActivity{item}, rules, now)
 	require.NotContains(t, result[0], model.PropertyEmissaryLabels)
 }
+
+// TestInbox_LabeledChunkJSON_Hashtags pins that a stored row is judged by the hashtags of the post
+// it carries, not only by its sender: a muted hashtag hides the row, and a hashtag LABEL rule
+// annotates it.
+func TestInbox_LabeledChunkJSON_Hashtags(t *testing.T) {
+
+	now := int64(1_700_000_000)
+	userID := primitive.NewObjectID()
+
+	rules := []model.RuleSummary{
+		{
+			RuleID:   primitive.NewObjectID(),
+			UserID:   userID,
+			Type:     model.RuleTypeTag,
+			Action:   model.RuleActionMute,
+			Trigger:  "qatest",
+			MatchKey: "TAG:qatest",
+		},
+		{
+			RuleID:   primitive.NewObjectID(),
+			UserID:   userID,
+			Type:     model.RuleTypeTag,
+			Action:   model.RuleActionLabel,
+			Trigger:  "news",
+			Label:    "News",
+			MatchKey: "TAG:news",
+		},
+	}
+
+	// row returns a stored Create whose Note carries the named hashtag
+	row := func(hashtag string) model.InboxActivity {
+		item := model.NewInboxActivity()
+		item.ActorID = "https://example.com/@friend"
+		item.RawActivity = mapof.Any{
+			"type":  "Create",
+			"actor": "https://example.com/@friend",
+			"object": mapof.Any{
+				"type": "Note",
+				"tag":  mapof.Any{"type": "Hashtag", "name": "#" + hashtag},
+			},
+		}
+		return item
+	}
+
+	result := labeledChunkJSON([]model.InboxActivity{row("qatest"), row("news"), row("cats")}, rules, now)
+	require.Len(t, result, 3)
+
+	muted, ok := result[0][model.PropertyEmissaryLabels].([]mapof.Any)
+	require.True(t, ok)
+	require.Equal(t, true, muted[0]["isHidden"])
+
+	labeled, ok := result[1][model.PropertyEmissaryLabels].([]mapof.Any)
+	require.True(t, ok)
+	require.Equal(t, "News", labeled[0]["value"])
+	require.Equal(t, false, labeled[0]["isHidden"])
+
+	require.NotContains(t, result[2], model.PropertyEmissaryLabels)
+}

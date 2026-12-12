@@ -281,3 +281,82 @@ func (client *refusingClient) Save(streams.Document) error {
 func (client *refusingClient) Delete(string) error {
 	return nil
 }
+
+// TestHashtagMatchKeys confirms TAG keys normalize through ToToken, the same as a TAG Rule's key,
+// and that a name that normalizes to nothing contributes no key.
+func TestHashtagMatchKeys(t *testing.T) {
+
+	keys := HashtagMatchKeys([]string{"#QATest", "uspol", "#", ""})
+
+	require.Equal(t, []string{"TAG:qatest", "TAG:uspol"}, keys)
+	require.Contains(t, keys, RuleMatchKey(RuleTypeTag, "#qatest"))
+}
+
+// TestActivityMatchKeys_Create confirms a Create is judged by its sender and by the hashtags and
+// author of the object it carries.
+func TestActivityMatchKeys_Create(t *testing.T) {
+
+	activity := streams.NewDocument(mapof.Any{
+		vocab.PropertyType:  vocab.ActivityTypeCreate,
+		vocab.PropertyActor: "https://sender.example.com/@bob",
+		vocab.PropertyObject: mapof.Any{
+			vocab.PropertyType:         vocab.ObjectTypeNote,
+			vocab.PropertyAttributedTo: "https://author.example.com/@carol",
+			vocab.PropertyTag: []any{
+				mapof.Any{vocab.PropertyType: vocab.LinkTypeHashtag, vocab.PropertyName: "#qatest"},
+				mapof.Any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyName: "alice"},
+				"https://example.com/tag-by-reference",
+			},
+		},
+	})
+
+	keys := ActivityMatchKeys(activity)
+
+	require.Contains(t, keys, "ACTOR:https://sender.example.com/@bob")
+	require.Contains(t, keys, "ACTOR:https://author.example.com/@carol")
+	require.Contains(t, keys, "TAG:qatest")
+	require.NotContains(t, keys, "TAG:alice")
+}
+
+// TestActivityMatchKeys_AnnounceOfCreate confirms an Announce wrapping a Create (as Lemmy sends)
+// reaches the hashtags of the innermost object.
+func TestActivityMatchKeys_AnnounceOfCreate(t *testing.T) {
+
+	activity := streams.NewDocument(mapof.Any{
+		vocab.PropertyType:  vocab.ActivityTypeAnnounce,
+		vocab.PropertyActor: "https://group.example.com/c/news",
+		vocab.PropertyObject: mapof.Any{
+			vocab.PropertyType:  vocab.ActivityTypeCreate,
+			vocab.PropertyActor: "https://author.example.com/@carol",
+			vocab.PropertyObject: mapof.Any{
+				vocab.PropertyType:         vocab.ObjectTypePage,
+				vocab.PropertyAttributedTo: "https://author.example.com/@carol",
+				vocab.PropertyTag:          mapof.Any{vocab.PropertyType: vocab.LinkTypeHashtag, vocab.PropertyName: "#qatest"},
+			},
+		},
+	})
+
+	keys := ActivityMatchKeys(activity)
+
+	require.Contains(t, keys, "ACTOR:https://group.example.com/c/news")
+	require.Contains(t, keys, "ACTOR:https://author.example.com/@carol")
+	require.Contains(t, keys, "TAG:qatest")
+}
+
+// TestActivityMatchKeys_BareObjectLoadsNothing confirms an activity whose object is a bare URL is
+// judged by its sender alone, and nothing is fetched to find more.
+func TestActivityMatchKeys_BareObjectLoadsNothing(t *testing.T) {
+
+	client := &refusingClient{}
+
+	activity := streams.NewDocument(mapof.Any{
+		vocab.PropertyType:   vocab.ActivityTypeAnnounce,
+		vocab.PropertyActor:  "https://sender.example.com/@bob",
+		vocab.PropertyObject: "https://author.example.com/notes/1",
+	}, streams.WithClient(client))
+
+	keys := ActivityMatchKeys(activity)
+
+	require.Zero(t, client.loads, "the object was fetched")
+	require.Equal(t, ActorMatchKeys("https://sender.example.com/@bob"), keys)
+}

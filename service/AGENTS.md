@@ -85,8 +85,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **An error names a grant by `OAuthUserTokenID`, not the grant,** because a `plain` PKCE challenge is the verifier.
 - **`RedeemCode` is the only place a code is spent.** Failures after it are 500s, so the transaction rolls the redemption back.
 - **A reused code deletes its grant (RFC 6749 §4.1.2), so `CodeHash` is never cleared on redemption.** Cleared, a replayed code fails `MatchCode` as unknown and is never recognized as a replay. The revocation holds only inside a transaction, where the losing redemption retries after the winner commits; outside one, the winner's `Save` writes the grant back (BUG-005889).
-- **A Rule lookup filters on `userId == me`; only evaluation uses `byUserID` (me or zero).** The admin reaches a Domain Rule only through `LoadServerWideByID`.
-- **TAG rules exist only in `model.DocumentMatchKeys`.** A surface built on `ActorMatchKeys` alone ignores hashtag rules.
+- **A Rule lookup filters on `userId == me`; only evaluation uses `byUserID` (me or zero).** The admin edits a Domain Rule only through `LoadServerWideByID`. A User reads one through `Settings.ServerWideRule` and `Settings.RulesWithServerWide`, which are read-only, and sees its Reason but never its Notes.
+- **TAG keys are built only by `model.HashtagMatchKeys`, reached through `DocumentMatchKeys`, `ActivityMatchKeys`, and `Rule.ReceivedDisposition`.** A surface built on `ActorMatchKeys` alone ignores hashtag rules. `ReceivedDisposition` judges content only for someone else's Create, Update, or Announce, so a muted hashtag on a User's own post does not silence reactions to it.
 
 ## Inbound federation
 

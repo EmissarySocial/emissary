@@ -54,6 +54,7 @@ Models contain data and vocabulary only; behavior lives in [service](../service/
 
 - **`Rule.MatchKey` is the identity; `Trigger` is display-only.** `service.Rule.Save` computes it, and it stays out of `RuleSchema` and `GetPointer` so no form can set it.
 - **The rule-side and document-side normalizers in [ruleMatchKey.go](ruleMatchKey.go) stay paired.** If they diverge, the key sets stop intersecting and rules fail open. `ActorMatchKeys` excludes TAG keys by design.
+- **A match-key builder never fetches.** A hannibal getter loads a bare URL through the document's client, so `UnwrapActivity` fetches a linked object; reach content through `ActivityObject` or `ObjectContent`, which check `IsMap` first.
 - **Hashtag URLs are absolute and built only in [hashtag.go](hashtag.go).** Its escaping matches `replace.Linkify`, so a `tag[].href` equals the anchor in the content.
 - **Social-only terms go in a Template's `socialSchema`, not `schema`.** Any `schema` property can be saved by an edit form; `SocialTargetSchema()` merges the two.
 - **The MLS `@context` is commented out of `User.GetJSONLD`.** Its 0.4.0 context is invalid JSON-LD and breaks Funkwhale follows. Restore it once upstream is fixed and a live actor expands with pyld; doing so federates one `Update` per User.

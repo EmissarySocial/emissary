@@ -79,7 +79,7 @@ func TestInbox_SuppressStorage(t *testing.T) {
 	linkedMLS := inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, "https://example.com/mls/1")
 	require.False(t, inbox_SuppressStorage(clean, linkedMLS, false))
 
-	// A muted actor's public post stores as today; the newsfeed walk hides it instead
+	// A muted actor's public post passes this gate; inbox_DropContent drops it and still routes it
 	publicPost := inboxActivityDocument(vocab.ActivityTypeCreate, publicTo, plainNote)
 	require.False(t, inbox_SuppressStorage(muted, publicPost, true))
 
@@ -94,6 +94,42 @@ func TestInbox_SuppressStorage(t *testing.T) {
 
 	mutedDelete := inboxActivityDocument(vocab.ActivityTypeDelete, nil, "https://example.com/notes/1")
 	require.False(t, inbox_SuppressStorage(muted, mutedDelete, true))
+}
+
+// TestInbox_DropContent pins the receipt drop: someone else's post that the User's rules mute or
+// block (by sender or by content) is never stored, while reactions, retractions, and MLS are.
+func TestInbox_DropContent(t *testing.T) {
+
+	muted := model.RuleDisposition{Action: model.RuleActionMute}
+	blocked := model.RuleDisposition{Action: model.RuleActionBlock}
+	clean := model.RuleDisposition{}
+
+	privateTo := []any{"https://this.server/@recipient"}
+	publicTo := []any{vocab.NamespaceActivityStreamsPublic}
+
+	plainNote := map[string]any{vocab.PropertyType: "Note", vocab.PropertyContent: "Hello"}
+	mlsNote := map[string]any{vocab.PropertyType: "Note", vocab.PropertyMediaType: vocab.MediaTypeMLS}
+
+	// Content deliveries drop when muted or blocked, public or not
+	for _, activityType := range []string{vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate, vocab.ActivityTypeAnnounce} {
+		publicPost := inboxActivityDocument(activityType, publicTo, plainNote)
+		require.True(t, inbox_DropContent(muted, publicPost), activityType)
+		require.True(t, inbox_DropContent(blocked, publicPost), activityType)
+		require.False(t, inbox_DropContent(clean, publicPost), activityType)
+	}
+
+	require.True(t, inbox_DropContent(muted, inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, plainNote)))
+
+	// RULE: MLS is never dropped for its sender (4B)
+	require.False(t, inbox_DropContent(muted, inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, mlsNote)))
+	require.False(t, inbox_DropContent(blocked, inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, mlsNote)))
+
+	// RULE: reactions and retractions are never dropped, so R9 aggregates and D6 retractions apply
+	for _, activityType := range []string{vocab.ActivityTypeLike, vocab.ActivityTypeDislike, vocab.ActivityTypeUndo, vocab.ActivityTypeDelete, vocab.ActivityTypeFollow, vocab.ActivityTypeMove} {
+		reaction := inboxActivityDocument(activityType, nil, "https://example.com/notes/1")
+		require.False(t, inbox_DropContent(muted, reaction), activityType)
+		require.False(t, inbox_DropContent(blocked, reaction), activityType)
+	}
 }
 
 // TestGetInboxCollection_DirectMessages_MLS_RefusesAUserTheDomainBars verifies that the MLS inbox
