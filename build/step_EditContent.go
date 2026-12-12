@@ -25,6 +25,7 @@ type StepEditContent struct {
 	Filename       string
 	Fieldname      string
 	Format         string
+	Method         string
 	MaxLength      int
 	RequireContent bool
 }
@@ -33,6 +34,11 @@ type StepEditContent struct {
 func (step StepEditContent) Get(builder Builder, buffer io.Writer) PipelineBehavior {
 
 	const location = "build.StepEditContent.Get"
+
+	// RULE: A POST-only step does nothing on GET
+	if step.Method == "post" {
+		return nil
+	}
 
 	if step.Filename != "" {
 		if err := builder.execute(buffer, step.Filename, builder); err != nil {
@@ -47,6 +53,11 @@ func (step StepEditContent) Get(builder Builder, buffer io.Writer) PipelineBehav
 func (step StepEditContent) Post(builder Builder, _ io.Writer) PipelineBehavior {
 
 	const location = "build.StepEditContent.Post"
+
+	// RULE: A GET-only step does nothing on POST
+	if step.Method == "get" {
+		return nil
+	}
 
 	var rawContent string
 

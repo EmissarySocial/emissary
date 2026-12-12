@@ -1,6 +1,7 @@
 package step
 
 import (
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/rs/zerolog/log"
@@ -31,6 +32,7 @@ type EditContent struct {
 	Filename       string
 	Fieldname      string
 	Format         string
+	Method         string
 	MaxLength      int  // Maximum length (in runes) of the submitted content.  Submissions longer than this are rejected.
 	RequireContent bool // If TRUE, then the submitted content must not be empty. Otherwise, the step halts with an error.
 }
@@ -62,11 +64,25 @@ func NewEditContent(stepInfo mapof.Any) (EditContent, error) {
 		maxLength = editContentMaxLengthCeiling
 	}
 
+	method, err := parseMethod(stepInfo, "both")
+
+	if err != nil {
+		return EditContent{}, derp.Wrap(err, location, "Invalid 'method'")
+	}
+
+	// RULE: A step that renders on GET must name the file it renders
+	filename := stepInfo.GetString("file")
+
+	if (filename == "") && (method != "post") {
+		return EditContent{}, derp.BadRequest(location, "Step 'edit-content' requires a 'file', or 'method: post'")
+	}
+
 	// Create the new "edit-content" step
 	return EditContent{
-		Filename:       first(stepInfo.GetString("file"), stepInfo.GetString("actionId")),
+		Filename:       filename,
 		Fieldname:      first(stepInfo.GetString("field"), "content"),
 		Format:         first(stepInfo.GetString("format"), "editorjs"),
+		Method:         method,
 		MaxLength:      maxLength,
 		RequireContent: stepInfo.GetBool("require-content"),
 	}, nil
@@ -76,7 +92,8 @@ func NewEditContent(stepInfo mapof.Any) (EditContent, error) {
 func StepEditContentSchema() schema.Element {
 	return schema.Object{
 		Properties: schema.ElementMap{
-			"filename": schema.String{},
+			"file":   schema.String{},
+			"method": schema.String{},
 			"format": schema.String{
 				Required: true,
 				Enum: []string{

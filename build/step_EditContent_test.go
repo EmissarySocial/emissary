@@ -154,3 +154,49 @@ func TestStepEditContent_Post_RewindsBodyForTransactionRetry(t *testing.T) {
 	require.NoError(t, secondResult.Error, "a retry must re-read the body, not find it drained and empty")
 	require.Empty(t, stream.Content.Raw, "an oversize EditorJS submission must not be stored")
 }
+
+// executeRecordingBuilder is a stub Builder that records each file it is asked to render
+type executeRecordingBuilder struct {
+	stubEditContentBuilder
+	executed *[]string
+}
+
+// execute implements the Builder interface, recording the file name instead of rendering it
+func (b executeRecordingBuilder) execute(_ io.Writer, name string, _ any) error {
+	*b.executed = append(*b.executed, name)
+	return nil
+}
+
+// A POST-only step renders nothing on GET, and a step for both methods renders its file
+func TestStepEditContent_Get_Method(t *testing.T) {
+
+	test := func(method string, expected []string) {
+		executed := []string{}
+		builder := executeRecordingBuilder{executed: &executed}
+		step := StepEditContent{Filename: "editor", Method: method}
+
+		require.Nil(t, step.Get(builder, io.Discard))
+		require.Equal(t, expected, executed, method)
+	}
+
+	test("post", []string{})
+	test("both", []string{"editor"})
+	test("get", []string{"editor"})
+}
+
+// A GET-only step continues on POST without reading or saving the submission
+func TestStepEditContent_Post_GetOnly(t *testing.T) {
+
+	stream := model.NewStream()
+
+	builder := stubEditContentBuilder{
+		stream: &stream,
+		req:    editContentFormRequest(strings.Repeat("a", 50)),
+		res:    httptest.NewRecorder(),
+	}
+
+	step := StepEditContent{Format: model.ContentFormatHTML, Fieldname: "content", MaxLength: 10, Method: "get"}
+
+	require.Nil(t, step.Post(builder, io.Discard), "a GET-only step must continue on POST")
+	require.Empty(t, stream.Content.Raw)
+}
