@@ -178,7 +178,7 @@ func TestEditModelObject_OptionTemplates_Concurrent(t *testing.T) {
 			stream := newOptionTemplateStream()
 
 			// Report a mismatch rather than failing here, because require cannot run off the test goroutine
-			if result, err := form.Editor(schema.New(model.StreamSchema()), cached.getForm(optionTemplateBuilder{}), &stream, nil); (err != nil) || !strings.Contains(result, "streamId="+stream.ID()) {
+			if result, err := form.Editor(schema.New(model.StreamSchema()), cached.Form, &stream, nil); (err != nil) || !strings.Contains(result, "streamId="+stream.ID()) {
 				mismatches <- stream.ID()
 			}
 		})
@@ -192,23 +192,28 @@ func TestEditModelObject_OptionTemplates_Concurrent(t *testing.T) {
 	}
 }
 
-// TestEditModelObject_PropertyForm requires that a step without a form uses the Domain's
-// PropertyForm, and that a step with one ignores it
-func TestEditModelObject_PropertyForm(t *testing.T) {
+// TestEditModelObject_ThemeForm requires that a "theme-form" step uses the Domain's
+// PropertyForm, and that a step with its own form keeps it
+func TestEditModelObject_ThemeForm(t *testing.T) {
 
 	themeForm := form.Element{Type: "layout-vertical", Children: []form.Element{{Type: "text", Path: "label"}}}
 	builder := optionTemplatePropertyBuilder{propertyForm: themeForm}
 
-	require.Equal(t, themeForm, StepEditModelObject{}.getForm(builder))
+	element, err := StepEditModelObject{ThemeForm: true}.getForm(builder)
+	require.NoError(t, err)
+	require.Equal(t, themeForm, element)
 
 	cached := newOptionTemplateStep(t)
-	require.Equal(t, cached.Form, cached.getForm(builder))
+	element, err = cached.getForm(builder)
+	require.NoError(t, err)
+	require.Equal(t, cached.Form, element)
 }
 
-// TestEditModelObject_EmptyForm requires that a step with no form, and no PropertyForm to fall
-// back on, returns its empty form
-func TestEditModelObject_EmptyForm(t *testing.T) {
-	require.True(t, StepEditModelObject{}.getForm(optionTemplateBuilder{}).IsEmpty())
+// TestEditModelObject_ThemeForm_NeedsDomainBuilder requires that a "theme-form" step on a
+// builder with no PropertyForm fails instead of drawing an empty editor
+func TestEditModelObject_ThemeForm_NeedsDomainBuilder(t *testing.T) {
+	_, err := StepEditModelObject{ThemeForm: true}.getForm(optionTemplateBuilder{})
+	require.Error(t, err)
 }
 
 // newOptionTemplateStep parses an edit step shaped like the Stream templates that use option
@@ -249,7 +254,7 @@ func renderOptionTemplateStep(t *testing.T, cached StepEditModelObject, stream *
 
 	t.Helper()
 
-	result, err := form.Editor(schema.New(model.StreamSchema()), cached.getForm(optionTemplateBuilder{}), stream, nil)
+	result, err := form.Editor(schema.New(model.StreamSchema()), cached.Form, stream, nil)
 	require.NoError(t, err)
 	return result
 }

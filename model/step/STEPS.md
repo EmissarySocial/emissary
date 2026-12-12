@@ -341,13 +341,14 @@ Writes the object — or the evaluated `value` — to the server console with `s
 
 ## edit
 
-Form for an **existing** object: renders a plain `<form>` on `GET`, and on `POST` copies the submitted values onto the object without saving it, so a later [`save`](#save) step writes the change. Wrap the step in [`as-modal`](#as-modal) to show it in a modal. Unlike [`add`](#add), an omitted `form` is allowed — the object's schema then drives the whole editor.
+Form for an **existing** object: renders a plain `<form>` on `GET`, and on `POST` copies the submitted values onto the object without saving it, so a later [`save`](#save) step writes the change. Wrap the step in [`as-modal`](#as-modal) to show it in a modal. A step names its form, or sets `theme-form: true` to edit with the current Theme's form; a step with neither, or both, fails at Template load.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
-| form | Form definition, validated against the Template schema at load time |
+| form | **Required** unless `theme-form` is set. Form definition, validated against the Template schema at load time |
+| theme&#8209;form | `true` edits with the current Theme's property form (the startup form on the `admin-startup` Template) instead of `form`. Allowed only on a Template with `model: Domain`, enforced at load time |
 | options | Form options such as `endpoint:`, `cancel-button:`, or `delete:`, each evaluated as a template. `delete:` options are dropped on a new object |
 
 <br>
@@ -440,14 +441,15 @@ Admin modal that configures a connection to an external provider, identified by 
 
 ## edit-content
 
-The long-form content editor. `max-length` counts **characters** (runes), like a schema `maxLength`; it defaults to 65,536 and is clamped to the 1,048,576-character storage ceiling, so an over-large value is capped and logged rather than rejected.
+The long-form content editor. On GET it renders `file`, and on POST it reads the submitted content into `field`. A step that only saves, after another step has drawn the editor, sets `method: "post"` and needs no `file`. `max-length` counts **characters** (runes), like a schema `maxLength`; it defaults to 65,536 and is clamped to the 1,048,576-character storage ceiling, so an over-large value is capped and logged rather than rejected.
 
 **Attributes**
 
 | Attribute | Description |
 | --- | --- |
 | format | **Required.** `EDITORJS`, `HTML`, `MARKDOWN`, or `TEXT`. Enforced at load time by schema validation, which makes the `editorjs` fallback in [editContent.go](editContent.go) unreachable |
-| file | Template file used to render the editor. Defaults to the action ID |
+| file | **Required** unless `method` is `post`. Template file used to render the editor, enforced at load time |
+| method | `get`, `post`, or `both`. Defaults to `both`; an unrecognized value fails at Template load |
 | field | Schema path to edit. Defaults to `content` |
 | max&#8209;length | Maximum content length in characters. Defaults to `65536`, clamped to `1048576` |
 | require&#8209;content | Halt with an error when the submission is empty. Defaults to `false` |
@@ -459,6 +461,7 @@ The long-form content editor. `max-length` counts **characters** (runes), like a
 ```hjson
 {
 	do: "edit-content"
+	file: "editor"
 	format: "EDITORJS"
 	max-length: 131072
 	require-content: true
@@ -1976,7 +1979,7 @@ Switches to the Annotation named by the request and runs `steps` against its Bui
 {
 	do: "with-annotation"
 	steps: [
-		{do: "edit"}
+		{do: "edit", form: {type: "layout-vertical", children: [{type: "textarea", path: "content", label: "Note"}]}}
 		{do: "save"}
 	]
 }
@@ -2056,7 +2059,7 @@ Switches to the Circle named by the request and runs `steps` against its Builder
 {
 	do: "with-circle"
 	steps: [
-		{do: "edit"}
+		{do: "edit", form: {type: "layout-vertical", children: [{type: "text", path: "name", label: "Name"}]}}
 		{do: "save"}
 	]
 }
@@ -2113,6 +2116,7 @@ Switches to the current Stream's draft and runs `steps` against its Builder. Req
 	steps: [
 		{
 			do: "edit-content"
+			file: "editor"
 			format: "EDITORJS"
 		}
 		{do: "save"}
@@ -2140,7 +2144,7 @@ Switches to the Folder named by the request and runs `steps` against its Builder
 {
 	do: "with-folder"
 	steps: [
-		{do: "edit"}
+		{do: "edit", form: {type: "layout-vertical", children: [{type: "text", path: "label", label: "Label"}]}}
 		{do: "save"}
 	]
 }
@@ -2197,7 +2201,7 @@ Switches to the Following named by the request and runs `steps` against its Buil
 {
 	do: "with-following"
 	steps: [
-		{do: "edit"}
+		{do: "edit", form: {type: "layout-vertical", children: [{type: "text", path: "label", label: "Label"}]}}
 		{do: "save"}
 	]
 }
@@ -2276,7 +2280,7 @@ Switches to the MerchantAccount named by the request and runs `steps` against it
 {
 	do: "with-merchant-account"
 	steps: [
-		{do: "edit"}
+		{do: "edit", form: {type: "layout-vertical", children: [{type: "text", path: "name", label: "Name"}]}}
 		{do: "save"}
 	]
 }
@@ -2515,7 +2519,7 @@ Switches to the Rule named by the request and runs `steps` against its Builder. 
 {
 	do: "with-rule"
 	steps: [
-		{do: "edit"}
+		{do: "edit", form: {type: "layout-vertical", children: [{type: "text", path: "label", label: "Label"}]}}
 		{do: "save"}
 	]
 }

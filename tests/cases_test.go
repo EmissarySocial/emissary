@@ -258,9 +258,9 @@ func newPostCase(group *loadedGroup, name string, current step.Step, context bui
 // editModelObjectCase reproduces build.StepEditModelObject.Post
 func editModelObjectCase(name string, current step.EditModelObject, context builderContext) postCase {
 
-	// build.StepEditModelObject.getForm: an empty form falls back to the Domain builder's form
+	// build.StepEditModelObject.getForm: a "theme-form" step edits with the Domain builder's form
 	element := current.Form
-	if element.IsEmpty() && !context.PropertyForm.IsEmpty() {
+	if current.ThemeForm {
 		element = context.PropertyForm
 	}
 

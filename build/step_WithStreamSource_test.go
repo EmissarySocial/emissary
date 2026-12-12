@@ -51,7 +51,7 @@ func TestStepWithStreamSource_GuardsBothMethods(t *testing.T) {
 func TestStepWithStreamSource_CarriesItsSubSteps(t *testing.T) {
 
 	parsed, err := step.NewWithStreamSource(mapof.Any{
-		"steps": []mapof.Any{{"do": "edit"}, {"do": "save"}},
+		"steps": []mapof.Any{{"do": "edit", "form": map[string]any{"type": "layout-vertical"}}, {"do": "save"}},
 	}, nil)
 
 	require.Nil(t, err)
