@@ -119,26 +119,11 @@ func (service LookupProvider) Group(path string) form.LookupGroup {
 		)
 
 	case "actor-rule-buttons":
-		return form.NewReadOnlyLookupGroup(
-			form.LookupCode{Value: "", Icon: "check-circle", Label: "Allow", Description: "All interactions are allowed: You can see posts from this person, and they can see your posts."},
-			form.LookupCode{Value: "LABEL", Icon: "tag", Label: "Label", Description: "All interactions are allowed, but a content warning is added to this person's posts."},
-			form.LookupCode{Value: "MUTE", Icon: "mic-mute", Label: "Mute", Description: "This person's posts are hidden, but your posts will still appear in their newsfeed. (one-way block)"},
-			form.LookupCode{Value: "BLOCK", Icon: "ban", Label: "Block", Description: "This person's posts are hidden, and your posts will not appear in their newsfeed. (two-way block)"},
-		)
+		return form.NewReadOnlyLookupGroup(actorRuleButtons()...)
 
-	case "rule-actions":
-		return form.NewReadOnlyLookupGroup(
-			form.LookupCode{Value: "LABEL", Label: "LABEL posts that match this rule"},
-			form.LookupCode{Value: "MUTE", Label: "MUTE senders but do not prevent followers (one-way block)"},
-			form.LookupCode{Value: "BLOCK", Label: "BLOCK senders and prevent followers (two-way block)"},
-		)
-
-	case "rule-types":
-		return form.NewReadOnlyLookupGroup(
-			form.LookupCode{Label: "Filter by Person", Value: model.RuleTypeActor},
-			form.LookupCode{Label: "Filter by Domain", Value: model.RuleTypeDomain},
-			form.LookupCode{Label: "Filter by Tag", Value: model.RuleTypeTag},
-		)
+	case "rule-actions-actor", "rule-actions-domain", "rule-actions-tag", "rule-actions-server-actor", "rule-actions-server-domain", "rule-actions-server-tag":
+		group := ruleActionGroups[path]
+		return form.NewReadOnlyLookupGroup(ruleActionCodes(group.ruleType, group.serverWide)...)
 
 	case "rule-reasons":
 

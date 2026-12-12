@@ -156,9 +156,9 @@
 						type:layout-vertical
 						children:[
 							{type:"radio-button-group-horizontal", path:"action", options:{provider:"actor-rule-buttons"} }
-							{type:"text", label:"Label", path:"label", description:"'Content Warning' will be added to all posts from this person", options:{show-if:"action == LABEL"} }
-							{type:"select", label:"Reason", path:"reasonCode", description:"Reason codes defined by <a href='https://dtspartnership.org/glossary/'>Digital Trust & Safety Partnership</a>", options:{show-if:"action != (null)", provider:"rule-reasons"} }
-							{type:"textarea", label:"Description", path:"summary", description:"Describe why you made this rule.", options:{show-if:"action != (null)", rows:6}}
+							{type:"text", label:"Content Warning", path:"label", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action == LABEL"} }
+							{type:"select", label:"Reason", path:"reasonCode", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{show-if:"action != (null)", provider:"rule-reasons"} }
+							{type:"textarea", label:"Notes", path:"summary", description:"Optional. Why you made this rule, in your own words.", options:{show-if:"action != (null)", rows:3}}
 						]
 					}}
 				]}
@@ -978,10 +978,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"ACTOR"}}
-								{type:"text", path:"trigger", label:"Fediverse Address", description:"Something like @blocked-user@domain.com orhttp://domain.com/@blocked-user", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Fediverse Address", description:"Something like @someone@example.social or https://example.social/@someone", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-actor"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1008,10 +1009,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"DOMAIN"}}
-								{type:"text", path:"trigger", label:"Domain Name", description:"Something like blocked-domain.com", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Server Name", description:"Something like example.social. Also matches its subdomains.", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-domain"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1038,10 +1040,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"TAG"}}
-								{type:"text", path:"trigger", label:"Tag", description:"A single hashtag to filter (e.g. #uspol)", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Hashtag", description:"One hashtag, like #uspol", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-tag"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1055,6 +1058,15 @@
 			roles:["self"]
 			steps:[
 				{do:"as-modal", steps:[
+					{do:"view-html"}
+				]}
+			]
+		}
+
+		rule-view-server:{
+			roles:["self"]
+			steps:[
+				{do:"as-modal", background:"rules", steps:[
 					{do:"view-html"}
 				]}
 			]

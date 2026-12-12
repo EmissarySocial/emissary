@@ -1,0 +1,33 @@
+<h2>{{icon "add"}} Add a Server-Wide Rule</h2>
+<div>Server-wide rules apply to <b>everyone</b> on this server. People can add their own rules, but cannot override these.</div>
+
+<div script="install Menu()">
+	<div role="menu" class="menu flex-column margin-vertical" hx-push-url="false">
+
+		<div hx-get="/admin/rules/edit-actor" class="flex-row flex-align-center turboclick" role="menuitem" tabIndex="0">
+			<div class="text-2xl margin-none">{{icon "person"}}</div>
+			<div class="margin-vertical-sm">
+				<div class="margin-none">Match a Person</div>
+				<div class="text-sm text-light-gray">Posts from one person</div>
+			</div>
+		</div>
+
+		<div hx-get="/admin/rules/edit-domain" class="flex-row flex-align-center turboclick" role="menuitem" tabIndex="0">
+			<div class="text-2xl margin-none">{{icon "server"}}</div>
+			<div class="margin-vertical-sm">
+				<div class="margin-none">Match a Server</div>
+				<div class="text-sm text-light-gray">Posts from everyone on one website or server</div>
+			</div>
+		</div>
+
+		<div hx-get="/admin/rules/edit-tag" class="flex-row flex-align-center turboclick" role="menuitem" tabIndex="0">
+			<div class="text-2xl margin-none">{{icon "hash"}}</div>
+			<div class="margin-vertical-sm">
+				<div class="margin-none">Match a Hashtag</div>
+				<div class="text-sm text-light-gray">Posts that carry one hashtag</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<button script="on click send closeModal">Cancel</button>

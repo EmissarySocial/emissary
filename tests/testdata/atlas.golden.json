@@ -788,12 +788,14 @@
 				}
 			}
 		},
-		"template:admin-rules/add/0:as-modal.SubSteps/0:edit": {
+		"template:admin-rules/edit-actor/0:as-modal.SubSteps/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
+				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
-				"type (select, schema.String)"
+				"type (hidden, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
@@ -803,26 +805,32 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Value is required",
+					"root": ": type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"hostile": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Must be one of the specified values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
@@ -830,24 +838,30 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
+						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
 					},
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				}
 			}
 		},
-		"template:admin-rules/edit/0:as-modal.SubSteps/0:edit": {
+		"template:admin-rules/edit-domain/0:as-modal.SubSteps/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
+				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
-				"type (select, schema.String)"
+				"type (hidden, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
@@ -857,26 +871,32 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Value is required",
+					"root": ": type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"hostile": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Must be one of the specified values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
@@ -884,12 +904,82 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
+						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
 					},
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				}
+			}
+		},
+		"template:admin-rules/edit-tag/0:as-modal.SubSteps/1:edit": {
+			"fields": [
+				"action (radio-button-group-horizontal, schema.String)",
+				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
+				"summary (textarea, schema.String)",
+				"trigger (text, schema.String)",
+				"type (hidden, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"action": "string "
+					},
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Value is required",
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
+						"summary": "string Sample summary",
+						"trigger": "string Sample trigger",
+						"type": "string DOMAIN"
+					},
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
@@ -8712,8 +8802,9 @@
 		},
 		"template:user-settings/rule-edit-actor/0:with-rule.SubSteps@with-rule/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
 				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
 				"type (hidden, schema.String)"
@@ -8726,6 +8817,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8737,6 +8829,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8748,6 +8841,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8756,6 +8850,7 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
 						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
@@ -8763,6 +8858,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8772,8 +8868,9 @@
 		},
 		"template:user-settings/rule-edit-domain/0:with-rule.SubSteps@with-rule/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
 				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
 				"type (hidden, schema.String)"
@@ -8786,6 +8883,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8797,6 +8895,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8808,6 +8907,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8816,6 +8916,7 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
 						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
@@ -8823,6 +8924,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8832,8 +8934,9 @@
 		},
 		"template:user-settings/rule-edit-tag/0:with-rule.SubSteps@with-rule/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
 				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
 				"type (hidden, schema.String)"
@@ -8846,6 +8949,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8857,6 +8961,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8868,6 +8973,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8876,6 +8982,7 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
 						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
@@ -8883,6 +8990,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"

@@ -62,6 +62,14 @@ func TestBuilderDots_AdminSearch(t *testing.T) {
 	require.Empty(t, checker.checkAll())
 }
 
+// TestBuilderDots_AdminRules confirms that every admin-rules template calls only what the Rule builder has
+func TestBuilderDots_AdminRules(t *testing.T) {
+
+	checker := loadDotChecker(t, reflect.TypeFor[Rule](), "admin-rules", "admin-common")
+	require.Contains(t, checker.actions, "edit-tag")
+	require.Empty(t, checker.checkAll())
+}
+
 // TestBuilderDots_FindsBUG330 confirms that a browse modal redrawn from inside with-annotation is reported
 func TestBuilderDots_FindsBUG330(t *testing.T) {
 

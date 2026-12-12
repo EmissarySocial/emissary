@@ -1,37 +1,64 @@
 {{- $rules := .ServerWideRules.Top60.By "trigger" -}}
 {{- $rules := $rules.Slice -}}
-{{- $trigger := .QueryParam "trigger" -}}
-{{- $isFirstPage := eq "" $trigger -}}
+{{- $action := .QueryParam "action" -}}
+{{- $type := .QueryParam "type" -}}
+{{- $search := .QueryParam "search" -}}
+{{- $isFirstPage := eq "" (.QueryParam "trigger") -}}
+{{- $dot := . -}}
 
 {{- if not $rules.IsEmpty -}}
 
-	{{- if $isFirstPage -}}
-		<table id="rules" class="table margin-bottom-none">
-			<tbody>
-				<tr role="link" hx-get="/admin/rules/add" class="bold link"><td colspan="2">
-					{{icon "add"}} &nbsp;<span>Add Server-Wide Rule</span>
-				</td></tr>
-			</tbody>
-	{{- end -}}
-
-	<tbody hx-trigger="intersect once" hx-get="/admin/rules/list?trigger=gt:{{$rules.Last.Trigger | queryEscape}}" hx-target="#rules" hx-swap="beforeend" hx-push-url="false">
+	<!-- RULE: the trigger is on the page's own rows, so the next page loads while this one is read -->
+	{{- $nextURL := print "/admin/rules/list?action=" (queryEscape $action) "&type=" (queryEscape $type) "&search=" (queryEscape $search) "&trigger=GT:" (queryEscape $rules.Last.Trigger) -}}
+	<tbody hx-trigger="intersect once" hx-get="{{$nextURL}}" hx-target="#rules" hx-swap="beforeend" hx-push-url="false">
 		{{- range $rules -}}
-			<tr class="clickable">
-				<td role="link" hx-get="/admin/rules/{{.RuleID.Hex}}/edit" class="width-100%">
-					<div class="ellipsis">
-						{{.Action}} {{.Type}}: {{.Trigger}}{{if .Label}} &mdash; &ldquo;{{.Label}}&rdquo;{{end}}
+			{{- $url := print "/admin/rules/" .RuleID.Hex "/edit-" (lowerCase .Type) -}}
+			{{- $reason := $dot.DatasetValue "rule-reasons" .ReasonCode -}}
+			<tr class="clickable" role="link" hx-get="{{$url}}">
+				<td class="nowrap">
+					<div class="flex-row flex-align-center">
+						{{- if eq "ACTOR" .Type -}}
+							{{- icon "person" -}}
+						{{- else if eq "DOMAIN" .Type -}}
+							{{- icon "server" -}}
+						{{- else -}}
+							{{- icon "hash" -}}
+						{{- end -}}
+						<div class="ellipsis">{{highlight .Trigger $search}}</div>
 					</div>
+				</td>
+				<td class="nowrap">
+					{{- if eq "BLOCK" .Action -}}
+						{{icon "ban"}} Block
+					{{- else if eq "MUTE" .Action -}}
+						{{icon "mic-mute"}} Mute
+					{{- else -}}
+						{{icon "tag"}} &ldquo;{{.Label}}&rdquo;
+					{{- end -}}
+				</td>
+				<td class="nowrap text-sm">
+					{{- if ne "" $reason.Label -}}
+						<span class="text-gray">{{$reason.Label}}</span>
+					{{- end -}}
+				</td>
+				<td class="text-sm text-gray width-100%">
+					<div class="ellipsis">{{.Summary}}</div>
 				</td>
 			</tr>
 		{{- end -}}
 	</tbody>
 
-	{{- if $isFirstPage -}}
-		</table>
-	{{- end -}}
+{{- else if $isFirstPage -}}
 
-{{- else if eq "" $trigger -}}
-
-	{{- template "welcome" . -}}
+	<!-- Later pages append to this table, so only the first page shows an empty state. -->
+	<tbody>
+		<tr><td colspan="4">
+			{{- if and (eq "" $action) (eq "" $type) (eq "" $search) -}}
+				{{- template "welcome" . -}}
+			{{- else -}}
+				<div class="text-gray padding-lg align-center">No rules match this filter.</div>
+			{{- end -}}
+		</td></tr>
+	</tbody>
 
 {{- end -}}

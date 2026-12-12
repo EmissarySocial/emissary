@@ -1,0 +1,8 @@
+{{- if .IsNew -}}
+	<div class="margin-bottom">
+		<span hx-get="/admin/rules/add" class="link turboclick" role="link">&larr; Add a Server-Wide Rule</span>
+	</div>
+{{- end -}}
+
+<h1 id="modal-title">{{icon "hash"}} Match a Hashtag</h1>
+<div class="text-gray margin-bottom">{{icon "globe2"}} Applies to everyone on this server.</div>
