@@ -589,7 +589,7 @@ func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.
 	result := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
 	// Sign the token
-	keyName, keyValue, err := service.jwtService.GetCurrentKey()
+	keyName, keyValue, err := service.signingKey(lifetime)
 
 	if err != nil {
 		return "", derp.Wrap(err, "service.OAuthUserToken.JWT", "Creating new JWT key")
@@ -605,4 +605,15 @@ func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.
 
 	// Woot.
 	return token, nil
+}
+
+// signingKey returns the key that signs an access token: the permanent key for a token that
+// never expires, because the daily purge would strand it, and today's key for any other
+func (service *OAuthUserToken) signingKey(lifetime time.Duration) (string, any, error) {
+
+	if lifetime > 0 {
+		return service.jwtService.GetCurrentKey()
+	}
+
+	return service.jwtService.GetAPIKey()
 }
