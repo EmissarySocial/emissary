@@ -122,6 +122,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "PurgeImports":
 		return WithSession(consumer.serverFactory, args, PurgeImports)
 
+	case service.JWTPurgeTaskName:
+		return WithFactory(consumer.serverFactory, args, PurgeJWTKeys)
+
 	case "PurgeNotifications":
 		return WithSession(consumer.serverFactory, args, PurgeNotifications)
 
@@ -211,6 +214,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case service.EncryptionKeyUpgradeTaskName:
 		return WithFactory(consumer.serverFactory, args, EncryptionKeyUpgrade)
+
+	case service.JWTUpgradeTaskName:
+		return WithFactory(consumer.serverFactory, args, JWTUpgrade)
 
 	case service.StreamFillFingerprintsTaskName:
 		return WithSession(consumer.serverFactory, args, StreamFillFingerprints)

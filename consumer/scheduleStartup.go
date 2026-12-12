@@ -71,6 +71,24 @@ func ScheduleStartup(serverFactory ServerFactory) queue.Result {
 		}
 	}
 
+	// Seal each unexpired signing key from the common database into each Domain's own database.
+	// This runs on every boot, so a key that a server on older code writes is copied at the next one.
+	for factory := range serverFactory.RangeDomains() {
+
+		// RULE: Signed per domain, so that the servers booting together queue one copy between them
+		hostname := factory.Hostname()
+
+		task := queue.NewTask(
+			service.JWTUpgradeTaskName,
+			mapof.Any{"hostname": hostname},
+			queue.WithSignature(service.JWTUpgradeTaskName+":"+hostname),
+		)
+
+		if err := serverFactory.Queue().Publish(task); err != nil {
+			derp.Report(derp.Wrap(err, location, "Queueing JWT upgrade", hostname))
+		}
+	}
+
 	// Stupendous.
 	return queue.Success()
 }

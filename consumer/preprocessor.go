@@ -122,6 +122,10 @@ func PreProcessor(task *queue.Task) error {
 	case service.EncryptionKeyUpgradeTaskName:
 		task.Priority = 256
 
+	// RULE: Members' older sessions fail until their keys are copied, so this runs before other work
+	case service.JWTUpgradeTaskName:
+		task.Priority = 16
+
 	case "Outbox:SendToAllRecipients":
 		task.Priority = 256
 
@@ -190,6 +194,9 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 1024
 
 	case TaskProbeDormantHosts:
+		task.Priority = 1024
+
+	case service.JWTPurgeTaskName:
 		task.Priority = 1024
 
 	case "PurgeNotifications":
