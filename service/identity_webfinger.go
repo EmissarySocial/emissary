@@ -3,21 +3,62 @@ package service
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"html"
 	"net/url"
 
 	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	"github.com/benpate/hannibal/datetime"
 	"github.com/benpate/hannibal/sender"
+	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/rosetta/schema/format"
+	"github.com/benpate/uri"
 )
 
+// webfingerFormat is rosetta's check for a bare @user@host handle, which accepts internationalized handles
+var webfingerFormat = format.WebFinger("")
+
+// isValidHandle reports whether the value is a bare @user@host handle that the WebFinger format accepts unchanged
+func isValidHandle(value string) bool {
+
+	result, err := webfingerFormat(value)
+
+	if err != nil {
+		return false
+	}
+
+	return (result != "") && (result == value)
+}
+
+// isValidActorURL reports whether the value is an http(s) URL with a valid hostname that survives parsing unchanged
+func isValidActorURL(value string) bool {
+
+	parsed, err := uri.ParseURL(value)
+
+	if err != nil {
+		return false
+	}
+
+	// RULE: A URL that re-encodes differently carries characters (such as markup) that a profile URL never needs
+	return parsed.String() == value
+}
+
 // sendGuestCode_ActivityPub delivers a guest sign-in code to an actor as an ActivityPub direct message
-func (service *Identity) sendGuestCode_ActivityPub(session data.Session, identifier string, recipientID string, code string) error {
+func (service *Identity) sendGuestCode_ActivityPub(session data.Session, actor streams.Document, code string) error {
 
 	// Create the outbound message
 	hostname := service.hostname()
+	recipientID := actor.ID()
+
+	// RULE: The greeting names the resolved actor, escaped, and never the text a visitor typed (BUG-006215)
+	handle := actorHandle(actor)
+	greeting := "Hello,"
+
+	if handle != "" {
+		greeting = "Hello " + html.EscapeString(handle)
+	}
 
 	// RULE: The message's id names a hash of the code, never the code, and in hex rather than raw bytes
 	idHash := sha256.Sum256([]byte(code))
@@ -27,7 +68,7 @@ func (service *Identity) sendGuestCode_ActivityPub(session data.Session, identif
 	signinURL := service.host + "/@guest/signin/jwt?token=" + url.QueryEscape(code)
 	publishedDate := datetime.Now()
 
-	content := "Hello " + identifier +
+	content := greeting +
 		"<br><br>" +
 		"Here is your guest code to sign in to " + hostname + ". " +
 		"This code is valid for ONE HOUR." +
@@ -35,6 +76,16 @@ func (service *Identity) sendGuestCode_ActivityPub(session data.Session, identif
 		"To continue, click the link below and you'll be linked back to your guest profile on " + hostname +
 		"<br><br>" +
 		"<a href='" + signinURL + "' target='_blank' rel='noopener noreferrer'>Click here to Sign In &rarr;</a>"
+
+	// The Mention names the resolved handle as plain text, and only when the actor has one
+	mention := mapof.Any{
+		vocab.PropertyType: vocab.LinkTypeMention,
+		vocab.PropertyHref: recipientID,
+	}
+
+	if handle != "" {
+		mention[vocab.PropertyName] = handle
+	}
 
 	activity := mapof.Any{
 		vocab.AtContext:         vocab.ContextTypeActivityStreams,
@@ -50,13 +101,7 @@ func (service *Identity) sendGuestCode_ActivityPub(session data.Session, identif
 			vocab.PropertyAttributedTo: service.host + "/@application",
 			vocab.PropertyTo:           []string{recipientID},
 			vocab.PropertyContent:      content,
-			vocab.PropertyTag: []mapof.Any{
-				{
-					vocab.PropertyType: vocab.LinkTypeMention,
-					vocab.PropertyName: identifier,
-					vocab.PropertyHref: recipientID,
-				},
-			},
+			vocab.PropertyTag:          []mapof.Any{mention},
 		},
 	}
 

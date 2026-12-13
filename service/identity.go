@@ -544,6 +544,11 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 	// Resolve the handle or URL to an actor, then send the Guest Code to that actor's inbox
 	case model.IdentifierTypeWebfinger, model.IdentifierTypeActivityPub:
 
+		// RULE: identifierType can come straight from a form, so a handle or URL that fails validation is refused here (BUG-006215)
+		if !service.isFediverseIdentifier(identifierValue) {
+			return derp.BadRequest(location, "Please enter a valid Fediverse handle or profile URL")
+		}
+
 		// Load the ActivityPub actor for this identifier
 		actor, err := service.activityService.GetActor(identifierValue)
 
@@ -563,7 +568,7 @@ func (service *Identity) SendGuestCode(session data.Session, identity *model.Ide
 			return derp.Wrap(err, location, "Creating Guest Code", actor.ID())
 		}
 
-		if err := service.sendGuestCode_ActivityPub(session, identifierValue, actor.ID(), guestCode); err != nil {
+		if err := service.sendGuestCode_ActivityPub(session, actor, guestCode); err != nil {
 			return derp.Wrap(err, location, "Sending Guest Code", actor.ID())
 		}
 
@@ -613,14 +618,26 @@ func (service *Identity) HasPermissions(session data.Session, identifierType str
 	return identity.PrivilegeIDs.ContainsAny(permissions...)
 }
 
+// isFediverseIdentifier reports whether the value is a valid handle or profile URL, whichever type a form declared
+func (service *Identity) isFediverseIdentifier(value string) bool {
+
+	switch service.GuessIdentifierType(value) {
+
+	case model.IdentifierTypeWebfinger, model.IdentifierTypeActivityPub:
+		return true
+	}
+
+	return false
+}
+
 // GuessIdentifierType attempts to guess the type of identifier based on its format.
 func (service *Identity) GuessIdentifierType(identifier string) string {
 
 	// WebFinger begins with "@" and needs to be translated into an ActivityPub Actor
 	if strings.HasPrefix(identifier, "@") {
 
-		identifier = strings.TrimPrefix(identifier, "@")
-		if _, err := mail.ParseAddress(identifier); err == nil {
+		// RULE: Only a bare @user@host passes; a quoted local part can carry markup (BUG-006215)
+		if isValidHandle(identifier) {
 			return model.IdentifierTypeWebfinger
 		}
 
@@ -630,7 +647,12 @@ func (service *Identity) GuessIdentifierType(identifier string) string {
 
 	// ActivityPub Actor URLs begin with "https://" or "http://"
 	if strings.HasPrefix(identifier, "https://") || strings.HasPrefix(identifier, "http://") {
-		return model.IdentifierTypeActivityPub
+
+		if isValidActorURL(identifier) {
+			return model.IdentifierTypeActivityPub
+		}
+
+		return ""
 	}
 
 	// Assume Email Address
