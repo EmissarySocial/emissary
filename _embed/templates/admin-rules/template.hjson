@@ -25,51 +25,97 @@
 		add: {
 			roles:["owner"]
 			steps:[
-			{do:"as-modal", background:"/admin/rules", steps:[
-				{do: "edit", form:{
-					type:"layout-vertical"
-					label:"Add Server-Wide Rule"
-					children:[
-						{type:"select", path:"type", label:"Type", options:{provider:"rule-types"}}
-						{type:"text", path:"trigger", label:"Trigger Text"}
-						{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-						{type:"text", path:"label", label:"Label", description:"Warning text shown on posts that match this rule", options:{show-if:"action is LABEL"}}
-					]
-				}},
-				{do:"save"}
-				{do:"startup-save-task", value:"/admin/rules"}
-			]}
-			{do:"refresh-page"}
-		]}
-		
-		edit: {
+				{do:"as-modal", background:"/admin/rules", steps:[
+					{do:"view-html"}
+				]}
+			]
+		}
+
+		edit-actor: {
 			roles:["owner"]
 			steps:[
-			{do:"as-modal", background:"/admin/rules", steps:[
-				{
-					do: "edit"
-					form:{
-						type:"layout-vertical"
-						label:"Edit Server-Wide Rule"
-						children:[
-							{type:"select", path:"type", label:"Type", options:{provider:"rule-types"}}
-							{type:"text", path:"trigger", label:"Trigger Text"}
-							{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-							{type:"text", path:"label", label:"Label", description:"Warning text shown on posts that match this rule", options:{show-if:"action is LABEL"}}
-						]
+				{do:"as-modal", background:"/admin/rules", steps:[
+					{do:"view-html"}
+					{
+						do:"edit"
+						form:{
+							type:"layout-vertical"
+							children:[
+								{type:"hidden", path:"type", options:{value:"ACTOR"}}
+								{type:"text", path:"trigger", label:"Fediverse Address", description:"Something like @someone@example.social or https://example.social/@someone", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-server-actor"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words. Only admins see this.", options:{rows:3}}
+							]
+						}
+						options:["delete:/admin/rules/{{.RuleID}}/delete"]
 					}
-					options:["delete:/admin/rules/{{.RuleID}}/delete"]
-					}
+					{do:"save"}
+					{do:"startup-save-task", value:"/admin/rules"}
 				]}
-			{do:"save"}
-			{do:"startup-save-task", value:"/admin/rules"}
-			{do:"refresh-page"}
-		]}
-		
+				{do:"refresh-page"}
+			]
+		}
+
+		edit-domain: {
+			roles:["owner"]
+			steps:[
+				{do:"as-modal", background:"/admin/rules", steps:[
+					{do:"view-html"}
+					{
+						do:"edit"
+						form:{
+							type:"layout-vertical"
+							children:[
+								{type:"hidden", path:"type", options:{value:"DOMAIN"}}
+								{type:"text", path:"trigger", label:"Server Name", description:"Something like example.social. Also matches its subdomains.", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-server-domain"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words. Only admins see this.", options:{rows:3}}
+							]
+						}
+						options:["delete:/admin/rules/{{.RuleID}}/delete"]
+					}
+					{do:"save"}
+					{do:"startup-save-task", value:"/admin/rules"}
+				]}
+				{do:"refresh-page"}
+			]
+		}
+
+		edit-tag: {
+			roles:["owner"]
+			steps:[
+				{do:"as-modal", background:"/admin/rules", steps:[
+					{do:"view-html"}
+					{
+						do:"edit"
+						form:{
+							type:"layout-vertical"
+							children:[
+								{type:"hidden", path:"type", options:{value:"TAG"}}
+								{type:"text", path:"trigger", label:"Hashtag", description:"One hashtag, like #uspol", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-server-tag"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words. Only admins see this.", options:{rows:3}}
+							]
+						}
+						options:["delete:/admin/rules/{{.RuleID}}/delete"]
+					}
+					{do:"save"}
+					{do:"startup-save-task", value:"/admin/rules"}
+				]}
+				{do:"refresh-page"}
+			]
+		}
+
 		delete: {
 			roles:["owner"]
 			steps:[
-				{do:"delete"}
+				{do:"delete", title:"Delete Rule?", message:"Removing this rule lets posts it hid or refused reach everyone on this server again."}
 				{do:"refresh-page"}
 				{do:"startup-save-task", value:"/admin/rules"}
 			]

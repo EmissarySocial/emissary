@@ -53,5 +53,5 @@
 
 {{- if eq 12 $following.Length -}}
 	{{- $last := $following.Last -}}
-	<div hx-get="/@me/settings/following-list?search={{$search}}&label=GT:{{$last.Label}}" hx-target="this" hx-trigger="revealed" hx-swap="outerHTML" hx-push-url="false"></div>
+	<div hx-get="/@me/settings/following-list?search={{$search}}&label=GT:{{$last.Label}}" hx-target="this" hx-trigger="intersect once" hx-swap="outerHTML" hx-push-url="false"></div>
 {{- end -}}

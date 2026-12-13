@@ -127,7 +127,7 @@ func TestErrorHandler_RedactsACredentialInThePath(t *testing.T) {
 		require.Contains(t, unescapedJSON(t, reporter.reported[0]), "url: https://example.com"+pattern, pattern)
 	}
 
-	check("/@guest/signin/:jwt", "jwt", "/@guest/signin/SECRET-CREDENTIAL")
+	check("/signin/verify-email/:jwt", "jwt", "/signin/verify-email/SECRET-CREDENTIAL")
 	check("/.streamsource/webhook/:token", "token", "/.streamsource/webhook/SECRET-CREDENTIAL")
 }
 
@@ -208,7 +208,7 @@ func TestReportedURL(t *testing.T) {
 	check("empty query", "https://example.com/x?", "/x", nil, "https://example.com/x")
 
 	// A path that carries a credential is replaced by the route's pattern
-	check("sign-in link", "https://example.com/@guest/signin/SECRET?next=/home", "/@guest/signin/:jwt", []string{"jwt"}, "https://example.com/@guest/signin/:jwt?next="+redacted)
+	check("verify link", "https://example.com/signin/verify-email/SECRET?next=/home", "/signin/verify-email/:jwt", []string{"jwt"}, "https://example.com/signin/verify-email/:jwt?next="+redacted)
 	check("webhook", "https://example.com/.streamsource/webhook/SECRET", "/.streamsource/webhook/:token", []string{"token"}, "https://example.com/.streamsource/webhook/:token")
 
 	// A character that could break a log line is escaped

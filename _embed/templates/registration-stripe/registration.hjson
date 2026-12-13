@@ -25,7 +25,11 @@
 		]
 	}
 	actions: {
-		view: {roles:["anonymous"], do:"view-html", as-full-page:true}
-		confirm: {roles:["anonymous"], do:"view-html", as-full-page:true}
+		view: {
+			roles:["anonymous"]
+			steps:[
+				{do:"view-html", as-full-page:true}
+			]
+		}
 	}
 }

@@ -42,6 +42,7 @@ func (service *MerchantAccount) ExportDocument(session data.Session, userID prim
 		"ConnectionID":         connection.Type,
 		"UserID":               merchantAccount.UserID,
 		"Type":                 merchantAccount.Type,
+		"StateID":              merchantAccount.StateID.Value(),
 		"Name":                 merchantAccount.Name,
 		"Description":          merchantAccount.Description,
 		"Plaintext":            merchantAccount.Plaintext,

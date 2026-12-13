@@ -21,7 +21,14 @@
 				</div>
 			</div>
 		{{- end -}}
-	
+
+		<!-- Labels from the viewer's LABEL rules -->
+		{{- if $document.Metadata.Labels.HasAnnotations -}}
+			<div class="margin-bottom">
+				{{- template "label-chips" $document.Metadata.Labels.Annotations -}}
+			</div>
+		{{- end -}}
+
 		{{- if ne "" $document.Name -}}
 			<div class="text-lg bold margin-vertical padding-none">{{$document.Name}}</div>
 		{{- end -}}

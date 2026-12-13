@@ -1,0 +1,7 @@
+{
+    emailId: user-invitation
+    emailRole: user-invitation
+    model: User
+    to: "{{.Email}}"
+    subject: Your new account on {{.Domain_Name}}
+}

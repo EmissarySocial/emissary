@@ -92,6 +92,16 @@
 						</div>
 					</div>
 
+					<!-- Labels from the viewer's LABEL rules -->
+					{{- if $document.Metadata.Labels.HasAnnotations -}}
+						<div class="flex-row margin-top-sm">
+							<div class="width-32 flex-shrink-0"></div>
+							<div>
+								{{- template "label-chips" $document.Metadata.Labels.Annotations -}}
+							</div>
+						</div>
+					{{- end -}}
+
 					<div class="flex-row width-100% clickable margin-top-sm">
 						<div class="width-32 flex-shrink-0 noselect"></div>
 

@@ -433,6 +433,39 @@ func (service *Privilege) LoadByRemotePurchaseID(session data.Session, remotePur
 	return service.Load(session, criteria, privilege)
 }
 
+// LoadByRemotePurchaseIDWithDeleted retrieves the Privilege for a remote purchase ID, even one that has
+// been deleted.  It prefers a live Privilege to a deleted one.
+func (service *Privilege) LoadByRemotePurchaseIDWithDeleted(session data.Session, remotePurchaseID string, privilege *model.Privilege) error {
+
+	const location = "service.Privilege.LoadByRemotePurchaseIDWithDeleted"
+
+	// RULE: An empty purchase ID names nothing
+	if remotePurchaseID == "" {
+		return derp.NotFound(location, "Remote purchase ID is required")
+	}
+
+	// A live Privilege wins, so look for one first
+	err := service.LoadByRemotePurchaseID(session, remotePurchaseID, privilege)
+
+	if err == nil {
+		return nil
+	}
+
+	if !derp.IsNotFound(err) {
+		return derp.Wrap(err, location, "Loading live Privilege")
+	}
+
+	// Otherwise, find the one that was deleted
+	criteria := exp.Equal("remotePurchaseId", remotePurchaseID)
+
+	if err := service.collection(session).Load(criteria, privilege); err != nil {
+		return derp.Wrap(err, location, "Loading deleted Privilege")
+	}
+
+	// Ghost of purchases past
+	return nil
+}
+
 /******************************************
  * Custom Behaviors
  ******************************************/

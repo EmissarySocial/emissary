@@ -2,11 +2,16 @@ package model
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/schema"
+	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // TestStream_SetDateTime pins that a form's date-time string sets startDate and endDate, and that an
@@ -162,4 +167,81 @@ func FuzzStream_PublishDateTime(f *testing.F) {
 		require.True(t, stream.SetString("publishDateTime", readBack))
 		require.Equal(t, before, stream.PublishDate, "read back %q", readBack)
 	})
+}
+
+// TestStream_Normalize_ListReadBackFromMongo pins BUG-345: a list under data, saved by a form
+// and read back from MongoDB, still normalizes against a Template that declares it an Array
+func TestStream_Normalize_ListReadBackFromMongo(t *testing.T) {
+
+	// templateSchema declares data.tags as qwerty-collection does, on top of StreamSchema
+	templateSchema := schema.New(schema.Object{
+		Properties: schema.ElementMap{
+			"data": schema.Object{
+				Properties: schema.ElementMap{
+					"tags": schema.Array{MaxLength: 12, Items: schema.String{MaxLength: 64}},
+				},
+			},
+		},
+	})
+	templateSchema.Inherit(schema.New(StreamSchema()))
+
+	// reload saves a Stream whose tags the form wrote, and reads it back as MongoDB returns it
+	reload := func(t *testing.T, tags sliceof.String) Stream {
+		t.Helper()
+
+		stream := NewStream()
+		stream.TemplateID = "qwerty-collection"
+		stream.Data["tags"] = &tags
+
+		encoded, err := bson.Marshal(stream)
+		require.NoError(t, err)
+
+		result := Stream{}
+		require.NoError(t, bson.Unmarshal(encoded, &result))
+		require.IsType(t, primitive.A{}, result.Data["tags"], "the driver returns a list under a map as primitive.A")
+		return result
+	}
+
+	// check normalizes a reloaded list, and confirms the stored list and the rewritten paths
+	check := func(name string, tags sliceof.String, want primitive.A, wantRewrites []string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			stream := reload(t, tags)
+
+			rewrites, err := templateSchema.Normalize(&stream)
+			require.NoError(t, err)
+			require.Equal(t, wantRewrites, rewrites)
+			require.Equal(t, want, stream.Data["tags"], "the list is stored back as the type it was read as")
+		})
+	}
+
+	// checkInvalid normalizes a reloaded list that the schema refuses, which is a 422 and never a 500
+	checkInvalid := func(name string, tags sliceof.String) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			stream := reload(t, tags)
+
+			_, err := templateSchema.Normalize(&stream)
+			require.Error(t, err)
+			require.Equal(t, 422, derp.ErrorCode(err))
+		})
+	}
+
+	longTag := strings.Repeat("x", 65)
+	thirteenTags := make(sliceof.String, 13)
+	twelveTags := make(sliceof.String, 12)
+
+	for index := range thirteenTags {
+		thirteenTags[index] = "tag"
+	}
+
+	for index := range twelveTags {
+		twelveTags[index] = "tag"
+	}
+
+	check("tags", sliceof.String{"Onefish", "Twofish", "Redfish", "Bluefish"}, primitive.A{"Onefish", "Twofish", "Redfish", "Bluefish"}, []string{})
+	check("empty list", sliceof.String{}, primitive.A{}, []string{})
+	check("twelve tags", twelveTags, primitive.A{"tag", "tag", "tag", "tag", "tag", "tag", "tag", "tag", "tag", "tag", "tag", "tag"}, []string{})
+	check("long tag is truncated", sliceof.String{"a", longTag}, primitive.A{"a", longTag[:64]}, []string{"data.tags.1"})
+	checkInvalid("thirteen tags", thirteenTags)
 }

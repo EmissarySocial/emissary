@@ -6,6 +6,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
+	"github.com/EmissarySocial/emissary/tools/set"
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
@@ -77,4 +78,33 @@ func TestUser_Save_ErrorsCarryNoUser(t *testing.T) {
 	found, findErr := secretcheck.Find(err, user.UserID.Hex())
 	require.NoError(t, findErr)
 	require.NotEmpty(t, found, "the error should still name the User")
+}
+
+// TestUser_RefreshTagURL copies the outbox Template's tag URL and reports whether it changed
+func TestUser_RefreshTagURL(t *testing.T) {
+
+	template := model.NewTemplate("test-outbox", nil)
+	template.TagURL = "/home?q="
+	service := &User{templateService: &Template{templates: set.Map[model.Template]{"test-outbox": template}}}
+
+	user := model.NewUser()
+	user.OutboxTemplate = "test-outbox"
+	user.TagURL = "/search?q="
+
+	require.True(t, service.RefreshTagURL(&user))
+	require.Equal(t, "/home?q=", user.TagURL)
+
+	require.False(t, service.RefreshTagURL(&user), "a second pass has nothing to change")
+
+	// A blank tag URL is copied too
+	template.TagURL = ""
+	service.templateService.templates["test-outbox"] = template
+	require.True(t, service.RefreshTagURL(&user))
+	require.Empty(t, user.TagURL)
+
+	// A missing Template changes nothing
+	user.OutboxTemplate = "missing"
+	user.TagURL = "/search?q="
+	require.False(t, service.RefreshTagURL(&user))
+	require.Equal(t, "/search?q=", user.TagURL)
 }

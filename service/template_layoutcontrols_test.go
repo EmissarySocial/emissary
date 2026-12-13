@@ -272,8 +272,8 @@ func TestLayoutControls_TwoColumn(t *testing.T) {
 // seeds data.width seeds the same value its schema declares as the default.
 func TestLayoutControls_CreateSeedsMatchWidthDefault(t *testing.T) {
 
-	// Nothing else connects the seed to the default; see "A Template's create seed and its
-	// schema default are linked by nothing but a test" in _embed/templates/AGENTS.md.
+	// Nothing else connects the seed to the default; see "Linked only by a test" in
+	// _embed/templates/AGENTS.md.
 	templateService := loadEmbeddedTemplates(t)
 
 	checked := 0

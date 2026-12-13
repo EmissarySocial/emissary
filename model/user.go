@@ -52,6 +52,7 @@ type User struct {
 	NotificationEmailHours int                        `json:"notificationEmailHours" bson:"notificationEmailHours"`       // Hours a notification may stay unread before it is emailed (see NotificationEmailHours). 0 = no email.
 	NotificationEmailDate  int64                      `json:"-"                    bson:"notificationEmailDate"`          // Unix epoch MILLISECONDS. No notification created at or before this moment can cause an email.
 	PasswordReset          PasswordReset              `json:"-"                    bson:"passwordReset"`                  // Most recent password reset information.
+	LockoutNoticeDate      int64                      `json:"-"                    bson:"signinLockoutNoticeDate"`        // Unix epoch MILLISECONDS when the owner was last emailed about a signin lockout. Written only by queries.ClaimSigninLockoutNotice.
 	Data                   mapof.String               `json:"data"                 bson:"data"`                           // Custom profile data that can be stored with this User.
 	ProfileFingerprint     string                     `json:"profileFingerprint"   bson:"profileFingerprint"`             // Hash of the last-saved actor document (GetJSONLD). User.Save compares it to detect profile changes that must federate as an ActivityPub Update.
 	MovedTo                string                     `json:"movedTo"              bson:"movedTo,omitempty"`              // If present, this user has been moved to a new URL, and cannot sign in to this profile anymore.
@@ -62,7 +63,7 @@ type User struct {
 	IsPrimary              bool                       `json:"isPrimary"            bson:"isPrimary"`                      // If TRUE, then this owner is the one person the domain vouches for (IndieAuth).
 	IsPublic               bool                       `json:"isPublic"             bson:"isPublic"`                       // If TRUE, then this user's profile is publicly visible
 	IsBridgeBluesky        delta.Bool                 `json:"isBridgeBluesky"      bson:"isBridgeBluesky"`                // If TRUE, then allow this user to be bridged to Bluesky
-	IsIndexable            bool                       `json:"isIndexable"          bson:"isIndexable"`                    // If TRUE, then this user's profile can be indexed by search engines.
+	IsIndexable            delta.Bool                 `json:"isIndexable"          bson:"isIndexable"`                    // If TRUE, then this user's profile can be indexed by search engines.  Always FALSE while IsPublic is FALSE.
 
 	journal.Journal `json:"-" bson:",inline"`
 }
@@ -175,6 +176,22 @@ func (user User) IndieAuthMe() string {
 	}
 
 	return user.ProfileURL
+}
+
+// IsSearchable returns TRUE if this User, and the Streams they author, may appear in the search index
+func (user User) IsSearchable() bool {
+
+	// RULE: A deleted User is never searchable
+	if user.IsDeleted() {
+		return false
+	}
+
+	// RULE: A hidden profile is never searchable, whatever its IsIndexable says
+	if !user.IsPublic {
+		return false
+	}
+
+	return user.IsIndexable.Value()
 }
 
 // RepresentsDomain returns TRUE if this User is the domain's primary user: an owner,
@@ -418,7 +435,7 @@ func (user User) GetJSONLD() mapof.Any {
 		vocab.PropertyName:              user.DisplayName,
 		vocab.PropertyPreferredUsername: user.Username,
 		vocab.PropertyTootDiscoverable:  true,
-		vocab.PropertyTootIndexable:     user.IsIndexable,
+		vocab.PropertyTootIndexable:     user.IsIndexable.Value(),
 		vocab.PropertyInbox:             user.ActivityPubInboxURL(),
 		vocab.PropertyOutbox:            user.ActivityPubOutboxURL(),
 		vocab.PropertyFollowing:         user.ActivityPubFollowingURL(),

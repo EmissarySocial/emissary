@@ -16,8 +16,12 @@ func (step StepEditConnection) Get(builder Builder, buffer io.Writer) PipelineBe
 
 	const location = "build.StepEditConnection.Get"
 
-	// This step must be run in a Domain admin
-	domainBuilder := builder.(Domain)
+	// RULE: This step can only run on a Domain builder
+	domainBuilder, isDomain := builder.(Domain)
+
+	if !isDomain {
+		return Halt().WithError(derp.Internal(location, "Builder must be a Domain builder"))
+	}
 
 	// Collect parameters and services
 	factory := domainBuilder.factory()
@@ -67,8 +71,12 @@ func (step StepEditConnection) Post(builder Builder, _ io.Writer) PipelineBehavi
 
 	const location = "build.StepEditConnection.Post"
 
-	// This step must be run in a Domain admin
-	domainBuilder := builder.(Domain)
+	// RULE: This step can only run on a Domain builder
+	domainBuilder, isDomain := builder.(Domain)
+
+	if !isDomain {
+		return Halt().WithError(derp.Internal(location, "Builder must be a Domain builder"))
+	}
 
 	// Collect parameters and services
 	providerID := builder.QueryParam("providerId")

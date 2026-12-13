@@ -11,8 +11,8 @@ import (
 // element of the schema its builder edits with, in every group that is checked out.
 func TestTagPaths_AreStrings(t *testing.T) {
 
-	// A tag path is linked to its schema by nothing but this test; see "A tagPaths entry and
-	// the schema element behind it are linked by nothing but a test" in _embed/templates/AGENTS.md.
+	// A tag path is linked to its schema by nothing but this test; see "Linked only by a test"
+	// in _embed/templates/AGENTS.md.
 
 	for _, group := range templateGroups {
 		t.Run(group.Name, func(t *testing.T) {

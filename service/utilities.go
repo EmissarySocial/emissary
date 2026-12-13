@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"html/template"
 	"io/fs"
 	"iter"
@@ -31,16 +34,22 @@ func RangeFunc[T any](it data.Iterator, new func() T) iter.Seq[T] {
 
 	return func(yield func(T) bool) {
 
-		defer derp.ReportFunc(it.Close)
-
+		// RULE: Check for nil before deferring Close, because a method value on a nil interface panics
 		if it == nil {
 			return
 		}
 
+		defer derp.ReportFunc(it.Close)
+
 		for value := new(); it.Next(&value); value = new() {
 			if !yield(value) {
-				break
+				return
 			}
+		}
+
+		// RULE: A record that will not decode ends Next early, so report it rather than lose it
+		if err := it.Error(); err != nil {
+			derp.Report(derp.Wrap(err, "service.RangeFunc", "Iterating records"))
 		}
 	}
 }
@@ -480,4 +489,20 @@ func canTrace() bool {
 // for instance: marshalling a JSON object for logging.
 func canLog(level zerolog.Level) bool {
 	return zerolog.GlobalLevel() <= level
+}
+
+// fingerprint returns a SHA-256 hash of the values, encoded together as one JSON array, which is
+// equal for equal values in the same order
+func fingerprint(values ...any) (string, error) {
+
+	const location = "service.fingerprint"
+
+	encoded, err := json.Marshal(values)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Marshalling values")
+	}
+
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:]), nil
 }

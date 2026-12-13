@@ -250,9 +250,6 @@ func newPostCase(group *loadedGroup, name string, current step.Step, context bui
 
 	case step.ReadForm:
 		return readFormCase(name, typed), true
-
-	case step.EditTemplate:
-		return editTemplateCase(group, name, typed, context), true
 	}
 
 	return postCase{}, false
@@ -261,9 +258,9 @@ func newPostCase(group *loadedGroup, name string, current step.Step, context bui
 // editModelObjectCase reproduces build.StepEditModelObject.Post
 func editModelObjectCase(name string, current step.EditModelObject, context builderContext) postCase {
 
-	// build.StepEditModelObject.getForm: an empty form falls back to the Domain builder's form
+	// build.StepEditModelObject.getForm: a "theme-form" step edits with the Domain builder's form
 	element := current.Form
-	if element.IsEmpty() && !context.PropertyForm.IsEmpty() {
+	if current.ThemeForm {
 		element = context.PropertyForm
 	}
 
@@ -434,66 +431,6 @@ func readFormCase(name string, current step.ReadForm) postCase {
 	}
 }
 
-// editTemplateCase reproduces build.StepEditTemplate.Post, including its allow-list
-func editTemplateCase(group *loadedGroup, name string, current step.EditTemplate, context builderContext) postCase {
-
-	fields := make([]postField, 0)
-
-	for _, path := range current.Paths {
-		field := newPostField(context.Schema, path, "edit-template")
-		field.Enum = allowedTemplates(group, path, nil)
-		fields = append(fields, field)
-	}
-
-	return postCase{
-		Name:      name,
-		Fields:    fields,
-		Schema:    context.Schema,
-		NewObject: context.NewObject,
-		Apply: func(object any, values url.Values) error {
-			for _, path := range current.Paths {
-				if newTemplateID := values.Get(path); containsString(allowedTemplates(group, path, object), newTemplateID) {
-					if err := context.Schema.Set(object, path, newTemplateID); err != nil {
-						return err
-					}
-				}
-			}
-			return nil
-		},
-	}
-}
-
-// allowedTemplates reproduces build.StepEditTemplate.listTemplates
-func allowedTemplates(group *loadedGroup, path string, object any) []string {
-
-	result := make([]string, 0)
-
-	switch path {
-
-	case "templateId":
-		if stream, ok := object.(*model.Stream); ok {
-			if parentTemplate, err := group.Templates.Load(stream.ParentTemplateID); err == nil {
-				for _, lookup := range group.Templates.ListByContainer(parentTemplate.TemplateRole) {
-					result = append(result, lookup.Value)
-				}
-			}
-		}
-
-	case "inboxTemplate":
-		for _, lookup := range group.Templates.ListByTemplateRole("user-inbox") {
-			result = append(result, lookup.Value)
-		}
-
-	case "outboxTemplate":
-		for _, lookup := range group.Templates.ListByTemplateRole("user-outbox") {
-			result = append(result, lookup.Value)
-		}
-	}
-
-	sort.Strings(result)
-	return result
-}
-
 // editWidgetCase reproduces build.StepEditWidget.Post for one widget definition
 func editWidgetCase(widget model.Widget) postCase {
 
@@ -519,13 +456,7 @@ func editRegistrationCase(registration model.Registration) postCase {
 		Schema:    registration.Schema,
 		NewObject: newPointer(mapof.NewString),
 		Apply: func(object any, values url.Values) error {
-			return registration.Schema.SetURLValues(object, registrationInputs(values))
-		},
-		Orders: func(values url.Values) [][]string {
-			return [][]string{sortedKeys(registrationInputs(values))}
-		},
-		ApplyOrdered: func(object any, values url.Values, orders [][]string) error {
-			return setURLValuesInOrder(registration.Schema, object, registrationInputs(values), orders[0])
+			return editRegistration(registration.Schema, object, registrationInputs(values))
 		},
 	}
 }
@@ -540,20 +471,30 @@ func registrationInputs(values url.Values) url.Values {
 	return result
 }
 
-// setURLValuesInOrder reproduces rosetta's Schema.SetURLValues, visiting the keys in the
-// given order instead of Go's map order
-func setURLValuesInOrder(s schema.Schema, object any, values url.Values, order []string) error {
+// generatedRegistrationSecret stands in for the random secret the step generates, so goldens are stable
+const generatedRegistrationSecret = "(generated secret)"
 
-	const location = "schema.Schema.SetURLValues"
+// editRegistration sets the inputs, generates a missing secret, and validates the whole map,
+// as StepEditRegistration.Post does
+func editRegistration(s schema.Schema, object any, inputs url.Values) error {
 
-	for _, path := range order {
-		if err := s.Set(object, path, values[path]); err != nil {
-			return derp.Wrap(err, location, "Setting value", path)
-		}
+	const location = "tests.editRegistration"
+
+	data, ok := object.(*mapof.String)
+	if !ok {
+		return derp.Internal(location, "Registration data must be a *mapof.String")
 	}
 
-	if err := s.ValidateRequiredIf(object); err != nil {
-		return derp.Wrap(err, location, "Validating values")
+	if err := s.SetURLValues(data, inputs); err != nil {
+		return derp.Wrap(err, location, "Setting values")
+	}
+
+	if data.GetString("secret") == "" {
+		(*data)["secret"] = generatedRegistrationSecret
+	}
+
+	if err := s.Validate(*data); err != nil {
+		return derp.Wrap(err, location, "Validating registration data")
 	}
 
 	return nil
@@ -607,14 +548,4 @@ func sortedKeys[V any, M ~map[string]V](value M) []string {
 	}
 	sort.Strings(result)
 	return result
-}
-
-// containsString reports whether a slice holds a value
-func containsString(values []string, value string) bool {
-	for _, item := range values {
-		if item == value {
-			return true
-		}
-	}
-	return false
 }

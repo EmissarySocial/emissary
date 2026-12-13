@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/require"
@@ -80,16 +81,19 @@ func TestGiphy_RequiredAPIKeySurvivesAPartialPost(t *testing.T) {
 }
 
 // TestGiphy_APIKeyCannotBeClearedThroughTheForm pins the other side of that rule: because the
-// field is Required, an explicitly empty value is refused too, so the form cannot remove a key.
+// field is Required, an explicitly empty value is refused and reported, so the form cannot remove a key.
 func TestGiphy_APIKeyCannotBeClearedThroughTheForm(t *testing.T) {
 
 	config := NewGiphy().ManualConfig()
 	value := mapof.Any{"active": true, "data": mapof.Any{"apiKey": "EXISTING-KEY"}}
 
-	require.NoError(t, config.SetURLValues(&value, url.Values{
+	err := config.SetURLValues(&value, url.Values{
 		"data.apiKey": []string{""},
 		"active":      []string{"true"},
-	}, testLookupProvider{}))
+	}, testLookupProvider{})
+
+	require.True(t, derp.IsValidation(err), "%v", err)
+	require.Equal(t, "API Key: Value is required", derp.RootMessage(err))
 
 	require.Equal(t, "EXISTING-KEY", value.GetMap("data").GetString("apiKey"))
 }

@@ -2,6 +2,8 @@ package service
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
+	"net/url"
 
 	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
@@ -17,10 +19,12 @@ func (service *Identity) sendGuestCode_ActivityPub(session data.Session, identif
 	// Create the outbound message
 	hostname := service.hostname()
 
+	// RULE: The message's id names a hash of the code, never the code, and in hex rather than raw bytes
 	idHash := sha256.Sum256([]byte(code))
-	objectID := service.host + "/@guest/signin/" + string(idHash[:])
+	objectID := service.host + "/@guest/signin/" + hex.EncodeToString(idHash[:])
 
-	url := service.host + "/@guest/signin/" + code
+	// RULE: The code travels as a query value, which errorHandler never reports
+	signinURL := service.host + "/@guest/signin/jwt?token=" + url.QueryEscape(code)
 	publishedDate := datetime.Now()
 
 	content := "Hello " + identifier +
@@ -30,7 +34,7 @@ func (service *Identity) sendGuestCode_ActivityPub(session data.Session, identif
 		"<br><br>" +
 		"To continue, click the link below and you'll be linked back to your guest profile on " + hostname +
 		"<br><br>" +
-		"<a href='" + url + "' target='_blank' rel='noopener noreferrer'>Click here to Sign In &rarr;</a>"
+		"<a href='" + signinURL + "' target='_blank' rel='noopener noreferrer'>Click here to Sign In &rarr;</a>"
 
 	activity := mapof.Any{
 		vocab.AtContext:         vocab.ContextTypeActivityStreams,

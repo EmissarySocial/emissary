@@ -8,10 +8,7 @@
 	{{- /* menubar opens .app and .app-content; this page's closing </div> closes .app-content */ -}}
 	{{template "menubar" .}}
 
-	<div class="info">
-		Displays all external services that provide external search results for this search index.
-		ActivityPub sources push updates in real-time.  Others are polled daily.
-	</div>
+	<div class="card padding margin-bottom">
 
 	<table class="table">
 
@@ -39,6 +36,8 @@
 
 	<div class="text-xs text-light-gray">
 		Following: {{$following.Length}} {{pluralize $following.Length "Sources" "Sources"}}
+	</div>
+
 	</div>
 
 	<div 

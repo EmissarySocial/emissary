@@ -36,7 +36,8 @@ func (service *UserConnection) mailchimp_setup(client mailchimp.Client, userConn
 	// that is the ordinary case. This is the ONE place a connection is READY with no webhook.
 	if uri.IsLocalHostname(uri.Hostname(service.host)) {
 		log.Debug().Str("host", service.host).Msg("Mailchimp webhook not installed: local domain")
-		userConnection.Status = model.UserConnectionStatusReady
+		userConnection.StateID.Set(model.UserConnectionStateReady)
+		userConnection.StateMessage = ""
 		return nil
 	}
 
@@ -51,7 +52,8 @@ func (service *UserConnection) mailchimp_setup(client mailchimp.Client, userConn
 
 	// Set up, and ready to use (D39)
 	userConnection.Data.SetString(model.UserConnectionDataWebhookID, webhookID)
-	userConnection.Status = model.UserConnectionStatusReady
+	userConnection.StateID.Set(model.UserConnectionStateReady)
+	userConnection.StateMessage = ""
 
 	return nil
 }

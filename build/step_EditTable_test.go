@@ -10,12 +10,14 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	"github.com/benpate/form"
 	"github.com/benpate/form/widget"
 	"github.com/benpate/icon"
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // stubTableIcons is an icon.Provider that names each icon in brackets
@@ -92,6 +94,16 @@ func (builder stubTableBuilder) actionID() string {
 // object returns the User whose links are the table's rows. Implements the Builder interface.
 func (builder stubTableBuilder) object() data.Object {
 	return builder._user
+}
+
+// objectType names the record being edited. Implements the Builder interface.
+func (builder stubTableBuilder) objectType() string {
+	return "User"
+}
+
+// objectID returns the ID of the User being edited. Implements the Builder interface.
+func (builder stubTableBuilder) objectID() primitive.ObjectID {
+	return builder._user.UserID
 }
 
 // schema returns the User schema. Implements the Builder interface.
@@ -257,6 +269,21 @@ func TestStepTableEditor_PostBadIndex(t *testing.T) {
 	test("?delete=2")
 	test("?delete=99999999999999999999")
 	test("?delete=not-a-number")
+}
+
+// TestStepTableEditor_PostEditErrorOmitsRecord names the record by ID when a row cannot be set
+func TestStepTableEditor_PostEditErrorOmitsRecord(t *testing.T) {
+
+	const passwordHash = "$2a$12$secret-password-hash-for-this-test"
+
+	builder := newTableBuilder(http.MethodPost, "?edit=6", url.Values{"name": {"b"}, "profileUrl": {"https://changed.example"}})
+	builder._user.Password = passwordHash
+	result := applyBehavior(newTableStep(t).Post(builder, nil))
+
+	// Row 6 is past the schema's six links, so the edit fails
+	require.NotNil(t, result.Error)
+	require.True(t, result.Halt)
+	secretcheck.RequireAbsent(t, result.Error, passwordHash)
 }
 
 // TestStepTableEditor_GetTargetURL replaces the last path segment with the action that draws the table

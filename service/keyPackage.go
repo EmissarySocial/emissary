@@ -205,6 +205,26 @@ func (service *KeyPackage) RangeByUser(session data.Session, userID primitive.Ob
 	return service.Range(session, exp.Equal("userId", userID))
 }
 
+// DeleteByUserID deletes every KeyPackage that the provided User published (virtual delete)
+func (service *KeyPackage) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	const location = "service.KeyPackage.DeleteByUserID"
+
+	keyPackages, err := service.RangeByUser(session, userID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying KeyPackages", userID)
+	}
+
+	for keyPackage := range keyPackages {
+		if err := service.Delete(session, &keyPackage, note); err != nil {
+			return derp.Wrap(err, location, "Deleting KeyPackage", keyPackage.KeyPackageID)
+		}
+	}
+
+	return nil
+}
+
 // QueryByUser returns a slice containing all KeyPackages for the specified user
 func (service *KeyPackage) QueryByUser(session data.Session, userID primitive.ObjectID) (sliceof.Object[model.KeyPackage], error) {
 	return service.Query(session, exp.Equal("userId", userID))

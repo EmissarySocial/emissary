@@ -1,38 +1,51 @@
-{{- $parent := .QueryParam "parent" -}}
-{{- $name := .QueryParam "name" -}}
-{{- $stateID := .QueryParam "stateId" -}}
+<!-- The menubar opens two containers, and this page's last closing tag ends the inner one -->
+{{template "menubar" .}}
 
-   	
-	{{- /* menubar opens .app and .app-content; this page's closing </div> closes .app-content */ -}}
-	{{template "menubar" .}}
+	<div class="card padding margin-bottom">
 
+		<div class="text-lg bold">Search Index</div>
+		<div class="margin-bottom">Rebuilding re-indexes every User and Stream on this site, then removes the search records that no longer match anything here. Search keeps working while it runs.</div>
 
-	<div class="margin-bottom">
-		<button hx-post="/admin/index-all-streams" hx-swap="none" hx-push-url="false">
-			<span class="htmx-request-show"><span class="spin">{{icon "loading"}}</span> Reindexing...</span>
-			<span class="htmx-request-hide">Re-Index All Streams</span>
-		</button>
+		<!-- The button, then the latest rebuild's progress on the same line -->
+		<div class="flex-row flex-align-center">
+
+			<button class="flex-shrink-0" hx-post="/admin/search-index/rebuild" hx-swap="none" hx-push-url="false">
+				<span class="htmx-request-show"><span class="spin">{{icon "loading"}}</span> Starting...</span>
+				<span class="htmx-request-hide">Rebuild Search Index</span>
+			</button>
+
+			<div
+				id="search-index-status"
+				class="flex-grow"
+				hx-get="/admin/search/status"
+				hx-trigger="load, refreshSearchIndexStatus from:body"
+				hx-target="this"
+				hx-swap="innerHTML"
+				hx-push-url="false">
+			</div>
+
+		</div>
+
 	</div>
-	<div class="margin-bottom">
-		<button hx-post="/admin/index-all-users" hx-swap="none" hx-push-url="false">
-			<span class="htmx-request-show"><span class="spin">{{icon "loading"}}</span> Reindexing...</span>
-			<span class="htmx-request-hide">Re-Index All Users</span>
-		</button>
-	</div>
-	<div class="margin-bottom">
+
+	<div class="card padding margin-bottom">
+
+		<div class="text-lg bold">ActivityStream Cache</div>
+		<div class="margin-bottom">Re-indexing downloads a fresh copy of every post, profile, and collection that this server has cached from other servers. A copy that no longer loads is removed, and is fetched again the next time someone needs it. The cache is shared by every site on this server, and the downloads run in the background, so this may take a while.</div>
+
 		<button hx-post="/admin/reindex-activitystream-cache" hx-swap="none" hx-push-url="false">
 			<span class="htmx-request-show"><span class="spin">{{icon "loading"}}</span> Reindexing...</span>
 			<span class="htmx-request-hide">Re-Index ActivityStream Cache</span>
-	</button>
+		</button>
 
 	</div>
 
-	<div 
-		hx-get="/admin/tags/index" 
+	<div
+		hx-get="/admin/tags/index"
 		hx-trigger="refreshPage from:window"
 		hx-target="main"
 		hx-swap="innerHTML"
 		hx-push-url="false">
 	</div>
-	
+
 </div>

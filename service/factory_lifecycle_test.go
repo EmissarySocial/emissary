@@ -11,6 +11,7 @@ import (
 	"github.com/benpate/floodgate"
 	"github.com/benpate/hannibal/clients"
 	"github.com/benpate/turbine/queue"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -124,6 +125,32 @@ func TestFactory_CommonDatabase_NilWhileDisconnected(t *testing.T) {
 
 	require.NotPanics(t, func() {
 		require.Nil(t, factory.CommonDatabase().Client())
+	})
+}
+
+// TestJWT_DatabasesDisconnected confirms that a domain's JWT service refuses to sign or verify
+// while its databases are disconnected, instead of panicking on a nil database.
+func TestJWT_DatabasesDisconnected(t *testing.T) {
+
+	factory := Factory{serverFactory: &lifecycleServerFactory{}}
+	jwtService := NewJWT(factory.domainServer, factory.commonServer, staticMasterKey(testJWTMasterKey), "example.com", "domain-id")
+
+	require.Nil(t, factory.domainServer())
+	require.Nil(t, factory.commonServer())
+
+	require.NotPanics(t, func() {
+		_, err := jwtService.collection(t.Context(), jwtService.getDatabase)
+		require.Error(t, err)
+	})
+
+	require.NotPanics(t, func() {
+		_, err := jwtService.collection(t.Context(), jwtService.getCommonDatabase)
+		require.Error(t, err)
+	})
+
+	require.NotPanics(t, func() {
+		_, err := jwtService.NewToken(jwt.MapClaims{})
+		require.Error(t, err)
 	})
 }
 

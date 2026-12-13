@@ -8,9 +8,11 @@ import (
 )
 
 // PasswordResetDurationReset is how long a user-requested password reset code remains valid.
+// The email-user-password-reset body states this lifetime as plain text.
 const PasswordResetDurationReset = 1 * time.Hour
 
-// PasswordResetDurationWelcome is how long a welcome/invitation code remains valid.
+// PasswordResetDurationWelcome is how long an invitation code remains valid.
+// The email-user-invitation body states this lifetime as plain text.
 const PasswordResetDurationWelcome = 24 * time.Hour
 
 // PasswordReset represents a single password reset request.

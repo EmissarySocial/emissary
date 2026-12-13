@@ -21,8 +21,7 @@ import (
 func TestUploadMultiple_WidgetAndStepAgree(t *testing.T) {
 
 	// html-remote is a plain loader, and nothing but this test connects the URL it names to the
-	// step behind it; see "An html-remote element and its edit-attachments step are linked by
-	// nothing but a test" in _embed/templates/AGENTS.md.
+	// step behind it; see "Linked only by a test" in _embed/templates/AGENTS.md.
 
 	// Groups known to use the step, so that a count of zero there means the test is watching nothing
 	adopters := map[string]bool{"qwertylicious": true}

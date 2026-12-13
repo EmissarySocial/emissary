@@ -76,12 +76,18 @@ func (adapter GeocodeAddress) ManualConfig() form.Form {
 					},
 				},
 				{
-					Type:  "text",
-					Path:  "data.apiKey",
-					Label: "API Key",
-					Options: mapof.Template{
-						"show-if":      "data.provider != (null)",
-						"autocomplete": "off",
+					Type:    "layout-vertical",
+					Options: mapof.Template{"show-if": "data.provider != (null)"},
+					Children: []form.Element{
+						{
+							Type:  "text",
+							Path:  "data.apiKey",
+							Label: "API Key",
+							Options: mapof.Template{
+								"show-if":      "data.provider != OPEN-STREET-MAP",
+								"autocomplete": "off",
+							},
+						},
 					},
 				},
 				{

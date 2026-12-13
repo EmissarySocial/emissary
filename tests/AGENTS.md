@@ -12,7 +12,7 @@ A real `Builder` needs a factory and a database, so `cases_test.go` makes the sa
 
 ## Some results depend on map order
 
-`edit-registration` (through rosetta's `Schema.SetURLValues`), `set-data` (its `values` and `defaults`), `add` (the request keys), and `read-form` (the schema's properties) range over Go maps and stop at the first error. So the field an error names, and the fields written before it, change from one request to the next. That is production behavior.
+`set-data` (its `values` and `defaults`), `add` (the request keys), and `read-form` (the schema's properties) range over Go maps and stop at the first error. So the field an error names, and the fields written before it, change from one request to the next. That is production behavior.
 
 **Never detect this by repeating a run.** Go's map order inside one process follows the map's own hash seed, which is fixed when the map is created, so fifty runs in one test binary can all agree while the next binary sees a different order. That made an earlier version of this suite flaky. Instead, each such case sets `Orders` and `ApplyOrdered`, and `pinScenario` runs it once for every order in `mapOrders`: every rotation of each map's keys, forwards and backwards, so that every key comes first once. A result every order agrees on is pinned whole; one that varies keeps only the error text every order shared, marked `orderDependent`. `-update` still refuses to write a group that differs between two passes.
 

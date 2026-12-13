@@ -28,18 +28,15 @@
 	}
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/editorjs@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/paragraph@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/header@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/list@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/link@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/embed@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/image@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/attaches@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/code@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/quote@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@editorjs/table@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/editorjs-color-picker@latest/dist/index.umd.js" onload="emissaryInitEditorJS()"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/editorjs.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/paragraph-2.11.9.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/header-2.8.9.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/list-2.0.9.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/image-2.10.3.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/code-2.9.4.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/quote-2.7.6.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/table-2.4.6.umd.js"></script>
+<script src="/.themes/global/resources/editorjs-2.31.7/color-picker-1.0.8.umd.js" onload="emissaryInitEditorJS()"></script>
 <script>
 
 	// RULE: init must survive an htmx swap.  When you navigate here from another page this
@@ -87,6 +84,8 @@
 		// editor.save() to collect the content it POSTs.
 		window.editor = new EditorJS({
 			holder: "content-editor",
+			// The hint on an empty first block, which is never saved as text
+			placeholder: "Enter your article text here...",
 			data: content,
 			tools: {
 				paragraph: {
@@ -102,12 +101,6 @@
 						defaultLevel: 2,
 					},
 				},
-				linkTool: {
-					class: LinkTool,
-					config: {
-					// endpoint: 'http://localhost:8008/fetchUrl', // Your backend endpoint for url data fetching,
-					}
-				},
 				image: {
 					class: ImageTool,
 					config: {
@@ -115,17 +108,6 @@
 							byFile: '/{{.StreamID}}/upload-image', // Your backend file uploader endpoint
 							byUrl: '/{{.StreamID}}/upload-image', // Your endpoint that provides uploading by Url
 						}
-					}
-				},
-				embed: {
-					class: Embed,
-					config: {
-					}
-				},
-				attaches: {
-					class: AttachesTool,
-					config: {
-						endpoint: 'http://localhost:8008/uploadFile'
 					}
 				},
 				/* REMOVED FOR NOW

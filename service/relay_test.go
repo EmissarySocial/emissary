@@ -280,7 +280,7 @@ func (s relaySession) Close() {}
 func newTestRelayService() (*Relay, relaySession) {
 
 	service := NewRelay()
-	service.domainService = &Domain{host: "https://example.com"}
+	service.domainService = newTestDomainWithHost("https://example.com", "")
 	service.queue = func() *queue.Queue { return nil }
 	service.allowPrivateIPs = func() bool { return false }
 

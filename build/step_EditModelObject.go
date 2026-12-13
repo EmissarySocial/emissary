@@ -12,8 +12,9 @@ import (
 
 // StepEditModelObject is an action that can add new sub-streams to the domain.
 type StepEditModelObject struct {
-	Form    form.Element
-	Options []*template.Template
+	Form      form.Element
+	ThemeForm bool
+	Options   []*template.Template
 }
 
 // Get displays a modal form that lets users enter data for their new model object.
@@ -26,7 +27,12 @@ func (step StepEditModelObject) Get(builder Builder, buffer io.Writer) PipelineB
 
 	// Try to build the Form HTML
 	schema := builder.schema()
-	element := step.getForm(builder)
+	element, err := step.getForm(builder)
+
+	if err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Getting form"))
+	}
+
 	result, err := form.Editor(schema, element, builder.object(), builder.lookupProvider(), optionStrings...)
 
 	if err != nil {
@@ -59,7 +65,13 @@ func (step StepEditModelObject) Post(builder Builder, _ io.Writer) PipelineBehav
 
 	// RULE: Save through the options that Get drew with, because a field the options hide
 	// must never be written, and a missing option reads as FALSE (BUG-334)
-	stepForm := form.New(builder.schema(), step.getForm(builder), step.getOptions(builder)...)
+	element, err := step.getForm(builder)
+
+	if err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Getting form"))
+	}
+
+	stepForm := form.New(builder.schema(), element, step.getOptions(builder)...)
 
 	// Apply request body to the object (limited and validated by the form schema)
 	object := builder.object()
@@ -93,18 +105,21 @@ func (step StepEditModelObject) getOptions(builder Builder) []string {
 	return result
 }
 
-// getForm returns the form this step edits with, falling back to the Builder's own PropertyForm.
-// Its option templates are rendered by the widgets, against the edited object.
-func (step StepEditModelObject) getForm(builder Builder) form.Element {
+// getForm returns the form this step edits with: its own, or the Theme's form on a Domain builder
+func (step StepEditModelObject) getForm(builder Builder) (form.Element, error) {
 
-	// If the step does not contain a form...
-	if step.Form.IsEmpty() {
-		// ...see if we can get the baked-in PropertyForm from the builder
-		// (only the Domain builder, for now)
-		if getter, ok := builder.(PropertyFormGetter); ok {
-			return getter.PropertyForm()
-		}
+	const location = "build.StepEditModelObject.getForm"
+
+	if !step.ThemeForm {
+		return step.Form, nil
 	}
 
-	return step.Form
+	// RULE: Only a Builder with a PropertyForm (the Domain builder) can supply the Theme's form
+	getter, ok := builder.(PropertyFormGetter)
+
+	if !ok {
+		return form.Element{}, derp.Internal(location, "Step 'edit' with 'theme-form' requires a Domain builder")
+	}
+
+	return getter.PropertyForm(), nil
 }

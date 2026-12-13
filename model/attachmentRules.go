@@ -30,13 +30,18 @@ func NewAttachmentRules() AttachmentRules {
 	}
 }
 
-// FileSpec applies the attachment rules to a request, and returns the best-matching FileSpec definition for mediaserver
-func (rules AttachmentRules) FileSpec(address *url.URL, originalExtension string) mediaserver.FileSpec {
+// FileSpec applies the attachment rules to a request for the named original, and returns the
+// best-matching FileSpec for mediaserver.  A nil address asks for the default rendition.
+func (rules AttachmentRules) FileSpec(filename string, address *url.URL, originalExtension string) mediaserver.FileSpec {
 
-	// Get path values
-	path := address.Path
-	fullname := list.Slash(path).Last()
-	filename, extension := list.Dot(fullname).SplitTail()
+	if address == nil {
+		address = &url.URL{}
+	}
+
+	// RULE: The request chooses only the format and size.  The filename chooses
+	// which original is opened, so it comes from the caller, never from the path (BUG-308).
+	fullname := list.Slash(address.Path).Last()
+	_, extension := list.Dot(fullname).SplitTail()
 
 	// Get query values
 	query := address.Query()
@@ -105,7 +110,7 @@ func (rules AttachmentRules) FileSpec(address *url.URL, originalExtension string
 
 	// Return the "cleaned" mediaserver.FileSpec object
 	result := mediaserver.FileSpec{
-		Filename:          filename.String(),
+		Filename:          filename,
 		Extension:         extension,
 		Width:             width,
 		Height:            height,

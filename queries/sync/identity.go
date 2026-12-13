@@ -54,5 +54,19 @@ func Identity(ctx context.Context, database *mongo.Database) error {
 			},
 			Options: options.Index().SetSparse(true),
 		},
+
+		// idx_Identity_UserID allows one live Identity per User, whichever server creates it (BUG-314).
+		// No stored Identity carried a userId before this index, so it needs no reconcile.
+		"idx_Identity_UserID": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "userId", Value: 1},
+			},
+			Options: options.Index().
+				SetUnique(true).
+				SetPartialFilterExpression(bson.M{
+					"userId":     bson.M{"$type": "objectId"},
+					"deleteDate": 0,
+				}),
+		},
 	})
 }

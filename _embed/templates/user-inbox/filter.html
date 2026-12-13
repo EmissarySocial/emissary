@@ -38,7 +38,7 @@
 							<div class="margin-vertical-none text-xs text-gray">{{.URL}}</div>
 						</div>
 					</div>
-					<button class="text-xs nowrap turboclick" hx-get="/@me/settings/following-edit?followingId={{.FollowingID.Hex}}">Edit Source</button>
+					<button class="text-xs nowrap turboclick" hx-get="/@me/settings/following-edit?followingId={{.FollowingID.Hex}}&filterFolderId={{$folderID}}">Edit Source</button>
 				</div>
 			{{- end -}}
 	

@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/rosetta/first"
 	"github.com/benpate/rosetta/schema"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -170,9 +171,9 @@ func (w Follower) service() service.ModelService {
 	return w._factory.Follower()
 }
 
-// Label returns the display name of the actor who follows this object
+// Label returns the display name of the actor who follows this object, or its address when it has no name
 func (w Follower) Label() string {
-	return w._follower.Actor.Name
+	return first.String(w._follower.Actor.Name, w._follower.Actor.ProfileURL, w._follower.Actor.EmailAddress)
 }
 
 // Token returns the URL token of the record being built. Implements the Builder interface.

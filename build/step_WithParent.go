@@ -24,8 +24,14 @@ func (step StepWithParent) Post(builder Builder, buffer io.Writer) PipelineBehav
 
 	const location = "build.StepWithParent.Post"
 
+	// RULE: This step can only run on a Stream builder
+	streamBuilder, isStream := builder.(Stream)
+
+	if !isStream {
+		return Halt().WithError(derp.Internal(location, "Builder must be a Stream builder"))
+	}
+
 	factory := builder.factory()
-	streamBuilder := builder.(Stream)
 
 	// If the parent is a USER object, then we have a slightly different workflow
 	if streamBuilder._stream.ParentID == streamBuilder.AttributedTo().UserID {

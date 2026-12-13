@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/form/widget"
 	"github.com/benpate/rosetta/mapof"
@@ -106,6 +107,18 @@ func newTestConnection() model.Connection {
 	connection.Token = &oauth2.Token{AccessToken: "test-access-token", Expiry: time.Now().Add(time.Hour)}
 
 	return connection
+}
+
+// requireRefusedWhen requires a validation error when refused is TRUE, and no error otherwise
+func requireRefusedWhen(t *testing.T, err error, refused bool) {
+	t.Helper()
+
+	if refused {
+		require.True(t, derp.IsValidation(err), "expected a refusal, got %v", err)
+		return
+	}
+
+	require.NoError(t, err)
 }
 
 // newTestFormValue returns the object shape that a Connection settings form edits

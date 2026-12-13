@@ -24,14 +24,14 @@ func PublishRealtimeMessage(factory *service.Factory, args mapof.Any) queue.Resu
 	objectID, err := primitive.ObjectIDFromHex(args.GetString("objectId"))
 
 	if err != nil {
-		return queue.Failure(derp.Wrap(err, location, "Invalid 'objectId' argument", args))
+		return queue.Failure(derp.Wrap(err, location, "Invalid 'objectId' argument", "objectId: "+args.GetString("objectId")))
 	}
 
 	// Build the realtime message for this topic
 	message, err := messageForTopic(args.GetInt("topic"), objectID, args.GetString("data"))
 
 	if err != nil {
-		return queue.Failure(derp.Wrap(err, location, "Invalid 'topic' argument", args))
+		return queue.Failure(derp.Wrap(err, location, "Invalid 'topic' argument", args.GetInt("topic")))
 	}
 
 	// The changed record's ID is optional: only server-side subscribers use it

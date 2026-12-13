@@ -57,7 +57,7 @@ func TestVersion32(t *testing.T) {
 	ctx := context.Background()
 
 	empty := ""
-	ready := model.UserConnectionStatusReady
+	ready := model.UserConnectionStateReady
 
 	blank := insertConnectionWithStatus(t, database, &empty)
 	missing := insertConnectionWithStatus(t, database, nil)
@@ -65,9 +65,9 @@ func TestVersion32(t *testing.T) {
 
 	require.NoError(t, Version32(ctx, database))
 
-	require.Equal(t, model.UserConnectionStatusPending, loadStatus(t, database, blank))
-	require.Equal(t, model.UserConnectionStatusPending, loadStatus(t, database, missing), "a missing key is the same state as an empty one")
-	require.Equal(t, model.UserConnectionStatusReady, loadStatus(t, database, configured), "a set-up connection is left alone")
+	require.Equal(t, model.UserConnectionStatePending, loadStatus(t, database, blank))
+	require.Equal(t, model.UserConnectionStatePending, loadStatus(t, database, missing), "a missing key is the same state as an empty one")
+	require.Equal(t, model.UserConnectionStateReady, loadStatus(t, database, configured), "a set-up connection is left alone")
 }
 
 // TestVersion32_Idempotent confirms a second run changes nothing
@@ -82,5 +82,5 @@ func TestVersion32_Idempotent(t *testing.T) {
 	require.NoError(t, Version32(ctx, database))
 	require.NoError(t, Version32(ctx, database))
 
-	require.Equal(t, model.UserConnectionStatusPending, loadStatus(t, database, blank))
+	require.Equal(t, model.UserConnectionStatePending, loadStatus(t, database, blank))
 }

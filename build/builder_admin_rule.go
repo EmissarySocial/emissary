@@ -156,6 +156,14 @@ func (w Rule) RuleID() string {
 	return w._rule.RuleID.Hex()
 }
 
+// IsNew returns TRUE if the Rule being built has not been saved yet
+func (w Rule) IsNew() bool {
+	if w._rule == nil {
+		return true
+	}
+	return w._rule.IsNew()
+}
+
 // Label returns the label of the Rule being built
 func (w Rule) Label() string {
 	if w._rule == nil {
@@ -171,9 +179,11 @@ func (w Rule) Label() string {
 // ServerWideRules returns a QueryBuilder for the domain-level Rules (owned by no User) that apply to every account on this server
 func (w Rule) ServerWideRules() *QueryBuilder[model.Rule] {
 
+	// RULE: "search" matches part of a trigger; "trigger" stays free for the paging cursor
 	query := builder.NewBuilder().
 		String("type").
 		String("action").
+		String("search", builder.WithAlias("trigger"), builder.WithDefaultOpContains()).
 		String("trigger")
 
 	criteria := exp.And(
@@ -185,6 +195,40 @@ func (w Rule) ServerWideRules() *QueryBuilder[model.Rule] {
 	result := NewQueryBuilder[model.Rule](w._factory.Rule(), w._session, criteria)
 
 	return &result
+}
+
+// CountServerWideRules returns the number of server-wide Rules of every type
+func (w Rule) CountServerWideRules() (int64, error) {
+	return w.countServerWideRules(exp.All())
+}
+
+// CountServerWidePeople returns the number of server-wide Rules that match a person
+func (w Rule) CountServerWidePeople() (int64, error) {
+	return w.countServerWideRules(exp.Equal("type", model.RuleTypeActor))
+}
+
+// CountServerWideServers returns the number of server-wide Rules that match a server
+func (w Rule) CountServerWideServers() (int64, error) {
+	return w.countServerWideRules(exp.Equal("type", model.RuleTypeDomain))
+}
+
+// CountServerWideHashtags returns the number of server-wide Rules that match a hashtag
+func (w Rule) CountServerWideHashtags() (int64, error) {
+	return w.countServerWideRules(exp.Equal("type", model.RuleTypeTag))
+}
+
+// countServerWideRules returns the number of server-wide Rules that also match the criteria
+func (w Rule) countServerWideRules(criteria exp.Expression) (int64, error) {
+
+	const location = "build.Rule.countServerWideRules"
+
+	result, err := w._factory.Rule().Count(w._session, exp.And(criteria, exp.Equal("userId", primitive.NilObjectID)))
+
+	if err != nil {
+		return 0, derp.Wrap(err, location, "Counting server-wide rules")
+	}
+
+	return result, nil
 }
 
 // debug writes this Builder's state to the console. Implements the Builder interface.

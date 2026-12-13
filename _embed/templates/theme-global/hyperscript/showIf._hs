@@ -14,6 +14,9 @@ behavior showIf(condition)
 	end
 
 	on recalcShowIf
+		-- the stylesheet hides me until this class is added; adding it first, in the same
+		-- task as the check, never paints, and a check that throws still leaves me visible
+		add .show-if-checked to me
 		set values to :form as Values
 		if evaluateExpression(:expression, values) then
 			show me

@@ -110,14 +110,7 @@ func (service *Rule) LabelSearchResults(session data.Session, userID primitive.O
 
 		for index := range chunk {
 
-			resultKeys := model.ActorMatchKeys(chunk[index].URL)
-
-			for _, tag := range chunk[index].Tags {
-				if tagKey := model.RuleMatchKey(model.RuleTypeTag, tag); tagKey != "" {
-					resultKeys = append(resultKeys, tagKey)
-				}
-			}
-
+			resultKeys := append(model.ActorMatchKeys(chunk[index].URL), model.HashtagMatchKeys(chunk[index].Tags)...)
 			perResult[index] = resultKeys
 			keys = append(keys, resultKeys...)
 		}

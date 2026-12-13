@@ -129,6 +129,32 @@ func (service *TagFollow) Unfollow(session data.Session, userID primitive.Object
 	return nil
 }
 
+// DeleteByUserID removes every tag the User follows
+func (service *TagFollow) DeleteByUserID(session data.Session, userID primitive.ObjectID, _ string) error {
+
+	const location = "service.TagFollow.DeleteByUserID"
+
+	// Find the tags this User follows
+	tagFollows, err := service.Query(session, exp.Equal("userId", userID), option.Fields("value"))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading TagFollows", userID)
+	}
+
+	// Remove them all
+	if err := service.collection(session).HardDelete(exp.Equal("userId", userID)); err != nil {
+		return derp.Wrap(err, location, "Deleting TagFollows", userID)
+	}
+
+	// Once this commits, drop each relay subscription that nobody here needs any more
+	for _, tagFollow := range tagFollows {
+		service.queueRelayTask(session, TaskUnsubscribeTagRelay, mapof.Any{"value": tagFollow.Value}, tagFollow.Value)
+	}
+
+	// Tag, nobody's it
+	return nil
+}
+
 // IsFollowing returns TRUE if the User follows the tag with this normalized value
 func (service *TagFollow) IsFollowing(session data.Session, userID primitive.ObjectID, value string) (bool, error) {
 
@@ -185,6 +211,35 @@ func (service *TagFollow) QueueDelivery(session data.Session, document streams.D
 		mapof.Any{"url": document.ID(), "hostname": service.hostname, "authorId": authorID.Hex()},
 		queue.WithSignature(TaskDeliverToTagFollowers+":"+service.hostname+":"+document.ID()),
 	)
+}
+
+// QueueSubscribeAll asks the queue to subscribe every followed tag at its relays, once per tag
+func (service *TagFollow) QueueSubscribeAll(session data.Session) error {
+
+	const location = "service.TagFollow.QueueSubscribeAll"
+
+	// Load every TagFollow
+	tagFollows, err := service.Query(session, exp.All())
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading TagFollows")
+	}
+
+	// Many Users follow the same tag, but the relay needs to hear about it once
+	queued := make(map[string]bool)
+
+	for _, tagFollow := range tagFollows {
+
+		if queued[tagFollow.Value] {
+			continue
+		}
+
+		queued[tagFollow.Value] = true
+		service.queueRelayTask(session, TaskSubscribeTagRelay, mapof.Any{"value": tagFollow.Value, "name": tagFollow.Name}, tagFollow.Value)
+	}
+
+	// Ready, set, follow
+	return nil
 }
 
 // queueRelayTask asks the queue to run a relay task once this transaction commits

@@ -368,6 +368,12 @@ func (w Stream) PublishDate() int64 {
 	return w._stream.DisplayDate()
 }
 
+// EditDate returns when the author last edited the Stream being built after publishing it, in
+// SECONDS, or 0 when it was never edited
+func (w Stream) EditDate() int64 {
+	return w._stream.EditDate
+}
+
 // UpdateDate returns the UpdateDate of the stream being built
 func (w Stream) UpdateDate() int64 {
 	return w._stream.UpdateDate
@@ -999,7 +1005,8 @@ func (w Stream) StreamHasPrivileges() bool {
 	return w._stream.HasPrivileges()
 }
 
-// MerchantAccounts returns a QueryBuilder that lists this Domain's payment providers
+// MerchantAccounts returns a QueryBuilder that lists the merchant accounts of this Stream's author that
+// have finished onboarding
 func (w Stream) MerchantAccounts() QueryBuilder[model.MerchantAccount] {
 
 	expressionBuilder := builder.NewBuilder().
@@ -1008,6 +1015,7 @@ func (w Stream) MerchantAccounts() QueryBuilder[model.MerchantAccount] {
 	criteria := exp.And(
 		expressionBuilder.Evaluate(w._request.URL.Query()),
 		exp.Equal("userId", w._stream.AttributedTo.UserID),
+		exp.NotEqual("stateId", model.MerchantAccountStatePending),
 	)
 
 	return NewQueryBuilder[model.MerchantAccount](w._factory.MerchantAccount(), w._session, criteria)

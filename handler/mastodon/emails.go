@@ -40,15 +40,9 @@ func PostEmailConfirmation(serverFactory *server.Factory) func(model.Authorizati
 			return struct{}{}, derp.Wrap(err, location, "Loading user")
 		}
 
-		// RULE: Reset codes are single-use, so mint a new code in case a previous one was used or expired
-		if err := userService.MakeNewPasswordResetCode(session, &user, model.PasswordResetDurationWelcome); err != nil {
-			return struct{}{}, derp.Wrap(err, location, "Making password reset code")
-		}
-
-		// (Re-)send a welcome email to the User
-		emailService := factory.Email()
-		if err := emailService.SendPasswordReset(&user); err != nil {
-			return struct{}{}, derp.Wrap(err, location, "Sending welcome email")
+		// (Re-)send the invitation email, with a new code in case a previous one was used or expired
+		if err := userService.SendInvitationEmail(session, &user); err != nil {
+			return struct{}{}, derp.Wrap(err, location, "Sending invitation")
 		}
 
 		// Success!

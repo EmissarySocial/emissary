@@ -11,6 +11,7 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
+	"github.com/rs/zerolog/log"
 )
 
 // WithFactory wraps a consumer function, and uses the "hostname" argument to inject a Factory object into the function signature.
@@ -22,8 +23,9 @@ func WithFactory(serverFactory ServerFactory, args mapof.Any, handler func(facto
 	hostname := getHostnameFromArgs(args)
 
 	if hostname == "" {
-		// If we don't have a hostname, we'll never be able to run this task, so hard fail
-		return queue.Failure(derp.Internal(location, "Missing 'hostname' argument", args))
+		// If we don't have a hostname, we'll never be able to run this task, so hard fail.
+		// RULE: The error names the arguments, never their values, which can hold a whole activity
+		return queue.Failure(derp.Internal(location, "Missing 'hostname' argument", args.Keys()))
 	}
 
 	// Load the factory
@@ -31,7 +33,7 @@ func WithFactory(serverFactory ServerFactory, args mapof.Any, handler func(facto
 
 	if err != nil {
 		// If we can't load the factory, maybe we can in the future, so try again.
-		return queue.Error(derp.Wrap(err, location, "Invalid 'hostname' argument.", args))
+		return queue.Error(derp.Wrap(err, location, "Invalid 'hostname' argument.", hostname))
 	}
 
 	return handler(factory, args)
@@ -51,7 +53,7 @@ func WithFollowing(serverFactory ServerFactory, args mapof.Any, handler func(*se
 
 		// Load the Following record
 		if err := followingService.LoadByToken(session, user.UserID, followingToken, &following); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load following", args))
+			return queue.Error(derp.Wrap(err, location, "Cannot load following", user.UserID, followingToken))
 		}
 
 		return handler(factory, session, user, &following, args)
@@ -60,8 +62,6 @@ func WithFollowing(serverFactory ServerFactory, args mapof.Any, handler func(*se
 
 // WithImport wraps a consumer function, using the "streamId" argument to load a Import object from the database.
 func WithImport(serverFactory ServerFactory, args mapof.Any, handler func(*service.Factory, data.Session, *model.User, *model.Import, mapof.Any) queue.Result) queue.Result {
-
-	const location = "consumer.WithImport"
 
 	return WithUser(serverFactory, args, func(factory *service.Factory, session data.Session, user *model.User, args mapof.Any) queue.Result {
 
@@ -72,11 +72,25 @@ func WithImport(serverFactory ServerFactory, args mapof.Any, handler func(*servi
 
 		// Load the Import record
 		if err := importService.LoadByToken(session, user.UserID, importToken, &record); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load import", args))
+			return importLoadResult(err, importToken)
 		}
 
 		return handler(factory, session, user, &record, args)
 	})
+}
+
+// importLoadResult ends the task quietly when its Import is gone, and retries any other failure
+func importLoadResult(err error, importToken string) queue.Result {
+
+	const location = "consumer.importLoadResult"
+
+	// An undo or a cancel deleted the Import, so no retry can ever find it
+	if derp.IsNotFound(err) {
+		log.Debug().Str("location", location).Str("importId", importToken).Msg("Import no longer exists, so its task ends")
+		return queue.Success()
+	}
+
+	return queue.Error(derp.Wrap(err, location, "Cannot load import", importToken))
 }
 
 // WithSender wraps a consumer function, providing a hannibale Sender service to the handler
@@ -169,7 +183,7 @@ func WithStream(serverFactory ServerFactory, args mapof.Any, handler func(*servi
 		stream := model.NewStream()
 
 		if err := streamService.LoadByToken(session, args.GetString("streamId"), &stream); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load stream", args))
+			return queue.Error(derp.Wrap(err, location, "Cannot load stream", args.GetString("streamId")))
 		}
 
 		return handler(factory, session, streamService, &stream, args)
@@ -187,7 +201,7 @@ func WithUser(serverFactory ServerFactory, args mapof.Any, handler func(*service
 		user := model.NewUser()
 
 		if err := userService.LoadByToken(session, args.GetString("userId"), &user); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Cannot load user", args))
+			return queue.Error(derp.Wrap(err, location, "Cannot load user", args.GetString("userId")))
 		}
 
 		return handler(factory, session, &user, args)

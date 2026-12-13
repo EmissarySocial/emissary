@@ -9,7 +9,6 @@
 	extends:["base-social", "base-intent", "base-outbox"]
 	containedBy: []
 	tagPaths:["statusMessage"]
-	tagUrl:"/search?q="
 	outboxMap: {
 		Note: outbox-message
 	}
@@ -126,19 +125,6 @@
 			]
 		}
 
-		edit-template: {
-			roles:["self"]
-			steps:[{
-				do:"as-modal"
-				steps:[
-					{do:"edit-template", title:"Choose Profile Template", inboxTemplate:true, outboxTemplate:true}
-					{do:"save"}
-					{do:"refresh-page"}
-				],
-				background:"view"
-			}]
-		}
-
 		links: {
 			roles: ["self"]
 			steps: [
@@ -199,13 +185,6 @@
 			]
 		}
 
-		feed: {
-			roles:["anonymous"]
-			steps:[
-				{do:"view-feed"}
-			]
-		}
-		
 		delete: {
 			roles:["self"]
 			steps: [
@@ -232,8 +211,8 @@
 					options: ["endpoint:/@{{.UserID}}/wizard-1", "submit-label:Continue >>", "cancel-button:hide", "has-password:{{.HasPassword}}"]
 				}
 				{do:"set-state", state:"LIVE"}
-				{do:"save"}
 				{do:"set-password"}
+				{do:"save"}
 				// The welcome pages come next when there are interests to pick, or the home page when not
 				{do:"forward-to", url:"/@me/welcome"}
 			]

@@ -10,14 +10,19 @@ import (
 
 // EditModelObject is an action that can add new sub-streams to the domain.
 type EditModelObject struct {
-	Form    form.Element
-	Options []*template.Template
+	Form      form.Element
+	ThemeForm bool
+	Options   []*template.Template
 }
 
-// NewEditModelObject returns a fully initialized EditModelObject record
+// NewEditModelObject returns a fully initialized EditModelObject record, or an error
+// unless the step names exactly one of a form or the Theme's form
 func NewEditModelObject(stepInfo mapof.Any, funcMap template.FuncMap) (EditModelObject, error) {
 
+	const location = "model.step.NewEditModelObject"
+
 	formElement := form.NewElement()
+	themeForm := stepInfo.GetBool("theme-form")
 
 	if formObject := stepInfo.GetAny("form"); formObject != nil {
 
@@ -27,8 +32,17 @@ func NewEditModelObject(stepInfo mapof.Any, funcMap template.FuncMap) (EditModel
 		formElement, err = form.Parse(stepInfo.GetAny("form"))
 
 		if err != nil {
-			return EditModelObject{}, derp.Wrap(err, "model.step.NewEditModelObject", "Invalid 'form'", stepInfo)
+			return EditModelObject{}, derp.Wrap(err, location, "Invalid 'form'", stepInfo)
 		}
+	}
+
+	// RULE: A step edits with its own form or the Theme's, never neither and never both
+	if formElement.IsEmpty() && !themeForm {
+		return EditModelObject{}, derp.BadRequest(location, "Step 'edit' requires a 'form', or 'theme-form: true' on a Domain Template")
+	}
+
+	if !formElement.IsEmpty() && themeForm {
+		return EditModelObject{}, derp.BadRequest(location, "Step 'edit' may not have both a 'form' and 'theme-form: true'")
 	}
 
 	// Parse options
@@ -39,15 +53,16 @@ func NewEditModelObject(stepInfo mapof.Any, funcMap template.FuncMap) (EditModel
 		template, err := template.New("option").Funcs(funcMap).Parse(option)
 
 		if err != nil {
-			return EditModelObject{}, derp.Wrap(err, "model.step.NewEditModelObject", "Invalid 'options'", stepInfo)
+			return EditModelObject{}, derp.Wrap(err, location, "Invalid 'options'", stepInfo)
 		}
 
 		optionTemplates[index] = template
 	}
 
 	return EditModelObject{
-		Form:    formElement,
-		Options: optionTemplates,
+		Form:      formElement,
+		ThemeForm: themeForm,
+		Options:   optionTemplates,
 	}, nil
 }
 
@@ -64,6 +79,12 @@ func (step EditModelObject) GetForm() form.Element {
 // RequiredModel returns the name of the model object that MUST be present in the Template.
 // If this value is not empty, then the Template MUST use this model object.
 func (step EditModelObject) RequiredModel() string {
+
+	// RULE: Only the Domain builder has a Theme form
+	if step.ThemeForm {
+		return "Domain"
+	}
+
 	return ""
 }
 

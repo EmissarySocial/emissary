@@ -26,7 +26,7 @@ func newRelayCatalogTestDatabase(t *testing.T) (*mongo.Database, *Relay) {
 	require.NoError(t, queriessync.Relay(context.Background(), database))
 
 	service := NewRelay()
-	service.domainService = &Domain{host: "https://example.com"}
+	service.domainService = newTestDomainWithHost("https://example.com", "")
 	service.queue = func() *queue.Queue { return nil }
 
 	return database, &service

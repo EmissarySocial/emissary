@@ -111,13 +111,9 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 	}
 }
 
-// indexStatus brings the search index in line with a Stream, as the web pipeline's search-index step does.
+// indexStatus queues the search index task for a Stream, as the web pipeline's search-index step does.
 func indexStatus(factory *service.Factory, session data.Session, stream *model.Stream) {
-
-	// Reported, not returned: the post is already saved, and failing here would invite a duplicate retry
-	if err := factory.SearchResult().Sync(session, factory.Stream().SearchResult(stream)); err != nil {
-		derp.Report(derp.Wrap(err, "handler.mastodon.indexStatus", "Syncing search index", stream.URL))
-	}
+	factory.SearchResult().QueueIndexStream(session, stream.StreamID)
 }
 
 // https://docs.joinmastodon.org/methods/statuses/#get

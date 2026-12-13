@@ -4,8 +4,10 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 	"sync"
 
@@ -108,31 +110,22 @@ func (service *StreamArchive) Create(session data.Session, stream *model.Stream,
 	streamArchiveLock.Lock()
 	defer streamArchiveLock.Unlock()
 
-	// Remove orphaned files from the export cache
-	derp.Report(service.exportCache.Remove(filename))
-
 	log.Trace().Str("location", location).Str("filename", filename).Msg("Creating ZIP file in export cache...")
 
-	// Create a new file in the export cache
+	// Create a new file in the export cache.  This replaces any archive an earlier build left behind.
 	file, err := service.exportCache.Create(filename)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Opening file", filename)
 	}
 
-	defer derp.ReportFunc(file.Close)
-
 	log.Trace().Str("location", location).Str("filename", filename).Msg("Writing to ZIP file in export cache...")
 
-	// Write the ZIP archive to the cached file
-	zipWriter := zip.NewWriter(file)
-
-	defer derp.ReportFunc(zipWriter.Close)
-
-	if err := service.writeToZip(session, zipWriter, nil, stream, "", options); err != nil {
-		// if the write fails, then remove the file before exiting.
-		derp.Report(service.exportCache.Remove(filename))
-		return derp.Wrap(err, location, "Writing ZIP archive")
+	// RULE: Remove a failed archive only after it is closed. A remote (S3) cache uploads at Close,
+	// so a removal before then is undone by the upload, and a partial archive is served as complete.
+	if err := service.writeArchive(session, file, stream, options); err != nil {
+		service.removeArchive(filename)
+		return derp.Wrap(err, location, "Writing ZIP archive", filename)
 	}
 
 	log.Trace().Str("location", location).Str("filename", filename).Msg("ZIP file written to export cache successfully.")
@@ -195,6 +188,59 @@ func (service *StreamArchive) Delete(streamID primitive.ObjectID, token string) 
 /******************************************
  * Helper Methods
  ******************************************/
+
+// writeArchive writes a Stream's ZIP archive into file, then closes file, which a remote (S3) cache uploads.
+func (service *StreamArchive) writeArchive(session data.Session, file afero.File, stream *model.Stream, options StreamArchiveOptions) error {
+
+	const location = "service.StreamArchive.writeArchive"
+
+	zipWriter := zip.NewWriter(file)
+
+	// Write every entry, and close the partial file if that fails
+	if err := service.writeToZip(session, zipWriter, nil, stream, "", options); err != nil {
+		service.closeArchive(file)
+		return derp.Wrap(err, location, "Writing ZIP entries")
+	}
+
+	// Write the ZIP's central directory
+	if err := zipWriter.Close(); err != nil {
+		service.closeArchive(file)
+		return derp.Wrap(err, location, "Closing ZIP writer")
+	}
+
+	// RULE: A failed Close is a failed write, because a remote (S3) cache uploads the file here
+	if err := file.Close(); err != nil {
+		return derp.Wrap(err, location, "Closing ZIP file")
+	}
+
+	return nil
+}
+
+// closeArchive closes a partial archive that is about to be removed, and reports a failure.
+func (service *StreamArchive) closeArchive(file afero.File) {
+
+	const location = "service.StreamArchive.closeArchive"
+
+	if err := file.Close(); err != nil {
+		derp.Report(derp.Wrap(err, location, "Closing partial ZIP file", file.Name()))
+	}
+}
+
+// removeArchive deletes a failed archive, and reports any failure except a file that is already gone.
+func (service *StreamArchive) removeArchive(filename string) {
+
+	const location = "service.StreamArchive.removeArchive"
+
+	if err := service.exportCache.Remove(filename); err != nil {
+
+		// The cleanup wants the file gone, and it is
+		if errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+
+		derp.Report(derp.Wrap(err, location, "Removing failed ZIP file", filename))
+	}
+}
 
 // Some info on FFmpeg metadata
 // https://gist.github.com/eyecatchup/0757b3d8b989fe433979db2ea7d95a01

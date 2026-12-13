@@ -92,7 +92,7 @@ func (activity Activity) Raw() any {
 	return activity
 }
 
-// Clone returns a deep copy of a value
-func (activity Activity) Clone() property.Value {
-	return activity
+// Clone returns a copy of this value, which holds nothing that can be shared.
+func (activity Activity) Clone() (property.Value, error) {
+	return activity, nil
 }

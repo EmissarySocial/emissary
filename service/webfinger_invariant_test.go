@@ -130,7 +130,7 @@ func TestWebFingerInvariant_User(t *testing.T) {
 // writes into preferredUsername ("application"), because the rendered document needs a database.
 func TestWebFingerInvariant_Application(t *testing.T) {
 
-	service := &Domain{host: "https://example.com", hostname: "example.com"}
+	service := newTestDomainWithHost("https://example.com", "example.com")
 
 	require.Equal(t, "acct:application@"+service.Hostname(), service.WebFinger().Subject)
 }

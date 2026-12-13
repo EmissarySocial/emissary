@@ -11,9 +11,20 @@
 
 <!-- The Audience ID is opaque, so the NAME is what tells the User whether they pasted
      the right one.  It is only known once Mailchimp has confirmed the ID. -->
+<!-- RULE: one alert for each answer of the connect task (see AGENTS.md) -->
 {{- if $connection.IsConfigured -}}
 	<div class="alert-green margin-bottom">
 		{{icon "check-circle-fill"}} Syncing to <b>{{index $connection.Data `audienceName`}}</b>
+	</div>
+
+{{- else if $connection.IsConnecting -}}
+	<div class="alert-blue margin-bottom">
+		{{icon "loading"}} Connecting to MailChimp now.
+	</div>
+
+{{- else if $connection.StateMessage -}}
+	<div class="alert-red margin-bottom">
+		{{icon "alert-fill"}} {{$connection.StateMessage}}
 	</div>
 
 {{- else -}}

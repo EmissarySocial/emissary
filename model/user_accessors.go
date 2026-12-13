@@ -121,9 +121,6 @@ func (user *User) GetPointer(name string) (any, bool) {
 	case "isPublic":
 		return &user.IsPublic, true
 
-	case "isIndexable":
-		return &user.IsIndexable, true
-
 	case "followerCount":
 		return &user.FollowerCount, true
 
@@ -214,6 +211,9 @@ func (user *User) GetBoolOK(name string) (bool, bool) {
 
 	case "isBridgeBluesky":
 		return user.IsBridgeBluesky.Value(), true
+
+	case "isIndexable":
+		return user.IsIndexable.Value(), true
 
 	default:
 		return false, false
@@ -309,6 +309,10 @@ func (user *User) SetBool(name string, value bool) bool {
 
 	case "isBridgeBluesky":
 		user.IsBridgeBluesky.Set(value)
+		return true
+
+	case "isIndexable":
+		user.IsIndexable.Set(value)
 		return true
 	}
 

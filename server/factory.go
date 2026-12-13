@@ -137,9 +137,6 @@ func (factory *Factory) readConfig(config config.Config) error {
 		return nil
 	}
 
-	// JWT Service configuration
-	factory.jwtService.Refresh(server)
-
 	// Digital Dome configuration
 	factory.digitalDome.With(dome.LogDatabase(session.Collection("DigitalDome")))
 

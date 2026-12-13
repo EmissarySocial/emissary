@@ -1,9 +1,12 @@
 package geocoder
 
 import (
+	"net/http"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
+	geogolang "github.com/codingsince1985/geo-golang"
 	"github.com/stretchr/testify/require"
 )
 
@@ -329,4 +332,24 @@ func TestMapMaptilerAddress_Empty(t *testing.T) {
 	// empty result reports HasAddress() == TRUE and renders a blank address line.
 	require.Equal(t, " ", address.Street1)
 	require.True(t, address.HasAddress(), "a result with no address claims to have one")
+}
+
+// TestMapOpenStreetMapLocation copies the coordinates and keeps the address as typed
+func TestMapOpenStreetMapLocation(t *testing.T) {
+
+	address, err := mapOpenStreetMapLocation("Denver, CO", &geogolang.Location{Lat: 39.7392, Lng: -104.9903})
+
+	require.NoError(t, err)
+	require.Equal(t, "Denver, CO", address.Formatted)
+	require.Equal(t, 39.7392, address.Latitude)
+	require.Equal(t, -104.9903, address.Longitude)
+}
+
+// TestMapOpenStreetMapLocation_NotFound returns NotFound for the nil result geo-golang gives when nothing matches
+func TestMapOpenStreetMapLocation_NotFound(t *testing.T) {
+
+	address, err := mapOpenStreetMapLocation("nowhere at all", nil)
+
+	require.Equal(t, http.StatusNotFound, derp.ErrorCode(err))
+	require.Zero(t, address)
 }

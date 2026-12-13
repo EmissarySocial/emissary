@@ -10,18 +10,18 @@ package model
 const UserConnectionTypeMailchimp = "MAILCHIMP"
 
 /******************************************
- * User Connection Status
+ * User Connection States
  ******************************************/
 
-// UserConnectionStatusPending marks a connection that is not yet set up at the remote service:
+// UserConnectionStatePending marks a connection that is not yet set up at the remote service:
 // brand new, switched off, or a proven credential with nowhere to sync to yet
-const UserConnectionStatusPending = "PENDING"
+const UserConnectionStatePending = "PENDING"
 
-// UserConnectionStatusReady marks a connection whose setup at the remote service has completed
-const UserConnectionStatusReady = "READY"
+// UserConnectionStateReady marks a connection whose setup at the remote service has completed
+const UserConnectionStateReady = "READY"
 
-// UserConnectionStatusReconnect marks a connection whose credentials the remote service rejected
-const UserConnectionStatusReconnect = "RECONNECT"
+// UserConnectionStateReconnect marks a connection whose credentials the remote service rejected
+const UserConnectionStateReconnect = "RECONNECT"
 
 /******************************************
  * Connection Values

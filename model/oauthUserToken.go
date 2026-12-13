@@ -17,7 +17,7 @@ import (
 // OAuthUserToken represents an application-specific token that
 // a remote API can use to access a user's account on their behalf
 type OAuthUserToken struct {
-	OAuthUserTokenID primitive.ObjectID `json:"I" bson:"_id"`             // Unique identifier for this OAuthUserToken (also the authorization code)
+	OAuthUserTokenID primitive.ObjectID `json:"I" bson:"_id"`             // Unique identifier for this OAuthUserToken
 	ClientID         primitive.ObjectID `json:"C" bson:"clientId"`        // Unique identifier of the OAuthClient that created this token
 	UserID           primitive.ObjectID `json:"U" bson:"userId"`          // Unique identifier of the User that authorized this token
 	APIUser          bool               `json:"A" bson:"apiUser"`         // TRUE if this token represents an API user (as opposed to a human user)
@@ -26,6 +26,7 @@ type OAuthUserToken struct {
 	RefreshPrevHash  string             `json:"-" bson:"refreshPrevHash"` // SHA-256 of the immediately-prior refresh secret, for the grace window (RFC 6819 reuse detection)
 	Generation       int                `json:"-" bson:"generation"`      // Monotonic refresh-token generation counter (1 on first issuance)
 	RotatedAt        int64              `json:"-" bson:"rotatedAt"`       // Unix seconds of the last refresh rotation, for the grace window
+	CodeHash         string             `json:"-" bson:"codeHash"`        // SHA-256 of the authorization code's secret (empty when the grant has no code)
 	CodeRedeemed     bool               `json:"-" bson:"codeRedeemed"`    // TRUE once the authorization code has been exchanged (single-use)
 	MastodonApp      bool               `json:"-" bson:"mastodonApp"`     // TRUE if this grant was issued to a Mastodon app's Client (copied from OAuthClient.MastodonApp)
 	Data             mapof.Any          `json:"D" bson:"data"`            // Additional data associated with this token
@@ -37,6 +38,9 @@ type OAuthUserToken struct {
 	// database.
 	Token        string `json:"-" bson:"-"`
 	RefreshToken string `json:"-" bson:"-"`
+
+	// code is the authorization code ("grantID.secret"), set by InitCode and never persisted
+	code string
 
 	journal.Journal `json:"-" bson:",inline"`
 }
@@ -96,12 +100,6 @@ func (token OAuthUserToken) RolesToPrivilegeIDs(roleIDs ...string) Permissions {
 /******************************************
  * Other Methods
  ******************************************/
-
-// Code returns the OAuth2 code that is used to request an access token.
-// This is just the string version of the ID.
-func (token OAuthUserToken) Code() string {
-	return token.OAuthUserTokenID.Hex()
-}
 
 // SetRedirectURI records the redirect_uri that this grant's authorization code was issued to.
 // A blank value records nothing.

@@ -14,7 +14,7 @@ type builderContext struct {
 	Label        string        // Names the context in golden keys, empty for the template's own builder
 	Schema       schema.Schema // builder.schema()
 	NewObject    func() any    // Returns a fresh builder.object()
-	PropertyForm form.Element  // The Domain builder's fallback form for an empty "edit" step
+	PropertyForm form.Element  // The Domain builder's form for a "theme-form" edit step
 }
 
 // templateContexts returns the contexts that the Builder for this template provides, as
@@ -30,7 +30,7 @@ func templateContexts(group *loadedGroup, template model.Template) []builderCont
 	switch template.Model {
 
 	// build.Domain: the Domain schema extended by the current Theme, with the Theme's form
-	// as the fallback edit form.  A Domain may use any visible Theme, so pin each one.
+	// for a "theme-form" edit step.  A Domain may use any visible Theme, so pin each one.
 	case "Domain", "Search", "SSO", "Followers", "Following":
 		result := make([]builderContext, 0)
 

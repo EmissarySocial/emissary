@@ -4,10 +4,10 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/tools/mailchimp"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/exp"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -142,30 +142,41 @@ func (service *UserConnection) mailchimp_reportMemberError(session data.Session,
 }
 
 // mailchimp_markReconnect records that Mailchimp has refused this connection's credential,
-// unless the User has replaced that credential since it was loaded
-func (service *UserConnection) mailchimp_markReconnect(session data.Session, userConnection *model.UserConnection) error {
+// unless the connection has been saved since the refused copy was loaded
+func (service *UserConnection) mailchimp_markReconnect(session data.Session, refused *model.UserConnection) error {
 
 	const location = "service.UserConnection.mailchimp_markReconnect"
 
-	// RULE: A custom query, and not Save.  Save calls connect(), which would reach for Mailchimp
-	// again with the refused credential, and it replaces the whole record, which would write this
-	// copy's refused key back over one the User has entered since.  The query matches the refused
-	// ciphertext, so a key replaced on another server is never flagged.
-	err := queries.UserConnectionSetStatus(
-		session.Context(),
-		service.collection(session),
-		userConnection.UserConnectionID,
-		model.UserConnectionVaultAPIKey,
-		userConnection.Vault.Encrypted.GetString(model.UserConnectionVaultAPIKey),
-		model.UserConnectionStatusReconnect,
-		"Mailchimp rejected these credentials",
-	)
+	current := model.NewUserConnection()
 
-	if err != nil {
-		return derp.Wrap(err, location, "Unable to save connection status", userConnection.UserConnectionID)
+	if err := service.Load(session, exp.Equal("_id", refused.UserConnectionID), &current); err != nil {
+
+		// A connection deleted since the task loaded it has nothing left to flag
+		if derp.IsNotFound(err) {
+			return nil
+		}
+
+		return derp.Wrap(err, location, "Unable to load connection", refused.UserConnectionID)
 	}
 
-	userConnection.Status = model.UserConnectionStatusReconnect
+	// RULE: a save since the refusal queued a connect task, which proves the credential again
+	// and records its own answer. Flagging here would overrule that answer with an older one.
+	if current.Revision != refused.Revision {
+		return nil
+	}
+
+	// A connection that is switched off is not in use, and one already flagged needs nothing
+	if current.IsActive.IsFalse() || current.NeedsReconnect() {
+		return nil
+	}
+
+	current.StateID.Set(model.UserConnectionStateReconnect)
+	current.StateMessage = mailchimpMessageRefused
+
+	if err := service.save(session, &current, "Mailchimp rejected these credentials"); err != nil {
+		return derp.Wrap(err, location, "Unable to save connection state", refused.UserConnectionID)
+	}
+
 	return nil
 }
 

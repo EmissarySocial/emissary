@@ -6,7 +6,6 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
-	"github.com/EmissarySocial/emissary/tools/random"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -279,6 +278,24 @@ func (service *Import) HardDeleteByID(session data.Session, userID primitive.Obj
 	return service.collection(session).HardDelete(criteria)
 }
 
+// DeleteByUserID HARD DELETEs every Import into the provided User, with its items and stored credentials
+func (service *Import) DeleteByUserID(session data.Session, userID primitive.ObjectID) error {
+
+	const location = "service.Import.DeleteByUserID"
+
+	// Remove the items first, so no Import is left pointing at nothing
+	if err := service.importItemService.DeleteByUserID(session, userID); err != nil {
+		return derp.Wrap(err, location, "Deleting ImportItems", userID)
+	}
+
+	// RULE: Hard delete, because an Import holds the source server's OAuth token
+	if err := service.collection(session).HardDelete(exp.Equal("userId", userID)); err != nil {
+		return derp.Wrap(err, location, "Deleting Imports", userID)
+	}
+
+	return nil
+}
+
 /******************************************
  * Custom Actions
  ******************************************/
@@ -346,11 +363,9 @@ func (service *Import) doAuthorize(record *model.Import) error {
 		return nil
 	}
 
-	// Generate random OAuth "challenge" data
-	record.OAuthChallenge, err = random.GenerateBytes(64)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Generating random string")
+	// Generate the PKCE code_verifier for this authorization
+	if err := record.NewOAuthVerifier(); err != nil {
+		return derp.Wrap(err, location, "Generating PKCE code_verifier")
 	}
 
 	// Populate the Import record with the new OAuth configuration data
@@ -453,23 +468,10 @@ func (service *Import) doUndo(session data.Session, record *model.Import) error 
 		return derp.Wrap(err, location, "Ranging over ImportItems", record.ImportID)
 	}
 
-	// Undo each ImportItem record...
+	// RULE: Any failure fails the whole undo, so the transaction rolls back and the undo can run again
 	for item := range items {
-
-		// If this ImportItem was successful, then UNDO the imported record
-		if item.StateID == model.ImportItemStateDone {
-
-			if importable, err := service.locator(item.Type); err == nil {
-
-				if err := importable.UndoImport(session, &item); err != nil {
-					derp.Report(derp.Wrap(err, location, "Undoing imported record"))
-				}
-			}
-		}
-
-		// Delete the ImportItem
-		if err := service.importItemService.Delete(session, &item, "Undo"); err != nil {
-			derp.Report(derp.Wrap(err, location, "Umable to delete import item", item))
+		if err := service.undoItem(session, &item); err != nil {
+			return derp.Wrap(err, location, "Undoing ImportItem", item.ImportItemID)
 		}
 	}
 
@@ -477,6 +479,27 @@ func (service *Import) doUndo(session data.Session, record *model.Import) error 
 	record.DeleteDate = time.Now().Unix()
 
 	// Success!
+	return nil
+}
+
+// undoItem removes the record that one ImportItem imported, and then the ImportItem itself
+func (service *Import) undoItem(session data.Session, item *model.ImportItem) error {
+
+	const location = "service.Import.undoItem"
+
+	// Only a finished ImportItem created a record, and an unknown type created nothing
+	if item.StateID == model.ImportItemStateDone {
+		if importable, err := service.locator(item.Type); err == nil {
+			if err := importable.UndoImport(session, item); err != nil {
+				return derp.Wrap(err, location, "Removing imported record", item.LocalID)
+			}
+		}
+	}
+
+	if err := service.importItemService.Delete(session, item, "Undo"); err != nil {
+		return derp.Wrap(err, location, "Deleting ImportItem", item.ImportItemID)
+	}
+
 	return nil
 }
 
@@ -511,7 +534,6 @@ func (service *Import) ImportAttachments(session data.Session, importRecord *mod
 		document := make([]byte, 0)
 		txn := remote.Get(attachment.ID()).
 			With(options.BearerAuth(importRecord.OAuthToken.AccessToken)).
-			With(options.Debug()).
 			Result(&document)
 
 		if err := txn.Send(); err != nil {

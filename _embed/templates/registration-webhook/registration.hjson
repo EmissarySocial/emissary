@@ -22,7 +22,12 @@
 		]
 	}
 	actions: {
-		view: {roles:["anonymous"], do:"redirect-to", url:'{{.RegistrationData "signup_url"}}'}
+		view: {
+			roles:["anonymous"]
+			steps:[
+				{do:"redirect-to", url:'{{.RegistrationData "signup_url"}}'}
+			]
+		}
 		confirm: {
 			roles:["anonymous"]
 			steps:[

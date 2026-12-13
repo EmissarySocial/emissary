@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/EmissarySocial/emissary/build"
@@ -12,6 +11,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/steranko"
 	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // GetRegister generates an echo.HandlerFunc that handles GET /register requests
@@ -97,12 +97,9 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 	claims := jwt.MapClaims{}
 	token, err := jwt.ParseWithClaims(tokenString, &claims, keyFunc, steranko.JWTValidMethods())
 
-	if err != nil {
-		return derp.Wrap(err, location, "Parsing JWT token")
-	}
-
-	if !token.Valid {
-		return derp.BadRequest(location, "Invalid JWT token")
+	// An expired, altered, or truncated link is the visitor's problem, not a server fault (BUG-006106)
+	if (err != nil) || !token.Valid {
+		return executeDomainTemplate(ctx, factory, session, "register-complete-invalid")
 	}
 
 	// Parse the Registration Transaction from the JWT token
@@ -110,6 +107,11 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 
 	// Validate the registration transaction. The token's signature stands in for the Domain's secret
 	if err := factory.Registration().ValidateSigned(session, factory.User(), txn); err != nil {
+
+		if derp.IsClientError(err) {
+			return executeDomainTemplate(ctx, factory, session, registrationRefusedPage(session, factory.User(), txn, "register-complete-invalid"))
+		}
+
 		return derp.Wrap(err, location, "Validating registration")
 	}
 
@@ -118,10 +120,15 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 	user, err := registrationService.Register(session, factory.Group(), factory.User(), readOnlyDomain, txn, true)
 
 	if err != nil {
-		event := map[string]any{"eventValidatorError": "Could not register this account. Please try again."}
-		eventBytes, _ := json.Marshal(event)
-		ctx.Response().Header().Add("HX-Trigger", string(eventBytes))
-		return ctx.NoContent(http.StatusOK)
+
+		// RULE: A save that lost a race to the same account or username gets the same page as a refusal
+		if derp.IsClientError(err) {
+			if pageName := registrationRefusedPage(session, factory.User(), txn, ""); pageName != "" {
+				return executeDomainTemplate(ctx, factory, session, pageName)
+			}
+		}
+
+		return derp.Wrap(err, location, "Registering new User")
 	}
 
 	// Try to sign-in with the new user's account
@@ -131,6 +138,32 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 
 	// RULE: The welcome link lands on the new User's profile, never a settings page (service/AGENTS.md)
 	return ctx.Redirect(http.StatusFound, "/@me")
+}
+
+// registrationLookup is the part of the User service that explains a refused welcome link
+type registrationLookup interface {
+	LoadByID(session data.Session, userID primitive.ObjectID, result *model.User) error
+	UsernameExists(session data.Session, userID primitive.ObjectID, username string) bool
+}
+
+// registrationRefusedPage returns the Theme page that explains why a welcome link cannot create its
+// account, or otherwise when neither the account nor its username exists
+func registrationRefusedPage(session data.Session, userService registrationLookup, txn model.RegistrationTxn, otherwise string) string {
+
+	// The token's own account exists, so this link was used already (a second click, or a mail scanner)
+	if userID, err := primitive.ObjectIDFromHex(txn.UserID); err == nil {
+		user := model.NewUser()
+		if err := userService.LoadByID(session, userID, &user); err == nil {
+			return "register-complete-used"
+		}
+	}
+
+	// Someone else holds the username, in any letter case
+	if (txn.Username != "") && userService.UsernameExists(session, primitive.NilObjectID, txn.Username) {
+		return "register-complete-taken"
+	}
+
+	return otherwise
 }
 
 // PostUpdateRegistration generates an echo.HandlerFunc that handles POST /register requests

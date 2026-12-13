@@ -3,6 +3,7 @@ package config
 import (
 	"testing"
 
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/require"
 )
@@ -50,4 +51,25 @@ func TestDomainSchema_MasterKeyNotSettable(t *testing.T) {
 	// Reading masterKey through the schema must fail, too
 	_, err := s.Get(&d, "masterKey")
 	require.Error(t, err)
+}
+
+// TestDomain_MasterKeyHiddenFromForms proves that the setup form's bulk write and the pointer
+// getter cannot reach the masterKey, so it is set only when a Domain is created
+func TestDomain_MasterKeyHiddenFromForms(t *testing.T) {
+
+	d := NewDomain()
+	s := schema.New(DomainSchema())
+	original := d.MasterKey
+
+	_, found := d.GetPointer("masterKey")
+	require.False(t, found)
+
+	// The setup form's POST goes through SetAll, so a crafted masterKey field must not land
+	input := mapof.Any{
+		"label":     "Example",
+		"masterKey": "1234567890123456789012345678901234567890123456789012345678901234",
+	}
+
+	_ = s.SetAll(&d, input) // Refusing the unknown field and ignoring it are both safe; only the key matters
+	require.Equal(t, original, d.MasterKey)
 }

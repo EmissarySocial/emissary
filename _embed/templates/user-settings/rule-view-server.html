@@ -1,0 +1,57 @@
+{{- $rule := .ServerWideRule (.QueryParam "ruleId") -}}
+
+<h1 id="modal-title">{{icon "globe2"}} Server-Wide Rule</h1>
+
+{{- if $rule.IsNew -}}
+
+	<div class="margin-bottom-lg">This rule no longer exists.</div>
+
+{{- else -}}
+
+	{{- $action := .DatasetValue (print "rule-actions-server-" (lowerCase $rule.Type)) $rule.Action -}}
+	{{- $reason := .DatasetValue "rule-reasons" $rule.ReasonCode -}}
+
+	<div class="alert-gray margin-bottom">
+		This server's admin made this rule. It applies to everyone here, and you cannot change it.
+	</div>
+
+	<!-- RULE: users see a server-wide rule's reason, never the admin's notes -->
+	<table class="table margin-bottom-lg">
+		<tr>
+			<td class="text-gray nowrap">Matches</td>
+			<td class="width-100%">
+				{{- if eq "ACTOR" $rule.Type -}}
+					{{icon "person"}}
+				{{- else if eq "DOMAIN" $rule.Type -}}
+					{{icon "server"}}
+				{{- else -}}
+					{{icon "hash"}}
+				{{- end }} {{$rule.Trigger}}
+			</td>
+		</tr>
+		<tr>
+			<td class="text-gray nowrap">Action</td>
+			<td>
+				<div>{{icon $action.Icon}} <b>{{$action.Label}}</b></div>
+				<div class="text-sm text-gray">{{$action.Description}}</div>
+			</td>
+		</tr>
+		{{- if eq "LABEL" $rule.Action -}}
+			<tr>
+				<td class="text-gray nowrap">Content Warning</td>
+				<td>{{$rule.Label}}</td>
+			</tr>
+		{{- end -}}
+		{{- if ne "" $reason.Label -}}
+			<tr>
+				<td class="text-gray nowrap">Reason</td>
+				<td>{{$reason.Label}}</td>
+			</tr>
+		{{- end -}}
+	</table>
+
+{{- end -}}
+
+<div>
+	<button script="on click send closeModal">Close Window</button>
+</div>

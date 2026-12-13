@@ -710,7 +710,7 @@ func (w Common) ActivityStream(url string) streams.Document {
 	// nothing: an anonymous or other-user viewer has different rules, not fewer.
 	options := make([]any, 0, 1)
 
-	if w.QueryParam("reveal") == "true" {
+	if w.revealsURL(url) {
 		options = append(options, asrules.WithReveal(true))
 	}
 
@@ -730,6 +730,17 @@ func (w Common) ActivityStream(url string) streams.Document {
 
 	// Return the result
 	return result
+}
+
+// revealsURL returns TRUE if this request reveals the document at the provided URL. A reveal names
+// one post in its `url` parameter, so the hidden posts drawn around it stay hidden.
+func (w Common) revealsURL(url string) bool {
+
+	if w.QueryParam("reveal") != "true" {
+		return false
+	}
+
+	return url == w.QueryParam("url")
 }
 
 // ActivityStreamCollection returns the item URLs in the remote ActivityPub collection at the provided URL
@@ -965,7 +976,18 @@ func (w Common) getIdentity() (*model.Identity, error) {
 	// Otherwise, try to load the Identity from the database
 	identity := model.NewIdentity()
 	if err := w._factory.Identity().LoadByID(w._session, w._authorization.IdentityID, &identity); err != nil {
+
+		// RULE: An Identity merged away or deleted grants nothing, and is not an error (BUG-314 §7b)
+		if derp.IsNotFound(err) {
+			return nil, nil
+		}
+
 		return nil, derp.Wrap(err, location, "Loading Identity from database", w._authorization.IdentityID)
+	}
+
+	// RULE: An owned Identity grants its Privileges only to its own User's session (BUG-314 D4)
+	if identity.IsOwned() && (identity.UserID != w._authorization.UserID) {
+		return nil, nil
 	}
 
 	// Save the Identity in the builder to use it later

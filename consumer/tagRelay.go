@@ -21,6 +21,18 @@ func SubscribeTagRelay(factory *service.Factory, session data.Session, args mapo
 	return queue.Success()
 }
 
+// SyncTagRelays follows and unfollows #hashtag relays to match the ones the admin switched on
+func SyncTagRelays(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
+
+	const location = "consumer.SyncTagRelays"
+
+	if err := factory.TagRelay().Sync(session); err != nil {
+		return requeue(derp.Wrap(err, location, "Syncing relays"))
+	}
+
+	return queue.Success()
+}
+
 // UnsubscribeTagRelay stops following a tag's relay once nobody here follows the tag
 func UnsubscribeTagRelay(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
 

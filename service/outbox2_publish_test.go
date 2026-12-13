@@ -348,7 +348,10 @@ func TestOutbox2_UndoActivity(t *testing.T) {
 	}
 
 	// Publish a copy, so that the caller's map below is the one the Undo is built from
-	_, err := test.service.Publish(test.session, model.ActorTypeUser, test.userID, streams.NewDocument(like).Clone(), permissions)
+	published, err := streams.NewDocument(like).Clone()
+	require.NoError(t, err)
+
+	_, err = test.service.Publish(test.session, model.ActorTypeUser, test.userID, published, permissions)
 	require.NoError(t, err)
 	require.Equal(t, 1, test.count(t, vocab.ActivityTypeLike))
 	test.tasks.Drain()

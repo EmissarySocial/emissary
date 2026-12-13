@@ -1,1 +1,27 @@
-{{.Follower | json }}
+<!-- One subscriber to the search index, with the button that removes it. -->
+<h1>{{icon "database"}} {{.Label}}</h1>
+
+<table class="table margin-bottom">
+	{{- with .Actor.ProfileURL }}
+		<tr>
+			<td class="nowrap">Address</td>
+			<td><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></td>
+		</tr>
+	{{- end }}
+	<tr>
+		<td class="nowrap">Method</td>
+		<td>{{.MethodLabel}}</td>
+	</tr>
+	<tr>
+		<td class="nowrap">Subscribed</td>
+		<td>{{.CreateDate | shortDate}}</td>
+	</tr>
+</table>
+
+<div class="flex-row">
+	<button script="on click trigger closeModal">Close Window</button>
+
+	<div class="flex-grow-1 align-right">
+		<button hx-get="/admin/followers/delete?followerId={{.FollowerID.Hex}}" class="text-red">Remove Subscriber</button>
+	</div>
+</div>

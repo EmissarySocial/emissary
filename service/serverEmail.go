@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"errors"
 	"html/template"
 	"io/fs"
 	"net/textproto"
@@ -17,6 +18,7 @@ import (
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
@@ -324,7 +326,7 @@ func (service *ServerEmail) Send(smtpConnection config.SMTPConnection, owner con
 	// RULE: go-simple-mail keeps its first error and no-ops every later setter, so a bad
 	// address is otherwise only reported by Send(), without naming the header that failed
 	if err := message.GetError(); err != nil {
-		return derp.Wrap(err, location, "Invalid email header", emailID)
+		return derp.Wrap(redactMailError(err), location, "Invalid email header", emailID)
 	}
 
 	// Generate the email body
@@ -337,11 +339,35 @@ func (service *ServerEmail) Send(smtpConnection config.SMTPConnection, owner con
 
 	// Try to send the email
 	if err := message.Send(client); err != nil {
-		return derp.Wrap(err, location, "Sending email", emailID)
+		return derp.Wrap(redactMailError(err), location, "Sending email", emailID)
 	}
 
 	// You've got mail
 	return nil
+}
+
+// redactMailError returns a copy of a mail error with every email address redacted
+func redactMailError(err error) error {
+
+	// RULE: No error has nothing to redact
+	if err == nil {
+		return nil
+	}
+
+	// RULE: A typed nil panics when its Error method is called, so it is replaced, not read
+	if derp.IsNil(err) {
+		return errors.New("mail library returned a nil error")
+	}
+
+	// RULE: derp stores the wrapped error itself, so the original never reaches derp.Wrap (BUG-006096)
+	if replyError, isReplyError := err.(*textproto.Error); isReplyError {
+
+		// The reply code survives, so a reader can still tell a refusal from a full mailbox
+		return &textproto.Error{Code: replyError.Code, Msg: redact.Email(replyError.Msg)}
+	}
+
+	// Any other error keeps only its redacted text
+	return errors.New(redact.Email(err.Error()))
 }
 
 /******************************************

@@ -49,6 +49,13 @@ func (service *Registration) Add(registrationID string, filesystem fs.FS, defini
 		return derp.Wrap(err, location, "Loading Schema", registrationID)
 	}
 
+	// RULE: An action with no steps renders an empty page, so refuse it (BUG-006164)
+	for actionID, action := range registration.Actions {
+		if len(action.Steps) == 0 {
+			return derp.Internal(location, "Registration action has no steps. Put its steps in a 'steps' list", registrationID, actionID)
+		}
+	}
+
 	// Every format name in the schema must resolve in the format registry; unrecognized
 	// names are silently skipped at validation time, so reject them at load time instead.
 	if err := registration.Schema.ValidateFormats(); err != nil {

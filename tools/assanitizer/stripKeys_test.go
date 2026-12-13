@@ -78,7 +78,10 @@ func TestCloneThenStripKeys_LeavesOriginalIntact(t *testing.T) {
 		},
 	}
 
-	stripped := property.Map(original).Clone().Map()
+	clone, err := property.Map(original).Clone()
+	require.NoError(t, err)
+
+	stripped := clone.Map()
 	StripKeys(stripped, vocab.PropertyBTo, vocab.PropertyBCC)
 
 	// The copy is clean...
@@ -122,7 +125,10 @@ func TestCloneThenStripKeys_ReachesListsInsideAClone(t *testing.T) {
 		},
 	}
 
-	clone := original.Clone().Map()
+	cloned, err := original.Clone()
+	require.NoError(t, err)
+
+	clone := cloned.Map()
 	StripKeys(clone, "bto", "bcc")
 
 	encoded, err := json.Marshal(clone)

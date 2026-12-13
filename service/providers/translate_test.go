@@ -100,7 +100,7 @@ func TestTranslate_BeforeSave(t *testing.T) {
 			}
 
 			require.Error(t, err)
-			require.True(t, derp.IsValidationError(err))
+			require.True(t, derp.IsValidation(err))
 		})
 	}
 }

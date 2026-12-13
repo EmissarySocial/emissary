@@ -184,10 +184,11 @@ func TestBluesky_ShareGroupsOnlyWrittenWhenGroupsSelected(t *testing.T) {
 			config := NewBluesky().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			// A blank allowType is refused because it is required; the groups stay out either way
+			requireRefusedWhen(t, config.SetURLValues(&value, url.Values{
 				"data.allowType":   []string{allowType},
 				"data.shareGroups": []string{"5f8e1d2c3b4a5968770a1b2c"},
-			}, testLookupProvider{}))
+			}, testLookupProvider{}), allowType == "")
 
 			require.Empty(t, value.GetMap("data").GetSliceOfString("shareGroups"))
 		})

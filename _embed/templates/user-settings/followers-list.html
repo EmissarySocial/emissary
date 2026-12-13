@@ -38,5 +38,5 @@
 
 {{- else if $followers.IsLength 12 -}}
 	{{- $last := $followers.Last -}}
-	<div hx-get="/@me/settings/followers-list?search={{$search}}&name=GT:{{$last.Actor.Name}}" hx-target="this" hx-trigger="revealed" hx-swap="outerHTML" hx-push-url="false"></div>
+	<div hx-get="/@me/settings/followers-list?search={{$search}}&name=GT:{{$last.Actor.Name}}" hx-target="this" hx-trigger="intersect once" hx-swap="outerHTML" hx-push-url="false"></div>
 {{- end -}}

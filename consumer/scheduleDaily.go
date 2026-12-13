@@ -1,6 +1,7 @@
 package consumer
 
 import (
+	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/rs/zerolog/log"
@@ -44,6 +45,9 @@ func ScheduleDaily(serverFactory ServerFactory) queue.Result {
 
 		// Add "PurgeImports" tasks to the queue
 		q.NewTask("PurgeImports", mapof.Any{"hostname": factory.Hostname()})
+
+		// Add "PurgeJWTKeys" tasks to the queue
+		q.NewTask(service.JWTPurgeTaskName, mapof.Any{"hostname": factory.Hostname()})
 
 		// Add "PurgeNotifications" tasks to the queue
 		q.NewTask("PurgeNotifications", mapof.Any{"hostname": factory.Hostname()})

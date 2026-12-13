@@ -18,4 +18,5 @@
 	
 	Published
 	<time class="dt-published" datetime="{{.PublishDate | isoDate}}">{{.PublishDate | shortDate}}</time>
+	{{- if .EditDate}} &middot; Edited <time class="dt-updated" datetime="{{.EditDate | isoDate}}">{{.EditDate | shortDate}}</time>{{end}}
 </div>

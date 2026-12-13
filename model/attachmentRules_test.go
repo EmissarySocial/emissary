@@ -30,7 +30,7 @@ func fileSpecFor(t *testing.T, rules AttachmentRules, rawURL string, originalExt
 	address, err := url.Parse(rawURL)
 	require.Nil(t, err, "test URL must parse: %q", rawURL)
 
-	filespec := rules.FileSpec(address, originalExtension)
+	filespec := rules.FileSpec("original", address, originalExtension)
 
 	return filespec.Extension, filespec.Width, filespec.Height, filespec.Bitrate
 }
@@ -209,24 +209,23 @@ func TestAttachmentRules_FileSpec_Bitrate(t *testing.T) {
 	require.Equal(t, 100, width)
 }
 
-// TestAttachmentRules_FileSpec_Filename confirms how the request path becomes a filename
+// TestAttachmentRules_FileSpec_Filename confirms that the filename is the caller's, whatever the request path names
 func TestAttachmentRules_FileSpec_Filename(t *testing.T) {
 
 	rules := NewAttachmentRules()
 
 	table := []struct {
-		path     string
-		expected string
-		reason   string
+		path   string
+		reason string
 	}{
-		{"/@123/attachments/456/hero.png", "hero", "only the last path segment is used"},
-		{"/hero.png", "hero", "a one-segment path"},
-		{"/archive.tar.gz", "archive.tar", "only the final extension is split off"},
-		{"/hero", "hero", "no extension to remove"},
-		{"/", "", "an empty path yields an empty filename"},
-		{"", "", "no path at all"},
-		{"/dir/", "", "a trailing slash means no filename"},
-		{"/.hidden", "", "a dotfile is all extension, so nothing is left"},
+		{"/@123/attachments/456/hero.png", "a different name in the last path segment"},
+		{"/.domain/attachments/aaa.x/bbb.pdf", "the decoded form of an encoded slash (BUG-308)"},
+		{"/archive.tar.gz", "a name with two extensions"},
+		{"/hero", "no extension"},
+		{"/", "an empty path"},
+		{"", "no path at all"},
+		{"/dir/", "a trailing slash"},
+		{"/.hidden", "a dotfile"},
 	}
 
 	for _, row := range table {
@@ -234,9 +233,14 @@ func TestAttachmentRules_FileSpec_Filename(t *testing.T) {
 		address, err := url.Parse(row.path)
 		require.Nil(t, err)
 
-		filespec := rules.FileSpec(address, ".png")
-		require.Equal(t, row.expected, filespec.Filename, "path=%q (%s)", row.path, row.reason)
+		filespec := rules.FileSpec("original", address, ".png")
+		require.Equal(t, "original", filespec.Filename, "path=%q (%s)", row.path, row.reason)
 	}
+
+	// A nil address is the default rendition of the same original
+	filespec := rules.FileSpec("original", nil, ".png")
+	require.Equal(t, "original", filespec.Filename)
+	require.Equal(t, ".webp", filespec.Extension, "images default to the first allowed extension")
 }
 
 // TestAttachmentRules_FileSpec_Invariants confirms the fields every FileSpec carries
@@ -247,13 +251,13 @@ func TestAttachmentRules_FileSpec_Invariants(t *testing.T) {
 	address, err := url.Parse("/hero.png")
 	require.Nil(t, err)
 
-	filespec := rules.FileSpec(address, ".jpeg")
+	filespec := rules.FileSpec("original", address, ".jpeg")
 
 	require.Equal(t, ".jpeg", filespec.OriginalExtension, "the original extension is echoed back verbatim")
 	require.NotNil(t, filespec.Metadata, "Metadata must be usable without a nil check")
 	require.Equal(t, 0, len(filespec.Metadata))
 	require.True(t, filespec.Cache, "every rendition is cacheable")
-	require.Equal(t, "hero.png", filespec.DownloadFilename())
+	require.Equal(t, "original.png", filespec.DownloadFilename())
 }
 
 // TestAttachmentRules_FileSpec_ReceiverIsNotMutated confirms that computing a FileSpec
@@ -265,7 +269,7 @@ func TestAttachmentRules_FileSpec_ReceiverIsNotMutated(t *testing.T) {
 	address, err := url.Parse("/hero.png")
 	require.Nil(t, err)
 
-	filespec := rules.FileSpec(address, ".png")
+	filespec := rules.FileSpec("original", address, ".png")
 	require.Equal(t, ".png", filespec.Extension)
 
 	// RULE: FileSpec has a value receiver, so the image defaults it computes are
@@ -278,8 +282,8 @@ func TestAttachmentRules_FileSpec_ReceiverIsNotMutated(t *testing.T) {
  * Fuzz Targets
  ******************************************/
 
-// FuzzAttachmentRules_FileSpec confirms that no request URL can escape the extension
-// allow-list or crash the server.  The path and query are attacker-controlled.
+// FuzzAttachmentRules_FileSpec confirms that no request URL can choose the original, escape
+// the extension allow-list, or crash the server.  The path and query are attacker-controlled.
 func FuzzAttachmentRules_FileSpec(f *testing.F) {
 
 	f.Add("/hero.png", ".png", "webp,png")
@@ -291,6 +295,7 @@ func FuzzAttachmentRules_FileSpec(f *testing.F) {
 	f.Add("/hero.png%00.html", ".png", "webp")
 	f.Add("/hero.png?width=-1&height=-1", ".png", "")
 	f.Add("/\xff\xfe.png", ".png", "")
+	f.Add("/.domain/attachments/aaa.x%2Fbbb.pdf", ".pdf", "")
 
 	f.Fuzz(func(t *testing.T, path string, originalExtension string, extensionList string) {
 
@@ -311,7 +316,10 @@ func FuzzAttachmentRules_FileSpec(f *testing.F) {
 			}
 		}
 
-		filespec := rules.FileSpec(address, originalExtension)
+		filespec := rules.FileSpec("original", address, originalExtension)
+
+		// PROPERTY: The original is the caller's, whatever the request names (BUG-308)
+		require.Equal(t, "original", filespec.Filename)
 
 		// PROPERTY: The extension is always dot-prefixed, and holds exactly one dot,
 		// so it cannot be spliced into a second extension.
@@ -331,7 +339,7 @@ func FuzzAttachmentRules_FileSpec(f *testing.F) {
 		require.Equal(t, originalExtension, filespec.OriginalExtension)
 
 		// PROPERTY: The same request always produces the same FileSpec
-		require.Equal(t, filespec, rules.FileSpec(address, originalExtension))
+		require.Equal(t, filespec, rules.FileSpec("original", address, originalExtension))
 	})
 }
 

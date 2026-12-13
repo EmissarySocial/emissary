@@ -80,6 +80,18 @@
 }
 
 /******************************************
+ * Reveal After Delay
+ *
+ * Keeps a loading placeholder invisible for its first second on
+ * screen, so a fast load does not flash it. Pure CSS, so it does
+ * not wait for htmx or hyperscript to load (BUG-006084).
+ ******************************************/
+
+.reveal-after-delay {
+	animation: fadeIn var(--motion-base) var(--motion-ease) 1s both;
+}
+
+/******************************************
  * Flash Highlight
  *
  * Points the reader at one element for a moment, through

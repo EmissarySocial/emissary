@@ -64,8 +64,12 @@ func (result PipelineResult) Apply(response http.ResponseWriter) {
 		}
 	}
 
-	// Copy OTHER headers into response
+	// Copy OTHER headers into response. An empty value removes a header set by middleware
 	for name, value := range result.Headers {
+		if value == "" {
+			header.Del(name)
+			continue
+		}
 		header.Set(name, value)
 	}
 }

@@ -79,8 +79,3 @@ func GetVerifyEmailWithJWT(ctx *steranko.Context, factory *service.Factory, sess
 func verifiedSigninURL(username string) string {
 	return "/signin?message=email-verified&username=" + url.QueryEscape(username) + "&next=" + url.QueryEscape("/@guest")
 }
-
-// verifyEmailURL returns the verify-email page, with the username filled in
-func verifyEmailURL(username string) string {
-	return "/signin/verify-email?username=" + url.QueryEscape(username)
-}

@@ -108,7 +108,9 @@ func main() {
 	e.SchemeExtractor = echo.LegacySchemeExtractor()
 
 	// Global middleware
-	// TODO: HIGH: Implement echo.Secure - https://echo.labstack.com/docs/middleware/secure
+	// Browser-protection headers for both server modes; a pipeline step may replace them
+	e.Pre(mw.SecurityHeaders())
+
 	// TODO: MEDIUM: Implement Rate Limiter - https://echo.labstack.com/docs/middleware/rate-limiter
 	// TODO: LOW: Implement Timeout - https://echo.labstack.com/docs/middleware/timeout
 	// TODO: LOW: Implement GZip - https://echo.labstack.com/docs/middleware/gzip
@@ -392,7 +394,9 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	// e.POST("/.stripe/webhook/signup", handler.WithDomain(factory, stripe.PostSignupWebhook))
 	// e.POST("/.stripe/webhook/checkout", handler.WithMerchantAccount(factory, handler.PostStripeWebhook_Checkout))
 	e.GET("/.stripe-connect/connect", handler.WithAuthenticatedUser(factory, handler.GetStripeConnect))
-	e.HEAD("/.stripe-connect/connect", handler.WithAuthenticatedUser(factory, handler.GetStripeConnect))
+	e.HEAD("/.stripe-connect/connect", refuseHead) // GET only: each request can create a Stripe account
+	e.GET("/.stripe-connect/return", handler.WithAuthenticatedUser(factory, handler.GetStripeConnectReturn))
+	e.HEAD("/.stripe-connect/return", refuseHead) // GET only: each request calls the Stripe API
 	e.POST("/.stripe-connect/webhook/signup", handler.WithDomain(factory, stripe.PostSignupWebhook))
 	e.POST("/.stripe-connect/webhook/checkout", handler.WithConnection(model.ConnectionProviderStripeConnect, factory, handler.PostStripeConnectWebhook_Checkout))
 	e.GET("/.themes/:themeId/:bundleId", handler.GetThemeBundle(factory))
@@ -658,8 +662,9 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/@guest/signin", handler.WithFactory(factory, handler.GetIdentitySignin))
 	e.HEAD("/@guest/signin", handler.WithFactory(factory, handler.GetIdentitySignin))
 	e.POST("/@guest/signin", handler.WithFactory(factory, handler.PostIdentitySignin))
-	e.GET("/@guest/signin/:jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
-	e.HEAD("/@guest/signin/:jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.GET("/@guest/signin/jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.HEAD("/@guest/signin/jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.POST("/@guest/signin/jwt", handler.WithFactory(factory, handler.PostIdentitySigninWithJWT))
 	e.POST("/@guest/identifier", handler.WithIdentity(factory, handler.PostIdentityIdentifier))
 
 	// Global Search Actor (ActivityPub)
@@ -793,8 +798,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.HEAD("/admin/:param1/:param2/:param3", handler.WithOwner(factory, handler.GetAdmin))
 	e.POST("/admin/:param1/:param2/:param3", handler.WithOwner(factory, handler.PostAdmin))
 	e.POST("/admin/reindex-activitystream-cache", handler.WithOwner(factory, handler.ReIndexActivityStreamCache))
-	e.POST("/admin/index-all-streams", handler.WithOwner(factory, handler.IndexAllStreams))
-	e.POST("/admin/index-all-users", handler.WithOwner(factory, handler.IndexAllUsers))
+	e.POST("/admin/search-index/rebuild", handler.WithOwner(factory, handler.PostSearchIndexRebuild))
 	e.POST("/admin/reindex-replies", handler.WithOwner(factory, handler.ReindexReplies))
 
 	// Startup Wizard

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
@@ -156,31 +155,48 @@ func TestStepEditContent_Post_RewindsBodyForTransactionRetry(t *testing.T) {
 	require.Empty(t, stream.Content.Raw, "an oversize EditorJS submission must not be stored")
 }
 
-// TestMarkEdited confirms only a changed body on a published Stream records an edit date
-func TestMarkEdited(t *testing.T) {
+// executeRecordingBuilder is a stub Builder that records each file it is asked to render
+type executeRecordingBuilder struct {
+	stubEditContentBuilder
+	executed *[]string
+}
 
-	now := time.Date(2026, 11, 12, 16, 0, 0, 0, time.UTC)
+// execute implements the Builder interface, recording the file name instead of rendering it
+func (b executeRecordingBuilder) execute(_ io.Writer, name string, _ any) error {
+	*b.executed = append(*b.executed, name)
+	return nil
+}
 
-	published := func() *model.Stream {
-		stream := model.NewStream()
-		stream.PublishDate = now.Add(-time.Hour).Unix()
-		stream.IsOutbox.Set(true)
-		stream.Content = model.Content{Raw: "first version"}
-		return &stream
+// A POST-only step renders nothing on GET, and a step for both methods renders its file
+func TestStepEditContent_Get_Method(t *testing.T) {
+
+	test := func(method string, expected []string) {
+		executed := []string{}
+		builder := executeRecordingBuilder{executed: &executed}
+		step := StepEditContent{Filename: "editor", Method: method}
+
+		require.Nil(t, step.Get(builder, io.Discard))
+		require.Equal(t, expected, executed, method)
 	}
 
-	// A published Stream whose body changes is edited
-	stream := published()
-	markEdited(stream, "second version", now)
-	require.Equal(t, now.Unix(), stream.EditDate)
+	test("post", []string{})
+	test("both", []string{"editor"})
+	test("get", []string{"editor"})
+}
 
-	// Saving the same body again is not an edit
-	stream = published()
-	markEdited(stream, "first version", now)
-	require.Zero(t, stream.EditDate)
+// A GET-only step continues on POST without reading or saving the submission
+func TestStepEditContent_Post_GetOnly(t *testing.T) {
 
-	// Writing an unpublished draft is not an edit either
-	draft := model.NewStream()
-	markEdited(&draft, "anything", now)
-	require.Zero(t, draft.EditDate)
+	stream := model.NewStream()
+
+	builder := stubEditContentBuilder{
+		stream: &stream,
+		req:    editContentFormRequest(strings.Repeat("a", 50)),
+		res:    httptest.NewRecorder(),
+	}
+
+	step := StepEditContent{Format: model.ContentFormatHTML, Fieldname: "content", MaxLength: 10, Method: "get"}
+
+	require.Nil(t, step.Post(builder, io.Discard), "a GET-only step must continue on POST")
+	require.Empty(t, stream.Content.Raw)
 }

@@ -100,6 +100,15 @@ func ServerSentEvent_Me_Inbox_DirectMessage(ctx *steranko.Context, factory *serv
 
 // ServerSentEvent_Me_Inbox_DirectMessage_MLS streams MLS-encrypted direct-message events for the signed-in User
 func ServerSentEvent_Me_Inbox_DirectMessage_MLS(ctx *steranko.Context, factory *service.Factory, _ data.Session, user *model.User) error {
+
+	const location = "handler.ServerSentEvent_Me_Inbox_DirectMessage_MLS"
+
+	// RULE: Verify that the Domain allows MLS messages for this User
+	if readOnlyDomain := factory.Domain().Cached(); !readOnlyDomain.UserCanMLS(user) {
+		return derp.Forbidden(location, "MLS messages not allowed for this User")
+	}
+
+	// Stream MLS arrival notices to the User
 	return serverSentEvent(ctx, factory, user.UserID, realtime.TopicInboxActivity_DirectMessage_MLS)
 }
 

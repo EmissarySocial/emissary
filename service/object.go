@@ -142,6 +142,26 @@ func (service *Object) RangeByUser(session data.Session, userID primitive.Object
 	return service.Range(session, criteria, options...)
 }
 
+// DeleteByUserID deletes every Object that the provided User created (virtual delete)
+func (service *Object) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	const location = "service.Object.DeleteByUserID"
+
+	objects, err := service.RangeByUser(session, userID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying Objects", userID)
+	}
+
+	for object := range objects {
+		if err := service.Delete(session, &object, note); err != nil {
+			return derp.Wrap(err, location, "Deleting Object", object.ObjectID)
+		}
+	}
+
+	return nil
+}
+
 /******************************************
  * Other Getters
  ******************************************/

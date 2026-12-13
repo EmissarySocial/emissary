@@ -12,6 +12,7 @@ func MerchantAccountSchema() schema.Element {
 			"merchantAccountId": schema.String{Format: "objectId"},
 			"userId":            schema.String{Format: "objectId"},
 			"type":              schema.String{Enum: []string{ConnectionProviderStripeConnect}}, // ConnectionProviderStripe,
+			"stateId":           schema.String{Enum: []string{MerchantAccountStatePending, MerchantAccountStateReady}, Required: true},
 			"name":              schema.String{MaxLength: 128},
 			"description":       schema.String{MaxLength: 1024},
 			"vault":             schema.Object{Wildcard: schema.String{Format: "unsafe-any", MaxLength: 8192}}, // vault holds secrets; unsafe-any avoids the no-html default corrupting stored values.
@@ -58,6 +59,9 @@ func (merchantAccount *MerchantAccount) GetStringOK(name string) (string, bool) 
 
 	case "userId":
 		return merchantAccount.UserID.Hex(), true
+
+	case "stateId":
+		return merchantAccount.StateID.Value(), true
 
 	}
 

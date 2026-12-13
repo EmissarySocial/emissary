@@ -57,9 +57,15 @@ services:
   # the healthcheck to run rs.initiate() exactly once, forming a single-node
   # replica set. The member is advertised as "mongodb:27017" so it is reachable
   # by the other containers over the compose network.
+  #
+  # MongoDB is pinned to 7.0 because 8.x refuses to start on Linux kernels
+  # 6.19 through 7.0.13, which Docker Desktop ships (SERVER-125742, BUG-004244).
+  # A volume written by a newer MongoDB stops 7.0 with exit 62, so run
+  # `docker compose down -v` after changing this version. If the demo does not
+  # start, `docker logs emissary_demo_database` shows why.
   mongodb:
     container_name: emissary_demo_database
-    image: "mongo:latest"
+    image: "mongo:7.0"
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "127.0.0.1:27017:27017"

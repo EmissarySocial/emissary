@@ -11,7 +11,6 @@ import (
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
-	"github.com/benpate/steranko"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -274,17 +273,14 @@ func FuzzFollowerPost(f *testing.F) {
 // by username, and never by the address they registered with
 func TestSendWelcome_ErrorNamesNoAddress(t *testing.T) {
 
-	jwtService := NewJWT()
-	jwtService.Refresh(mockdb.New())
+	jwtService := newTestJWT(mockdb.New())
 
 	// No welcome email is loaded and no SMTP connection is configured, so the send fails
 	serverEmail := testServerEmail()
 	service := DomainEmail{
 		serverEmail:   &serverEmail,
 		domainService: &Domain{},
-		newSteranko: func(data.Session) *steranko.Steranko {
-			return steranko.New(SterankoUserService{}, &jwtService)
-		},
+		jwtService:    &jwtService,
 	}
 
 	txn := model.NewRegistrationTxn()
@@ -300,4 +296,149 @@ func TestSendWelcome_ErrorNamesNoAddress(t *testing.T) {
 	forms, findErr := secretcheck.Find(err, "sarahconnor")
 	require.NoError(t, findErr)
 	require.NotEmpty(t, forms, "the error names the User by username")
+}
+
+// renderResetCodeEmail renders a shipped email that carries a reset code, and returns its body and subject
+func renderResetCodeEmail(t *testing.T, folder string, emailID string) (string, string) {
+
+	t.Helper()
+
+	email := loadEmbeddedEmail(t, folder, emailID)
+
+	user := model.NewUser()
+	user.UserID = primitive.NewObjectID()
+	user.Username = "sarahconnor"
+	user.DisplayName = "Sarah Connor"
+	user.EmailAddress = "sarah@connor.example"
+	user.PasswordReset = model.NewPasswordReset(model.PasswordResetDurationWelcome)
+
+	values := resetCodeValues(&user)
+	values["Domain_URL"] = "https://example.com"
+	values["Domain_Name"] = "Example"
+	values["Domain_Icon"] = ""
+
+	var body strings.Builder
+	require.NoError(t, email.Body.Execute(&body, values))
+
+	var subject strings.Builder
+	require.NoError(t, email.Subject.Execute(&subject, values))
+
+	require.Contains(t, body.String(), "/signin/reset-code?userId="+user.UserID.Hex()+"&code="+user.PasswordReset.AuthCode)
+	return body.String(), subject.String()
+}
+
+// TestInvitationEmail_SaysItIsAnInvitation verifies that the shipped invitation states 24 hours
+// and never mentions a password reset (BUG-005985)
+func TestInvitationEmail_SaysItIsAnInvitation(t *testing.T) {
+
+	body, subject := renderResetCodeEmail(t, "email-user-invitation", "user-invitation")
+
+	require.Equal(t, "Your new account on Example", subject)
+	require.Contains(t, body, "Hi Sarah Connor,")
+	require.Contains(t, body, "<b>sarahconnor</b>")
+	require.Contains(t, body, "24 hours")
+	require.NotContains(t, strings.ToLower(body), "reset your password")
+	require.NotContains(t, body, "1 hour.")
+}
+
+// TestPasswordResetEmail_SaysOneHour verifies that the shipped reset email keeps its one-hour limit
+func TestPasswordResetEmail_SaysOneHour(t *testing.T) {
+
+	body, _ := renderResetCodeEmail(t, "email-user-password-reset", "user-password-reset")
+
+	require.Contains(t, body, "expire in 1 hour.")
+	require.Contains(t, body, "reset your password")
+}
+
+// TestSendInvitation_ErrorCarriesNoCredential verifies that a failed invitation names the User by
+// username, and never carries their address or reset code
+func TestSendInvitation_ErrorCarriesNoCredential(t *testing.T) {
+
+	// The invitation email is loaded, but no SMTP connection is configured, so the send fails
+	serverEmail := testServerEmail()
+	serverEmail.emails["user-invitation"] = loadEmbeddedEmail(t, "email-user-invitation", "user-invitation")
+
+	service := DomainEmail{
+		serverEmail:   &serverEmail,
+		domainService: &Domain{},
+	}
+
+	user := model.NewUser()
+	user.UserID = primitive.NewObjectID()
+	user.Username = "sarahconnor"
+	user.EmailAddress = "sarah@connor.example"
+	user.PasswordReset = model.NewPasswordReset(model.PasswordResetDurationWelcome)
+
+	err := service.SendInvitation(&user)
+	require.Error(t, err)
+	require.Contains(t, derp.Message(err), "Sending invitation email")
+	secretcheck.RequireAbsent(t, err, "sarah@connor.example")
+	secretcheck.RequireAbsent(t, err, user.PasswordReset.AuthCode)
+}
+
+// TestSendInvitation_RefusesAnEmailForAnotherModel verifies that an invitation defined for some
+// other object is not sent
+func TestSendInvitation_RefusesAnEmailForAnotherModel(t *testing.T) {
+
+	serverEmail := testServerEmail()
+	service := DomainEmail{
+		serverEmail:   &serverEmail,
+		domainService: &Domain{},
+	}
+
+	user := model.NewUser()
+	err := service.SendInvitation(&user)
+
+	require.Error(t, err)
+	require.Contains(t, derp.Message(err), "Sending invitation email")
+}
+
+// TestPasswordSetEmail_ConfirmsANewAccount verifies that the shipped password-set email names the
+// account and never mentions a reset
+func TestPasswordSetEmail_ConfirmsANewAccount(t *testing.T) {
+
+	email := loadEmbeddedEmail(t, "email-user-password-set", "user-password-set")
+
+	values := mapof.Any{
+		"UserID":      primitive.NewObjectID().Hex(),
+		"Username":    "sarahconnor",
+		"Name":        "Sarah Connor",
+		"Email":       "sarah@connor.example",
+		"Domain_Name": "Example",
+		"Domain_Icon": "",
+	}
+
+	var body strings.Builder
+	require.NoError(t, email.Body.Execute(&body, values))
+
+	var subject strings.Builder
+	require.NoError(t, email.Subject.Execute(&subject, values))
+
+	require.Equal(t, "Your password on Example is set", subject.String())
+	require.Contains(t, body.String(), "Hi Sarah Connor,")
+	require.Contains(t, body.String(), "<b>sarahconnor</b>")
+	require.NotContains(t, strings.ToLower(body.String()), "reset")
+}
+
+// TestSendPasswordSetConfirmation_ErrorCarriesNoAddress verifies that a failed send names the User
+// by username, and never by their address
+func TestSendPasswordSetConfirmation_ErrorCarriesNoAddress(t *testing.T) {
+
+	// The email is loaded, but no SMTP connection is configured, so the send fails
+	serverEmail := testServerEmail()
+	serverEmail.emails["user-password-set"] = loadEmbeddedEmail(t, "email-user-password-set", "user-password-set")
+
+	service := DomainEmail{
+		serverEmail:   &serverEmail,
+		domainService: &Domain{},
+	}
+
+	user := model.NewUser()
+	user.Username = "sarahconnor"
+	user.EmailAddress = "sarah@connor.example"
+
+	err := service.SendPasswordSetConfirmation(&user)
+	require.Error(t, err)
+	require.Contains(t, derp.Message(err), "Sending password set email")
+	secretcheck.RequireAbsent(t, err, "sarah@connor.example")
 }

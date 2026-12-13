@@ -75,7 +75,7 @@ func TestVerifyWebhookSecret_RequiresAReadyConnection(t *testing.T) {
 	require.False(t, service.VerifyWebhookSecret(&paused, "the-webhook-secret"), "a paused connection authorizes nothing")
 
 	rejected := readyConnection(t, "the-webhook-secret")
-	rejected.Status = model.UserConnectionStatusReconnect
+	rejected.StateID.Set(model.UserConnectionStateReconnect)
 	require.False(t, service.VerifyWebhookSecret(&rejected, "the-webhook-secret"), "a rejected connection authorizes nothing")
 }
 
@@ -335,7 +335,7 @@ func readyConnection(t *testing.T, secret string) model.UserConnection {
 	result := model.NewUserConnection()
 	result.Type = model.UserConnectionTypeMailchimp
 	result.IsActive.Set(true)
-	result.Status = model.UserConnectionStatusReady
+	result.StateID.Set(model.UserConnectionStateReady)
 	result.Vault.SetString(model.UserConnectionVaultWebhookSecret, secret)
 
 	require.NoError(t, result.Vault.Encrypt(encryptionKey))

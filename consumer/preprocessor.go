@@ -25,6 +25,10 @@ func PreProcessor(task *queue.Task) error {
 	case "ConnectPushService":
 		task.Priority = 8
 
+	// The settings page waits on this task to say whether a new connection works
+	case service.TaskUserConnectionConnect:
+		task.Priority = 8
+
 	// (16) Realtime User Notifications
 	case "ImportStartup":
 		task.Priority = 16
@@ -101,6 +105,14 @@ func PreProcessor(task *queue.Task) error {
 	case "RepairStripeConnect", "ReconcileStripeSubscriptions":
 		task.Priority = 64
 
+	// Search index writes and the batched rebuild wait in storage, where a restart cannot lose them
+	case service.TaskSearchIndexRebuild,
+		service.TaskSearchIndexRemove,
+		service.TaskSearchIndexStream,
+		service.TaskSearchIndexUser,
+		service.TaskSearchIndexUserStreams:
+		task.Priority = 64
+
 	// (256) Background Notifications
 	// The mailing-list sync is one HTTP call per follower against the User's own Mailchimp
 	// quota. It is never user-facing, and a minute late costs nothing.
@@ -117,6 +129,10 @@ func PreProcessor(task *queue.Task) error {
 	// Another one-time repair, which finds nothing to do once it has run
 	case service.EncryptionKeyUpgradeTaskName:
 		task.Priority = 256
+
+	// RULE: Members' older sessions fail until their keys are copied, so this runs before other work
+	case service.JWTUpgradeTaskName:
+		task.Priority = 16
 
 	case "Outbox:SendToAllRecipients":
 		task.Priority = 256
@@ -186,6 +202,9 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 1024
 
 	case TaskProbeDormantHosts:
+		task.Priority = 1024
+
+	case service.JWTPurgeTaskName:
 		task.Priority = 1024
 
 	case "PurgeNotifications":

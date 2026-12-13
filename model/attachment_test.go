@@ -479,7 +479,7 @@ func TestAttachment_FileSpec(t *testing.T) {
 	{
 		filespec := attachment.FileSpec(nil)
 
-		require.Equal(t, attachment.AttachmentID.Hex(), filespec.Filename, "the substitute path is the AttachmentID")
+		require.Equal(t, attachment.AttachmentID.Hex(), filespec.Filename, "the default rendition is of this Attachment")
 		require.Equal(t, ".webp", filespec.Extension, "images default to the first allowed extension")
 		require.Equal(t, ".png", filespec.OriginalExtension)
 		require.Equal(t, 0, filespec.Width)
@@ -488,14 +488,14 @@ func TestAttachment_FileSpec(t *testing.T) {
 		require.NotNil(t, filespec.Metadata)
 	}
 
-	// A real address contributes its filename and its query parameters
+	// A real address contributes its format and size, and never its filename
 	{
 		address, err := url.Parse("/@123/attachments/456/hero.png?width=100&height=50")
 		require.Nil(t, err)
 
 		filespec := attachment.FileSpec(address)
 
-		require.Equal(t, "hero", filespec.Filename)
+		require.Equal(t, attachment.AttachmentID.Hex(), filespec.Filename, "the URL's last segment does not choose the file")
 		require.Equal(t, ".png", filespec.Extension)
 		require.Equal(t, 100, filespec.Width)
 		require.Equal(t, 50, filespec.Height)
@@ -514,6 +514,25 @@ func TestAttachment_FileSpec(t *testing.T) {
 		require.Equal(t, 200, filespec.Height)
 		require.Equal(t, ".webp", filespec.Extension, "png is not in the allow-list")
 	}
+}
+
+// TestAttachment_FileSpec_EncodedSlash confirms that a request naming a second attachment after
+// an encoded slash still opens the attachment it authorized (BUG-308)
+func TestAttachment_FileSpec_EncodedSlash(t *testing.T) {
+
+	authorized := NewAttachment(AttachmentObjectTypeDomain, primitive.NewObjectID())
+	authorized.Original = "logo.png"
+	other := primitive.NewObjectID().Hex()
+
+	// net/http builds the request's URL this way, so Path holds a real slash where the route saw %2F
+	address, err := url.ParseRequestURI("/.domain/attachments/" + authorized.AttachmentID.Hex() + ".x%2F" + other + ".pdf")
+	require.Nil(t, err)
+	require.True(t, strings.HasSuffix(address.Path, "/"+other+".pdf"), "the decoded path names the other attachment last")
+
+	filespec := authorized.FileSpec(address)
+
+	require.Equal(t, authorized.AttachmentID.Hex(), filespec.Filename)
+	require.Equal(t, ".webp", filespec.Extension, "pdf is not an image format, so the default applies")
 }
 
 // TestAttachment_SetRules confirms that SetRules replaces every rule it owns

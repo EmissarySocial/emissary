@@ -66,7 +66,7 @@ func (collection Collection) Fields() []string {
 // State returns the current state of this Collection.
 // It is part of the AccessLister interface
 func (collection *Collection) State() string {
-	return "DEFAULT"
+	return "default"
 }
 
 // IsAuthor returns TRUE if the provided UserID the author of this Collection

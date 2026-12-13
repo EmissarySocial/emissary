@@ -1,0 +1,34 @@
+{
+	templateId: admin-tagRelays
+	templateRole: admin
+	category: Admin
+	model: Domain
+	extends: ["admin-common"]
+	containedBy:["admin"]
+	label: Hashtag Relays
+	description: "Domain Owners only.  Chooses the relays that bring in posts for followed #hashtags"
+	schema: {type: "object", properties: {
+		tagRelayTagsPub: {type:"boolean"}
+		tagRelayBuzz: {type:"boolean"}
+	}}
+	actions: {
+
+		// The switches, drawn inside admin-relays/index.html
+		index: {
+			roles:["owner"]
+			steps: [
+				{do: "edit", options: ["cancel-button:hide"], form:{
+					type:layout-vertical
+					label: "Hashtag Relays"
+					description: "When someone here follows a #hashtag, these relays bring in posts with that tag from across the Fediverse. Use one or both."
+					children: [
+						{type:"toggle", path:"tagRelayBuzz", options:{"text":"FediBuzz (relay.fedi.buzz)"}}
+						{type:"toggle", path:"tagRelayTagsPub", options:{"text":"tags.pub"}}
+					]
+				}}
+				{do: "save", comment:"Hashtag relays switched"}
+				{do: "inline-save-button"}
+			]
+		}
+	}
+}

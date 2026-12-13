@@ -5,7 +5,6 @@
 	socialRole: Article
 	model: Stream
 	extends: ["base-widget-editor"]
-	tagUrl: "/search?q="
 	label: Article (BASE TEMPLATE)
 	description:"Base Template, extended by article-editorjs and article-markdown"
 	widgetlocations: ["LEFT", "TOP", "RIGHT", "BOTTOM"]
@@ -220,9 +219,11 @@
 				{do:"with-draft", steps:[
 					{do:"as-modal", steps: [
 						{do:"edit"
+							options: ["submit-label:Update Draft"]
 							form: {
 								type:"layout-vertical"
-								label:"Article Info"
+								label:"Info (Draft)"
+								description:"Change settings for this draft. Click 'Publish' to make them live."
 								children: [
 									{type:"text", path:"name", label:"Name"}
 									{type:"textarea", path:"summary", label:"Description"}

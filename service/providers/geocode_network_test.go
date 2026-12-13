@@ -55,12 +55,13 @@ func TestGeocodeNetwork_StaticModeSwapsTheCredentialForCoordinates(t *testing.T)
 			config := NewGeocodeNetwork().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			// A blank provider is refused because it is required
+			requireRefusedWhen(t, config.SetURLValues(&value, url.Values{
 				"data.provider":  []string{testCase.provider},
 				"data.apiKey":    []string{"api-key"},
 				"data.latitude":  []string{"39.7392"},
 				"data.longitude": []string{"-104.9903"},
-			}, testLookupProvider{}))
+			}, testLookupProvider{}), testCase.provider == "")
 
 			data := value.GetMap("data")
 			assert.Equal(t, testCase.expectedAPIKey, data.GetString("apiKey"))

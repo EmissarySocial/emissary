@@ -159,7 +159,7 @@ func TestMailchimpSetup_InstallsEverythingAndMarksReady(t *testing.T) {
 
 	require.NoError(t, service.mailchimp_setup(client, &userConnection, testAudience()))
 
-	require.Equal(t, model.UserConnectionStatusReady, userConnection.Status)
+	require.Equal(t, model.UserConnectionStateReady, userConnection.StateID.Value())
 	require.Equal(t, "abc123", userConnection.Data.GetString(model.UserConnectionDataAudienceID))
 	require.Equal(t, "Newsletter", userConnection.Data.GetString(model.UserConnectionDataAudienceName), "the name is what makes a pasted ID checkable")
 	require.Equal(t, "wh1", userConnection.Data.GetString(model.UserConnectionDataWebhookID))
@@ -252,7 +252,7 @@ func TestMailchimpSetup_WebhookFailureBlocksOnAPublicDomain(t *testing.T) {
 
 	require.Error(t, service.mailchimp_setup(client, &userConnection, testAudience()))
 
-	require.NotEqual(t, model.UserConnectionStatusReady, userConnection.Status, "a connection with no webhook is not set up")
+	require.NotEqual(t, model.UserConnectionStateReady, userConnection.StateID.Value(), "a connection with no webhook is not set up")
 	require.False(t, userConnection.IsReady())
 	require.False(t, userConnection.HasWebhook())
 }
@@ -309,7 +309,7 @@ func TestMailchimpSetup_SkipsTheWebhookOnALocalDomain(t *testing.T) {
 
 			require.NoError(t, service.mailchimp_setup(client, &userConnection, testAudience()))
 
-			require.Equal(t, model.UserConnectionStatusReady, userConnection.Status, "the connection is still set up")
+			require.Equal(t, model.UserConnectionStateReady, userConnection.StateID.Value(), "the connection is still set up")
 			require.False(t, userConnection.HasWebhook())
 
 			require.Equal(t, 0, recorder.count("GET /lists/abc123/webhooks"), "Mailchimp is never asked")

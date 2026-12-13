@@ -1,8 +1,11 @@
 package service
 
 import (
+	"errors"
+	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
@@ -13,15 +16,19 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
 )
 
 /******************************************
  * Tag Relays
  *
- * The @application actor follows one tags.pub actor per
- * #hashtag that someone here follows, so tagged posts from
- * across the fediverse arrive once for the whole server.
- * Announces from a relay feed the same delivery as phase 1.
+ * The @application actor follows one relay actor per
+ * #hashtag that someone here follows, at each relay the
+ * admin switched on (tags.pub, FediBuzz, or both), so tagged
+ * posts from across the fediverse arrive once for the whole
+ * server.  Announces from a relay feed the same delivery.
  ******************************************/
 
 // TaskSubscribeTagRelay is the queue task that makes @application follow a tag's relay
@@ -29,6 +36,12 @@ const TaskSubscribeTagRelay = "SubscribeTagRelay"
 
 // TaskUnsubscribeTagRelay is the queue task that stops following a tag's relay once nobody here follows the tag
 const TaskUnsubscribeTagRelay = "UnsubscribeTagRelay"
+
+// TaskSyncTagRelays is the queue task that brings every subscription in line with the relays the admin switched on
+const TaskSyncTagRelays = "SyncTagRelays"
+
+// tagRelayBuzzHost is the host of the FediBuzz relay
+const tagRelayBuzzHost = "relay.fedi.buzz"
 
 // TaskBackfillTagFollow is the queue task that copies a tag's recent relay posts into one User's timeline
 const TaskBackfillTagFollow = "BackfillTagFollow"
@@ -92,9 +105,30 @@ func (service *TagRelay) Save(session data.Session, tagRelay *model.TagRelay, no
 	return nil
 }
 
-// LoadByValue retrieves the TagRelay for a normalized tag value
-func (service *TagRelay) LoadByValue(session data.Session, value string, tagRelay *model.TagRelay) error {
-	return service.Load(session, exp.Equal("value", value), tagRelay)
+// Query returns every TagRelay that matches the criteria
+func (service *TagRelay) Query(session data.Session, criteria exp.Expression) ([]model.TagRelay, error) {
+
+	result := make([]model.TagRelay, 0)
+
+	if err := service.collection(session).Query(&result, notDeleted(criteria)); err != nil {
+		return nil, derp.Wrap(err, "service.TagRelay.Query", "Querying TagRelays", criteria)
+	}
+
+	return result, nil
+}
+
+// LoadByValue retrieves the TagRelay for a normalized tag value at one relay provider
+func (service *TagRelay) LoadByValue(session data.Session, value string, providerID string, tagRelay *model.TagRelay) error {
+
+	criteria := exp.Equal("value", value).AndEqual("provider", providerID)
+
+	// Records made before there was a choice of relay have no provider, and were tags.pub's.
+	// MongoDB matches a missing field with nil, not with ""
+	if providerID == model.TagRelayProviderTagsPub {
+		criteria = exp.Equal("value", value).And(exp.In("provider", []any{nil, "", model.TagRelayProviderTagsPub}))
+	}
+
+	return service.Load(session, criteria, tagRelay)
 }
 
 // LoadByActorURL retrieves the TagRelay whose relay actor has this URL
@@ -111,8 +145,8 @@ func (service *TagRelay) LoadByFollowID(session data.Session, followID string, t
  * Custom Methods
  ******************************************/
 
-// Subscribe makes the @application actor follow the relay for a tag, unless it already does
-// or nobody here follows the tag any more
+// Subscribe makes the @application actor follow a tag's relay at every relay provider the admin
+// switched on, unless it already does or nobody here follows the tag any more
 func (service *TagRelay) Subscribe(session data.Session, value string, name string) error {
 
 	const location = "service.TagRelay.Subscribe"
@@ -124,29 +158,44 @@ func (service *TagRelay) Subscribe(session data.Session, value string, name stri
 		return nil
 	}
 
-	// RULE: One subscription per tag
+	// Subscribe at each relay that is switched on.  One that fails does not stop the others,
+	// and the task runs again for it, finding the others already done.
+	errs := make([]error, 0)
+
+	for _, providerID := range service.Providers() {
+		if err := service.subscribeAt(session, providerID, value, name); err != nil {
+			errs = append(errs, derp.Wrap(err, location, "Subscribing", providerID, value))
+		}
+	}
+
+	// Subscribe and save
+	return errors.Join(errs...)
+}
+
+// subscribeAt makes the @application actor follow a tag's relay at one relay provider
+func (service *TagRelay) subscribeAt(session data.Session, providerID string, value string, name string) error {
+
+	const location = "service.TagRelay.subscribeAt"
+
+	// RULE: One subscription per tag at each relay
 	existing := model.NewTagRelay()
-	if err := service.LoadByValue(session, value, &existing); err == nil {
+	if err := service.LoadByValue(session, value, providerID, &existing); err == nil {
 		return nil
 	} else if !derp.IsNotFound(err) {
 		return derp.Wrap(err, location, "Loading TagRelay", value)
 	}
 
-	// Find the relay's actor for this tag (the client stack turns "#name" into name@tags.pub)
+	// Find the relay's actor for this tag
 	relayName := TagRelayName(name)
-	actor, err := service.activityService.AppClient().Load("#" + relayName)
+	actor, err := service.relayActor(providerID, relayName)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Loading relay actor", relayName)
-	}
-
-	// RULE: The relay must answer with an Actor
-	if !actor.IsActor() {
-		return derp.NotFound(location, "Relay did not return an Actor", relayName)
+		return derp.Wrap(err, location, "Loading relay actor", providerID, relayName)
 	}
 
 	// Record the subscription before sending, so the relay's Accept can find it
 	tagRelay := model.NewTagRelay()
+	tagRelay.Provider = providerID
 	tagRelay.Name = relayName
 	tagRelay.Value = value
 	tagRelay.ActorURL = actor.ID()
@@ -161,30 +210,87 @@ func (service *TagRelay) Subscribe(session data.Session, value string, name stri
 		return derp.Wrap(err, location, "Sending Follow", tagRelay.ActorURL)
 	}
 
-	// Subscribe and save
+	// Following, at last
 	return nil
 }
 
-// Unsubscribe stops following the relay for a tag once nobody here follows the tag
+// Unsubscribe stops following a tag's relays, at every relay provider, once nobody here follows the tag
 func (service *TagRelay) Unsubscribe(session data.Session, value string) error {
 
 	const location = "service.TagRelay.Unsubscribe"
 
-	// RULE: Keep the subscription while anyone still follows the tag
+	// RULE: Keep the subscriptions while anyone still follows the tag
 	if followed, err := service.tagFollowService.IsFollowedByAnyone(session, value); err != nil {
 		return derp.Wrap(err, location, "Counting TagFollows", value)
 	} else if followed {
 		return nil
 	}
 
-	// Find the subscription; none means there's nothing to undo
-	tagRelay := model.NewTagRelay()
-	if err := service.LoadByValue(session, value, &tagRelay); err != nil {
-		if derp.IsNotFound(err) {
-			return nil
-		}
-		return derp.Wrap(err, location, "Loading TagRelay", value)
+	// Find every subscription to this tag; none means there's nothing to undo
+	tagRelays, err := service.Query(session, exp.Equal("value", value))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading TagRelays", value)
 	}
+
+	// Undo each one
+	for index := range tagRelays {
+		if err := service.undo(session, &tagRelays[index]); err != nil {
+			return derp.Wrap(err, location, "Undoing TagRelay", value)
+		}
+	}
+
+	// Unsubscribed, unbothered
+	return nil
+}
+
+// Sync follows every followed tag at the relay providers the admin switched on,
+// and unfollows it at the ones switched off
+func (service *TagRelay) Sync(session data.Session) error {
+
+	const location = "service.TagRelay.Sync"
+
+	// Load every subscription
+	tagRelays, err := service.Query(session, exp.All())
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading TagRelays")
+	}
+
+	// Undo the ones at relays that are now switched off
+	providers := service.Providers()
+
+	for index := range tagRelays {
+
+		if slices.Contains(providers, tagRelays[index].ProviderID()) {
+			continue
+		}
+
+		if err := service.undo(session, &tagRelays[index]); err != nil {
+			return derp.Wrap(err, location, "Undoing TagRelay", tagRelays[index].Value)
+		}
+	}
+
+	// Subscribe every followed tag at the relays that are switched on
+	if len(providers) > 0 {
+		if err := service.tagFollowService.QueueSubscribeAll(session); err != nil {
+			return derp.Wrap(err, location, "Queueing subscriptions")
+		}
+	}
+
+	// In sync, like a boy band
+	return nil
+}
+
+// QueueSync asks the queue to run Sync once this transaction commits
+func (service *TagRelay) QueueSync(session data.Session) {
+	service.tagFollowService.queueRelayTask(session, TaskSyncTagRelays, mapof.Any{}, "all")
+}
+
+// undo tells a relay to stop sending a tag, quoting the original Follow, and forgets the subscription
+func (service *TagRelay) undo(session data.Session, tagRelay *model.TagRelay) error {
+
+	const location = "service.TagRelay.undo"
 
 	// Tell the relay to stop, quoting the original Follow so it knows which one to reverse
 	follow := mapof.Any{
@@ -200,11 +306,57 @@ func (service *TagRelay) Unsubscribe(session data.Session, value string) error {
 
 	// Forget the subscription
 	if err := service.collection(session).HardDelete(exp.Equal("_id", tagRelay.TagRelayID)); err != nil {
-		return derp.Wrap(err, location, "Deleting TagRelay", value)
+		return derp.Wrap(err, location, "Deleting TagRelay", tagRelay.Value)
 	}
 
-	// Unsubscribed, unbothered
+	// Gone, but not forgotten.  Well, forgotten.
 	return nil
+}
+
+// Providers returns the relay providers that the admin switched on, in a fixed order
+func (service *TagRelay) Providers() []string {
+
+	domain := service.domainService.Cached()
+	result := make([]string, 0, 2)
+
+	if domain.TagRelayTagsPub {
+		result = append(result, model.TagRelayProviderTagsPub)
+	}
+
+	if domain.TagRelayBuzz {
+		result = append(result, model.TagRelayProviderBuzz)
+	}
+
+	return result
+}
+
+// relayActor loads the actor that a relay provider uses for one tag
+func (service *TagRelay) relayActor(providerID string, relayName string) (streams.Document, error) {
+
+	const location = "service.TagRelay.relayActor"
+
+	// Name the relay's actor for this tag.  The client stack turns "#name" into
+	// name@tags.pub, and FediBuzz names its actors by URL
+	address := "#" + relayName
+
+	if providerID == model.TagRelayProviderBuzz {
+		address = TagRelayBuzzURL(relayName)
+	}
+
+	// Load the actor
+	actor, err := service.activityService.AppClient().Load(address)
+
+	if err != nil {
+		return streams.NilDocument(), derp.Wrap(err, location, "Loading relay actor", address)
+	}
+
+	// RULE: The relay must answer with an Actor
+	if !actor.IsActor() {
+		return streams.NilDocument(), derp.NotFound(location, "Relay did not return an Actor", address)
+	}
+
+	// Found 'em
+	return actor, nil
 }
 
 // Accept marks a subscription active when its relay accepts the Follow
@@ -260,38 +412,44 @@ func (service *TagRelay) Backfill(session data.Session, userID primitive.ObjectI
 
 	const location = "service.TagRelay.Backfill"
 
-	// Load the relay's actor and its outbox
+	// Copy from each relay that is switched on.  A post that two relays both carry is saved once.
 	relayName := TagRelayName(name)
-	actor, err := service.activityService.AppClient().Load("#" + relayName)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Loading relay actor", relayName)
-	}
-
-	outbox, err := actor.Outbox().Load()
-
-	if err != nil {
-		return derp.Wrap(err, location, "Loading relay outbox", relayName)
-	}
-
-	// Copy each recent public post that really carries the tag
 	value := model.ToToken(name)
 
-	for item := range collections.RangeDocuments(outbox, collections.WithMaxDocuments(tagRelayBackfillMax)) {
+	for _, providerID := range service.Providers() {
 
-		post, err := relayPost(item)
+		// Load the relay's actor and its outbox
+		actor, err := service.relayActor(providerID, relayName)
 
 		if err != nil {
-			derp.Report(derp.Wrap(err, location, "Loading relayed post", item.ID()))
+			derp.Report(derp.Wrap(err, location, "Loading relay actor", providerID, relayName))
 			continue
 		}
 
-		if !IsPublicPost(post) || !slices.Contains(DocumentTagValues(post), value) {
+		outbox, err := actor.Outbox().Load()
+
+		if err != nil {
+			derp.Report(derp.Wrap(err, location, "Loading relay outbox", providerID, relayName))
 			continue
 		}
 
-		if err := service.followingService.SaveTaggedNewsItem(session, userID, name, post); err != nil {
-			derp.Report(derp.Wrap(err, location, "Saving news item", userID, post.ID()))
+		// Copy each recent public post that really carries the tag
+		for item := range collections.RangeDocuments(outbox, collections.WithMaxDocuments(tagRelayBackfillMax)) {
+
+			post, err := relayPost(item)
+
+			if err != nil {
+				derp.Report(derp.Wrap(err, location, "Loading relayed post", item.ID()))
+				continue
+			}
+
+			if !IsPublicPost(post) || !slices.Contains(DocumentTagValues(post), value) {
+				continue
+			}
+
+			if err := service.followingService.SaveTaggedNewsItem(session, userID, name, post); err != nil {
+				derp.Report(derp.Wrap(err, location, "Saving news item", userID, post.ID()))
+			}
 		}
 	}
 
@@ -306,6 +464,21 @@ func (service *TagRelay) Backfill(session data.Session, userID primitive.ObjectI
 // TagRelayName returns the name a relay knows a tag by: lowercase, without the leading #
 func TagRelayName(name string) string {
 	return strings.ToLower(TagFollowName(name))
+}
+
+// TagRelayBuzzURL returns the FediBuzz actor for a tag, named the way FediBuzz names it
+func TagRelayBuzzURL(relayName string) string {
+
+	// FediBuzz files posts under a tag without accents, spaces or dashes, but takes a
+	// Follow's URL as-is, so following "café" would never match a post tagged #café
+	stripAccents := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+
+	if plain, _, err := transform.String(stripAccents, relayName); err == nil {
+		relayName = plain
+	}
+
+	relayName = strings.NewReplacer(" ", "", "-", "").Replace(relayName)
+	return "https://" + tagRelayBuzzHost + "/tag/" + url.PathEscape(relayName)
 }
 
 // relayPost returns the post a relay item points to: the object of an Announce, or the item itself

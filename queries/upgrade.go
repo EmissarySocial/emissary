@@ -56,6 +56,9 @@ var upgradeFns = []func(context.Context, *mongo.Database) error{
 	upgrades.Version40,
 	upgrades.Version41,
 	upgrades.Version42,
+	upgrades.Version43,
+	upgrades.Version44,
+	upgrades.Version45,
 }
 
 // CurrentDatabaseVersion returns the version of a database that has run every upgrade slot

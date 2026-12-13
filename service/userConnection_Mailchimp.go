@@ -13,15 +13,21 @@ import (
 /******************************************
  * Mailchimp Connection
  *
- * Setup for a User's own Mailchimp account. The credential is checked, proven
- * against the Mailchimp API, and only then written -- so a key the service
- * refuses never reaches the database. Nothing here parses a credential, which
- * is why the data center is its own configured value (D34).
+ * Setup for a User's own Mailchimp account. Save checks what the User typed;
+ * the connect task, after the commit, proves it against the Mailchimp API and
+ * records the outcome. Nothing here parses a credential, which is why the data
+ * center is its own configured value (D34).
  ******************************************/
 
 // mailchimpWebhookSecretLength is the length of the secret that authenticates inbound
 // webhook deliveries from Mailchimp
 const mailchimpWebhookSecretLength = 48
+
+// mailchimpMessageNeedsAudience tells the User that their key works and what is left to do
+const mailchimpMessageNeedsAudience = "Mailchimp accepted your API key. Add an Audience ID to start sending your followers to Mailchimp."
+
+// mailchimpMessageRefused tells the User that Mailchimp has stopped accepting their key
+const mailchimpMessageRefused = "Mailchimp no longer accepts this API key. Enter a new key to reconnect."
 
 // connect installs this connection at its remote service, or removes it, following the
 // User's own IsActive switch
@@ -29,19 +35,14 @@ func (service *UserConnection) connect(session data.Session, userConnection *mod
 
 	const location = "service.UserConnection.connect"
 
-	// A connection that was already off has nothing installed to remove
+	// RULE: removal is idempotent, so a connection that is off is always torn down. The task
+	// runs only after a save that switched it off, or one that left it on.
 	if userConnection.IsActive.IsFalse() {
-
-		if userConnection.IsActive.NotChanged() {
-			return nil
-		}
-
 		return service.disconnect(session, userConnection)
 	}
 
-	// An active connection is re-proved on every save, deliberately: Save is reached only from
-	// the settings form, and re-running setup is what puts back a webhook the User deleted at
-	// Mailchimp. Setup is idempotent, so an unchanged save writes nothing (see AGENTS.md).
+	// An active connection is re-proved on every save, deliberately: re-running setup is what
+	// puts back a webhook the User deleted at Mailchimp, and setup is idempotent.
 
 	switch userConnection.Type {
 
@@ -66,11 +67,11 @@ func (service *UserConnection) disconnect(session data.Session, userConnection *
 	return derp.Internal(location, "Unrecognized connection type", userConnection.Type)
 }
 
-// mailchimp_connect proves this connection's credential against the Mailchimp API and
-// marks it ready to use
-func (service *UserConnection) mailchimp_connect(userConnection *model.UserConnection) error {
+// mailchimp_validateSettings checks the credential and data center a User typed, without
+// reaching Mailchimp, and stores both in their resolved form
+func (service *UserConnection) mailchimp_validateSettings(userConnection *model.UserConnection) error {
 
-	const location = "service.UserConnection.mailchimp_connect"
+	const location = "service.UserConnection.mailchimp_validateSettings"
 
 	// Resolve the credential the User is asking us to use
 	apiKey, err := service.mailchimp_apiKey(userConnection)
@@ -81,8 +82,8 @@ func (service *UserConnection) mailchimp_connect(userConnection *model.UserConne
 
 	dataCenter := strings.TrimSpace(userConnection.Data.GetString(model.UserConnectionDataCenter))
 
-	// RULE: both values must be storable and sendable before either reaches the network.
-	// These errors are written for the User, so they travel to the form unwrapped.
+	// RULE: both values must be storable and sendable before either is stored, because the data
+	// center becomes a hostname. These errors are written for the User, so they travel unwrapped.
 	if err := mailchimp.ValidateAPIKey(apiKey); err != nil {
 		return err
 	}
@@ -91,7 +92,27 @@ func (service *UserConnection) mailchimp_connect(userConnection *model.UserConne
 		return err
 	}
 
-	client, err := mailchimp.New(apiKey, dataCenter)
+	// Write both back in their resolved form, so a mask or stray whitespace never reaches the database
+	userConnection.Vault.SetString(model.UserConnectionVaultAPIKey, apiKey)
+	userConnection.Data.SetString(model.UserConnectionDataCenter, dataCenter)
+
+	return nil
+}
+
+// mailchimp_connect proves this connection's credential against the Mailchimp API and sets up
+// the audience it names
+func (service *UserConnection) mailchimp_connect(userConnection *model.UserConnection) error {
+
+	const location = "service.UserConnection.mailchimp_connect"
+
+	// Resolve the stored credential
+	apiKey, err := service.mailchimp_apiKey(userConnection)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Unable to read your saved Mailchimp API key")
+	}
+
+	client, err := mailchimp.New(apiKey, userConnection.Data.GetString(model.UserConnectionDataCenter))
 
 	if err != nil {
 		return derp.Wrap(err, location, "Unable to reach Mailchimp with these values")
@@ -121,15 +142,12 @@ func (service *UserConnection) mailchimp_connect(userConnection *model.UserConne
 		userConnection.Vault.SetString(model.UserConnectionVaultWebhookSecret, secret)
 	}
 
-	// Write the credential back in its resolved form, so a mask never reaches the database
-	userConnection.Vault.SetString(model.UserConnectionVaultAPIKey, apiKey)
-	userConnection.Data.SetString(model.UserConnectionDataCenter, dataCenter)
-
 	// RULE: a proven credential is NOT a finished connection (D39). Without an audience there
 	// is nowhere to sync to, so the connection stays PENDING -- visible as half-configured
 	// rather than trusted by everything downstream.
 	if audienceID == "" {
-		userConnection.Status = model.UserConnectionStatusPending
+		userConnection.StateID.Set(model.UserConnectionStatePending)
+		userConnection.StateMessage = mailchimpMessageNeedsAudience
 		return nil
 	}
 
@@ -170,7 +188,8 @@ func (service *UserConnection) mailchimp_disconnect(_ data.Session, userConnecti
 
 	// Turning the connection off stops the sync immediately, because every hook reads
 	// IsReady() rather than the presence of a credential.
-	userConnection.Status = model.UserConnectionStatusPending
+	userConnection.StateID.Set(model.UserConnectionStatePending)
+	userConnection.StateMessage = ""
 	userConnection.Data.Remove(model.UserConnectionDataWebhookID)
 
 	return nil

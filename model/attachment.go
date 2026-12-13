@@ -250,16 +250,10 @@ func (attachment Attachment) HasDimensions() bool {
 	return true
 }
 
-// FileSpec returns the mediaserver FileSpec that describes how to render this Attachment for the provided URL
+// FileSpec returns the mediaserver FileSpec that renders this Attachment in the format and size
+// the request URL asks for.  A nil URL asks for the default rendition.
 func (attachment Attachment) FileSpec(address *url.URL) mediaserver.FileSpec {
-
-	if address == nil {
-		address = &url.URL{
-			Path: "/" + attachment.AttachmentID.Hex(),
-		}
-	}
-
-	return attachment.Rules.FileSpec(address, attachment.OriginalExtension())
+	return attachment.Rules.FileSpec(attachment.AttachmentID.Hex(), address, attachment.OriginalExtension())
 }
 
 // JSONLD returns this Attachment as a JSON-LD map

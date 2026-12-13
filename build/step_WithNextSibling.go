@@ -28,10 +28,16 @@ func (step StepWithNextSibling) execute(builder Builder, buffer io.Writer, actio
 
 	const location = "build.StepWithNextSibling.execute"
 
+	// RULE: This step can only run on a Stream builder
+	streamBuilder, isStream := builder.(Stream)
+
+	if !isStream {
+		return Halt().WithError(derp.Internal(location, "Builder must be a Stream builder"))
+	}
+
 	var sibling model.Stream
 
 	factory := builder.factory()
-	streamBuilder := builder.(Stream)
 	stream := streamBuilder._stream
 
 	if err := factory.Stream().LoadNextSibling(builder.session(), stream.ParentID, stream.Rank, &sibling); err != nil {

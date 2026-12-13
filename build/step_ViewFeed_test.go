@@ -7,13 +7,14 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/emissary/tools/convert"
 	"github.com/benpate/data/option"
+	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // These tests pin the permission gate that StepViewFeed applies to the RSS/Atom/JSON
-// feed. The feed query is `parentId AND defaultAllowed()`
+// feed. Every feed but a profile's queries `parentId AND defaultAllowed()`
 // (build/step_ViewFeed.go), mirroring the HTML view (build.Stream.Children). The
 // security-critical piece is Common.defaultAllowed(): without it the feed leaked
 // gated (circle/paid/non-anonymous) children to anonymous callers. These tests prove
@@ -160,5 +161,42 @@ func TestFeedListOptions(t *testing.T) {
 	require.Equal(t, "createDate", sort.FieldName, "every Stream has a create date, and an unsent page has no publish date")
 	require.True(t, sort.IsDescending(), "a feed loads the newest children")
 	require.Equal(t, int64(60), maxRows.MaxRows())
+	require.Equal(t, convert.StreamFeedFields(), fields.Fields())
+}
+
+// TestFeedStreams_ProfileReadsThePublicOutbox confirms that a profile's feed, by value or by
+// pointer, asks the Stream service for the public outbox and not for the profile's children
+func TestFeedStreams_ProfileReadsThePublicOutbox(t *testing.T) {
+
+	// A User with no ID makes QueryPublicOutbox refuse before it reaches the database
+	outbox := Outbox{
+		_user: &model.User{},
+		CommonWithTemplate: CommonWithTemplate{
+			Common: Common{_factory: stubPermissionFactory{}},
+		},
+	}
+
+	for name, builder := range map[string]Builder{"value": outbox, "pointer": &outbox} {
+		t.Run(name, func(t *testing.T) {
+			streams, err := feedStreams(builder)
+			require.Error(t, err)
+			require.Nil(t, streams)
+			require.Equal(t, "service.Stream.QueryPublicOutbox", derp.RootLocation(err))
+		})
+	}
+}
+
+// TestFeedPageOptions confirms that the shared feed options limit rows and fields, and leave the sort to each query
+func TestFeedPageOptions(t *testing.T) {
+
+	options := feedPageOptions()
+	require.Len(t, options, 2)
+
+	maxRows, isMaxRows := options[0].(option.MaxRowsOption)
+	require.True(t, isMaxRows)
+	require.Equal(t, int64(feedMaxItems), maxRows.MaxRows())
+
+	fields, isFields := options[1].(option.FieldsOption)
+	require.True(t, isFields)
 	require.Equal(t, convert.StreamFeedFields(), fields.Fields())
 }

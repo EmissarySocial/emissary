@@ -57,6 +57,21 @@ func SetAttributedTo(ctx context.Context, collection data.Collection, personLink
 	return RawUpdate(ctx, collection, criteria, update)
 }
 
+// ClearAttributedTo removes a deleted User's ID from every document still attributed to them,
+// and leaves the rest of the byline in place
+func ClearAttributedTo(ctx context.Context, collection data.Collection, userID primitive.ObjectID) error {
+
+	// RULE: The zero ID would match nothing useful, and names no User
+	if userID.IsZero() {
+		return derp.Internal("queries.ClearAttributedTo", "UserID must not be zero")
+	}
+
+	criteria := exp.Equal("attributedTo.userId", userID)
+	update := bson.M{"$unset": bson.M{"attributedTo.userId": ""}}
+
+	return RawUpdate(ctx, collection, criteria, update)
+}
+
 // ClaimStreamFingerprint moves a Stream's outbox fingerprint from one value to another, and
 // returns FALSE when the stored fingerprint is not the one named, so the database decides which
 // of two senders wins.  An empty fingerprint means "followers hold nothing".

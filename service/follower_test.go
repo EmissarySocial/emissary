@@ -561,6 +561,90 @@ func newOwnedFollower(parentID primitive.ObjectID) model.Follower {
 	return follower
 }
 
+/******************************************
+ * LoadSearchDomainFollower: the admin console's only lookup
+ ******************************************/
+
+// newSearchDomainFollower returns a Follower of the domain-wide search actor
+func newSearchDomainFollower() model.Follower {
+
+	follower := model.NewFollower()
+	follower.ParentType = model.FollowerTypeSearchDomain
+	follower.ParentID = primitive.NilObjectID
+	follower.Method = model.FollowerMethodActivityPub
+	follower.Actor.Name = "Search Engine"
+
+	return follower
+}
+
+// TestFollower_LoadSearchDomainFollower_LoadsTheSubscriber confirms the subscriber named by its ID is returned
+func TestFollower_LoadSearchDomainFollower_LoadsTheSubscriber(t *testing.T) {
+
+	subscriber := newSearchDomainFollower()
+	sibling := newSearchDomainFollower()
+	service, session := newFollowerService(sibling, subscriber)
+
+	result := model.NewFollower()
+
+	require.NoError(t, service.LoadSearchDomainFollower(session, subscriber.FollowerID, &result))
+	require.Equal(t, subscriber.FollowerID, result.FollowerID)
+	require.Equal(t, "Search Engine", result.Actor.Name)
+}
+
+// TestFollower_LoadSearchDomainFollower_RefusesOtherFollowers confirms that a valid ID of any
+// other kind of Follower is not reachable through the admin console
+func TestFollower_LoadSearchDomainFollower_RefusesOtherFollowers(t *testing.T) {
+
+	userFollower := newOwnedFollower(primitive.NewObjectID())
+
+	searchQueryFollower := newSearchDomainFollower()
+	searchQueryFollower.ParentType = model.FollowerTypeSearch
+	searchQueryFollower.ParentID = primitive.NewObjectID()
+
+	zeroParentUserFollower := newOwnedFollower(primitive.NilObjectID)
+
+	otherParentSearchFollower := newSearchDomainFollower()
+	otherParentSearchFollower.ParentID = primitive.NewObjectID()
+
+	for _, follower := range []model.Follower{userFollower, searchQueryFollower, zeroParentUserFollower, otherParentSearchFollower} {
+
+		service, session := newFollowerService(follower)
+		result := model.NewFollower()
+
+		err := service.LoadSearchDomainFollower(session, follower.FollowerID, &result)
+
+		require.Error(t, err, "type %q, parent %s", follower.ParentType, follower.ParentID.Hex())
+		require.True(t, derp.IsNotFound(err))
+	}
+}
+
+// TestFollower_LoadSearchDomainFollower_SkipsDeletedFollowers confirms a removed subscriber cannot be opened again
+func TestFollower_LoadSearchDomainFollower_SkipsDeletedFollowers(t *testing.T) {
+
+	subscriber := newSearchDomainFollower()
+	subscriber.DeleteDate = 1700000000
+
+	service, session := newFollowerService(subscriber)
+	result := model.NewFollower()
+
+	err := service.LoadSearchDomainFollower(session, subscriber.FollowerID, &result)
+
+	require.Error(t, err)
+	require.True(t, derp.IsNotFound(err))
+}
+
+// TestFollower_LoadSearchDomainFollower_RefusesTheZeroID confirms an empty ID matches nobody
+func TestFollower_LoadSearchDomainFollower_RefusesTheZeroID(t *testing.T) {
+
+	service, session := newFollowerService(newSearchDomainFollower())
+	result := model.NewFollower()
+
+	err := service.LoadSearchDomainFollower(session, primitive.NilObjectID, &result)
+
+	require.Error(t, err)
+	require.True(t, derp.IsNotFound(err))
+}
+
 // TestFollower_HardDeleteByID_RemovesTheRecord is the second half of the same bug: the criteria
 // queried `userId`, so UndoImport matched nothing and reported success anyway.
 func TestFollower_HardDeleteByID_RemovesTheRecord(t *testing.T) {

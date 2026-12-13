@@ -167,7 +167,7 @@ func TestUser_CalcProfileFingerprint(t *testing.T) {
 		u.Links = sliceof.NewObject[PersonLink]()
 		u.Links = append(u.Links, PersonLink{Name: "Blog", ProfileURL: "https://blog.example.com"})
 	})
-	changes("isIndexable", func(u *User) { u.IsIndexable = true })
+	changes("isIndexable", func(u *User) { u.IsIndexable.Set(true) })
 
 	// Fields peers can NOT see -> fingerprint unchanged -> no Update on login-adjacent
 	// saves. location and isPublic are deliberate: neither appears in GetJSONLD today,

@@ -3,12 +3,9 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
-	"slices"
-	"sync"
 	"testing"
 
 	"github.com/benpate/derp"
-	"github.com/benpate/digital-dome/dome"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,42 +26,36 @@ func TestNewDigitalDome_ScoresSoftPathsButNotTheAppsRoute(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, derp.ErrorCode(probed))
 }
 
-// TestSoftBlockedPaths_DropsOnlyApp pins that Emissary soft-blocks every path Dome suggests, except "/app".
-func TestSoftBlockedPaths_DropsOnlyApp(t *testing.T) {
+// TestNewDigitalDome_DeadLinksDoNotLockOutVisitors pins that six 404s on a page whose path merely
+// contains a suspicious word keep their 404 and leave the visitor's IP unblocked (BUG-006097).
+func TestNewDigitalDome_DeadLinksDoNotLockOutVisitors(t *testing.T) {
 
-	result := softBlockedPaths()
-
-	for _, path := range dome.SuspiciousPaths {
-
-		if path == "/app" {
-			require.NotContains(t, result, path)
-			continue
-		}
-
-		require.Contains(t, result, path)
-	}
-}
-
-// TestSoftBlockedPaths_LeavesDomesListAlone pins that building the list never writes into Dome's
-// package-level SuspiciousPaths, which every Dome in the process shares.
-func TestSoftBlockedPaths_LeavesDomesListAlone(t *testing.T) {
-
-	before := slices.Clone(dome.SuspiciousPaths)
-
-	// Build the list in sequence, then from several goroutines at once, for the race detector
-	softBlockedPaths()
-
-	var waitGroup sync.WaitGroup
-
-	for range 4 {
-		waitGroup.Add(1)
-		go func() {
-			defer waitGroup.Done()
-			softBlockedPaths()
-		}()
+	paths := []string{
+		"/blog-archive",
+		"/newsletter-2025",
+		"/@me/newsfeed/no-such-action",
+		"/no-such-stream/sse/new-replies",
+		"/api/v1/apps/no-such-app",
+		"/blog/no-such-action",
 	}
 
-	waitGroup.Wait()
+	for _, path := range paths {
+		t.Run(path, func(t *testing.T) {
 
-	require.Equal(t, before, dome.SuspiciousPaths)
+			digitalDome := NewDigitalDome(func(*http.Request) string { return "203.0.113.9" })
+			t.Cleanup(digitalDome.Close)
+
+			// Follow the same dead link six times
+			for range 6 {
+				request := httptest.NewRequest(http.MethodGet, path, nil)
+				result := digitalDome.HandleError(request, derp.NotFound("test", "Not found"))
+				require.Equal(t, http.StatusNotFound, derp.ErrorCode(result))
+			}
+
+			// The home page still loads
+			home := httptest.NewRequest(http.MethodGet, "/", nil)
+			home.Header.Set("User-Agent", "Mozilla/5.0")
+			require.NoError(t, digitalDome.VerifyRequest(home))
+		})
+	}
 }

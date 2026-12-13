@@ -45,11 +45,12 @@ type Domain struct {
 	providerService     *Provider
 	registrationService *Registration
 	relayService        *Relay
+	tagRelayService     *TagRelay
 	steranko            func(data.Session) *steranko.Steranko
 	themeService        *Theme
 	userService         *User
 	hostname            string
-	host                string
+	host                atomic.Pointer[string] // read by the Domain watcher's goroutine while Refresh writes it
 }
 
 // NewDomain returns a fully initialized Domain service
@@ -83,11 +84,37 @@ func (service *Domain) Refresh(factory *Factory) {
 	service.providerService = factory.Provider()
 	service.registrationService = factory.Registration()
 	service.relayService = factory.Relay()
+	service.tagRelayService = factory.TagRelay()
 	service.steranko = factory.Steranko
 	service.themeService = factory.Theme()
 	service.userService = factory.User()
 	service.hostname = factory.Hostname()
-	service.host = factory.Host()
+	service.setHost(factory.Host())
+
+	// A hostname change reaches the cached record without waiting for its next save
+	service.restampCachedHost()
+}
+
+// setHost publishes the host (with protocol) that every copy of the Domain is stamped with
+func (service *Domain) setHost(host string) {
+	service.host.Store(&host)
+}
+
+// restampCachedHost republishes the cached Domain when it was stamped with a different host
+func (service *Domain) restampCachedHost() {
+
+	current := service.cache.Load()
+
+	if current == nil {
+		return
+	}
+
+	if current.Host() == service.Host() {
+		return
+	}
+
+	// CompareAndSwap, so a record published since the Load is never replaced by an older one
+	service.cache.CompareAndSwap(current, service.stamped(*current))
 }
 
 // Start loads and publishes the Domain record, creating it on the first run, then upgrades the
@@ -165,8 +192,8 @@ func (service *Domain) Start() error {
 	return nil
 }
 
-// bootstrap fills domain with the initial Domain record and creates it, with the configured owner
-// account, in ONE transaction.  The caller publishes the record once bootstrap returns.
+// bootstrap fills writableDomain with the Domain record, creating it and the configured owner in ONE
+// transaction unless another server already has.  The caller publishes the record once it returns.
 func (service *Domain) bootstrap(session data.Session, writableDomain *model.WritableDomain) error {
 
 	const location = "service.Domain.bootstrap"
@@ -174,16 +201,32 @@ func (service *Domain) bootstrap(session data.Session, writableDomain *model.Wri
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	// Stamp the hostname BEFORE persist: Domain.Host() builds every derived URL from it.
-	writableDomain.Hostname = service.hostname
-	writableDomain.Label = service.configuration.Label
-
-	// RULE: A new database starts at the current version, so no upgrade slot runs against it
-	writableDomain.DatabaseVersion = queries.CurrentDatabaseVersion()
-
 	var owner *model.User
 
 	if _, err := service.withTransaction(ctx, func(txn data.Session) (any, error) {
+
+		// RULE: Start every attempt clean, because the driver retries this callback after a
+		// write conflict, and a Journal stamped by a failed attempt turns the insert into an upsert.
+		owner = nil
+		*writableDomain = model.NewWritableDomain()
+
+		// RULE: A record that another server committed wins; adopt it and create nothing (BUG-004352)
+		err := service.Load(txn, writableDomain)
+
+		if err == nil {
+			return nil, nil
+		}
+
+		if !derp.IsNotFound(err) {
+			return nil, derp.Wrap(err, location, "Loading domain record")
+		}
+
+		// Stamp the hostname BEFORE persist: Domain.Host() builds every derived URL from it.
+		writableDomain.Hostname = service.hostname
+		writableDomain.Label = service.configuration.Label
+
+		// RULE: A new database starts at the current version, so no upgrade slot runs against it
+		writableDomain.DatabaseVersion = queries.CurrentDatabaseVersion()
 
 		// Create the singleton domain record
 		if err := service.persist(txn, writableDomain, "Created Domain Record"); err != nil {
@@ -205,8 +248,8 @@ func (service *Domain) bootstrap(session data.Session, writableDomain *model.Wri
 	}
 
 	// POST-COMMIT: invite a non-localhost owner to set their password (see inviteOwner).
-	// This runs outside the transaction because sending email is an external side effect
-	// that cannot be rolled back.
+	// Outside the transaction, because email cannot be rolled back.  Only the server that
+	// created the owner holds one here, so the owner is invited once.
 	if owner != nil {
 		service.inviteOwner(session, owner)
 	}
@@ -341,7 +384,7 @@ func (service *Domain) inviteOwner(session data.Session, owner *model.User) {
 
 	// Report-and-continue: owner bootstrap must not fail because the welcome email bounced.
 	// The reset code is still issued, so the operator can recover once mail is fixed.
-	if err := service.userService.SendPasswordResetEmail(session, owner, model.PasswordResetDurationWelcome); err != nil {
+	if err := service.userService.SendInvitationEmail(session, owner); err != nil {
 		derp.Report(derp.Wrap(err, "service.Domain.inviteOwner", "Sending owner welcome email", owner.Username))
 	}
 }
@@ -451,8 +494,7 @@ func (service *Domain) Cached() *model.Domain {
 	}
 
 	// Publish a blank record only if nothing else got there first, so every caller shares one value
-	blank := model.NewWritableDomain()
-	service.cache.CompareAndSwap(nil, &blank)
+	service.cache.CompareAndSwap(nil, service.stamped(model.NewWritableDomain()))
 
 	return &service.cache.Load().Domain
 }
@@ -466,20 +508,31 @@ func (service *Domain) Load(session data.Session, writableDomain *model.Writable
 		return derp.Wrap(err, location, "Loading Domain record")
 	}
 
+	writableDomain.SetHost(service.Host())
 	return nil
 }
 
 // publish replaces the cached Domain record with a copy of the provided value
 func (service *Domain) publish(writableDomain model.WritableDomain) {
 
-	// The caller keeps its value and may go on editing it, so the cache holds its own maps and slices.
-	// Clone is the embedded Domain's; the Journal holds only scalars and is copied as-is.
-	clone := model.WritableDomain{
-		Domain:  writableDomain.Clone(),
-		Journal: writableDomain.Journal,
+	service.cache.Store(service.stamped(writableDomain))
+}
+
+// stamped returns a copy of writableDomain, with its own maps and slices, that builds its URLs from this server's host
+func (service *Domain) stamped(writableDomain model.WritableDomain) *model.WritableDomain {
+
+	// The caller keeps its value and may go on editing it, so the copy holds its own maps and slices
+	clone := writableDomain.Clone()
+
+	// RULE: Publish only what the database stores, so no unsealed vault value reaches the cache.
+	// clone.Connections is the clone's own map, so replacing its entries changes nothing else.
+	for providerID, connection := range clone.Connections {
+		connection.Vault = connection.Vault.Sealed()
+		clone.Connections[providerID] = connection
 	}
 
-	service.cache.Store(&clone)
+	clone.SetHost(service.Host())
+	return &clone
 }
 
 // Save updates the value of this domain in the database and refreshes the in-memory cache.
@@ -574,11 +627,32 @@ func (service *Domain) ObjectLoad(session data.Session, _ exp.Expression) (data.
 
 // ObjectSave adds or updates a Domain in the database. Implements the ModelService interface.
 func (service *Domain) ObjectSave(session data.Session, object data.Object, note string) error {
-	if writableDomain, ok := object.(*model.WritableDomain); ok {
-		return service.Save(session, writableDomain, note)
+
+	const location = "service.Domain.ObjectSave"
+
+	// RULE: Only a WritableDomain can be saved here
+	writableDomain, ok := object.(*model.WritableDomain)
+
+	if !ok {
+		return derp.Internal(location, "Invalid Object Type", object)
 	}
 
-	return derp.Internal("service.Domain.ObjectSave", "Invalid Object Type", object)
+	// Remember which #hashtag relays were on, before the form changes them
+	previous := service.Cached()
+	tagRelaysChanged := (previous.TagRelayTagsPub != writableDomain.TagRelayTagsPub) || (previous.TagRelayBuzz != writableDomain.TagRelayBuzz)
+
+	// Save the Domain
+	if err := service.Save(session, writableDomain, note); err != nil {
+		return derp.Wrap(err, location, "Saving Domain")
+	}
+
+	// Follow and unfollow relays to match, once this save commits
+	if tagRelaysChanged {
+		service.tagRelayService.QueueSync(session)
+	}
+
+	// Saved by the bell
+	return nil
 }
 
 // ObjectDelete refuses to delete the Domain. Implements the ModelService interface.

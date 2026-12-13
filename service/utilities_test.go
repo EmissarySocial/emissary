@@ -170,3 +170,26 @@ func TestParseFollowersURI(t *testing.T) {
 	do("https://not-even-your-domain.bro/"+hexID+"/pub/followers", "", primitive.NilObjectID) // foreign host
 	do("followers:not-hex", "", primitive.NilObjectID)                                        // bad shortcut token
 }
+
+// TestFingerprint pins that equal values in the same order hash alike, and that anything else does not
+func TestFingerprint(t *testing.T) {
+
+	hash := func(values ...any) string {
+		result, err := fingerprint(values...)
+		require.NoError(t, err)
+		require.Len(t, result, 64)
+		return result
+	}
+
+	baseline := hash("title", "body", int64(42))
+
+	require.Equal(t, baseline, hash("title", "body", int64(42)), "equal values hash alike")
+	require.NotEqual(t, baseline, hash("body", "title", int64(42)), "order matters")
+	require.NotEqual(t, baseline, hash("title", "body", int64(43)), "a changed value changes the hash")
+	require.NotEqual(t, hash("ab", "c"), hash("a", "bc"), "values do not run together")
+	require.NotEqual(t, hash(), hash(""), "no values differ from one empty value")
+
+	// A value JSON cannot encode is an error, not a hash
+	_, err := fingerprint(make(chan int))
+	require.Error(t, err)
+}

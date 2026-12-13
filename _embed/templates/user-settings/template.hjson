@@ -156,9 +156,9 @@
 						type:layout-vertical
 						children:[
 							{type:"radio-button-group-horizontal", path:"action", options:{provider:"actor-rule-buttons"} }
-							{type:"text", label:"Label", path:"label", description:"'Content Warning' will be added to all posts from this person", options:{show-if:"action == LABEL"} }
-							{type:"select", label:"Reason", path:"reasonCode", description:"Reason codes defined by <a href='https://dtspartnership.org/glossary/'>Digital Trust & Safety Partnership</a>", options:{show-if:"action != (null)", provider:"rule-reasons"} }
-							{type:"textarea", label:"Description", path:"summary", description:"Describe why you made this rule.", options:{show-if:"action != (null)", rows:6}}
+							{type:"text", label:"Content Warning", path:"label", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action == LABEL"} }
+							{type:"select", label:"Reason", path:"reasonCode", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{show-if:"action != (null)", provider:"rule-reasons"} }
+							{type:"textarea", label:"Notes", path:"summary", description:"Optional. Why you made this rule, in your own words.", options:{show-if:"action != (null)", rows:3}}
 						]
 					}}
 				]}
@@ -995,10 +995,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"ACTOR"}}
-								{type:"text", path:"trigger", label:"Fediverse Address", description:"Something like @blocked-user@domain.com orhttp://domain.com/@blocked-user", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Fediverse Address", description:"Something like @someone@example.social or https://example.social/@someone", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-actor"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1025,10 +1026,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"DOMAIN"}}
-								{type:"text", path:"trigger", label:"Domain Name", description:"Something like blocked-domain.com", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Server Name", description:"Something like example.social. Also matches its subdomains.", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-domain"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1055,10 +1057,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"TAG"}}
-								{type:"text", path:"trigger", label:"Tag", description:"A single hashtag to filter (e.g. #uspol)", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Hashtag", description:"One hashtag, like #uspol", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-tag"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1072,6 +1075,15 @@
 			roles:["self"]
 			steps:[
 				{do:"as-modal", steps:[
+					{do:"view-html"}
+				]}
+			]
+		}
+
+		rule-view-server:{
+			roles:["self"]
+			steps:[
+				{do:"as-modal", background:"rules", steps:[
 					{do:"view-html"}
 				]}
 			]
@@ -1109,8 +1121,9 @@
 						children:[
 							{type:"html", description:"<div class='text-lg bold'>Public Profile</div>When you enable this option, your profile will be visible to everyone on the Internet.  If you disable this option, others will not be able to see or interact with you here."}
 							{type:"toggle", path:"isPublic", options:{true-text:"YES. Profile is visible to everyone", false-text:"NO. Profile is only visible to me."}}
-							{type:"html", description:"<div class='text-lg bold'>Index on Search Engines</div>When you enable this option, you are requesting that your profile be included in search results. Not all search engines will obey this request, so your profile may still show up on search engines that do not honor this request."}
-							{type:"toggle", path:"isIndexable", options:{true-text:"YES. Please index my profile", false-text:"NO. Please DO NOT index my profile."}}
+							{type:"html", description:"<div class='text-lg bold'>Index on Search Engines</div>When you enable this option, you are requesting that your profile be included in search results. Not all search engines will obey this request, so your profile may still show up on search engines that do not honor this request.", options:{"show-if":"isPublic is true"}}
+							// A hidden profile is never indexed, and User.Save turns this off with isPublic
+							{type:"toggle", path:"isIndexable", options:{true-text:"YES. Please index my profile", false-text:"NO. Please DO NOT index my profile.", "show-if":"isPublic is true"}}
 							// Bridgy Fed cannot fetch a hidden profile, so the bridge is offered only to a public one (BUG-159)
 							{type:"html", description:"<div class='text-lg bold'>Bridge to Bluesky</div>When you enable this option, your profile and posts will be connected to ATProto networks (like BlueSky, BlackSky, EuroSky, and others) via <a href='https://fed.brid.gy'>Bridgy Fed</a>.",  options:{"show-if-option":"show-bluesky", "show-if":"isPublic is true"}}
 							{type:"toggle", path:"isBridgeBluesky", options:{true-text:"YES. Show my posts on BlueSky", false-text:"NO. DO NOT show my posts on BlueSky.", "show-if-option":"show-bluesky", "show-if":"isPublic is true"}}

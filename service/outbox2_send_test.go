@@ -113,6 +113,16 @@ func TestOutbox2_SendUndoFollow(t *testing.T) {
 	require.Equal(t, vocab.ActivityTypeUndo, activity.GetString(vocab.PropertyType))
 	require.Equal(t, []string{"https://remote.example/@bob"}, activity.GetSliceOfString(vocab.PropertyTo))
 	require.Equal(t, "https://example.com/@alice/pub/following/1", activity.GetMap(vocab.PropertyObject).GetString(vocab.PropertyID))
+
+	// The Undo is named after the Follow, since relays refuse one with no id
+	require.Equal(t, "https://example.com/@alice/pub/following/1#undo", activity.GetString(vocab.PropertyID))
+}
+
+// TestUndoFollowID names an Undo after its Follow, keeping a single fragment in the URL
+func TestUndoFollowID(t *testing.T) {
+	require.Equal(t, "https://example.com/@alice/pub/following/1#undo", undoFollowID("https://example.com/@alice/pub/following/1"))
+	require.Equal(t, "https://example.com/@application#follows/abc/undo", undoFollowID("https://example.com/@application#follows/abc"))
+	require.Equal(t, "", undoFollowID(""))
 }
 
 // TestOutbox2_SendUndoFollow_ObjectShapes verifies that an Undo reaches the followed actor whether the

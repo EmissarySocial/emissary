@@ -64,7 +64,7 @@ func (service *Content) Format(content *model.Content) {
 		content.HTML = content.Raw
 
 	case model.ContentFormatEditorJS:
-		resultHTML, err := service.editorJS.GenerateHTML(content.Raw)
+		resultHTML, err := service.editorJSToHTML(content.Raw)
 
 		if err != nil {
 			derp.Report(derp.Wrap(err, location, "Converting EditorJS to HTML"))

@@ -1,7 +1,7 @@
 // Package stripeapi is a small, direct client for the Stripe REST API.
 //
-// It covers the handful of resources Emissary reads -- checkout sessions, customers, prices,
-// and subscriptions -- and returns Stripe's own typed values.  Every call takes the
+// It covers the handful of resources Emissary uses -- connected accounts and their onboarding
+// links, checkout sessions, customers, prices, and subscriptions -- and returns Stripe's own typed values.  Every call takes the
 // restricted API key and the connected account id explicitly, so nothing here holds
 // credentials or reaches for ambient configuration.
 //

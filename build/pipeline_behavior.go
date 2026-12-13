@@ -63,7 +63,7 @@ func (exit PipelineBehavior) RemoveEvent(name string) PipelineBehavior {
 	}
 }
 
-// WithHeader adds an HX-Trigger event to the PipelineResult object
+// WithHeader sets a response header on the PipelineResult object; an empty value removes it
 func (exit PipelineBehavior) WithHeader(name string, value string) PipelineBehavior {
 	return func(status *PipelineResult) {
 		if exit != nil {
@@ -71,6 +71,11 @@ func (exit PipelineBehavior) WithHeader(name string, value string) PipelineBehav
 		}
 		status.Headers[name] = value
 	}
+}
+
+// WithoutHeader removes a response header, including one set by middleware before the pipeline ran
+func (exit PipelineBehavior) WithoutHeader(name string) PipelineBehavior {
+	return exit.WithHeader(name, "")
 }
 
 // WithStatusCode chains an HTTP status code onto this behavior

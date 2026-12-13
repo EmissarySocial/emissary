@@ -117,7 +117,7 @@ func (image Image) Raw() any {
 	return image
 }
 
-// Clone returns a deep copy of a value
-func (image Image) Clone() property.Value {
-	return image
+// Clone returns a copy of this value, which holds nothing that can be shared.
+func (image Image) Clone() (property.Value, error) {
+	return image, nil
 }
