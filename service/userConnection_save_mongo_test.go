@@ -84,7 +84,11 @@ func TestUserConnection_Save_QueuesTheConnectTask(t *testing.T) {
 	apiKey, err := service.mailchimp_apiKey(&stored)
 	require.NoError(t, err)
 	require.Equal(t, testMailchimpCredential, apiKey)
-	require.Empty(t, stored.Vault.Encrypted.GetString(model.UserConnectionVaultWebhookSecret), "the task mints the webhook secret, not the form")
+
+	// The secret commits with the save, so every connect task builds the same address (BUG-006213)
+	vault, err := service.DecryptVault(&stored, model.UserConnectionVaultWebhookSecret)
+	require.NoError(t, err)
+	require.Len(t, vault.GetString(model.UserConnectionVaultWebhookSecret), mailchimpWebhookSecretLength)
 }
 
 // TestUserConnection_Save_SwitchingOffStopsTheSyncAtOnce confirms a paused connection reads as not

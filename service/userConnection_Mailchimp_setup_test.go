@@ -13,6 +13,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/mailchimp"
 	"github.com/benpate/remote"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // testMailchimpCredential is shaped like a Mailchimp key, and is assembled from halves so
@@ -316,4 +317,230 @@ func TestMailchimpSetup_SkipsTheWebhookOnALocalDomain(t *testing.T) {
 			require.Equal(t, 0, recorder.count("POST /lists/abc123/webhooks"))
 		})
 	}
+}
+
+// webhookList returns a Mailchimp webhook list holding the provided id and URL pairs
+func webhookList(t *testing.T, pairs ...string) string {
+
+	t.Helper()
+
+	webhooks := make([]mailchimp.Webhook, 0, len(pairs)/2)
+
+	for index := 0; index+1 < len(pairs); index += 2 {
+		webhooks = append(webhooks, mailchimp.Webhook{ID: pairs[index], URL: pairs[index+1]})
+	}
+
+	result, err := json.Marshal(map[string]any{"webhooks": webhooks})
+	require.NoError(t, err)
+
+	return string(result)
+}
+
+// TestMailchimpValidateSettings_MintsTheWebhookSecret pins where the secret is minted
+func TestMailchimpValidateSettings_MintsTheWebhookSecret(t *testing.T) {
+
+	// Save commits the secret before any connect task can run, so every task and every retry
+	// builds the same callback address (BUG-006213).
+
+	service := UserConnection{encryptionKey: testDomainCipher}
+
+	userConnection := model.NewUserConnection()
+	userConnection.Type = model.UserConnectionTypeMailchimp
+	userConnection.Vault.SetString(model.UserConnectionVaultAPIKey, testMailchimpCredential)
+	userConnection.Data.SetString(model.UserConnectionDataCenter, "us6")
+
+	require.NoError(t, service.mailchimp_validateSettings(&userConnection))
+
+	vault, err := service.DecryptVault(&userConnection, model.UserConnectionVaultWebhookSecret)
+	require.NoError(t, err)
+	require.Len(t, vault.GetString(model.UserConnectionVaultWebhookSecret), mailchimpWebhookSecretLength)
+}
+
+// TestMailchimpValidateSettings_KeepsAStoredSecret confirms a re-save never rotates the secret
+func TestMailchimpValidateSettings_KeepsAStoredSecret(t *testing.T) {
+
+	// Rotating the secret would orphan the webhook already installed with the previous value
+	service := UserConnection{encryptionKey: testDomainCipher}
+
+	userConnection := model.NewUserConnection()
+	userConnection.Type = model.UserConnectionTypeMailchimp
+	userConnection.Vault.SetString(model.UserConnectionVaultAPIKey, testMailchimpCredential)
+	userConnection.Vault.SetString(model.UserConnectionVaultWebhookSecret, "the-webhook-secret")
+	userConnection.Data.SetString(model.UserConnectionDataCenter, "us6")
+
+	// Seal the Vault, as the database stores it
+	require.NoError(t, service.encryptVault(&userConnection))
+	userConnection.Vault = userConnection.Vault.Sealed()
+
+	require.NoError(t, service.mailchimp_validateSettings(&userConnection))
+
+	vault, err := service.DecryptVault(&userConnection, model.UserConnectionVaultWebhookSecret)
+	require.NoError(t, err)
+	require.Equal(t, "the-webhook-secret", vault.GetString(model.UserConnectionVaultWebhookSecret))
+}
+
+// TestMailchimpSetup_RemovesStrayWebhooks confirms setup leaves exactly one webhook for this
+// connection, and touches no other
+func TestMailchimpSetup_RemovesStrayWebhooks(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+
+	callbackURL, err := service.mailchimp_callbackURL(&userConnection)
+	require.NoError(t, err)
+
+	prefix := service.mailchimp_callbackPrefix(&userConnection)
+
+	recorder.webhooks = webhookList(t,
+		"wh-stale", prefix+"secret=a-lost-secret",
+		"wh-current", callbackURL,
+		"wh-duplicate", callbackURL,
+		"wh-other-connection", "https://example.com/.mailchimp/webhook/"+primitive.NewObjectID().Hex()+"?secret=x",
+		"wh-other-site", "https://other.com/hooks",
+	)
+
+	require.NoError(t, service.mailchimp_setup(client, &userConnection, testAudience()))
+
+	require.Equal(t, "wh-current", userConnection.Data.GetString(model.UserConnectionDataWebhookID))
+	require.Equal(t, 0, recorder.count("POST /lists/abc123/webhooks"), "the matching webhook is kept")
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-stale"), "a lost secret's webhook is removed")
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-duplicate"), "a duplicate is removed")
+	require.Equal(t, 0, recorder.count("DELETE /lists/abc123/webhooks/wh-current"))
+	require.Equal(t, 0, recorder.count("DELETE /lists/abc123/webhooks/wh-other-connection"))
+	require.Equal(t, 0, recorder.count("DELETE /lists/abc123/webhooks/wh-other-site"))
+}
+
+// TestMailchimpSetup_ReplacesAWebhookWithALostSecret covers the orphan a rolled-back task left
+func TestMailchimpSetup_ReplacesAWebhookWithALostSecret(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+
+	recorder.webhooks = webhookList(t, "wh-stale", service.mailchimp_callbackPrefix(&userConnection)+"secret=a-lost-secret")
+
+	require.NoError(t, service.mailchimp_setup(client, &userConnection, testAudience()))
+
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-stale"))
+	require.Equal(t, 1, recorder.count("POST /lists/abc123/webhooks"))
+	require.Equal(t, "wh1", userConnection.Data.GetString(model.UserConnectionDataWebhookID))
+}
+
+// TestMailchimpSetup_StrayThatWillNotDeleteIsNotFatal keeps a working connection READY
+func TestMailchimpSetup_StrayThatWillNotDeleteIsNotFatal(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+
+	callbackURL, err := service.mailchimp_callbackURL(&userConnection)
+	require.NoError(t, err)
+
+	recorder.webhooks = webhookList(t, "wh-current", callbackURL, "wh-duplicate", callbackURL)
+	recorder.failPaths["DELETE /lists/abc123/webhooks/wh-duplicate"] = http.StatusInternalServerError
+
+	require.NoError(t, service.mailchimp_setup(client, &userConnection, testAudience()))
+	require.Equal(t, model.UserConnectionStateReady, userConnection.StateID.Value())
+	require.Equal(t, "wh-current", userConnection.Data.GetString(model.UserConnectionDataWebhookID))
+}
+
+// TestMailchimpRemoveWebhooks_RemovesEveryWebhookForThisConnection is the disconnect half of
+// BUG-006213
+func TestMailchimpRemoveWebhooks_RemovesEveryWebhookForThisConnection(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+	prefix := service.mailchimp_callbackPrefix(&userConnection)
+
+	userConnection.Data.SetString(model.UserConnectionDataAudienceID, "abc123")
+	userConnection.Data.SetString(model.UserConnectionDataWebhookID, "wh-stored")
+
+	recorder.webhooks = webhookList(t,
+		"wh-stored", prefix+"secret=the-webhook-secret",
+		"wh-orphan", prefix+"secret=a-lost-secret",
+		"wh-other-site", "https://other.com/hooks",
+	)
+
+	require.NoError(t, service.mailchimp_removeWebhooks(client, &userConnection))
+
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-stored"), "the stored webhook is removed once")
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-orphan"), "an orphan is removed")
+	require.Equal(t, 0, recorder.count("DELETE /lists/abc123/webhooks/wh-other-site"))
+}
+
+// TestMailchimpRemoveWebhooks_FindsOrphansWithNoStoredID covers a connection whose webhook ID
+// never committed
+func TestMailchimpRemoveWebhooks_FindsOrphansWithNoStoredID(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+
+	userConnection.Data.SetString(model.UserConnectionDataAudienceID, "abc123")
+	recorder.webhooks = webhookList(t, "wh-orphan", service.mailchimp_callbackPrefix(&userConnection)+"secret=a-lost-secret")
+
+	require.NoError(t, service.mailchimp_removeWebhooks(client, &userConnection))
+
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-orphan"))
+}
+
+// TestMailchimpRemoveWebhooks_RemovesTheStoredIDEvenWhenUnlisted confirms the stored webhook is
+// deleted even when its address no longer matches
+func TestMailchimpRemoveWebhooks_RemovesTheStoredIDEvenWhenUnlisted(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+
+	userConnection.Data.SetString(model.UserConnectionDataAudienceID, "abc123")
+	userConnection.Data.SetString(model.UserConnectionDataWebhookID, "wh-stored")
+
+	require.NoError(t, service.mailchimp_removeWebhooks(client, &userConnection))
+
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-stored"))
+}
+
+// TestMailchimpRemoveWebhooks_LocalDomainDeletesOnlyTheStoredID keeps D45: Mailchimp is not
+// searched for webhooks a local domain could never have installed
+func TestMailchimpRemoveWebhooks_LocalDomainDeletesOnlyTheStoredID(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+	service.host = "http://localhost:8080"
+
+	userConnection.Data.SetString(model.UserConnectionDataAudienceID, "abc123")
+	userConnection.Data.SetString(model.UserConnectionDataWebhookID, "wh-stored")
+
+	require.NoError(t, service.mailchimp_removeWebhooks(client, &userConnection))
+
+	require.Equal(t, 0, recorder.count("GET /lists/abc123/webhooks"))
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-stored"))
+}
+
+// TestMailchimpRemoveWebhooks_ReportsAFailedDelete confirms a failure reaches the caller, which
+// reports it (D37)
+func TestMailchimpRemoveWebhooks_ReportsAFailedDelete(t *testing.T) {
+
+	recorder := newMailchimpRecorder()
+	defer recorder.server.Close()
+
+	service, client, userConnection := newSetupService(t, recorder)
+	prefix := service.mailchimp_callbackPrefix(&userConnection)
+
+	userConnection.Data.SetString(model.UserConnectionDataAudienceID, "abc123")
+	recorder.webhooks = webhookList(t, "wh-a", prefix+"secret=a", "wh-b", prefix+"secret=b")
+	recorder.failPaths["DELETE /lists/abc123/webhooks/wh-a"] = http.StatusInternalServerError
+
+	require.Error(t, service.mailchimp_removeWebhooks(client, &userConnection))
+	require.Equal(t, 1, recorder.count("DELETE /lists/abc123/webhooks/wh-b"), "one failure does not stop the rest")
 }

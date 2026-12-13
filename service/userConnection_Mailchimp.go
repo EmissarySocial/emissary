@@ -96,6 +96,19 @@ func (service *UserConnection) mailchimp_validateSettings(userConnection *model.
 	userConnection.Vault.SetString(model.UserConnectionVaultAPIKey, apiKey)
 	userConnection.Data.SetString(model.UserConnectionDataCenter, dataCenter)
 
+	// RULE: mint the webhook secret here, once, so it commits before any connect task runs.
+	// A secret minted in the task is lost when its save rolls back, and orphans its webhook.
+	if !userConnection.Vault.HasString(model.UserConnectionVaultWebhookSecret) {
+
+		secret, err := random.GenerateString(mailchimpWebhookSecretLength)
+
+		if err != nil {
+			return derp.Wrap(err, location, "Unable to generate a webhook secret")
+		}
+
+		userConnection.Vault.SetString(model.UserConnectionVaultWebhookSecret, secret)
+	}
+
 	return nil
 }
 
@@ -127,19 +140,6 @@ func (service *UserConnection) mailchimp_connect(userConnection *model.UserConne
 
 	if err != nil {
 		return err
-	}
-
-	// RULE: mint the webhook secret once and never again. Rotating it on a re-save would
-	// orphan the webhook already installed at Mailchimp with the previous value.
-	if !userConnection.Vault.HasString(model.UserConnectionVaultWebhookSecret) {
-
-		secret, err := random.GenerateString(mailchimpWebhookSecretLength)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Unable to generate a webhook secret")
-		}
-
-		userConnection.Vault.SetString(model.UserConnectionVaultWebhookSecret, secret)
 	}
 
 	// RULE: a proven credential is NOT a finished connection (D39). Without an audience there
