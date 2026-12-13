@@ -202,9 +202,15 @@ func redeemGuestLink(ctx *steranko.Context, factory *service.Factory, session da
 
 	code, err := parseGuestCode(ctx.QueryParam("token"), factory.JWT().FindKey)
 
-	// An expired or altered link gets its own page, and is not an error
 	if err != nil {
-		return guestCode{}, guestLinkInvalid, nil
+
+		// An expired or altered link gets its own page, and is not an error
+		if derp.IsClientError(err) {
+			return guestCode{}, guestLinkInvalid, nil
+		}
+
+		// A key that cannot be loaded is a server fault, and is reported (BUG-006216)
+		return guestCode{}, "", derp.Wrap(err, location, "Parsing guest link")
 	}
 
 	identityService := factory.Identity()

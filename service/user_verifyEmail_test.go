@@ -66,12 +66,14 @@ func TestParseVerifyEmailToken_Refusals(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = service.parseVerifyEmailToken(expired)
 	require.Error(t, err)
+	require.True(t, derp.IsClientError(err))
 
 	// Altered
 	token, err := service.jwtService.NewToken(verifyEmailClaims(&user, time.Now().Add(time.Hour)))
 	require.NoError(t, err)
 	_, _, err = service.parseVerifyEmailToken(token + "x")
 	require.Error(t, err)
+	require.True(t, derp.IsClientError(err))
 
 	// Names no User
 	claims := verifyEmailClaims(&user, time.Now().Add(time.Hour))

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/steranko"
@@ -44,7 +45,7 @@ func parseGuestCode(tokenString string, findKey jwt.Keyfunc) (guestCode, error) 
 	token, err := jwt.ParseWithClaims(tokenString, &claims, findKey, steranko.JWTValidMethods())
 
 	if err != nil {
-		return guestCode{}, derp.Unauthorized(location, "Invalid guest code")
+		return guestCode{}, service.TokenParseError(err, location)
 	}
 
 	if !token.Valid {

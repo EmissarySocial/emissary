@@ -92,14 +92,17 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 	const location = "handler.GetCompleteRegistration"
 
 	// Parse the JWT token from the query string
-	tokenString := ctx.QueryParam("token")
-	keyFunc := factory.JWT().FindKey
 	claims := jwt.MapClaims{}
-	token, err := jwt.ParseWithClaims(tokenString, &claims, keyFunc, steranko.JWTValidMethods())
 
-	// An expired, altered, or truncated link is the visitor's problem, not a server fault (BUG-006106)
-	if (err != nil) || !token.Valid {
-		return executeDomainTemplate(ctx, factory, session, "register-complete-invalid")
+	if err := factory.JWT().ParseToken(ctx.QueryParam("token"), &claims); err != nil {
+
+		// An expired, altered, or truncated link is the visitor's problem (BUG-006106)
+		if derp.IsClientError(err) {
+			return executeDomainTemplate(ctx, factory, session, "register-complete-invalid")
+		}
+
+		// A key that cannot be loaded is a server fault, and is reported (BUG-006216)
+		return derp.Wrap(err, location, "Parsing welcome token")
 	}
 
 	// Parse the Registration Transaction from the JWT token

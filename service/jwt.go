@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -326,11 +327,29 @@ func (service *JWT) ParseToken(tokenString string, claims jwt.Claims) error {
 
 	// Try to parse the JWT token using this key service.  The error never carries the token (BUG-173)
 	if _, err := jwt.ParseWithClaims(tokenString, claims, service.FindKey, jwt.WithValidMethods([]string{"HS512"})); err != nil {
-		return derp.Wrap(err, location, "Parsing JSON Web Token")
+		return TokenParseError(err, location)
 	}
 
 	// You're so beautiful.
 	return nil
+}
+
+// TokenParseError returns a server error when a token's key could not be loaded for a server reason,
+// and an Unauthorized error for every other failure to parse a token
+func TokenParseError(err error, location string) error {
+
+	// RULE: No failure, no error
+	if err == nil {
+		return nil
+	}
+
+	// RULE: A key lookup that failed without the token's help is a server fault, reported as one (BUG-006216)
+	if errors.Is(err, jwt.ErrTokenUnverifiable) && !derp.IsClientError(err) {
+		return derp.Wrap(err, location, "Loading the token's key")
+	}
+
+	// Anything else is an expired, altered, or malformed token, or a key the token cannot use
+	return derp.Wrap(err, location, "Invalid token", derp.WithUnauthorized())
 }
 
 /******************************************

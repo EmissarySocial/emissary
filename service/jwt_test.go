@@ -422,6 +422,98 @@ func TestJWT_AdoptsTheStoredKey(t *testing.T) {
 	require.Equal(t, winner, cached.secret)
 }
 
+// TestJWT_ParseToken_RefusalsAreClientErrors verifies that a token that cannot be used is the caller's
+// problem, whatever made it unusable
+func TestJWT_ParseToken_RefusalsAreClientErrors(t *testing.T) {
+
+	server := mockdb.New()
+	service := newTestJWT(server)
+
+	valid, err := service.NewToken(jwt.MapClaims{"sub": "someone", "exp": time.Now().Add(time.Hour).Unix()})
+	require.NoError(t, err)
+
+	expired, err := service.NewToken(jwt.MapClaims{"sub": "someone", "exp": time.Now().Add(-time.Minute).Unix()})
+	require.NoError(t, err)
+
+	otherDomain := newTestJWTFor(server, otherJWTHostname, otherDomainID)
+	foreign, err := otherDomain.NewToken(jwt.MapClaims{"sub": "someone", "exp": time.Now().Add(time.Hour).Unix()})
+	require.NoError(t, err)
+
+	// A parser on an empty database has no key for the token
+	noKeys := newTestJWT(mockdb.New())
+
+	tests := map[string]struct {
+		parser JWT
+		token  string
+	}{
+		"Expired":     {parser: service, token: expired},
+		"Altered":     {parser: service, token: valid + "x"},
+		"Malformed":   {parser: service, token: "not-a-token"},
+		"Empty":       {parser: service, token: ""},
+		"OtherDomain": {parser: service, token: foreign},
+		"UnknownKey":  {parser: noKeys, token: valid},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			err := test.parser.ParseToken(test.token, &jwt.MapClaims{})
+			require.Error(t, err)
+			require.True(t, derp.IsUnauthorized(err), "got code %d", derp.ErrorCode(err))
+		})
+	}
+}
+
+// TestJWT_ParseToken_KeyLoadFailureIsServerError verifies that a database that cannot return a token's
+// key is reported as a server fault, and never as a bad token
+func TestJWT_ParseToken_KeyLoadFailureIsServerError(t *testing.T) {
+
+	server := mockdb.New()
+	signer := newTestJWT(server)
+
+	token, err := signer.NewToken(jwt.MapClaims{"sub": "someone", "exp": time.Now().Add(time.Hour).Unix()})
+	require.NoError(t, err)
+
+	// A second server, with an empty cache, whose database times out
+	parser := newTestJWT(jwtFakeServer{
+		Server: server,
+		load:   func(data.Collection, exp.Expression, data.Object) error { return derp.Internal("test", "Timeout") },
+	})
+
+	err = parser.ParseToken(token, &jwt.MapClaims{})
+	require.Error(t, err)
+	require.True(t, derp.IsServerError(err), "got code %d", derp.ErrorCode(err))
+
+	// The same token parses once the database answers
+	recovered := newTestJWT(server)
+	require.NoError(t, recovered.ParseToken(token, &jwt.MapClaims{}))
+}
+
+// TestTokenParseError verifies how each kind of parse failure is classified
+func TestTokenParseError(t *testing.T) {
+
+	fromKeyFunc := func(keyErr error) error {
+		token := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{"sub": "someone"})
+		signed, err := token.SignedString([]byte("key"))
+		require.NoError(t, err)
+
+		_, err = jwt.Parse(signed, func(*jwt.Token) (any, error) { return nil, keyErr })
+		require.Error(t, err)
+		return err
+	}
+
+	// A key lookup that failed for a server reason stays a server error
+	require.True(t, derp.IsServerError(TokenParseError(fromKeyFunc(derp.Internal("test", "Timeout")), "test")))
+
+	// A key lookup refused because of the token is the token's fault
+	require.True(t, derp.IsUnauthorized(TokenParseError(fromKeyFunc(derp.NotFound("test", "No key")), "test")))
+	require.True(t, derp.IsUnauthorized(TokenParseError(fromKeyFunc(derp.Unauthorized("test", "Wrong domain")), "test")))
+
+	// golang-jwt's own refusals carry no code, and are the token's fault
+	require.True(t, derp.IsUnauthorized(TokenParseError(jwt.ErrTokenExpired, "test")))
+	require.True(t, derp.IsUnauthorized(TokenParseError(jwt.ErrTokenSignatureInvalid, "test")))
+	require.True(t, derp.IsUnauthorized(TokenParseError(jwt.ErrTokenMalformed, "test")))
+}
+
 /******************************************
  * Fakes
  ******************************************/

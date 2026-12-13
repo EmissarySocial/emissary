@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/benpate/derp"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -125,11 +126,20 @@ func TestParseGuestCode(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := parseGuestCode(sign(t, claims), findKey)
 			require.Error(t, err)
+			require.True(t, derp.IsClientError(err))
 		})
 	}
 
 	t.Run("altered", func(t *testing.T) {
 		_, err := parseGuestCode(sign(t, jwt.MapClaims{"exp": expires, "T": "EMAIL", "A": "a@example.com"})+"x", findKey)
 		require.Error(t, err)
+		require.True(t, derp.IsClientError(err))
+	})
+
+	t.Run("key cannot be loaded", func(t *testing.T) {
+		failingKey := func(*jwt.Token) (any, error) { return nil, derp.Internal("test", "Timeout") }
+		_, err := parseGuestCode(sign(t, jwt.MapClaims{"exp": expires, "T": "EMAIL", "A": "a@example.com"}), failingKey)
+		require.Error(t, err)
+		require.True(t, derp.IsServerError(err))
 	})
 }
