@@ -8,11 +8,11 @@
 <link rel="stylesheet" href="/.templates/user-settings/stylesheet">
 <title>Welcome | {{.DomainLabel}}</title>
 
-<form class="welcome" hx-post="/@me/welcome/interests" hx-push-url="false"
+<form class="welcome" hx-post="/@me/welcome/interests" hx-push-url="false" data-minimum="{{$minimum}}"
 	script="on change
 		set count to (<input[name='interests']:checked/> in me).length
 		put count into #welcome-count
-		if count >= {{$minimum}} remove @disabled from #welcome-continue
+		if count >= (my @data-minimum as Int) remove @disabled from #welcome-continue
 		else add @disabled to #welcome-continue end
 	end
 	init trigger change">
