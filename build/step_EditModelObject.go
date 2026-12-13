@@ -56,8 +56,9 @@ func (step StepEditModelObject) Post(builder Builder, _ io.Writer) PipelineBehav
 
 	const location = "build.StepEditModelObject.Post"
 
-	// Get the request data
-	values, err := formdata.Parse(builder.request())
+	// RULE: Read the request body only, because the form posts back to its own URL and a
+	// query value would arrive as a second value for the same field (BUG-006248)
+	values, err := formdata.ParseBody(builder.request())
 
 	if err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Parsing form values"))

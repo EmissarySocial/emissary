@@ -406,6 +406,70 @@ func TestEditModelObject_VisibilityForm_HiddenProfile(t *testing.T) {
 	require.False(t, user.IsBridgeBluesky.Bool())
 }
 
+// TestEditModelObject_QueryDoesNotJoinTheBody posts the Bandwagon album's create form back to its
+// own "?isFeatured=true" URL, and saves the toggle's posted value alone (BUG-006248)
+func TestEditModelObject_QueryDoesNotJoinTheBody(t *testing.T) {
+
+	widget.UseAll()
+
+	parsed, err := step.NewEditModelObject(mapof.Any{
+		"form": map[string]any{"type": "toggle", "path": "isFeatured"},
+	}, nil)
+	require.NoError(t, err)
+
+	editStep := StepEditModelObject(parsed)
+
+	{ // Switching the toggle off saves FALSE, though the URL says TRUE
+		stream := model.NewStream()
+		builder := newStreamFormBuilder(&stream, "/@me/add-album?isFeatured=true", url.Values{"isFeatured": {"false"}})
+		require.Nil(t, editStep.Post(builder, nil))
+		require.False(t, stream.IsFeatured)
+	}
+
+	{ // Leaving the toggle on saves TRUE
+		stream := model.NewStream()
+		builder := newStreamFormBuilder(&stream, "/@me/add-album?isFeatured=true", url.Values{"isFeatured": {"true"}})
+		require.Nil(t, editStep.Post(builder, nil))
+		require.True(t, stream.IsFeatured)
+	}
+
+	{ // A query value cannot fill a field the body leaves out
+		stream := model.NewStream()
+		builder := newStreamFormBuilder(&stream, "/@me/add-album?isFeatured=true", url.Values{})
+		require.Nil(t, editStep.Post(builder, nil))
+		require.False(t, stream.IsFeatured)
+	}
+}
+
+// newStreamFormBuilder returns a builder for one Stream, carrying a urlencoded POST of the
+// provided fields to the provided target, query string included
+func newStreamFormBuilder(stream *model.Stream, target string, fields url.Values) streamFormBuilder {
+
+	request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(fields.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	return streamFormBuilder{req: request, stream: stream}
+}
+
+// streamFormBuilder is a Builder for one Stream's edit form
+type streamFormBuilder struct {
+	Builder
+	req    *http.Request
+	stream *model.Stream
+}
+
+// request returns the POST being saved
+func (b streamFormBuilder) request() *http.Request { return b.req }
+
+// schema returns the Stream schema
+func (b streamFormBuilder) schema() schema.Schema { return schema.New(model.StreamSchema()) }
+
+// object returns the Stream being edited
+func (b streamFormBuilder) object() data.Object { return b.stream }
+
+// lookupProvider returns a provider with no lookups, because the form draws none
+func (b streamFormBuilder) lookupProvider() form.LookupProvider { return emptyLookupProvider{} }
+
 // newVisibilityFormStep parses an edit step shaped like user-settings' visibility-form, with any
 // extra options appended after the template's own
 func newVisibilityFormStep(t *testing.T, extraOptions ...string) StepEditModelObject {
