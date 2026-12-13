@@ -40,6 +40,7 @@ Extend each test's reach rather than working around it.
 - **Do not put `turboclick` on a link that leaves a page whose editor saves on `blur`.** It clicks on mousedown, before focus moves, so navigation starts before the save.
 - **A search box triggers on `input delay:`, not `keyup throttle:`.** htmx 1.9 throttle sends the first keystroke and drops the rest of its window with no trailing request, so results lag the typed text. Add `hx-sync="this:replace"` so a slow earlier search cannot land last.
 - **A click on an icon inside a button targets the icon.** Test with `event.target.closest(…)`, limited to the behavior's own element.
+- **A button inside a form declares its `type`.** A bare `<button>` submits the form, and a `script=` that only sends `closeModal` does not stop it, so a Cancel signed visitors up (BUG-006202). Use `type="button"`, or `type="submit"` for the button that submits; `TestFormButtons_DeclareType` checks every template location.
 
 ## Hyperscript
 
