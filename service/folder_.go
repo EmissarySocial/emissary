@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"iter"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -22,6 +23,7 @@ type Folder struct {
 	importItemService *ImportItem
 	newsFeedService   *NewsFeed
 	themeService      *Theme
+	withTransaction   func(context.Context, data.TransactionCallbackFunc) (any, error)
 }
 
 // NewFolder returns a fully populated Folder service
@@ -40,6 +42,7 @@ func (service *Folder) Refresh(factory *Factory) {
 	service.importItemService = factory.ImportItem()
 	service.newsFeedService = factory.NewsFeed()
 	service.themeService = factory.Theme()
+	service.withTransaction = factory.WithTransaction
 }
 
 // Close stops any background processes controlled by this service
@@ -133,40 +136,85 @@ func (service *Folder) Delete(session data.Session, folder *model.Folder, commen
 
 	const location = "service.Folder.Delete"
 
+	// A caller that already holds a transaction (every web POST) deletes inside it
+	if inTransaction(session) {
+		return service.delete(session, folder, comment)
+	}
+
+	// A service built without Refresh cannot open a transaction
+	if service.withTransaction == nil {
+		return derp.Internal(location, "Folder service is not initialized", folder.FolderID)
+	}
+
+	// RULE: A caller without one (the Mastodon API) gets its own, because only a
+	// transaction makes two deletes that would strand each other conflict
+	if _, err := service.withTransaction(session.Context(), func(txn data.Session) (any, error) {
+		return nil, service.delete(txn, folder, comment)
+	}); err != nil {
+		return derp.Wrap(err, location, "Deleting Folder in a transaction", folder.FolderID)
+	}
+
+	return nil
+}
+
+// delete removes a Folder inside the provided transaction, after claiming the Folder that takes over its records
+func (service *Folder) delete(txn data.Session, folder *model.Folder, comment string) error {
+
+	const location = "service.Folder.delete"
+
+	// Reload the Folder, so a delete that lost a race to another one finds it gone
+	current := model.NewFolder()
+	if err := service.LoadByID(txn, folder.UserID, folder.FolderID, &current); err != nil {
+		return derp.Wrap(err, location, "Loading Folder", folder.FolderID)
+	}
+
 	// Find the Folder that takes over this one's follows and posts
-	target, err := service.replacementFolder(session, folder)
+	target, err := service.replacementFolder(txn, &current)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Finding a Folder to move into", folder.FolderID)
+		return derp.Wrap(err, location, "Finding a Folder to move into", current.FolderID)
+	}
+
+	// RULE: Claim the target with a conditional update before moving anything into it. Two deletes
+	// that pick each other then both write both Folders, so the database makes one retry (BUG-006212)
+	claimed, err := queries.FolderClaim(txn.Context(), service.collection(txn), target.UserID, target.FolderID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Claiming the Folder to move into", target.FolderID)
+	}
+
+	if !claimed {
+		return derp.Conflict(location, "The Folder to move into was deleted. Please try again", target.FolderID)
 	}
 
 	// Refile the follows, so nobody is unfollowed and none is left in a missing Folder
-	if err := service.followingService.MoveByFolder(session, folder.UserID, folder.FolderID, &target); err != nil {
-		return derp.Wrap(err, location, "Moving related `Following` records", folder.FolderID, target.FolderID)
+	if err := service.followingService.MoveByFolder(txn, current.UserID, current.FolderID, &target); err != nil {
+		return derp.Wrap(err, location, "Moving related `Following` records", current.FolderID, target.FolderID)
 	}
 
 	// Move the posts along with them
-	if err := service.newsFeedService.MoveByFolder(session, folder.UserID, folder.FolderID, target.FolderID); err != nil {
-		return derp.Wrap(err, location, "Moving related `NewsFeed Message` records", folder.FolderID, target.FolderID)
+	if err := service.newsFeedService.MoveByFolder(txn, current.UserID, current.FolderID, target.FolderID); err != nil {
+		return derp.Wrap(err, location, "Moving related `NewsFeed Message` records", current.FolderID, target.FolderID)
 	}
 
 	// Recount the unread posts in the Folder that received them
-	if err := service.CalculateUnreadCount(session, target.UserID, target.FolderID); err != nil {
+	if err := service.CalculateUnreadCount(txn, target.UserID, target.FolderID); err != nil {
 		return derp.Wrap(err, location, "Calculating unread count", target.FolderID)
 	}
 
 	// Delete the Folder last, so a failure above leaves nothing pointing at it
-	if err := service.collection(session).Delete(folder, comment); err != nil {
-		return derp.Wrap(err, location, "Deleting Folder", folder.FolderID, comment)
+	if err := service.collection(txn).Delete(&current, comment); err != nil {
+		return derp.Wrap(err, location, "Deleting Folder", current.FolderID, comment)
 	}
 
 	// Refile the follows once more, catching any that another server filed here during the delete.
 	// From now on setFolder refuses this Folder, so nothing can follow them in
-	if err := service.followingService.MoveByFolder(session, folder.UserID, folder.FolderID, &target); err != nil {
-		return derp.Wrap(err, location, "Moving late `Following` records", folder.FolderID, target.FolderID)
+	if err := service.followingService.MoveByFolder(txn, current.UserID, current.FolderID, &target); err != nil {
+		return derp.Wrap(err, location, "Moving late `Following` records", current.FolderID, target.FolderID)
 	}
 
 	// Nobody got unfollowed. Nobody.
+	*folder = current
 	return nil
 }
 
@@ -406,7 +454,7 @@ func (service *Folder) CalculateUnreadCount(session data.Session, userID primiti
 
 	collection := service.collection(session)
 
-	if err := queries.FolderSetUnreadCount(collection, userID, folderID, unreadCount); err != nil {
+	if err := queries.FolderSetUnreadCount(session.Context(), collection, userID, folderID, unreadCount); err != nil {
 		return derp.Wrap(err, location, "Updating folder read date", userID, folderID)
 	}
 

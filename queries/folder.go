@@ -9,8 +9,8 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// FolderSetUnreadCount updates the "readDate" field on a folder, if the new value is greater than the existing value.
-func FolderSetUnreadCount(collection data.Collection, userID primitive.ObjectID, folderID primitive.ObjectID, unreadCount int) error {
+// FolderSetUnreadCount sets the "unreadCount" field on one of a User's Folders, inside the caller's transaction (if any)
+func FolderSetUnreadCount(ctx context.Context, collection data.Collection, userID primitive.ObjectID, folderID primitive.ObjectID, unreadCount int) error {
 
 	const location = "queries.FolderSetUnreadCount"
 
@@ -33,13 +33,46 @@ func FolderSetUnreadCount(collection data.Collection, userID primitive.ObjectID,
 		},
 	}
 
-	// Execute the conditional update
-	result := mongo.FindOneAndUpdate(context.Background(), filter, update)
-
-	if err := result.Err(); err != nil {
-		derp.Report(derp.Wrap(err, location, "Updating folder `unreadCount`", userID, folderID, unreadCount))
+	// A Folder that no longer exists matches nothing, which is not an error
+	if _, err := mongo.UpdateOne(ctx, filter, update); err != nil {
+		return derp.Wrap(err, location, "Updating folder `unreadCount`", userID, folderID)
 	}
 
 	// Woot.
 	return nil
+}
+
+// FolderClaim bumps the revision of one of a User's live Folders, and reports whether it matched.
+// The bump always writes, so two transactions that claim the same Folder conflict.
+func FolderClaim(ctx context.Context, collection data.Collection, userID primitive.ObjectID, folderID primitive.ObjectID) (bool, error) {
+
+	const location = "queries.FolderClaim"
+
+	// Guarantee that we're using MongoDB
+	mongo := mongoCollection(collection)
+
+	if mongo == nil {
+		return false, derp.Internal(location, "Database must be MongoDB")
+	}
+
+	filter := bson.M{
+		"_id":        folderID,
+		"userId":     userID,
+		"deleteDate": 0,
+	}
+
+	// RULE: One field, never a whole-record save, which would overwrite an edit made meanwhile
+	update := bson.M{"$inc": bson.M{"signature": 1}}
+
+	result, err := mongo.UpdateOne(ctx, filter, update)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Claiming folder", userID, folderID)
+	}
+
+	if result == nil {
+		return false, nil
+	}
+
+	return result.MatchedCount == 1, nil
 }

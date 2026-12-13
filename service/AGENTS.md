@@ -68,6 +68,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 
 ## Identity
 
+- **A guest-code message is built only from the resolved actor, HTML-escaped, and every Fediverse identifier passes `isValidHandle` or `isValidActorURL` inside `SendGuestCode`,** because the add-identifier form supplies its own type (BUG-006215). hannibal's `String()` decodes entities, so a remote value can read back as markup.
 - **`ActivityPubActor` is written only from an actor the server resolved, and the guest code contains that actor's id.** `WebfingerUsername` is derived from the actor; every lookup goes through `actorLoader`, not `digit.Lookup`.
 - **`RangeByIdentifiers` drops blank identifiers,** because an empty actor matches every record.
 - **A User's Identity gets the email only while `HasVerifiedEmail()` is TRUE.** Only `MarkEmailVerified` writes `VerifiedEmailAddress`, from the welcome, reset, and verify-email links.
@@ -166,9 +167,10 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 ## Other services
 
 - **Relays:** an Accept or Reject counts only from the relay's origin for the current `FollowActivityID`. `LoadByFollowActivityID` refuses an empty ID, and `keepStoredAnswer` stops a stale save writing `PENDING` over an answer. `SyncCatalog` runs after the domain's indexes and is the only writer of catalog relays.
-- **UserConnection:** `recordConnectError` maps 401/403 to `RECONNECT` and other 4xx to `PENDING`, and returns 429 and 5xx for retry. It has no `Fields()` projection, which would drop the vault, and is hard-deleted. `mailchimp_reportMemberError` returns nil, or the transaction rolls back the `RECONNECT` flag.
+- **UserConnection:** `recordConnectError` maps 401/403 to `RECONNECT` and other 4xx to `PENDING`, and returns 429 and 5xx for retry. It has no `Fields()` projection, which would drop the vault, and is hard-deleted. `mailchimp_reportMemberError` returns nil, or the transaction rolls back the `RECONNECT` flag. The webhook secret is minted in `Save`, never in the connect task, whose rollback would lose it and orphan the webhook; setup and disconnect remove every webhook under the connection's callback prefix (BUG-006213).
 - **Follower:** `Follower.Save` lowercases email addresses; `LoadByActor` does not normalize, so an email caller normalizes first.
 - **Folder:** `Folder.Delete` moves Followings and NewsItems (`MoveByFolder`), and does not call `Following.Delete`, which would unfollow. The last folder cannot be deleted.
+- **Folder:** `Folder.Delete` runs in a transaction, opening its own when the caller has none, and claims the receiving Folder (`queries.FolderClaim`) before moving anything. Without the claim, two deletes that pick each other write disjoint records, both commit, and strand each other's follows (BUG-006212).
 - **Email:** go-simple-mail escapes header values but not names. Guard an optional header line with `{{if}}`, or it renders `<no value>`.
 - **Email:** `ServerEmail.Send` wraps a mail error only through `redactMailError`, never as it arrives. A mail server's refusal and go-simple-mail's header errors quote the address, and derp stores the wrapped error whole, not just its text (BUG-006096).
 - **Email:** `Identity.SendGuestCode` parses an email address before minting a code, because `PostIdentityIdentifier` takes `identifierType` from the form. An address with no `@` would pass through `redact.Email` unchanged.

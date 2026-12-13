@@ -1,10 +1,13 @@
 package service
 
 import (
+	"context"
+	"sync"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
+	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
@@ -18,6 +21,7 @@ import (
 // folderDeleteFixture is a Folder service wired to a real database, with one User and two Folders
 type folderDeleteFixture struct {
 	service  *Folder
+	server   data.Server
 	session  data.Session
 	updates  chan realtime.Message
 	userID   primitive.ObjectID
@@ -31,7 +35,7 @@ func newFolderDeleteFixture(t *testing.T) folderDeleteFixture {
 
 	t.Helper()
 
-	_, session := newReplicaSetSession(t)
+	server, session := newReplicaSetSession(t)
 
 	updates := make(chan realtime.Message, 16)
 	followingService := NewFollowing()
@@ -41,6 +45,9 @@ func newFolderDeleteFixture(t *testing.T) folderDeleteFixture {
 	service := NewFolder()
 	service.followingService = &followingService
 	service.newsFeedService = &newsFeedService
+	service.withTransaction = func(ctx context.Context, callback data.TransactionCallbackFunc) (any, error) {
+		return postcommit.WithTransaction(ctx, server, nil, callback)
+	}
 	followingService.folderService = &service
 
 	// Two Folders, ranked so that Personal is this User's default
@@ -50,7 +57,7 @@ func newFolderDeleteFixture(t *testing.T) folderDeleteFixture {
 	require.NoError(t, session.Collection("Folder").Save(&personal, "Fixture"))
 	require.NoError(t, session.Collection("Folder").Save(&news, "Fixture"))
 
-	return folderDeleteFixture{service: &service, session: session, updates: updates, userID: userID, personal: personal, news: news}
+	return folderDeleteFixture{service: &service, server: server, session: session, updates: updates, userID: userID, personal: personal, news: news}
 }
 
 // saveFollowing files a new, successful Following in the provided Folder
@@ -208,4 +215,138 @@ func TestFolderDeleteByUserID(t *testing.T) {
 	count, err := fixture.service.Count(fixture.session, exp.Equal("userId", fixture.userID))
 	require.NoError(t, err)
 	require.Zero(t, count)
+}
+
+/******************************************
+ * Concurrent deletes (BUG-006212)
+ ******************************************/
+
+// folderRaceRounds is how many times each race runs, because one round may not interleave
+const folderRaceRounds = 20
+
+// TestFolderDelete_ConcurrentLastTwo deletes a User's only two Folders at once, from callers without a transaction
+func TestFolderDelete_ConcurrentLastTwo(t *testing.T) {
+	testConcurrentFolderDeletes(t, false, true, []int{1, 2})
+}
+
+// TestFolderDelete_ConcurrentLastTwo_InTransaction deletes a User's only two Folders at once, from callers inside transactions
+func TestFolderDelete_ConcurrentLastTwo_InTransaction(t *testing.T) {
+	testConcurrentFolderDeletes(t, true, true, []int{1, 2})
+}
+
+// TestFolderDelete_ConcurrentLastTwo_NoPosts deletes two Folders with no posts, so no unread count changes
+// and only the claim makes the two deletes conflict
+func TestFolderDelete_ConcurrentLastTwo_NoPosts(t *testing.T) {
+	testConcurrentFolderDeletes(t, true, false, []int{1, 2})
+}
+
+// TestFolderDelete_ConcurrentChain deletes A (moving into B) while B is deleted (moving into C)
+func TestFolderDelete_ConcurrentChain(t *testing.T) {
+	testConcurrentFolderDeletes(t, true, true, []int{3, 1, 2})
+}
+
+// testConcurrentFolderDeletes gives a new User one Folder per rank, deletes the first two at once, and
+// requires that a Folder survives and every live follow and post is filed in a live Folder
+func testConcurrentFolderDeletes(t *testing.T, callerTransaction bool, withPosts bool, ranks []int) {
+
+	fixture := newFolderDeleteFixture(t)
+
+	// Every move announces itself, and nobody reads these announcements
+	fixture.service.followingService.sseUpdateChannel = make(chan realtime.Message, 100*folderRaceRounds)
+
+	for round := range folderRaceRounds {
+
+		// Give a new User one Folder per rank, each holding one follow and (maybe) one post
+		userID := primitive.NewObjectID()
+		folders := make([]model.Folder, 0, len(ranks))
+
+		for index, rank := range ranks {
+			folder := newTestFolder(userID, "Folder "+string(rune('A'+index)), rank)
+			require.NoError(t, fixture.session.Collection("Folder").Save(&folder, "Fixture"))
+			folders = append(folders, folder)
+
+			following := model.NewFollowing()
+			following.UserID = userID
+			following.FolderID.Set(folder.FolderID)
+			following.Folder = folder.Label
+			following.Status = model.FollowingStatusSuccess
+			require.NoError(t, fixture.session.Collection("Following").Save(&following, "Fixture"))
+
+			if withPosts {
+				newsItem := model.NewNewsItem()
+				newsItem.UserID = userID
+				newsItem.FolderID = folder.FolderID
+				require.NoError(t, fixture.session.Collection("NewsFeed").Save(&newsItem, "Fixture"))
+			}
+		}
+
+		// Delete the first two Folders at the same moment
+		errs := make([]error, 2)
+		start := make(chan struct{})
+		var wait sync.WaitGroup
+
+		for index := range errs {
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				folder := folders[index]
+				<-start
+				errs[index] = fixture.deleteFolder(callerTransaction, &folder)
+			}()
+		}
+
+		close(start)
+		wait.Wait()
+
+		// A delete that failed was refused, never half done
+		for _, err := range errs {
+			if err != nil {
+				require.True(t, derp.IsBadRequest(err) || derp.IsConflict(err) || derp.IsNotFound(err), "round %d: unexpected error %v", round, err)
+			}
+		}
+
+		// At least one Folder survives
+		live, err := fixture.service.Query(fixture.session, exp.Equal("userId", userID))
+		require.NoError(t, err)
+		require.NotEmpty(t, live, "round %d: every Folder was deleted", round)
+
+		liveIDs := make(map[primitive.ObjectID]bool, len(live))
+		for _, folder := range live {
+			liveIDs[folder.FolderID] = true
+		}
+
+		// Every live follow is filed in a live Folder
+		followings := []model.Following{}
+		require.NoError(t, fixture.session.Collection("Following").Query(&followings, exp.Equal("userId", userID).AndEqual("deleteDate", 0)))
+		require.Len(t, followings, len(ranks), "round %d: a follow was lost", round)
+
+		for _, following := range followings {
+			require.True(t, liveIDs[following.FolderID.Value()], "round %d: a follow was stranded in a deleted Folder", round)
+		}
+
+		// Every live post is filed in a live Folder
+		newsItems := []model.NewsItem{}
+		require.NoError(t, fixture.session.Collection("NewsFeed").Query(&newsItems, exp.Equal("userId", userID).AndEqual("deleteDate", 0)))
+		if withPosts {
+			require.Len(t, newsItems, len(ranks), "round %d: a post was lost", round)
+		}
+
+		for _, newsItem := range newsItems {
+			require.True(t, liveIDs[newsItem.FolderID], "round %d: a post was stranded in a deleted Folder", round)
+		}
+	}
+}
+
+// deleteFolder deletes a Folder inside a caller's transaction, or through a plain session as the Mastodon API does
+func (fixture folderDeleteFixture) deleteFolder(callerTransaction bool, folder *model.Folder) error {
+
+	if !callerTransaction {
+		return fixture.service.Delete(fixture.session, folder, "Test")
+	}
+
+	_, err := postcommit.WithTransaction(context.Background(), fixture.server, nil, func(txn data.Session) (any, error) {
+		return nil, fixture.service.Delete(txn, folder, "Test")
+	})
+
+	return err
 }

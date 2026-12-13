@@ -26,6 +26,7 @@ import (
 	"github.com/tdewolff/minify/v2"
 	"github.com/tdewolff/minify/v2/html"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // RangeFunc converts a data.Iterator into a Go 1.23 RangeFunc (https://go.dev/blog/range-functions)
@@ -272,6 +273,11 @@ func ParseProfileURL_AsFollowing(hostname string, value string) (primitive.Objec
 	}
 
 	return userID, objectID, nil
+}
+
+// inTransaction returns TRUE if the session belongs to an open MongoDB transaction
+func inTransaction(session data.Session) bool {
+	return mongo.SessionFromContext(session.Context()) != nil
 }
 
 // notDeleted ensures that a criteria expression does not include soft-deleted items.
