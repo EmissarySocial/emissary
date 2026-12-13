@@ -23,14 +23,14 @@ Builders wrap model objects for templates; steps here are the execute side of th
 
 ## Forms and request data
 
-- **Read form fields with `formdata.ParseBody` and control parameters with `QueryParam`.** `formdata.Parse` appends the query string, so a crafted link can add values to a save (BUG-006019).
+- **Read form fields with `formdata.ParseBody` and control parameters with `QueryParam`.** `formdata.Parse` appends the query string, so a crafted link can add values to a save (BUG-006019). A form that posts back to a `?field=` URL also sends that field twice, which a Boolean or number refuses (BUG-006248).
 - **Request data reaches a model object only through `builder.schema()`.** It is the only validation gate.
 - **A message for the visitor is the root of a 422 chain: raise `derp.Validation` at the source, don't wrap the cause.** `inlineErrorMessage` shows a 422's root message and any other error's outermost one, so a misplaced message shows "Executing steps for child".
 - **`Common`'s `Client*` accessors are a closed set; never add a general request-header accessor.** Cookie and Authorization are headers too, and `send-email` renders whatever a Template asks for (`TestCommon_ClientHeadersCannotReachCredentials`).
-- **A field the form shows but the schema does not declare is dropped silently.** `SetURLValues` logs the refusal at debug level. Code that turns an outside `form.Form` into an editor calls `form.Form.Validate` first, as `providerSettingsForm` does.
+- **A field the form shows but the schema does not declare is dropped silently.** `SetURLValues` skips it so a later step can read it, such as a password or an upload. Code that turns an outside `form.Form` into an editor calls `form.Form.Validate` first, as `providerSettingsForm` does.
 - **A hidden element is not written, nor is anything inside it.** This covers `ReadOnly`, a failing `show-if`, `show-if-option` not TRUE, and `hide-if-option` TRUE. A value that must always save goes outside the conditional container or in the provider's `BeforeSave`. A visible field absent from the POST is written as empty.
 - **`edit` saves through the same options it draws with (`getOptions`).** Other `SetURLValues` callers build forms without options and need the same before using `show-if-option` (BUG-334).
-- **`edit` drops a refused field silently; follow it with `set-data` `from-form` to show the refusal.** `setFormValues` returns 422 for validation errors and 400 otherwise.
+- **`edit` halts on the first field the schema refuses, with a 422 that names it by label.** It skips a field the request leaves out and a blank optional number (form's `isReportable`). `set-data` `from-form` returns 422 for validation errors and 400 otherwise.
 - **Validation errors on htmx POSTs answer 200 through `WrapInlineError`.** `WrapForm` uses `hx-swap="none"`, which discards a 422. Keep the explicit `text/html` Content-Type.
 - **Do not partially redeclare a `content` field in a Template schema.** rosetta's `String.Inherit` is a no-op, so it replaces the global field and drops its `format` and `MaxLength`.
 - **Post content is bounded; do not re-flag it.** `edit-content` rejects oversize posts; `model.ContentMaxLength` truncates on ingest.
