@@ -155,6 +155,14 @@ textarea:invalid:focus-visible,
 	border-radius: var(--rhythm);
 	padding: calc(var(--rhythm) * 1.5) calc(var(--rhythm) * 1.5);
 	margin: calc(var(--rhythm) / 2) 0;
+
+	/* A <button class="checkbutton"> drops the global button's size, font, and nowrap */
+	width: 100%;
+	font: inherit;
+	line-height: inherit;
+	color: inherit;
+	white-space: normal;
+	text-align: left;
 }
 
 .checkbutton:hover {
