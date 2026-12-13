@@ -186,6 +186,11 @@ func isBookmarked(factory *service.Factory, session data.Session, userID primiti
 // bookmarked, with a single query for the whole list.
 func markBookmarked(factory *service.Factory, session data.Session, userID primitive.ObjectID, statuses []object.Status) {
 
+	// RULE: An anonymous caller has no bookmarks
+	if userID.IsZero() {
+		return
+	}
+
 	urls := make([]string, 0, len(statuses))
 
 	for _, status := range statuses {

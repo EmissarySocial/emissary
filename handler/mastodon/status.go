@@ -126,6 +126,12 @@ func GetStatus(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 	return func(authorization model.Authorization, t txn.GetStatus) (object.Status, error) {
 
+		// RULE: Mastodon serves public statuses without a token, so an anonymous caller is
+		// handled apart from the signed-in paths, which reach other servers and the caller's feed.
+		if authorization.NotAuthenticated() {
+			return getPublicStatus(serverFactory, t.Host, t.ID, location)
+		}
+
 		if postURL, ok := model.DecodeRemoteStatusID(t.ID); ok {
 			return getRemoteStatus(serverFactory, authorization, t.Host, postURL, location)
 		}
@@ -136,6 +142,67 @@ func GetStatus(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 		return getStatusByStreamURL(serverFactory, authorization, t.ID, location)
 	}
+}
+
+// getPublicStatus answers an anonymous caller, as Mastodon does for a public status.
+//
+// RULE: Only a published local Stream, named by its own ID, is served. An encoded remote URL or a
+// permalink would make this server fetch or look up what the caller names, and a Stream that is
+// missing, unpublished, or not viewable answers "not found" so its existence is not revealed.
+func getPublicStatus(serverFactory *server.Factory, host string, id string, location string) (object.Status, error) {
+
+	factory, session, cancel, err := statusSession(serverFactory, host, location)
+
+	if err != nil {
+		return object.Status{}, err
+	}
+
+	defer cancel()
+
+	stream := model.NewStream()
+
+	if err := loadPublicStream(factory, session, id, &stream, location); err != nil {
+		return object.Status{}, err
+	}
+
+	return tootStream(factory, session, &stream), nil
+}
+
+// loadPublicStream loads the Stream that an anonymous caller names by its own ID, or answers
+// "not found" when it is not a Stream ID, does not exist, is not in the outbox, or may not be viewed.
+func loadPublicStream(factory *service.Factory, session data.Session, id string, stream *model.Stream, location string) error {
+
+	streamID, err := primitive.ObjectIDFromHex(id)
+
+	if err != nil {
+		return derp.NotFound(location, "Status not found", id)
+	}
+
+	if err := factory.Stream().LoadByID(session, streamID, stream); err != nil {
+
+		if derp.IsNotFound(err) {
+			return derp.NotFound(location, "Status not found", id)
+		}
+
+		return derp.Wrap(err, location, "Loading stream", id)
+	}
+
+	if !stream.IsPublished() {
+		return derp.NotFound(location, "Status not found", id)
+	}
+
+	anonymous := model.NewAuthorization()
+
+	if err := userCanStream(factory, session, &anonymous, stream, "view"); err != nil {
+
+		if derp.IsForbidden(err) {
+			return derp.NotFound(location, "Status not found", id)
+		}
+
+		return derp.Wrap(err, location, "Viewing stream", id)
+	}
+
+	return nil
 }
 
 // getRemoteStatus resolves a status reached some other way than the feed (a profile's

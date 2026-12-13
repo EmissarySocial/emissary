@@ -42,9 +42,21 @@ func GetStatus_Context(serverFactory *server.Factory) func(model.Authorization, 
 
 		client := factory.ActivityStream().UserClient(auth.UserID)
 
-		// A post from another server shows what it replies to, and the replies under it
 		stream := model.NewStream()
 
+		// RULE: Mastodon serves the thread of a public status without a token, so an anonymous
+		// caller gets a published local Stream named by its own ID and nothing else: no
+		// post on another server, and no climb out of this one (see loadPublicStream).
+		if auth.NotAuthenticated() {
+
+			if err := loadPublicStream(factory, session, t.ID, &stream, location); err != nil {
+				return result, err
+			}
+
+			return publicContext(factory, session, auth, &stream, result), nil
+		}
+
+		// A post from another server shows what it replies to, and the replies under it
 		if err := loadStreamByStatusID(factory, session, t.ID, &stream); err != nil {
 
 			if postURL := resolveStatusURL(factory, session, auth, t.ID); webURL(postURL) {
@@ -109,6 +121,52 @@ func GetStatus_Context(serverFactory *server.Factory) func(model.Authorization, 
 
 		return result, nil
 	}
+}
+
+// publicContext fills in the thread around a Stream for an anonymous caller: the local posts
+// above and below it, as far as the caller may view them, and never a fetch from another server.
+func publicContext(factory *service.Factory, session data.Session, auth model.Authorization, stream *model.Stream, result object.Context) object.Context {
+
+	const location = "handler.mastodon.publicContext"
+
+	parentOf := func(url string) *model.Stream {
+
+		parent := model.NewStream()
+
+		if err := factory.Stream().LoadByURL(session, url, &parent); err != nil {
+			return nil
+		}
+
+		if !parent.IsPublished() {
+			return nil
+		}
+
+		if err := userCanStream(factory, session, &auth, &parent, "view"); err != nil {
+			return nil
+		}
+
+		return &parent
+	}
+
+	repliesOf := func(url string) []model.Stream {
+
+		replies, err := factory.Stream().QueryReplies(session, auth, url)
+
+		if err != nil {
+			derp.Report(derp.Wrap(err, location, "Querying replies", url))
+			return nil
+		}
+
+		return replies
+	}
+
+	ancestors := walkAncestors(stream, parentOf, contextMaxAncestors)
+	descendants := flattenReplies(stream.URL, repliesOf, contextMaxDescendants, contextMaxDepth)
+
+	result.Ancestors = streamsToStatuses(factory, session, auth, ancestors)
+	result.Descendants = streamsToStatuses(factory, session, auth, descendants)
+
+	return result
 }
 
 // walkAncestors follows a post's chain of parents upward, returning them root first. It stops at

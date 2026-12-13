@@ -13,6 +13,15 @@ The two gates answer different questions and are deliberately separate ([utils.g
 - **Reads** (`view`, source) → `userCanStream(..., "view")`, which runs the template's `UserCan` visibility policy. Translate loads its post through `GetStatus`, so it gets the same check. A published post is world-readable; a restricted one follows its template/state access list. Author-only would wrongly hide public posts.
 - **Writes** (edit, delete) → `userOwnsStream`, which is author-only (`stream.IsAuthor`) plus a `DomainOwner` escape hatch for moderation. This matches the Mastodon model (a status belongs to one account) and, critically, **ignores the template's access list** — routing writes through `UserCan("edit"/"delete")` could grant a non-author write access if a template shares that role with a group.
 
+## `GetStatus` and `GetStatus_Context` are public, and an anonymous caller gets a narrower path
+
+Mastodon serves a public status and its thread without a token, and CommonsHub reads both that way, so `benpate/toot` gives these two routes the `Public` scope: `toot-echo` never refuses the request, and a caller with no token reaches the handler with a zero `Authorization`.
+
+- **An anonymous caller (`authorization.NotAuthenticated()`) is served only through `loadPublicStream`.** It takes a published local Stream named by its own hex ID. An encoded remote ID or a permalink would make this server fetch or look up what the caller names, so each answers Not Found. `GetStatus_Context` adds no remote ancestors for the same reason.
+- **A refusal for an anonymous caller is Not Found, never Forbidden.** A missing, unpublished, or non-viewable Stream all answer alike, so its existence is not revealed (Mastodon's own wording: "does not exist or is private").
+- **A zero `userID` must never reach a query.** `markReacted` and `markBookmarked` return at once for it, because a remote reactor's `Response` has a zero `userId` and would show an anonymous caller `favourited: true`.
+- **The `statuses/:id/*` lists and every write keep their scopes.** Only `GetStatus` and `GetStatus_Context` are public.
+
 ## Never use `stream.IsMyself` as an author check.
 
 **`model.Stream.IsMyself` ALWAYS returns `false`** — it means "is this object the user's own profile," which a Stream never is. Using it as an "am I the author?" gate rejects the real author too (this silently broke `PutStatus` and `DeleteStatus`). The author predicate is `stream.IsAuthor(userID)`, which also guards against a zero `authorID` matching a zero-author stream. See [status_authorization_test.go](status_authorization_test.go).

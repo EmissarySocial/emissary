@@ -395,6 +395,11 @@ func tootUser(factory *service.Factory, session data.Session, auth model.Authori
 // has liked or boosted, with a single query for the whole list.
 func markReacted(factory *service.Factory, session data.Session, userID primitive.ObjectID, statuses []object.Status) {
 
+	// RULE: An anonymous caller has no reactions, and a zero userId would match remote reactors' responses
+	if userID.IsZero() {
+		return
+	}
+
 	urls := make([]string, 0, len(statuses))
 
 	for _, status := range statuses {
