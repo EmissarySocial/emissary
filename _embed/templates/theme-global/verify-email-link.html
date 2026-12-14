@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Confirm Your Email Address &middot; {{.DomainLabel}}</title>
+	{{template "includes-head" .}}
+</head>
+<body>
+
+	<main class="flex-justify-center flex-align-center" style="display:flex; height:clamp(400px, 100vh, 1000px);">
+
+		<div class="card" style="width:clamp(540px, 50%, 720px); margin:auto; padding:16px 32px; line-height:150%;">
+
+			{{- if ne "" .DomainIcon -}}
+				<div style="margin-bottom:32px; text-align: center;">
+					<img src="{{.DomainIcon}}" alt="{{.DomainLabel}}" style="width:40%; margin:0px auto; display:block;">
+				</div>
+				<h2>Confirm Your Email Address</h2>
+			{{- else -}}
+				<div class="bold text-gray text-lg margin-vertical-none">{{.DomainLabel}}</div>
+				<h1 class="margin-top-none">{{icon "email"}} Confirm Your Email Address</h1>
+			{{- end -}}
+
+			<p>This confirms that <b class="nowrap">{{.EmailAddress}}</b> belongs to the account <b>{{.Username}}</b> on {{.DomainLabel}}.</p>
+			<p>If <b>{{.Username}}</b> is not your account, close this page and nothing will change.</p>
+
+			{{- if .IsSignedInAsUser -}}
+
+				<!-- RULE: Nothing changes until Confirm POSTs back to this address. -->
+				<form method="post">
+					<button type="submit" class="primary">Confirm</button>
+					<a href="/" class="button">Cancel</a>
+				</form>
+
+			{{- else -}}
+
+				<p>To confirm, sign in as <b>{{.Username}}</b>. You will come back to this page afterward.</p>
+				<p>
+					<a href="{{.SigninURL}}" class="button primary">Sign In &rarr;</a>
+					<a href="/" class="button">Cancel</a>
+				</p>
+
+			{{- end -}}
+		</div>
+	</main>
+
+	{{template "includes-foot" .}}
+</body>
+</html>

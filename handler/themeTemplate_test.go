@@ -48,6 +48,7 @@ var themeTemplateDots = map[string]any{
 	"verify-email-confirm":      build.Theme{},
 	"verify-email-error":        build.Theme{},
 	"verify-email-invalid":      build.Theme{},
+	"verify-email-link":         build.VerifyEmail{},
 	"checkout-claim":            build.Theme{},
 	"checkout-pending":          build.Theme{},
 	"register-complete-invalid": build.Theme{},

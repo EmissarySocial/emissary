@@ -2,8 +2,8 @@ package handler
 
 import (
 	"net/http"
-	"net/url"
 
+	"github.com/EmissarySocial/emissary/build"
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
@@ -49,16 +49,43 @@ func PostVerifyEmail(ctx *steranko.Context, factory *service.Factory, session da
 	return executeDomainTemplate(ctx, factory, session, "verify-email-confirm")
 }
 
-// GetVerifyEmailWithJWT records the proof that a verify-email link carries, and sends the User on to their guest page
+// GetVerifyEmailWithJWT checks a verify-email link and asks the User to confirm it.  Nothing changes on GET,
+// so a mail scanner that opens the link uses up nothing and proves nothing (BUG-006186)
 func GetVerifyEmailWithJWT(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
 	const location = "handler.GetVerifyEmailWithJWT"
 
-	user, err := factory.User().VerifyEmailToken(session, ctx.Param("jwt"))
+	token := ctx.Param("jwt")
+	user, err := factory.User().LoadVerifyEmailToken(session, token)
 
 	if err != nil {
 
-		// An expired, altered, or outdated link gets its own page; anything else is a server fault
+		// An expired, altered, used, or outdated link gets its own page; anything else is a server fault
+		if derp.IsClientError(err) {
+			return executeDomainTemplate(ctx, factory, session, "verify-email-invalid")
+		}
+
+		return derp.Wrap(err, location, "Checking verify-email link")
+	}
+
+	builder := build.NewVerifyEmail(factory, session, ctx.Request(), ctx.Response(), user, token)
+	return executeThemeTemplate(ctx, factory, "verify-email-link", builder)
+}
+
+// PostVerifyEmailWithJWT uses up a verify-email link and records its proof, for the signed-in User it names
+func PostVerifyEmailWithJWT(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
+
+	const location = "handler.PostVerifyEmailWithJWT"
+
+	token := ctx.Param("jwt")
+
+	if _, err := factory.User().ConsumeVerifyEmailToken(session, token, getAuthorization(ctx).UserID); err != nil {
+
+		// Anyone not signed in as the link's User goes back to the link's page, which asks them to sign in
+		if derp.IsForbidden(err) {
+			return ctx.Redirect(http.StatusSeeOther, build.VerifyEmailPath(token))
+		}
+
 		if derp.IsClientError(err) {
 			return executeDomainTemplate(ctx, factory, session, "verify-email-invalid")
 		}
@@ -66,16 +93,5 @@ func GetVerifyEmailWithJWT(ctx *steranko.Context, factory *service.Factory, sess
 		return derp.Wrap(err, location, "Verifying email address")
 	}
 
-	// A User who is signed in as this account reaches their guest page straight away
-	if getAuthorization(ctx).UserID == user.UserID {
-		return ctx.Redirect(http.StatusSeeOther, "/@guest")
-	}
-
-	// Anyone else signs in first, then lands on the guest page
-	return ctx.Redirect(http.StatusSeeOther, verifiedSigninURL(user.Username))
-}
-
-// verifiedSigninURL returns the sign-in page, saying that the address is verified and leading on to the guest page
-func verifiedSigninURL(username string) string {
-	return "/signin?message=email-verified&username=" + url.QueryEscape(username) + "&next=" + url.QueryEscape("/@guest")
+	return ctx.Redirect(http.StatusSeeOther, "/@guest")
 }

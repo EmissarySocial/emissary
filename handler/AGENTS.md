@@ -38,6 +38,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 ## Sign-in, guests, and checkout
 
 - **A guest link's GET only draws `guest-signin-confirm`; the POST decides again** (BUG-314). `decideGuestLink` is the whole decision. An add link fills only in that guest's own session, and a masquerade is refused.
+- **A verify-email link's GET only draws `verify-email-link`; the POST decides again, for the link's own User signed in** (BUG-006186). `calcNextURL` lets sign-in return to that link and to no other `/signin` path.
 - **Checkout does not sign anyone in from the email Stripe reports,** because Stripe does not verify it. `PostIdentitySigninWithJWT` is the only handler that sets a guest cookie, and `GetCheckout` locks `customerEmail` to a signed-in guest's address.
 - **Checkout grants a Privilege only after Stripe reports the session paid, through one function that the return URL and the webhook share** (`stripe_fulfillCheckoutSession`). Only the call that returns `CheckoutStatusGranted` sends the signin link, so a replayed return URL or a retried event sends no mail (BUG-003345).
 - **`PostResetPassword` reveals an SMTP failure for an existing account on purpose,** so members are not stranded by a broken mail server.

@@ -37,6 +37,7 @@ type User struct {
 	ProfileURL             string                     `json:"profileUrl"           bson:"profileUrl"`                     // Fully Qualified profile URL for this user (including domain name)
 	EmailAddress           string                     `json:"emailAddress"         bson:"emailAddress"`                   // Email address for this user
 	VerifiedEmailAddress   string                     `json:"-"                    bson:"verifiedEmailAddress,omitempty"` // The normalized address this User proved through a mailed link. Written only by MarkEmailVerified, never by a form (BUG-006025)
+	VerifyEmailCode        string                     `json:"-"                    bson:"verifyEmailCode,omitempty"`      // One-time code that the newest verify-email link carries. Cleared when that link is used (BUG-006186)
 	Username               string                     `json:"username"             bson:"username"`                       // This is the primary public identifier for the user.
 	Password               string                     `json:"-"                    bson:"password"`                       // Hashed password. Only ever written via a PasswordHasher (see steranko.SetPassword); never contains plaintext.
 	Locale                 string                     `json:"locale"               bson:"locale"`                         // Language code for this user's preferred language.

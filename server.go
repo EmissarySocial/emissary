@@ -503,6 +503,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.POST("/signin/verify-email", handler.WithFactory(factory, handler.PostVerifyEmail))
 	e.GET("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
 	e.HEAD("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
+	e.POST("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.PostVerifyEmailWithJWT))
 	e.GET("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.HEAD("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.POST("/signout", handler.WithFactory(factory, handler.PostSignOut))
