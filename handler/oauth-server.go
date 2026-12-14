@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/EmissarySocial/emissary/build"
 	"github.com/EmissarySocial/emissary/model"
@@ -354,8 +355,8 @@ func PostOAuthAuthorizationRedemption(ctx *steranko.Context, factory *service.Fa
 	return ctx.JSON(http.StatusOK, userToken.IdentityResponse(user))
 }
 
-// PostOAuthToken handles the OAuth token endpoint (RFC 6749 §3.2), exchanging an authorization
-// code, or rotating a refresh token, for a new access and refresh pair
+// PostOAuthToken handles the OAuth token endpoint (RFC 6749 §3.2), issuing tokens for an
+// authorization code, a refresh token, or a Mastodon app's own credentials
 func PostOAuthToken(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
 	const location = "handler.PostOAuthToken"
@@ -390,6 +391,9 @@ func PostOAuthToken(ctx *steranko.Context, factory *service.Factory, session dat
 
 	case "refresh_token":
 		return postOAuthToken_refresh(ctx, factory, session, oauthClient, transaction)
+
+	case "client_credentials":
+		return postOAuthToken_clientCredentials(ctx, factory, oauthClient, transaction)
 	}
 
 	return oauthTokenError(ctx, "unsupported_grant_type", derp.BadRequest(location, "Unsupported grant_type", transaction.GrantType))
@@ -466,6 +470,43 @@ func postOAuthToken_refresh(ctx *steranko.Context, factory *service.Factory, ses
 
 	// Return the new token pair as JSON
 	return ctx.JSON(http.StatusOK, userToken.JSONResponse())
+}
+
+// postOAuthToken_clientCredentials issues an app token (RFC 6749 §4.4), which names the client and
+// no User, to a client that registered through the Mastodon API and proves itself by secret
+func postOAuthToken_clientCredentials(ctx *steranko.Context, factory *service.Factory, oauthClient model.OAuthClient, transaction model.OAuthUserTokenRequest) error {
+
+	const location = "handler.postOAuthToken_clientCredentials"
+
+	// RULE: Only a client registered through the Mastodon API gets an app token, because only that API honors one
+	if !oauthClient.MastodonAPIClient {
+		return oauthTokenError(ctx, "unauthorized_client", derp.BadRequest(location, "This client may not use the client_credentials grant", transaction.ClientID))
+	}
+
+	// RULE: The secret is the only proof of identity, so a public client has none to offer
+	if err := oauthClient.ValidateSecret(transaction.ClientSecret); err != nil {
+		return oauthTokenError(ctx, "invalid_client", derp.Wrap(err, location, "Invalid client_secret", transaction.ClientID))
+	}
+
+	// Mint the token.  It carries `read` whatever the request names, which RFC 6749 §3.3 allows
+	token, err := factory.OAuthUserToken().AppJWT(oauthClient.ClientID, scope.Read)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Minting app token", oauthClient.ClientID)
+	}
+
+	// Return the token as JSON
+	return ctx.JSON(http.StatusOK, appTokenResponse(token))
+}
+
+// appTokenResponse returns the token endpoint's answer for an app token, which has no refresh token and no expiry
+func appTokenResponse(token string) map[string]any {
+	return map[string]any{
+		"access_token": token,
+		"token_type":   "Bearer",
+		"scope":        scope.Read,
+		"created_at":   time.Now().Unix(),
+	}
 }
 
 // requireGrantUser returns a client error, and deletes the grant, when the User who authorized it no longer exists

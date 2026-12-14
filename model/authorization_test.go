@@ -137,6 +137,31 @@ func TestAuthorization_IsAccessToken(t *testing.T) {
 	require.True(t, grantOnly.IsAccessToken(), "a grant ID alone")
 }
 
+// TestAuthorization_IsAppToken confirms that only claims naming a client, and nobody else, are an app token
+func TestAuthorization_IsAppToken(t *testing.T) {
+
+	app := NewAuthorization()
+	app.APIUser = true
+	app.ClientID = primitive.NewObjectID()
+	require.True(t, app.IsAppToken(), "a client and nobody else")
+	require.True(t, app.IsAccessToken(), "an app token is removed from every route that reads a session")
+
+	require.False(t, NewAuthorization().IsAppToken(), "anonymous names no client")
+	require.False(t, Authorization{}.IsAppToken(), "the zero value names no client")
+
+	withUser := app
+	withUser.UserID = primitive.NewObjectID()
+	require.False(t, withUser.IsAppToken(), "a User stands behind these claims")
+
+	withIdentity := app
+	withIdentity.IdentityID = primitive.NewObjectID()
+	require.False(t, withIdentity.IsAppToken(), "a guest stands behind these claims")
+
+	withGrant := app
+	withGrant.OAuthUserTokenID = primitive.NewObjectID()
+	require.False(t, withGrant.IsAppToken(), "a grant stands behind these claims")
+}
+
 // TestAuthorization_HasScope confirms scope membership against the space-separated Scope claim
 func TestAuthorization_HasScope(t *testing.T) {
 

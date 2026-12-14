@@ -307,7 +307,7 @@ func (service *OAuthUserToken) Create(session data.Session, client model.OAuthCl
 	result.UserID = authorization.UserID
 	result.Scopes = transaction.Scopes()
 	result.APIUser = true
-	result.MastodonApp = client.MastodonApp
+	result.MastodonAPIClient = client.MastodonAPIClient
 
 	// Bind the PKCE challenge (if any) so the code can only be redeemed with the
 	// matching verifier. No-op when the client did not use PKCE.
@@ -604,6 +604,49 @@ func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.
 	}
 
 	// Woot.
+	return token, nil
+}
+
+// AppJWT encodes an access token that names an OAuth client and no User, and never expires
+func (service *OAuthUserToken) AppJWT(clientID primitive.ObjectID, scopes string) (string, error) {
+
+	const location = "service.OAuthUserToken.AppJWT"
+
+	// RULE: A token that names no client names nobody at all
+	if clientID.IsZero() {
+		return "", derp.Internal(location, "ClientID is required")
+	}
+
+	// Collect claims.  There is no "U", "K", or "sub", because no User or grant stands behind this token
+	claims := jwt.MapClaims{
+		"A":   true,                           // apiUser
+		"C":   clientID,                       // ClientID
+		"S":   scopes,                         // Scopes
+		"iat": jwt.NewNumericDate(time.Now()), // Issued-at
+	}
+
+	// Every token names the domain that signed it (BUG-305)
+	if err := service.jwtService.Stamp(claims); err != nil {
+		return "", derp.Wrap(err, location, "Naming this domain in the token")
+	}
+
+	// Sign with the permanent key, which the daily purge keeps
+	keyName, keyValue, err := service.signingKey(0)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Loading the permanent JWT key")
+	}
+
+	result := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	result.Header["kid"] = keyName
+
+	token, err := result.SignedString(keyValue)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Signing JWT")
+	}
+
+	// One token, no owner
 	return token, nil
 }
 

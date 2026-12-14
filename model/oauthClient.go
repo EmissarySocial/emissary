@@ -16,16 +16,16 @@ import (
 
 // OAuthClient is a third-party application that has been registered to use this server's OAuth API
 type OAuthClient struct {
-	ClientID     primitive.ObjectID `json:"clientId"     bson:"_id"`          // Unique identifier for this Client record
-	ClientSecret string             `json:"-"            bson:"clientSecret"` // Shared secret used to retrieve OAuth Tokens
-	ClientURL    string             `json:"clientUrl"    bson:"clientUrl"`    // CIMD URL of the actor that created this Client
-	Name         string             `json:"name"         bson:"name"`         // Human-friendly name of the Client
-	Summary      string             `json:"summary"      bson:"summary"`      // Human-friendly summary/description of the Client
-	IconURL      string             `json:"iconUrl"      bson:"iconUrl"`      // URL of an icon image to display with the Client's name
-	Website      string             `json:"website"      bson:"website"`      // Human-friendly website URL for the Client
-	RedirectURIs sliceof.String     `json:"redirectUris" bson:"redirectUris"` // Slice of URLs that the Client is allowed to redirect Users to
-	Scopes       sliceof.String     `json:"scopes"       bson:"scopes"`       // OAuth authorization scopes approved for use by this Client
-	MastodonApp  bool               `json:"mastodonApp"  bson:"mastodonApp"`  // TRUE if a Mastodon app registered this Client through POST /api/v1/apps (set by the server only)
+	ClientID          primitive.ObjectID `json:"clientId"     bson:"_id"`          // Unique identifier for this Client record
+	ClientSecret      string             `json:"-"            bson:"clientSecret"` // Shared secret used to retrieve OAuth Tokens
+	ClientURL         string             `json:"clientUrl"    bson:"clientUrl"`    // CIMD URL of the actor that created this Client
+	Name              string             `json:"name"         bson:"name"`         // Human-friendly name of the Client
+	Summary           string             `json:"summary"      bson:"summary"`      // Human-friendly summary/description of the Client
+	IconURL           string             `json:"iconUrl"      bson:"iconUrl"`      // URL of an icon image to display with the Client's name
+	Website           string             `json:"website"      bson:"website"`      // Human-friendly website URL for the Client
+	RedirectURIs      sliceof.String     `json:"redirectUris" bson:"redirectUris"` // Slice of URLs that the Client is allowed to redirect Users to
+	Scopes            sliceof.String     `json:"scopes"       bson:"scopes"`       // OAuth authorization scopes approved for use by this Client
+	MastodonAPIClient bool               `json:"mastodonApp"  bson:"mastodonApp"`  // TRUE if this Client registered through the Mastodon API, at POST /api/v1/apps (set by the server only)
 
 	journal.Journal `json:"-" bson:",inline"`
 }

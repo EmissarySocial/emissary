@@ -305,6 +305,83 @@ func TestPostOAuthToken_ReturnsServerFaults(t *testing.T) {
 	require.Empty(t, recorder.Body.String(), "nothing is written, so errorHandler can answer")
 }
 
+// TestPostOAuthToken_ClientCredentials drives the app-token grant: only a Mastodon app that presents its
+// own secret reaches the mint, and every other client is answered as RFC 6749 §5.2 JSON
+func TestPostOAuthToken_ClientCredentials(t *testing.T) {
+
+	// A client_credentials request for the client, presenting the given secret
+	form := func(client *model.OAuthClient, secret string) url.Values {
+		values := url.Values{
+			"client_id":  {client.ClientID.Hex()},
+			"grant_type": {"client_credentials"},
+			"scope":      {"read write follow push"},
+		}
+
+		if secret != "" {
+			values.Set("client_secret", secret)
+		}
+
+		return values
+	}
+
+	// A client registered through POST /api/v1/apps, with the given stored secret
+	mastodonApp := func(secret string) *model.OAuthClient {
+		client := newOAuthClient(secret)
+		client.MastodonAPIClient = true
+		return client
+	}
+
+	t.Run("NotAMastodonAPIClient", func(t *testing.T) {
+		client := newOAuthClient(oauthPresentedSecret)
+		requireOAuthRefusal(t, oauthSession{client: client}, form(client, oauthPresentedSecret), "unauthorized_client", "This client may not use the client_credentials grant")
+	})
+
+	t.Run("WrongSecret", func(t *testing.T) {
+		client := mastodonApp(oauthStoredSecret)
+		requireOAuthRefusal(t, oauthSession{client: client}, form(client, oauthPresentedSecret), "invalid_client", "Invalid client_secret")
+	})
+
+	t.Run("NoSecretPresented", func(t *testing.T) {
+		client := mastodonApp(oauthStoredSecret)
+		requireOAuthRefusal(t, oauthSession{client: client}, form(client, ""), "invalid_client", "Invalid client_secret")
+	})
+
+	t.Run("PublicClient", func(t *testing.T) {
+		client := mastodonApp("")
+		requireOAuthRefusal(t, oauthSession{client: client}, form(client, oauthPresentedSecret), "invalid_client", "Invalid client_secret")
+	})
+
+	t.Run("PublicClientWithNoSecretPresented", func(t *testing.T) {
+		client := mastodonApp("")
+		requireOAuthRefusal(t, oauthSession{client: client}, form(client, ""), "invalid_client", "Invalid client_secret")
+	})
+
+	// An empty Factory has no JWT service, so reaching the mint is a server fault that carries no credential
+	t.Run("RightSecretReachesTheMint", func(t *testing.T) {
+		client := mastodonApp(oauthPresentedSecret)
+		ctx, recorder := oauthTokenRequest(form(client, oauthPresentedSecret))
+		err := PostOAuthToken(ctx, &service.Factory{}, oauthSession{client: client})
+
+		requireNoOAuthSecrets(t, err, "handler.postOAuthToken_clientCredentials", "Minting app token")
+		require.True(t, derp.IsServerError(err))
+		require.Empty(t, recorder.Body.String(), "nothing is written, so errorHandler can answer")
+	})
+}
+
+// TestAppTokenResponse verifies that an app token is answered with `read` alone, no refresh token, and no expiry
+func TestAppTokenResponse(t *testing.T) {
+
+	response := appTokenResponse("signed.app.token")
+
+	require.Equal(t, "signed.app.token", response["access_token"])
+	require.Equal(t, "Bearer", response["token_type"])
+	require.Equal(t, "read", response["scope"])
+	require.InDelta(t, time.Now().Unix(), response["created_at"], 5)
+	require.NotContains(t, response, "refresh_token", "an app asks again instead of refreshing")
+	require.NotContains(t, response, "expires_in", "an app token never expires")
+	require.Len(t, response, 4)
+}
+
 // TestPostOAuthToken_IdentityOnlyCode redeems a code with no scope, inside a transaction as every POST
 // is, and requires `me` alone, once (IndieAuth §5.3.3)
 func TestPostOAuthToken_IdentityOnlyCode(t *testing.T) {

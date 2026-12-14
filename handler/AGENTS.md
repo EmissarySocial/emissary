@@ -10,7 +10,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 - **An HTTP signature has three outcomes: none is anonymous, valid is that Actor, invalid is 401 for the whole request** (`resolveSignedActor`). Do not treat an invalid signature as anonymous.
 - **`WithMerchantAccountJWT` and `PostIdentitySigninWithJWT` are the only paths where a link authenticates.**
 - **`WithAuthorizedActorAndUser` is not wired to any route;** it is kept for a future secure-mode setting. A blocked actor gets the same 404 as a missing User, and MUTE or LABEL rules do not gate.
-- **GET and HEAD run in a read-only session; every other method runs in `factory.WithTransaction`**, which attaches the post-commit task spool. A returned error rolls back the whole request, so a refusal that must keep a write answers the client itself (see `oauthTokenError`).
+- **GET, HEAD, and QUERY run in a read-only session; every other method runs in `factory.WithTransaction`**, which attaches the post-commit task spool. A returned error rolls back the whole request, so a refusal that must keep a write answers the client itself (see `oauthTokenError`).
 
 ## Rendering and headers
 
@@ -73,9 +73,10 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 - **`oauthTokenError` answers a 4xx as RFC 6749 JSON and lets the transaction commit,** so a revocation on refresh-token reuse survives. Its description is `derp.Message`, so wrap messages are client-visible and must not include a credential.
 - **`RouteOAuthAuthorization` sends a body containing `code` or `grant_type` to redemption, and anything else to consent.**
 - **`grant_type` is required, implicit requests must name a scope, and minting an implicit token spends its code.**
+- **`client_credentials` issues an app token only to a client that registered through the Mastodon API (`OAuthClient.MastodonAPIClient`) and presents its secret.** The server sets that flag in `PostApplication`; a client cannot claim it. The token names the client and no User, has no grant record, carries `read` whatever the request names, and never expires; deleting the OAuthClient retires it. `grant_types_supported` leaves the grant out, because no other client can use it.
 - **`model.ParseOAuthScopes` is the only scope parser.** Do not split a scope string by hand.
 - **"No. Cancel" posts `decision=deny`, and the server redirects with `error=access_denied`,** because html/template refuses links to custom app schemes.
-- **The read-only wrapper branch calls `advertiseIndieAuth` on every GET and HEAD while the Domain has a primary user.** Its endpoints must match `oauthMetadata` (`TestIndieAuthLinks`).
+- **The read-only wrapper branch calls `advertiseIndieAuth` on every GET, HEAD, and QUERY while the Domain has a primary user.** Its endpoints must match `oauthMetadata` (`TestIndieAuthLinks`).
 - **The metadata document advertises only what the endpoints read** (`client_secret_post`, `none`, and scopes the consent page describes).
 
 ## Stripe

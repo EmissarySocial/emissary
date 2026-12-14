@@ -476,8 +476,8 @@ func TestRefreshGrant_ScopeNarrowing(t *testing.T) {
 	})
 }
 
-// TestCreate_CopiesMastodonApp confirms a grant records whether its Client is a Mastodon app
-func TestCreate_CopiesMastodonApp(t *testing.T) {
+// TestCreate_CopiesMastodonAPIClient confirms a grant records whether its Client is a Mastodon app
+func TestCreate_CopiesMastodonAPIClient(t *testing.T) {
 
 	for _, mastodonApp := range []bool{true, false} {
 
@@ -487,20 +487,20 @@ func TestCreate_CopiesMastodonApp(t *testing.T) {
 		client.ClientSecret = "secret"
 		client.RedirectURIs = append(client.RedirectURIs, "icecubesapp://oauth")
 		client.Scopes = append(client.Scopes, "read", "write")
-		client.MastodonApp = mastodonApp
+		client.MastodonAPIClient = mastodonApp
 
 		authorization := model.Authorization{UserID: primitive.NewObjectID()}
 		request := model.OAuthAuthorizationRequest{ResponseType: "code", ClientID: client.ClientID.Hex()}
 
 		grant, err := service.Create(session, client, authorization, request)
 		require.Nil(t, err)
-		require.Equal(t, mastodonApp, grant.MastodonApp)
+		require.Equal(t, mastodonApp, grant.MastodonAPIClient)
 
 		// The flag is saved with the grant, so token minting can read it later. The mock database
 		// cannot match the inlined deleteDate, so this reads the record by _id directly.
 		saved := model.NewOAuthUserToken()
 		require.Nil(t, service.collection(session).Load(exp.Equal("_id", grant.OAuthUserTokenID), &saved))
-		require.Equal(t, mastodonApp, saved.MastodonApp)
+		require.Equal(t, mastodonApp, saved.MastodonAPIClient)
 	}
 }
 
@@ -529,7 +529,7 @@ func TestCreate_SavesThePKCEChallenge(t *testing.T) {
 	grant, err := service.Create(session, client, authorization, request)
 	require.Nil(t, err)
 
-	// Read the saved record by _id, as TestCreate_CopiesMastodonApp does
+	// Read the saved record by _id, as TestCreate_CopiesMastodonAPIClient does
 	saved := model.NewOAuthUserToken()
 	require.Nil(t, service.collection(session).Load(exp.Equal("_id", grant.OAuthUserTokenID), &saved))
 	require.True(t, saved.HasPKCEChallenge())
@@ -640,16 +640,16 @@ func TestOAuthUserToken_ErrorsCarryNoGrant(t *testing.T) {
 	})
 }
 
-// TestExchangeCode_MastodonAppTokenHasNoExpiry confirms a Mastodon app's access token carries no
+// TestExchangeCode_MastodonAPIClientTokenHasNoExpiry confirms a Mastodon app's access token carries no
 // "exp" claim and still parses as valid, while other grants keep theirs
-func TestExchangeCode_MastodonAppTokenHasNoExpiry(t *testing.T) {
+func TestExchangeCode_MastodonAPIClientTokenHasNoExpiry(t *testing.T) {
 
 	service, _, session := newReplicaSetOAuthUserTokenService(t)
 
 	for _, mastodonApp := range []bool{true, false} {
 
 		grant := newTestGrant(t)
-		grant.MastodonApp = mastodonApp
+		grant.MastodonAPIClient = mastodonApp
 		require.Nil(t, service.Save(session, &grant, "create"))
 		require.Nil(t, service.ExchangeCode(session, &grant))
 
@@ -744,4 +744,52 @@ func TestOAuthUserToken_JWT_SignsTokensThatNeverExpireWithTheAPIKey(t *testing.T
 			require.NoError(t, err)
 		})
 	}
+}
+
+// TestOAuthUserToken_AppJWT verifies that an app token names its client and nobody else, never expires,
+// is signed with the permanent key, and verifies only on the domain that issued it
+func TestOAuthUserToken_AppJWT(t *testing.T) {
+
+	service, _ := newTestOAuthUserTokenService(t)
+	clientID := primitive.NewObjectID()
+
+	token, err := service.AppJWT(clientID, "read")
+	require.NoError(t, err)
+
+	parsed, err := service.jwtService.ParseString(token)
+	require.NoError(t, err)
+	require.Equal(t, model.JWTKeyNameAPI, parsed.Header["kid"], "the daily purge would strand any other key")
+
+	claims, ok := parsed.Claims.(*model.Authorization)
+	require.True(t, ok)
+	require.True(t, claims.IsAppToken())
+	require.True(t, claims.IsAccessToken())
+	require.Equal(t, clientID, claims.ClientID)
+	require.Equal(t, []string{"read"}, claims.Scopes())
+	require.True(t, claims.UserID.IsZero(), "no User stands behind an app token")
+	require.True(t, claims.OAuthUserTokenID.IsZero(), "no grant stands behind an app token")
+	require.Empty(t, claims.Subject)
+	require.Nil(t, claims.ExpiresAt, "an app token never expires")
+
+	// BUG-305: another domain that reads the same keys refuses the token
+	other := NewJWT(service.jwtService.getDatabase, nil, service.jwtService.getMasterKey, otherJWTHostname, otherDomainID)
+	_, err = other.ParseString(token)
+	require.Error(t, err)
+}
+
+// TestOAuthUserToken_AppJWT_Refusals verifies that no token is minted without a client, or without a JWT service
+func TestOAuthUserToken_AppJWT_Refusals(t *testing.T) {
+
+	service, _ := newTestOAuthUserTokenService(t)
+
+	token, err := service.AppJWT(primitive.NilObjectID, "read")
+	require.Error(t, err)
+	require.True(t, derp.IsServerError(err))
+	require.Empty(t, token)
+
+	// A service that was never wired returns an error, and does not panic
+	unwired := NewOAuthUserToken()
+	token, err = unwired.AppJWT(primitive.NewObjectID(), "read")
+	require.Error(t, err)
+	require.Empty(t, token)
 }
