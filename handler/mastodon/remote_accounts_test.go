@@ -136,3 +136,20 @@ func TestDatePageInfo_OffersTheNextPageOnlyWhenFull(t *testing.T) {
 	require.Equal(t, "", empty.MinID)
 	require.Equal(t, "", empty.MaxID)
 }
+
+// TestCollectActorURLs_NegativeLimit reads only the first page for a negative limit, instead of panicking
+func TestCollectActorURLs_NegativeLimit(t *testing.T) {
+
+	client := newFollowersClient()
+	collection, err := client.Load("https://a.example/users/x/followers")
+	require.NoError(t, err)
+
+	var urls []string
+	var next string
+	require.NotPanics(t, func() { urls, next = collectActorURLs(client, collection, "", -1) })
+
+	// Same as a limit of zero: one page, with the cursor for the next
+	zeroURLs, zeroNext := collectActorURLs(client, collection, "", 0)
+	require.Equal(t, zeroURLs, urls)
+	require.Equal(t, zeroNext, next)
+}
