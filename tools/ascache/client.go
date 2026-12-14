@@ -14,6 +14,7 @@ package ascache
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"time"
 
@@ -460,6 +461,11 @@ func (client *Client) asCachedDocument(value Value) streams.Document {
 	// The stamp is written to the in-memory copy only; it is never saved back to the database.
 	// service.ActivityStream reads it (via FromCache) to decide whether a failed signature is worth
 	// re-checking against a freshly loaded key. (BUG-22)
+	// A row saved with "httpHeader": null loads with no header map to stamp.
+	if value.HTTPHeader == nil {
+		value.HTTPHeader = make(http.Header)
+	}
+
 	value.HTTPHeader.Set(HeaderHannibalCache, "true")
 	value.HTTPHeader.Set(HeaderHannibalCacheDate, time.Now().Format(time.RFC3339))
 

@@ -781,3 +781,18 @@ func TestClient_NilSession(t *testing.T) {
 	_, _, err = client.timeoutSession(time.Second)
 	require.Error(t, err)
 }
+
+// TestClient_AsCachedDocument_NilHeader stamps a cached row that was saved with no headers, instead of panicking
+func TestClient_AsCachedDocument_NilHeader(t *testing.T) {
+
+	client, _ := newTestClient()
+	value := NewValue()
+	value.Object = mapof.Any{"id": "https://remote.example/@alice"}
+	value.HTTPHeader = nil
+
+	var document streams.Document
+	require.NotPanics(t, func() { document = client.asCachedDocument(value) })
+
+	require.Equal(t, "https://remote.example/@alice", document.ID())
+	require.Equal(t, "true", document.HTTPHeader().Get(HeaderHannibalCache))
+}
