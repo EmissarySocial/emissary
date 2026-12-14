@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -116,8 +117,8 @@ func TestStepSendEmail_BuiltInRequiresUserBuilder(t *testing.T) {
 // TestStepSendEmail_TemplateEmailUsesGenericPath proves that a name outside the built-in list
 // routes to the Template-defined path, and NOT to the built-in one.
 //
-// The two paths differ in more than plumbing: the built-in path reports-and-continues, while
-// the Template path halts.  Misrouting a name would silently swap a form's failure mode.
+// The two paths differ in more than plumbing: the built-in path writes its outcome into the page,
+// while the Template path returns an error.  Misrouting a name would silently swap a form's failure mode.
 func TestStepSendEmail_TemplateEmailUsesGenericPath(t *testing.T) {
 
 	step := StepSendEmail{Email: "contact-form"}
@@ -126,4 +127,51 @@ func TestStepSendEmail_TemplateEmailUsesGenericPath(t *testing.T) {
 	require.NotNil(t, result.Error)
 	require.NotContains(t, derp.Message(result.Error), "Invalid Builder",
 		"a Template-defined email must not route through the built-in path")
+}
+
+// TestWriteBuiltInResult_Failure proves that a failed built-in send tells the admin, without
+// failing the request or quoting the error (BUG-004215).
+func TestWriteBuiltInResult_Failure(t *testing.T) {
+
+	var buffer bytes.Buffer
+	sendError := derp.Internal("test", "Sending email", "someone@example.com")
+
+	result := applyBehavior(writeBuiltInResult(&buffer, sendError))
+
+	require.True(t, result.Halt, "a failed send must halt the pipeline")
+	require.Nil(t, result.Error, "a failed send must not become a request error, which htmx would discard")
+	require.Contains(t, buffer.String(), "could not be sent")
+	require.Contains(t, buffer.String(), `class="text-red"`)
+	require.NotContains(t, buffer.String(), "someone@example.com")
+}
+
+// TestWriteBuiltInResult_Success proves that a successful built-in send says so and lets the
+// pipeline continue.
+func TestWriteBuiltInResult_Success(t *testing.T) {
+
+	var buffer bytes.Buffer
+
+	result := applyBehavior(writeBuiltInResult(&buffer, nil))
+
+	require.False(t, result.Halt)
+	require.Nil(t, result.Error)
+	require.Contains(t, buffer.String(), "Email sent.")
+	require.Contains(t, buffer.String(), "text-green")
+}
+
+// failingWriter is an io.Writer whose every write fails
+type failingWriter struct{}
+
+// Write always fails. Implements the io.Writer interface.
+func (failingWriter) Write(_ []byte) (int, error) {
+	return 0, derp.Internal("failingWriter.Write", "Write failed")
+}
+
+// TestWriteBuiltInResult_WriteFails proves that a response that cannot be written is an error.
+func TestWriteBuiltInResult_WriteFails(t *testing.T) {
+
+	result := applyBehavior(writeBuiltInResult(failingWriter{}, nil))
+
+	require.True(t, result.Halt)
+	require.NotNil(t, result.Error)
 }
