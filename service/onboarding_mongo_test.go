@@ -198,3 +198,63 @@ func TestOnboarding_Collections_SwitchedOff(t *testing.T) {
 	err = onboarding.FollowOne(session, userID, starterPack.StarterPackID.Hex(), "https://djs.social/users/a")
 	require.Equal(t, http.StatusNotFound, derp.ErrorCode(err))
 }
+
+// saveTestRelatedTag saves a SearchTag in the provided state, listing other tags as related
+func saveTestRelatedTag(t *testing.T, session data.Session, name string, stateID int, related string) {
+	t.Helper()
+	searchTag := model.NewSearchTag()
+	searchTag.Name = name
+	searchTag.Value = model.ToToken(name)
+	searchTag.StateID = stateID
+	searchTag.Related = related
+	require.NoError(t, session.Collection("SearchTag").Save(&searchTag, "test"))
+}
+
+// TestOnboarding_MatchValues widens interests with each synonym group, in both directions, one hop deep
+func TestOnboarding_MatchValues(t *testing.T) {
+
+	onboarding, session := newOnboardingTest(t, true)
+
+	saveTestRelatedTag(t, session, "Cat", model.SearchTagStateFeatured, "#Kitten #Cats #Spam")
+	saveTestRelatedTag(t, session, "Kitten", model.SearchTagStateAllowed, "#Lion")
+	saveTestRelatedTag(t, session, "Dog", model.SearchTagStateFeatured, "#Puppy")
+	saveTestRelatedTag(t, session, "Spam", model.SearchTagStateBlocked, "")
+	saveTestRelatedTag(t, session, "Gone", model.SearchTagStateBlocked, "#Fish")
+
+	match := func(interests ...string) []string {
+		result, err := onboarding.matchValues(session, interests)
+		require.NoError(t, err)
+		return result
+	}
+
+	// A tag brings in the tags it lists, but never a blocked one
+	require.ElementsMatch(t, []string{"cat", "kitten", "cats"}, match("cat"))
+
+	// A listed tag brings in its group too, plus its own one-hop group
+	require.ElementsMatch(t, []string{"kitten", "lion", "cat", "cats"}, match("kitten"))
+
+	// Groups stay apart, and a blocked tag's list counts for nothing
+	require.ElementsMatch(t, []string{"dog", "puppy"}, match("dog"))
+	require.ElementsMatch(t, []string{"fish"}, match("fish"))
+
+	// No interests, no work
+	require.Empty(t, match())
+}
+
+// TestOnboarding_Collections_Synonyms matches a Starter Pack through a synonym the admin listed
+func TestOnboarding_Collections_Synonyms(t *testing.T) {
+
+	onboarding, session := newOnboardingTest(t, true)
+	userID := primitive.NewObjectID()
+
+	saveTestRelatedTag(t, session, "Cat", model.SearchTagStateFeatured, "#Kitten")
+	require.NoError(t, onboarding.tagFollowService.Follow(session, userID, "Kitten"))
+
+	saveTestStarterPack(t, session, "cats", "cat", 1, true)
+	saveTestStarterPack(t, session, "dogs", "dog", 2, true)
+
+	collections, err := onboarding.Collections(session, userID)
+	require.NoError(t, err)
+	require.Len(t, collections, 1)
+	require.Equal(t, "cats", collections[0].Name)
+}

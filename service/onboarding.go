@@ -156,6 +156,13 @@ func (service *Onboarding) Collections(session data.Session, userID primitive.Ob
 		return nil, derp.Wrap(err, location, "Loading interests", userID)
 	}
 
+	// Widen the interests with their synonyms
+	interests, err = service.matchValues(session, interests)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Loading synonyms", userID)
+	}
+
 	result := make([]model.StarterPack, 0)
 
 	// Local Users who share an interest
@@ -182,6 +189,74 @@ func (service *Onboarding) Collections(session data.Session, userID primitive.Ob
 
 	// Locals first, then the world
 	return append(result, starterPacks...), nil
+}
+
+// matchValues returns the interests plus every tag that shares a synonym group with one of them.
+// A group is a SearchTag and the tags its admin listed as related.
+func (service *Onboarding) matchValues(session data.Session, interests sliceof.String) (sliceof.String, error) {
+
+	const location = "service.Onboarding.matchValues"
+
+	// RULE: No interests, nothing to widen
+	if len(interests) == 0 {
+		return interests, nil
+	}
+
+	// Load the interests' own tags, and every tag that lists related tags.  `$gt ""` skips a
+	// missing or empty field, where `$ne ""` would match every tag without one.
+	criteria := exp.And(
+		exp.Or(exp.In("value", []string(interests)), exp.GreaterThan("related", "")),
+		exp.NotEqual("stateId", model.SearchTagStateBlocked),
+	)
+
+	searchTags, err := service.searchTagService.Query(session, criteria, option.Fields("value", "related"))
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Loading related tags")
+	}
+
+	// Add every group that holds one of the interests.  One hop only, so groups never chain.
+	result := make(sliceof.String, 0, len(interests))
+	result = append(result, interests...)
+
+	for _, searchTag := range searchTags {
+
+		group := sliceof.String{searchTag.Value}
+
+		for _, name := range searchTag.RelatedTags() {
+			group = append(group, model.ToToken(name))
+		}
+
+		if !slices.ContainsFunc(group, interests.Contains) {
+			continue
+		}
+
+		for _, value := range group {
+			if (value != "") && !result.Contains(value) {
+				result = append(result, value)
+			}
+		}
+	}
+
+	// RULE: Never match on a tag the admin blocked, even when a group lists it
+	added := result[len(interests):]
+
+	if len(added) == 0 {
+		return result, nil
+	}
+
+	blocked, err := service.searchTagService.Query(session, exp.In("value", []string(added)).AndEqual("stateId", model.SearchTagStateBlocked), option.Fields("value"))
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Loading blocked tags")
+	}
+
+	for _, searchTag := range blocked {
+		result = slices.DeleteFunc(result, func(value string) bool { return value == searchTag.Value })
+	}
+
+	// Birds of a feather
+	return result, nil
 }
 
 // LocalPack returns a collection of the public local Users who share one of the provided interests.
@@ -274,6 +349,13 @@ func (service *Onboarding) loadPack(session data.Session, userID primitive.Objec
 
 		if err != nil {
 			return model.NewStarterPack(), derp.Wrap(err, location, "Loading interests", userID)
+		}
+
+		// Widen them the same way Collections does, so the pack matches the one on the page
+		interests, err = service.matchValues(session, interests)
+
+		if err != nil {
+			return model.NewStarterPack(), derp.Wrap(err, location, "Loading synonyms", userID)
 		}
 
 		return service.LocalPack(session, userID, interests)
