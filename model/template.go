@@ -303,6 +303,27 @@ func (template *Template) Inherit(parent *Template) {
 		template.SocialRules = slices.Concat(parent.SocialRules, template.SocialRules)
 	}
 
+	// A template whose JSON says "states": null (and so on) decodes with nil maps, so make them first
+	if template.Datasets == nil {
+		template.Datasets = make(DatasetMap, len(parent.Datasets))
+	}
+
+	if template.SearchOptions == nil {
+		template.SearchOptions = make(templatemap.Map, len(parent.SearchOptions))
+	}
+
+	if template.AccessRoles == nil {
+		template.AccessRoles = make(mapof.Object[Role], len(parent.AccessRoles))
+	}
+
+	if template.States == nil {
+		template.States = make(mapof.Object[State], len(parent.States))
+	}
+
+	if template.Actions == nil {
+		template.Actions = make(mapof.Object[Action], len(parent.Actions))
+	}
+
 	// Inherit Datasets from the parent
 	for datasetID, dataset := range parent.Datasets {
 		if _, exists := template.Datasets[datasetID]; !exists {
@@ -336,6 +357,11 @@ func (template *Template) Inherit(parent *Template) {
 		if _, exists := template.Actions[actionID]; !exists {
 			template.Actions[actionID] = action
 		}
+	}
+
+	// RULE: Both sides need compiled HTML before there are any templates to copy across
+	if template.HTMLTemplate == nil || parent.HTMLTemplate == nil {
+		return
 	}
 
 	// Inherit HTMLTemplates from the parent.
