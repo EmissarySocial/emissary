@@ -69,3 +69,20 @@ func TestObject_ErrorsCarryNoValue(t *testing.T) {
 		requireNoValue(t, err)
 	})
 }
+
+// TestObject_Save_NilValue stamps an Object whose value map is nil, instead of panicking
+func TestObject_Save_NilValue(t *testing.T) {
+
+	service := Object{host: "https://example.com"}
+	object := model.NewObject()
+	object.UserID = primitive.NewObjectID()
+	object.Value = nil
+
+	// brokenSession fails the write itself, after the value has been stamped
+	require.NotPanics(t, func() {
+		require.Error(t, service.Save(brokenSession{}, &object, "test"))
+	})
+
+	require.Equal(t, "https://example.com/@"+object.UserID.Hex(), object.Value.GetString(vocab.PropertyAttributedTo))
+	require.Equal(t, "https://example.com/@"+object.UserID.Hex()+"/pub/objects/"+object.ObjectID.Hex(), object.Value.GetString(vocab.PropertyID))
+}

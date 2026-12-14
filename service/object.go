@@ -93,6 +93,11 @@ func (service *Object) Save(session data.Session, object *model.Object, note str
 	attributedToID := service.host + "/@" + object.UserID.Hex()
 	objectID := attributedToID + "/pub/objects/" + object.ObjectID.Hex()
 
+	// An Object decoded from "value": null has no map to stamp
+	if object.Value == nil {
+		object.Value = mapof.NewAny()
+	}
+
 	object.Value.SetString(vocab.PropertyAttributedTo, attributedToID)
 	object.Value.SetString(vocab.PropertyID, objectID)
 
