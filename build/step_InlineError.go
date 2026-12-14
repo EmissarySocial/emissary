@@ -23,7 +23,7 @@ func (step StepInlineError) Post(builder Builder, buffer io.Writer) PipelineBeha
 		return Halt().WithError(err)
 	}
 
-	return Halt().WithHeader("HX-Reswap", "innerHTML").WithHeader("HX-Retarget", "#htmx-response-message")
+	return Halt().AsInlineMessage()
 }
 
 // writeInlineError writes a message as red text, in the form that inline-error displays it

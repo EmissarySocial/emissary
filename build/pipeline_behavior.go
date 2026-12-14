@@ -78,6 +78,12 @@ func (exit PipelineBehavior) WithoutHeader(name string) PipelineBehavior {
 	return exit.WithHeader(name, "")
 }
 
+// AsInlineMessage sends the response into the page's first #htmx-response-message element,
+// as inline-success and inline-error do
+func (exit PipelineBehavior) AsInlineMessage() PipelineBehavior {
+	return exit.WithHeader("HX-Reswap", "innerHTML").WithHeader("HX-Retarget", "#htmx-response-message")
+}
+
 // WithStatusCode chains an HTTP status code onto this behavior
 func (exit PipelineBehavior) WithStatusCode(statusCode int) PipelineBehavior {
 	return func(status *PipelineResult) {

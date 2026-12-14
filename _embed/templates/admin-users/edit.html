@@ -15,11 +15,10 @@
 		<a href="https://dashboard.stripe.com/test/customers/{{$stripeID}}" target="_blank" rel="noopener noreferrer" class="button">{{icon "credit-card"}} Stripe Info</a>
 	{{- end -}}
 
-	<!-- RULE: send-welcome answers into this form's own output, not #htmx-response-message (see AGENTS.md). -->
-	<form hx-post="/admin/users/{{.UserID}}/send-welcome" hx-target="find .send-email-result" class="inline-block">
+	<!-- RULE: no #htmx-response-message in this header; send-welcome answers beside Save (see AGENTS.md). -->
+	<form hx-post="/admin/users/{{.UserID}}/send-welcome" class="inline-block">
 		<button class="htmx-request-hide" type="submit">{{icon "email"}} Reset Password</button>
 		<button class="htmx-request-show" disabled><span class="spin">{{icon "loading"}}</span> Sending Password</button>
-		<output class="send-email-result"></output>
 	</form>
 
 	<form action="/.masquerade?userId={{.UserID}}" method="post" class="inline-block">

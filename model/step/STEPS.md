@@ -1198,7 +1198,7 @@ Queues a task, after commit, that synchronizes the object's search record on `PO
 
 Sends one of the domain's named emails. The email definition names its own recipient, subject, headers, and the model object its data describes; this step only names the email and supplies the values it interpolates.
 
-A failed send halts the pipeline. `welcome` and `password-reset` are special: each mints a password-reset credential before it sends, so they route through the User service and ignore `values`. They require a User builder, and halt with a 500 on any other; a failed send is logged and the pipeline continues.
+A failed send halts the pipeline. `welcome` and `password-reset` are special: each mints a password-reset credential before it sends, so they route through the User service and ignore `values`. They require a User builder, and halt with a 500 on any other. They write their outcome into the response: "Email sent." in green on success, after which the pipeline continues, or a fixed failure message in red, after which it halts without an error. A failed send is also logged. Like `inline-success` and `inline-error`, the message goes to the first `#htmx-response-message` element on the page.
 
 **Attributes**
 

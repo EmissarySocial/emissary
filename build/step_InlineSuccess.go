@@ -25,7 +25,7 @@ func (step StepInlineSuccess) Post(builder Builder, buffer io.Writer) PipelineBe
 		return Halt().WithError(err)
 	}
 
-	return Halt().WithHeader("HX-Reswap", "innerHTML").WithHeader("HX-Retarget", "#htmx-response-message")
+	return Halt().AsInlineMessage()
 }
 
 // writeInlineSuccess writes a message as green text, or as a link when href is not empty,

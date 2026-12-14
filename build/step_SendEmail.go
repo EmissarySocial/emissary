@@ -87,7 +87,7 @@ func (step StepSendEmail) postBuiltIn(builder Builder, buffer io.Writer) Pipelin
 }
 
 // writeBuiltInResult writes the outcome of a built-in send as inline-success or inline-error
-// text, without their retarget, and halts the pipeline when the send failed
+// do, and halts the pipeline when the send failed
 func writeBuiltInResult(buffer io.Writer, sendError error) PipelineBehavior {
 
 	const location = "build.writeBuiltInResult"
@@ -99,7 +99,7 @@ func writeBuiltInResult(buffer io.Writer, sendError error) PipelineBehavior {
 			return Halt().WithError(derp.Wrap(err, location, "Writing failure message"))
 		}
 
-		return Halt()
+		return Halt().AsInlineMessage()
 	}
 
 	// Deliver a success message to the browser
@@ -108,5 +108,5 @@ func writeBuiltInResult(buffer io.Writer, sendError error) PipelineBehavior {
 	}
 
 	// With great power comes great responsibility
-	return Continue()
+	return Continue().AsInlineMessage()
 }

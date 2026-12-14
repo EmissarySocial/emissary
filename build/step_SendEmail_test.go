@@ -143,6 +143,7 @@ func TestWriteBuiltInResult_Failure(t *testing.T) {
 	require.Contains(t, buffer.String(), "could not be sent")
 	require.Contains(t, buffer.String(), `class="text-red"`)
 	require.NotContains(t, buffer.String(), "someone@example.com")
+	requireInlineMessage(t, result)
 }
 
 // TestWriteBuiltInResult_Success proves that a successful built-in send says so and lets the
@@ -157,6 +158,7 @@ func TestWriteBuiltInResult_Success(t *testing.T) {
 	require.Nil(t, result.Error)
 	require.Contains(t, buffer.String(), "Email sent.")
 	require.Contains(t, buffer.String(), "text-green")
+	requireInlineMessage(t, result)
 }
 
 // failingWriter is an io.Writer whose every write fails
