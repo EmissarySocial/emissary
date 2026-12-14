@@ -78,9 +78,9 @@ func TestOAuthUserToken_Toot(t *testing.T) {
 	})
 }
 
-// TestOAuthUserToken_MastodonAppLifetime confirms a Mastodon app's grant issues tokens with no
+// TestOAuthUserToken_MastodonAPIClientLifetime confirms a Mastodon app's grant issues tokens with no
 // expiry and advertises none, while other grants keep the standard lifetime
-func TestOAuthUserToken_MastodonAppLifetime(t *testing.T) {
+func TestOAuthUserToken_MastodonAPIClientLifetime(t *testing.T) {
 
 	standard := NewOAuthUserToken()
 	standard.RefreshToken = "grantid.1.secret"
@@ -88,9 +88,9 @@ func TestOAuthUserToken_MastodonAppLifetime(t *testing.T) {
 	require.Equal(t, 3600, standard.JSONResponse()["expires_in"])
 
 	mastodon := NewOAuthUserToken()
-	mastodon.MastodonApp = true
+	mastodon.MastodonAPIClient = true
 	mastodon.RefreshToken = "grantid.1.secret"
-	require.Equal(t, OAuthMastodonAppTokenLifetime, mastodon.AccessTokenLifetime())
+	require.Equal(t, OAuthMastodonAPIClientTokenLifetime, mastodon.AccessTokenLifetime())
 
 	response := mastodon.JSONResponse()
 	require.NotContains(t, response, "expires_in", "a token that never expires advertises no expiry")
