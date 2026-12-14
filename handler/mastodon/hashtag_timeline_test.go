@@ -280,3 +280,18 @@ func TestHashtagStatuses_NegativeLimit(t *testing.T) {
 	// Zero is already an empty page
 	require.Empty(t, combineHashtagStatuses(nil, statuses, 0, false))
 }
+
+// TestHashtagHistory_NegativeDays returns no history for a negative day count, instead of panicking
+func TestHashtagHistory_NegativeDays(t *testing.T) {
+
+	statuses := []object.Status{remoteStatus("https://a.example/1", "2026-09-18T09:00:00.000Z")}
+	histories := [][]object.TagHistory{{{Day: "1789689600", Uses: "3", Accounts: "2"}}}
+
+	require.NotPanics(t, func() {
+		require.Empty(t, hashtagHistory(statuses, time.Now(), -1))
+		require.Empty(t, mergeHashtagHistories(histories, -1))
+	})
+
+	// A real day count still counts
+	require.Len(t, mergeHashtagHistories(histories, 7), 1)
+}

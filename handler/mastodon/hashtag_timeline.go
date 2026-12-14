@@ -449,6 +449,9 @@ func fetchHashtagHistory(host string, hashtag string, allowPrivateIPs bool) []ob
 // RULE: takes the largest per-day figure, never the sum -- the same post reaches many servers.
 func mergeHashtagHistories(histories [][]object.TagHistory, days int) []object.TagHistory {
 
+	// A negative day count would slice out of range, so it means no history
+	days = max(days, 0)
+
 	type tally struct{ uses, accounts int }
 
 	perDay := map[int64]tally{}
@@ -498,6 +501,9 @@ func mergeHashtagHistories(histories [][]object.TagHistory, days int) []object.T
 // of the last `days` UTC days, newest first (the client reads the first entry as "today"),
 // counting posts and the distinct accounts that made them.
 func hashtagHistory(statuses []object.Status, now time.Time, days int) []object.TagHistory {
+
+	// A negative day count cannot size the tallies, so it means no history
+	days = max(days, 0)
 
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
