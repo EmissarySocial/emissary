@@ -44,6 +44,19 @@ func DecodeRemoteAccountID(s string) (actorURL string, ok bool) {
 	return string(raw), true
 }
 
+// IsWebURL returns TRUE if the value is an absolute http or https URL with a host, which every
+// ActivityPub actor and object address must be
+func IsWebURL(value string) bool {
+
+	parsed, err := url.Parse(value)
+
+	if err != nil {
+		return false
+	}
+
+	return (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != ""
+}
+
 // RemoteActorAccount builds a Mastodon Account for a remote actor from the
 // minimal data Emissary keeps about one it has not fully dereferenced -- a
 // Following row, a news-feed origin. profileURL is required; label and iconURL

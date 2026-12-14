@@ -69,8 +69,9 @@ func resolveAccountURL(factory *service.Factory, session data.Session, id string
 		return actorURL, nil
 	}
 
-	// A bare actor URL, from a client that cached one before we started encoding IDs
-	if parsed, err := url.Parse(id); err == nil && parsed.IsAbs() {
+	// A bare actor URL, from a client that cached one before we started encoding IDs.
+	// RULE: Only a web address can name an actor; javascript:, mailto: and the like cannot
+	if model.IsWebURL(id) {
 		return id, nil
 	}
 
