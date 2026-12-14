@@ -152,6 +152,11 @@ func (template Template) IsZero() bool {
 // Streams whose Template has one of the provided roles
 func (template *Template) CanBeContainedBy(templateRoles ...string) bool {
 
+	// NILCHECK: Template cannot be nil
+	if template == nil {
+		return false
+	}
+
 	// Otherwise, this template MUSt list the potential parent Stream's *role* in its ContainedBy list
 	for _, templateRole := range templateRoles {
 		if slice.Contains(template.ContainedBy, templateRole) {
@@ -174,6 +179,11 @@ func (template *Template) IsValidWidgetLocation(location string) bool {
 
 // IsValidRole returns TRUE if the provided roleID is valid for this Template
 func (template *Template) IsValidRole(roleID string) bool {
+
+	// NILCHECK: Template cannot be nil
+	if template == nil {
+		return false
+	}
 
 	switch roleID {
 
