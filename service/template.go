@@ -861,12 +861,26 @@ func (service *Template) calculateAllInheritance() error {
 
 // calculateInheritance recursively calculates the inheritance for a template in the prep area
 func (service *Template) calculateInheritance(template model.Template) (model.Template, error) {
+	return service.calculateInheritanceFrom(template, nil)
+}
+
+// calculateInheritanceFrom calculates the inheritance for a template, where path names the
+// child Templates that are already waiting on it
+func (service *Template) calculateInheritanceFrom(template model.Template, path []string) (model.Template, error) {
 
 	const location = "service.Template.calculateInheritance"
+
+	// RULE: A Template cannot extend itself, directly or through its parents
+	if slices.Contains(path, template.TemplateID) {
+		return model.Template{}, derp.Internal(location, "Template inheritance loops back on itself", strings.Join(append(path, template.TemplateID), " -> "))
+	}
 
 	if len(template.Extends) == 0 {
 		return template, nil
 	}
+
+	// Siblings run one after another, so sharing path's backing array between them is safe
+	path = append(path, template.TemplateID)
 
 	for _, parentID := range template.Extends {
 		parent, exists := service.templatePrep[parentID]
@@ -880,7 +894,7 @@ func (service *Template) calculateInheritance(template model.Template) (model.Te
 			)
 		}
 
-		parent, err := service.calculateInheritance(parent)
+		parent, err := service.calculateInheritanceFrom(parent, path)
 
 		if err != nil {
 			return model.Template{}, derp.Wrap(err, location, "Calculating inheritance", template.TemplateID, parentID)
