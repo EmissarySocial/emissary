@@ -6,7 +6,7 @@
 				{{- if ne .IconURL "" -}}
 					<picture loading="lazy" class="picture aspect-4-3">
 						<source type="image/webp" srcset="/{{.StreamID}}/attachments/{{.IconURL}}.webp?width=400&height=300"/>
-						<img class="u-photo" src="/{{.StreamID}}/attachments/{{.IconURL}}.jpg?width=400&height=300"/>
+						<img class="u-photo" alt="" src="/{{.StreamID}}/attachments/{{.IconURL}}.jpg?width=400&height=300"/>
 					</picture>
 				{{- end -}}
 				<h3 role="link p-name">{{.Label}}</h3>

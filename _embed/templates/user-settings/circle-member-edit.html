@@ -3,7 +3,7 @@
 
 <div class="flex-row flex-align-center">
 	{{- if ne "" $identity.IconURL -}}
-		<img src="{{$identity.IconURL}}" class="circle width-64"></img>
+		<img src="{{$identity.IconURL}}" alt="" class="circle width-64"></img>
 	{{- else -}}
 		<span style="font-size:64px;">{{icon $identity.Icon}}</span>
 	{{- end -}}

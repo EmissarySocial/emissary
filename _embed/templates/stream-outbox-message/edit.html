@@ -3,7 +3,7 @@
 	def previewEditNoteUploads()
 		set #edit-note-preview.innerHTML to ""
 		repeat for file in #edit-note-upload.files
-			append '<div><img src="' + URL.createObjectURL(file) + '"></div>' to #edit-note-preview.innerHTML
+			append '<div><img alt="" src="' + URL.createObjectURL(file) + '"></div>' to #edit-note-preview.innerHTML
 		end
 	end
 

@@ -12,7 +12,7 @@
 			<div class="margin-bottom-lg flex-row">
 				<div hx-get="/@me/newsfeed/browse-actor?url={{$attributedTo.ID}}" class="flex-shrink-0 flex-row flex-align-center clickable turboclick">
 					{{- if $attributedTo.Icon.NotNil -}}
-						<img src="{{$attributedTo.Icon.Href}}" class="circle width-48">
+						<img src="{{$attributedTo.Icon.Href}}" alt="" class="circle width-48">
 					{{- end -}}
 					<div class="flex-shrink">
 						<div class="text-plain bold margin-vertical-none">{{$attributedTo.Name}}</div>
