@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	searchDefaultLimit = 20 // Mastodon's documented default page size for statuses and hashtags
-	searchMaxLimit     = 40 // Mastodon's documented maximum
+	searchDefaultLimit = 20   // Mastodon's documented default page size for statuses and hashtags
+	searchMaxLimit     = 40   // Mastodon's documented maximum
+	searchMaxOffset    = 1000 // Deepest page a client may ask for; anything past it is empty
 )
 
 // https://docs.joinmastodon.org/methods/search/
@@ -84,13 +85,19 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 }
 
 // searchWindow clamps a client's limit and offset to the page sizes Mastodon documents.
-func searchWindow(limit int64, offset int) (int64, int) {
+// ok is false when the offset is past searchMaxOffset, which always means an empty page.
+func searchWindow(limit int64, offset int) (int64, int, bool) {
 
 	if limit <= 0 {
 		limit = searchDefaultLimit
 	}
 
-	return min(limit, searchMaxLimit), max(offset, 0)
+	// RULE: The offset is the client's to choose, so bound it before it sizes anything
+	if offset > searchMaxOffset {
+		return 0, 0, false
+	}
+
+	return min(limit, searchMaxLimit), max(offset, 0), true
 }
 
 // searchStatuses finds indexed local posts matching the query, newest first, that the caller may view.
@@ -98,7 +105,12 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 
 	const location = "handler.mastodon.searchStatuses"
 
-	limit, offset = searchWindow(limit, offset)
+	limit, offset, ok := searchWindow(limit, offset)
+
+	if !ok {
+		return []object.Status{}, nil
+	}
+
 	wanted := int(limit) + offset
 
 	// Accounts are indexed alongside posts, so leave them out here
@@ -109,7 +121,7 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 		return nil, derp.Wrap(err, location, "Querying search index", query)
 	}
 
-	statuses := make([]object.Status, 0, wanted)
+	statuses := make([]object.Status, 0, min(wanted, len(rows)))
 
 	for _, row := range rows {
 
@@ -148,10 +160,10 @@ func searchHashtags(factory *service.Factory, session data.Session, auth model.A
 	const location = "handler.mastodon.searchHashtags"
 
 	// Work out which tags to look up
-	limit, offset = searchWindow(limit, offset)
+	limit, offset, ok := searchWindow(limit, offset)
 	prefix := strings.TrimPrefix(query, "#")
 
-	if prefix == "" || strings.ContainsAny(prefix, " \t") {
+	if !ok || prefix == "" || strings.ContainsAny(prefix, " \t") {
 		return []object.Tag{}, nil
 	}
 

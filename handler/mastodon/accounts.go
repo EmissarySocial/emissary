@@ -1444,6 +1444,11 @@ func searchAccounts(factory *service.Factory, session data.Session, auth model.A
 	limit = min(limit, accountSearchMaxLimit)
 	offset = max(offset, 0)
 
+	// RULE: The offset is the client's to choose, so bound it before it sizes a query
+	if offset > searchMaxOffset {
+		return []object.Account{}, nil
+	}
+
 	var accounts []object.Account
 	var err error
 
