@@ -65,6 +65,11 @@ func calcNextURL(next string) string {
 	// to another server.
 	next = uri.PathAndQuery(next)
 
+	// A verify-email link asks its User to sign in, then confirm, so it is not a loop (BUG-006186)
+	if isVerifyEmailLinkPath(next) {
+		return next
+	}
+
 	// Do not allow redirect loops
 	if strings.HasPrefix(next, "/signin") {
 		return "/"
@@ -77,6 +82,18 @@ func calcNextURL(next string) string {
 
 	// Allow this "next" URL redirect
 	return next
+}
+
+// isVerifyEmailLinkPath returns TRUE when the path is a verify-email link: one token, no query
+func isVerifyEmailLinkPath(path string) bool {
+
+	token, found := strings.CutPrefix(path, "/signin/verify-email/")
+
+	if !found || (token == "") {
+		return false
+	}
+
+	return !strings.ContainsAny(token, "/?#")
 }
 
 // GetSignOut displays an HTML confirmation page after a user has been signed out of the system.

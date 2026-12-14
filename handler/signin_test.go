@@ -100,3 +100,26 @@ func FuzzSignInAndReturnTo(f *testing.F) {
 		require.Empty(t, target.Host, "destination %q leaves this origin", destination)
 	})
 }
+
+// TestCalcNextURL pins that sign-in may return to a verify-email link, and to no other sign-in page (BUG-006186)
+func TestCalcNextURL(t *testing.T) {
+
+	tests := map[string]string{
+		"":                                      "/",
+		"/@me":                                  "/@me",
+		"https://evil.example.com/@me":          "/@me",
+		"/signin":                               "/",
+		"/signin/reset-code?userId=1":           "/",
+		"/signout":                              "/",
+		"/signin/verify-email":                  "/",
+		"/signin/verify-email/":                 "/",
+		"/signin/verify-email/abc.def.ghi":      "/signin/verify-email/abc.def.ghi",
+		"/signin/verify-email/abc.def.ghi?x=1":  "/",
+		"/signin/verify-email/abc/../../signin": "/",
+		"https://evil.example.com/signin/verify-email/abc": "/signin/verify-email/abc",
+	}
+
+	for next, expected := range tests {
+		require.Equal(t, expected, calcNextURL(next), "next: %q", next)
+	}
+}
