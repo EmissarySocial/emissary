@@ -3,6 +3,8 @@ package service
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/camper"
@@ -57,8 +59,8 @@ func (service *Domain) GetJSONLD(session data.Session) (mapof.Any, error) {
 		vocab.PropertyID:                actorID,
 		vocab.PropertyPreferredUsername: "application",
 		vocab.PropertyName:              service.Hostname(),
-		vocab.PropertyIcon:              readOnlyDomain.IconURL(),
-		vocab.PropertyImage:             readOnlyDomain.IconURL(),
+		vocab.PropertyIcon:              activityPubImage(readOnlyDomain.IconURL()),
+		vocab.PropertyImage:             activityPubImage(readOnlyDomain.IconURL()),
 		vocab.PropertyFollowing:         actorID + "/following",
 		vocab.PropertyFollowers:         actorID + "/followers",
 		vocab.PropertyLiked:             actorID + "/liked",
@@ -102,9 +104,16 @@ func (service *Domain) PublicKeyPEM(session data.Session) (string, error) {
 		return "", derp.Wrap(err, "service.Domain.PublicKeyPEM", "Getting public key")
 	}
 
-	// Encode the public key portion
-	publicKeyPEM := sigs.EncodePublicPEM(privateKey)
-	return publicKeyPEM, nil
+	// Encode the public key as SPKI ("PUBLIC KEY"), not PKCS#1 ("RSA PUBLIC KEY").  Mastodon
+	// reads both, but relays such as FediBuzz read only SPKI and refuse a Follow they can't verify.
+	publicDER, err := x509.MarshalPKIXPublicKey(&privateKey.PublicKey)
+
+	if err != nil {
+		return "", derp.Wrap(err, "service.Domain.PublicKeyPEM", "Encoding public key")
+	}
+
+	publicKeyPEM := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: publicDER})
+	return string(publicKeyPEM), nil
 }
 
 // PrivateKey returns the private key for this domain/actor, generating and saving one on first use
@@ -239,4 +248,14 @@ func (service *Domain) FollowIntentURL() string {
 // LikeIntentURL returns the Activity Intent template for liking an object on this Domain
 func (service *Domain) LikeIntentURL() string {
 	return service.Host() + "/@me/intent/like?object={object}&on-success={on-success}&on-cancel={on-cancel}"
+}
+
+// activityPubImage wraps an image URL in an ActivityStreams Image object
+func activityPubImage(url string) mapof.Any {
+
+	// Relays such as FediBuzz refuse an actor whose icon is a bare URL instead of an object
+	return mapof.Any{
+		vocab.PropertyType: vocab.ObjectTypeImage,
+		vocab.PropertyURL:  url,
+	}
 }

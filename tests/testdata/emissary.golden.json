@@ -2653,6 +2653,42 @@
 				}
 			}
 		},
+		"template:admin-tagRelays/index@theme=default/0:edit": {
+			"fields": [
+				"tagRelayBuzz (toggle, schema.Boolean)",
+				"tagRelayTagsPub (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"typical": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				}
+			}
+		},
 		"template:admin-tags/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"colors.0 (colorpicker, schema.String)",

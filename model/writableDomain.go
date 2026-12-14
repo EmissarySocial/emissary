@@ -76,6 +76,12 @@ func (writableDomain *WritableDomain) GetPointer(name string) (any, bool) {
 	case "mlsMode":
 		return &writableDomain.MLSMode, true
 
+	case "tagRelayTagsPub":
+		return &writableDomain.TagRelayTagsPub, true
+
+	case "tagRelayBuzz":
+		return &writableDomain.TagRelayBuzz, true
+
 	case "data":
 		return &writableDomain.Data, true
 

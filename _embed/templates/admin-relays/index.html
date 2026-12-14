@@ -25,6 +25,9 @@
 		many other servers on the Fediverse. Use this page to join and activate relays.
 	</div>
 
+	<!-- The #hashtag relay switches; their own template saves them to the Domain -->
+	<div class="margin-vertical" hx-get="/admin/tagRelays/index" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></div>
+
 	<div class="card padding margin-bottom">
 
 	<table class="table">

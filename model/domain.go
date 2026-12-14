@@ -32,6 +32,8 @@ type Domain struct {
 	ColorMode            string                          `json:"colorMode"            bson:"colorMode"`              // Color mode for this domain (e.g. "LIGHT", "DARK", or "AUTO")
 	MLSMode              string                          `json:"mlsMode"              bson:"mlsMode"`                // MLS mode for this domain (e.g. "ALL", "GROUPS", or "NONE")
 	MLSGroupIDs          sliceof.String                  `json:"mlsGroupIds"          bson:"mlsGroupIds"`            // List of GroupIDs that are allowed to use MLS features (only used if MLSMode is "GROUPS")
+	TagRelayTagsPub      bool                            `json:"tagRelayTagsPub"      bson:"tagRelayTagsPub"`        // TRUE if followed #hashtags subscribe to their tags.pub relay
+	TagRelayBuzz         bool                            `json:"tagRelayBuzz"         bson:"tagRelayBuzz"`           // TRUE if followed #hashtags subscribe to their FediBuzz relay
 	DefaultAnonymous     string                          `json:"defaultAnonymous"     bson:"defaultAnonymous"`       // Default page for anonymous users (defaults to "/home")
 	DefaultAuthenticated string                          `json:"defaultAuthenticated" bson:"defaultAuthenticated"`   // Default page for authenticated users (defaults to "/@me")
 	DefaultOwner         string                          `json:"defaultOwner"         bson:"defaultOwner"`           // Default page for owners (defaults to "/admin")
@@ -53,6 +55,8 @@ func NewDomain() Domain {
 		RegistrationData: mapof.NewString(),
 		ColorMode:        DomainColorModeAuto,
 		MLSMode:          DomainMLSModeNone,
+		TagRelayTagsPub:  true,
+		TagRelayBuzz:     true,
 		MLSGroupIDs:      sliceof.NewString(),
 		Data:             mapof.NewString(),
 		Syndication:      sliceof.NewObject[form.LookupCode](),

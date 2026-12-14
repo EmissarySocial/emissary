@@ -10,6 +10,8 @@ package service
  ******************************************/
 
 import (
+	"strings"
+
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/datetime"
@@ -97,7 +99,7 @@ func (service *Outbox2) SendUndoFollow(session data.Session, actorURL string, fo
 
 	const location = "service.Outbox2.SendUndoFollow"
 
-	// The Undo has no id of its own, as before; the fan-out keys its tasks on a hash of the body instead
+	// Wrap the original Follow in an Undo
 	undo := mapof.Any{
 		vocab.AtContext:         vocab.ContextTypeActivityStreams,
 		vocab.PropertyType:      vocab.ActivityTypeUndo,
@@ -107,6 +109,13 @@ func (service *Outbox2) SendUndoFollow(session data.Session, actorURL string, fo
 		vocab.PropertyTo:        streams.NewDocument(follow).Get(vocab.PropertyObject).IDs(),
 	}
 
+	// Name the Undo after the Follow it reverses.  Relays such as FediBuzz and tags.pub
+	// refuse an Undo with no id; without a Follow id, the fan-out keys on the body's hash.
+	if undoID := undoFollowID(follow.GetString(vocab.PropertyID)); undoID != "" {
+		undo[vocab.PropertyID] = undoID
+	}
+
+	// Send it on its way
 	if err := service.Send(session, undo); err != nil {
 		return derp.Wrap(err, location, "Sending Undo of a Follow", "followId: "+follow.GetString(vocab.PropertyID))
 	}
@@ -137,4 +146,19 @@ func (service *Outbox2) SendAnnounce(session data.Session, actorURL string, anno
 	}
 
 	return nil
+}
+
+// undoFollowID returns the id of the Undo that reverses a Follow, or "" if the Follow has no id
+func undoFollowID(followID string) string {
+
+	if followID == "" {
+		return ""
+	}
+
+	// A URL holds one fragment, so extend one that's already there instead of adding a second
+	if strings.Contains(followID, "#") {
+		return followID + "/undo"
+	}
+
+	return followID + "#undo"
 }

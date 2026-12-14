@@ -29,6 +29,8 @@ func DomainSchema() schema.Element {
 			"defaultAuthenticated": schema.String{MaxLength: 128},
 			"defaultOwner":         schema.String{MaxLength: 128},
 			"mlsGroupIds":          schema.String{MaxLength: 2048},
+			"tagRelayTagsPub":      schema.Boolean{},
+			"tagRelayBuzz":         schema.Boolean{},
 			"syndication":          schema.Array{Items: form.LookupCodeSchema()},
 			"registrationData":     schema.Object{Wildcard: schema.String{Format: "unsafe-any", MaxLength: 8192}}, // verbatim: signup settings and keys
 			"startupTasks":         schema.Array{Items: schema.String{MaxLength: 32}, MaxLength: 16},
