@@ -846,9 +846,7 @@ func WithUserForwarding(serverFactory *server.Factory, fn WithFunc1[model.User])
 }
 
 // canonicalProfileURL returns the address that a profile request made by UserID forwards to: the
-// same request, addressed by username.  It keeps the query string, which a template may use to
-// carry state across the forward (QWERTY-COLLECTIONS: a collection redirects to its owner's
-// /@{userId}?tab={collectionId}, and loses its tab without it).
+// same request, addressed by username, keeping the query string that carries a page's state.
 func canonicalProfileURL(username string, action string, rawQuery string) string {
 
 	result := "/@" + username
