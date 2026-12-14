@@ -336,8 +336,9 @@ func combineHashtagStatuses(local []object.Status, remote []object.Status, limit
 		return strings.Compare(b.CreatedAt, a.CreatedAt)
 	})
 
+	// A negative limit would slice out of range, so it means an empty page
 	if len(merged) > limit {
-		merged = merged[:limit]
+		merged = merged[:max(limit, 0)]
 	}
 
 	return merged
@@ -623,8 +624,9 @@ func mergeHashtagStatuses(results [][]object.Status, limit int, onlyMedia bool) 
 		return strings.Compare(b.CreatedAt, a.CreatedAt)
 	})
 
+	// A negative limit would slice out of range, so it means an empty page
 	if len(merged) > limit {
-		merged = merged[:limit]
+		merged = merged[:max(limit, 0)]
 	}
 
 	return merged

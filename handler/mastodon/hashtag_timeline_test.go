@@ -263,3 +263,20 @@ func TestCombineHashtagStatuses_LocalCopyWinsAndResultIsNewestFirst(t *testing.T
 	require.Equal(t, "p_new", combined[0].ID)
 	require.Equal(t, "6abc", combined[1].ID)
 }
+
+// TestHashtagStatuses_NegativeLimit returns an empty page for a negative limit, instead of slicing out of range
+func TestHashtagStatuses_NegativeLimit(t *testing.T) {
+
+	statuses := []object.Status{
+		remoteStatus("https://a.example/1", "2026-09-18T09:00:00.000Z"),
+		remoteStatus("https://b.example/2", "2026-09-18T10:00:00.000Z"),
+	}
+
+	require.NotPanics(t, func() {
+		require.Empty(t, mergeHashtagStatuses([][]object.Status{statuses}, -1, false))
+		require.Empty(t, combineHashtagStatuses(nil, statuses, -1, false))
+	})
+
+	// Zero is already an empty page
+	require.Empty(t, combineHashtagStatuses(nil, statuses, 0, false))
+}
