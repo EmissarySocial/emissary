@@ -699,3 +699,36 @@ func TestClient_asDocument_FillsMissingHashedID(t *testing.T) {
 	// A row with no ID gets nothing, and does not panic
 	require.Empty(t, client.asDocument(NewValue()).Metadata.HashedID)
 }
+
+// TestClient_NilInnerClient serves cached documents and refuses fetches when there is no inner client,
+// instead of panicking
+func TestClient_NilInnerClient(t *testing.T) {
+
+	// Fill a shared cache through a Client that has an origin
+	database := newFakeServer()
+	filler := New(&countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}, nil, database, "Application", primitive.NilObjectID, "test.example")
+	_, err := filler.Load("https://remote.example/@alice")
+	require.NoError(t, err)
+
+	// A Client with no origin can be built over the same cache
+	var client *Client
+	require.NotPanics(t, func() {
+		client = New(nil, nil, database, "Application", primitive.NilObjectID, "test.example")
+	})
+
+	// Cached documents still load
+	document, err := client.Load("https://remote.example/@alice")
+	require.NoError(t, err)
+	require.Equal(t, "https://remote.example/@alice", document.ID())
+
+	// Anything that needs the origin is an error, not a panic
+	require.NotPanics(t, func() {
+		_, err = client.Load("https://remote.example/@bob")
+	})
+	require.Error(t, err)
+
+	require.NotPanics(t, func() {
+		err = client.Revalidate("https://remote.example/@alice")
+	})
+	require.Error(t, err)
+}

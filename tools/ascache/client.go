@@ -58,8 +58,8 @@ func New(innerClient streams.Client, queue *queue.Queue, commonDatabase data.Ser
 	}
 
 	// Default our child's "RootClient" to our current value.
-	// This may be overridden by a parent
-	result.innerClient.SetRootClient(result)
+	// This may be overridden by a parent, and SetRootClient skips a missing child
+	result.SetRootClient(result)
 
 	// Apply option functions to the client
 	result.WithOptions(options...)
@@ -146,6 +146,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 	// RULE: A normal read does not wait on a server that just failed; a forced reload still tries
 	if client.failures != nil && config.isReadAllowed() && client.failures.failedRecently(url) {
 		return streams.NilDocument(), derp.BadGateway(location, "Document failed to load recently; not retrying yet", url)
+	}
+
+	// RULE: Without an inner client there is nowhere to fetch from, so only cached documents are served
+	if client.innerClient == nil {
+		return streams.NilDocument(), derp.Internal(location, "Cache has no inner client to fetch from", url)
 	}
 
 	// Pass the request to the inner client, bounding the fetch by its own budget. Our context
