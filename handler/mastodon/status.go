@@ -85,7 +85,7 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 		// p_-encoded remote URL, or a Stream's hex ID -- none of which validates as a URI on
 		// their own; resolveStatusURL converts it back to the post's actual URL first.
 		stream.InReplyTo = resolveStatusURL(factory, session, authorization, transaction.InReplyToID)
-		stream.Label = transaction.SpoilerText
+		applyContentWarning(&stream, transaction.SpoilerText, transaction.Sensitive)
 
 		// Add the content into the stream. Clients post plain text, which the TEXT format keeps as the source.
 		contentService := factory.Content()
@@ -779,8 +779,7 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 		// was. Writing their text into an EditorJS or Markdown body would corrupt it.
 		contentService := factory.Content()
 		stream.Content = contentService.New(model.ContentFormatText, t.Status)
-		stream.Label = t.SpoilerText
-		// t.Sensitive
+		applyContentWarning(&stream, t.SpoilerText, t.Sensitive)
 		// t.Language
 
 		// Make the status's media exactly the list the client sent, in that order.  A request with
@@ -931,7 +930,7 @@ func GetStatus_Source(serverFactory *server.Factory) func(model.Authorization, t
 		result := object.StatusSource{
 			ID:          stream.StreamID.Hex(),
 			Text:        stream.Content.Raw,
-			SpoilerText: stream.Label,
+			SpoilerText: stream.ContentWarning(),
 		}
 
 		return result, nil
