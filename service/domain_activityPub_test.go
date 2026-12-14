@@ -154,6 +154,23 @@ func TestDomain_GetJSONLD_SharedInbox(t *testing.T) {
 	require.Equal(t, actor.GetString(vocab.PropertyInbox), endpoints.GetString(vocab.EndpointSharedInbox))
 }
 
+// TestDomain_GetJSONLD_Icon publishes the Application actor's icon and image as Image objects
+func TestDomain_GetJSONLD_Icon(t *testing.T) {
+
+	service, session := newTestDomainService(t, "example.com")
+	service.setHost("https://example.com")
+	service.publish(storeTestDomain(t, session, "example.com"))
+
+	actor, err := service.GetJSONLD(session)
+	require.NoError(t, err)
+
+	for _, property := range []string{vocab.PropertyIcon, vocab.PropertyImage} {
+		image := actor.GetMap(property)
+		require.Equal(t, vocab.ObjectTypeImage, image.GetString(vocab.PropertyType), property)
+		require.Equal(t, "https://example.com/.themes/global/resources/emissary/Emissary-Icon-Black.svg", image.GetString(vocab.PropertyURL), property)
+	}
+}
+
 // TestDomain_PublicKeyPEM publishes the domain's public key in SPKI ("PUBLIC KEY") format
 func TestDomain_PublicKeyPEM(t *testing.T) {
 
