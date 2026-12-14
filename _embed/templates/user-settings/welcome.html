@@ -12,7 +12,8 @@
 	script="on change
 		set count to (<input[name='interests']:checked/> in me).length
 		put count into #welcome-count
-		if count >= (my @data-minimum as Int) remove @disabled from #welcome-continue
+		set minimum to (my @data-minimum) as Int
+		if count >= minimum remove @disabled from #welcome-continue
 		else add @disabled to #welcome-continue end
 	end
 	init trigger change">
