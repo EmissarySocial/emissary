@@ -9,7 +9,7 @@
 		<!-- The button, then the latest rebuild's progress on the same line -->
 		<div class="flex-row flex-align-center">
 
-			<button class="flex-shrink-0" hx-post="/admin/search-index/rebuild" hx-swap="none" hx-push-url="false">
+			<button class="flex-shrink-0" hx-post="/admin/search-index/rebuild" hx-disabled-elt="this" hx-swap="none" hx-push-url="false">
 				<span class="htmx-request-show"><span class="spin">{{icon "loading"}}</span> Starting...</span>
 				<span class="htmx-request-hide">Rebuild Search Index</span>
 			</button>
@@ -33,7 +33,7 @@
 		<div class="text-lg bold">ActivityStream Cache</div>
 		<div class="margin-bottom">Re-indexing downloads a fresh copy of every post, profile, and collection that this server has cached from other servers. A copy that no longer loads is removed, and is fetched again the next time someone needs it. The cache is shared by every site on this server, and the downloads run in the background, so this may take a while.</div>
 
-		<button hx-post="/admin/reindex-activitystream-cache" hx-swap="none" hx-push-url="false">
+		<button hx-post="/admin/reindex-activitystream-cache" hx-disabled-elt="this" hx-swap="none" hx-push-url="false">
 			<span class="htmx-request-show"><span class="spin">{{icon "loading"}}</span> Reindexing...</span>
 			<span class="htmx-request-hide">Re-Index ActivityStream Cache</span>
 		</button>
