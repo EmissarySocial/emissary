@@ -134,3 +134,46 @@ func TestUser_SetOwner_MatchesStoredOwnerInAnyCase(t *testing.T) {
 	require.True(t, stored.IsOwner)
 	require.Equal(t, "ben", stored.Username, "the stored letter case is kept")
 }
+
+// TestUser_QueryByUsernameOrEmail_SharedAddress pins BUG-006140: an address returns every User that holds it, in
+// any letter case, and a username returns only its own User
+func TestUser_QueryByUsernameOrEmail_SharedAddress(t *testing.T) {
+
+	_, session := newReplicaSetSession(t)
+	service := &User{}
+
+	older := storeUsernameTestUser(t, session, "older", false)
+	newer := storeUsernameTestUser(t, session, "newer", false)
+	storeUsernameTestUser(t, session, "other", false)
+
+	// Two Users share one address, stored in different letter case
+	for _, user := range []*model.User{&older, &newer} {
+		user.EmailAddress = "Shared@Example.test"
+		require.NoError(t, session.Collection("User").Save(user, "test setup"))
+	}
+
+	collectIDs := func(users []model.User) []primitive.ObjectID {
+		result := make([]primitive.ObjectID, 0, len(users))
+		for _, user := range users {
+			result = append(result, user.UserID)
+		}
+		return result
+	}
+
+	// An address finds every User that holds it, whatever its letter case
+	users, err := service.QueryByUsernameOrEmail(session, "shared@example.test")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []primitive.ObjectID{older.UserID, newer.UserID}, collectIDs(users))
+
+	// A username finds only its own User
+	users, err = service.QueryByUsernameOrEmail(session, "Newer")
+	require.NoError(t, err)
+	require.Equal(t, []primitive.ObjectID{newer.UserID}, collectIDs(users))
+
+	// An address nobody holds, or an empty one, finds nothing
+	for _, identifier := range []string{"nobody@example.test", ""} {
+		users, err = service.QueryByUsernameOrEmail(session, identifier)
+		require.NoError(t, err)
+		require.Empty(t, users, "identifier %q", identifier)
+	}
+}
