@@ -23,7 +23,7 @@ func EncodeRemoteAccountID(actorURL string) string {
 
 // DecodeRemoteAccountID reverses EncodeRemoteAccountID. ok is false when s is not
 // one of our encoded remote IDs (no prefix, not valid base64url, or the decoded
-// value is not an absolute URL), so callers fall through to local-hex / bare-URL
+// value is not an http or https URL), so callers fall through to local-hex / bare-URL
 // handling.
 func DecodeRemoteAccountID(s string) (actorURL string, ok bool) {
 
@@ -37,7 +37,8 @@ func DecodeRemoteAccountID(s string) (actorURL string, ok bool) {
 		return "", false
 	}
 
-	if parsed, err := url.Parse(string(raw)); err != nil || !parsed.IsAbs() {
+	// RULE: Only a web address can be decoded; javascript:, mailto: and the like cannot
+	if !IsWebURL(string(raw)) {
 		return "", false
 	}
 
@@ -110,7 +111,7 @@ func EncodeRemoteStatusID(postURL string) string {
 }
 
 // DecodeRemoteStatusID reverses EncodeRemoteStatusID. ok is false when s is not
-// one of our encoded status IDs.
+// one of our encoded status IDs, or does not hold an http or https URL.
 func DecodeRemoteStatusID(s string) (postURL string, ok bool) {
 
 	if !strings.HasPrefix(s, remoteStatusIDPrefix) {
@@ -123,7 +124,8 @@ func DecodeRemoteStatusID(s string) (postURL string, ok bool) {
 		return "", false
 	}
 
-	if parsed, err := url.Parse(string(raw)); err != nil || !parsed.IsAbs() {
+	// RULE: Only a web address can be decoded; javascript:, mailto: and the like cannot
+	if !IsWebURL(string(raw)) {
 		return "", false
 	}
 

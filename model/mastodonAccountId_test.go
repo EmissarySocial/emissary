@@ -53,3 +53,29 @@ func TestIsWebURL(t *testing.T) {
 		require.Equal(t, test.expected, IsWebURL(test.value), test.value)
 	}
 }
+
+// TestDecodeRemoteIDs_OnlyWebURLs decodes encoded IDs that hold web addresses, and refuses
+// any other scheme a client could pack into one
+func TestDecodeRemoteIDs_OnlyWebURLs(t *testing.T) {
+
+	// Web addresses round-trip through both encodings
+	actorURL := "https://example.com/users/alice"
+
+	decoded, ok := DecodeRemoteAccountID(EncodeRemoteAccountID(actorURL))
+	require.True(t, ok)
+	require.Equal(t, actorURL, decoded)
+
+	decoded, ok = DecodeRemoteStatusID(EncodeRemoteStatusID(actorURL + "/statuses/1"))
+	require.True(t, ok)
+	require.Equal(t, actorURL+"/statuses/1", decoded)
+
+	// Any other scheme is refused, however it was encoded
+	for _, value := range []string{"javascript:alert(1)", "mailto:alice@example.com", "file:///etc/passwd", "https:///no-host"} {
+
+		_, ok := DecodeRemoteAccountID(EncodeRemoteAccountID(value))
+		require.False(t, ok, value)
+
+		_, ok = DecodeRemoteStatusID(EncodeRemoteStatusID(value))
+		require.False(t, ok, value)
+	}
+}
