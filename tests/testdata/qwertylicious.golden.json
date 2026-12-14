@@ -7157,6 +7157,8 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
@@ -7172,7 +7174,7 @@
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": data.hardWraps: Value must be a boolean",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
@@ -7248,6 +7250,8 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
@@ -7263,7 +7267,7 @@
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": data.hardWraps: Value must be a boolean",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
