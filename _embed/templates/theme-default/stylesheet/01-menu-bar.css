@@ -53,6 +53,7 @@
 }
 
 #menu-bar a,
+#menu-bar [role=button],
 #menu-bar button {
 	display: inline-block;
 	padding: 8px 12px;
@@ -76,6 +77,8 @@
 
 #menu-bar a:hover,
 #menu-bar a:focus,
+#menu-bar [role=button]:hover,
+#menu-bar [role=button]:focus,
 #menu-bar button:hover,
 #menu-bar button:focus {
 	background-color: var(--gray10);
@@ -85,9 +88,12 @@
 #menu-bar a.selected,
 #menu-bar a.selected:hover,
 #menu-bar a.selected:focus,
+#menu-bar [role=button].selected,
+#menu-bar [role=button].selected:hover,
+#menu-bar [role=button].selected:focus,
 #menu-bar button.selected,
 #menu-bar button.selected:hover,
-#menu-bar button.selected:hover {
+#menu-bar button.selected:focus {
 	background-color: var(--gray20);
 	color: var(--gray100);
 }
