@@ -430,12 +430,18 @@ func (template Template) PrivilegedRoles() []Role {
 
 // HasOEmbed returns TRUE if this Template has an OEmbed template
 func (template Template) HasOEmbed() bool {
-	return template.HTMLTemplate.Lookup("oembed") != nil
+	return template.GetOEmbed() != nil
 }
 
 // GetOEmbed returns the OEmbed template for this Template
 // If no OEmbed template is found, then nil is returned
 func (template Template) GetOEmbed() *template.Template {
+
+	// A Template that was never compiled has no HTML at all
+	if template.HTMLTemplate == nil {
+		return nil
+	}
+
 	return template.HTMLTemplate.Lookup("oembed")
 }
 
