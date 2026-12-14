@@ -136,6 +136,42 @@ func TestRegistration_Validate_RefusesAWrongSecret(t *testing.T) {
 	}
 }
 
+// TestRegistration_Validate_RequiresTheTerms refuses a form that leaves a Terms of Service box
+// unticked, with a message the form can show
+func TestRegistration_Validate_RequiresTheTerms(t *testing.T) {
+
+	service := Registration{}
+	userService := NewUser()
+	session := newEmptySession(t)
+	readOnlyDomain := model.NewDomain()
+	readOnlyDomain.RegistrationData["terms1"] = "I am over 18"
+	readOnlyDomain.RegistrationData["terms2"] = "I accept the code of conduct"
+
+	// Leave the second box unticked
+	txn := newTestRegistrationTxn()
+	txn.Terms1 = "on"
+
+	err := service.Validate(session, &userService, &readOnlyDomain, txn)
+	require.Error(t, err)
+	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+	require.Equal(t, "Please accept the Terms of Service to register.", derp.RootMessage(err))
+
+	// Tick both boxes
+	txn.Terms2 = "on"
+	require.NoError(t, service.Validate(session, &userService, &readOnlyDomain, txn))
+}
+
+// TestRegistration_Validate_NoTermsToAccept passes a form when the Domain sets no Terms of Service
+func TestRegistration_Validate_NoTermsToAccept(t *testing.T) {
+
+	service := Registration{}
+	userService := NewUser()
+	session := newEmptySession(t)
+	readOnlyDomain := model.NewDomain()
+
+	require.NoError(t, service.Validate(session, &userService, &readOnlyDomain, newTestRegistrationTxn()))
+}
+
 // TestRegistration_ValidateSigned_RefusesAnInvalidTransaction answers 400 for a transaction missing a valid field
 func TestRegistration_ValidateSigned_RefusesAnInvalidTransaction(t *testing.T) {
 

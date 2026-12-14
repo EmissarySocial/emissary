@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/benpate/rosetta/mapof"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
@@ -242,4 +243,76 @@ func FuzzRegistrationTxn_Claims(f *testing.F) {
 		require.Equal(t, emailAddress, parsed.EmailAddress)
 		require.Equal(t, username, parsed.Username)
 	})
+}
+
+// TestRegistrationTxn_AcceptsTerms requires a ticked checkbox for every Terms of Service line the Domain sets
+func TestRegistrationTxn_AcceptsTerms(t *testing.T) {
+
+	check := func(name string, expected bool, registrationData mapof.String, tick func(txn *RegistrationTxn)) {
+		t.Helper()
+		txn := validRegistrationTxn()
+		tick(&txn)
+		require.Equal(t, expected, txn.AcceptsTerms(registrationData), name)
+	}
+
+	none := func(*RegistrationTxn) {}
+	oneLine := mapof.String{"terms1": "I am over 18"}
+	allLines := mapof.String{"terms1": "One", "terms2": "Two", "terms3": "Three", "terms4": "Four"}
+	gappedLines := mapof.String{"terms1": "", "terms2": "Two", "terms3": " "}
+
+	// No Terms of Service lines
+	check("nil data", true, nil, none)
+	check("empty data", true, mapof.NewString(), none)
+	check("other settings only", true, mapof.String{"secret": "open-sesame", "title": "Join"}, none)
+	check("unasked box ticked", true, mapof.NewString(), func(txn *RegistrationTxn) { txn.Terms1 = "on" })
+
+	// One line
+	check("one line, unticked", false, oneLine, none)
+	check("one line, ticked", true, oneLine, func(txn *RegistrationTxn) { txn.Terms1 = "on" })
+	check("one line, scripted value", true, oneLine, func(txn *RegistrationTxn) { txn.Terms1 = "true" })
+	check("one line, wrong box ticked", false, oneLine, func(txn *RegistrationTxn) { txn.Terms2 = "on" })
+
+	// Every line
+	check("all lines, all ticked", true, allLines, func(txn *RegistrationTxn) {
+		txn.Terms1, txn.Terms2, txn.Terms3, txn.Terms4 = "on", "on", "on", "on"
+	})
+	check("all lines, last unticked", false, allLines, func(txn *RegistrationTxn) {
+		txn.Terms1, txn.Terms2, txn.Terms3 = "on", "on", "on"
+	})
+
+	// An empty line shows no checkbox, and a blank one still does, the same as the form
+	check("gapped lines, shown boxes ticked", true, gappedLines, func(txn *RegistrationTxn) {
+		txn.Terms2, txn.Terms3 = "on", "on"
+	})
+	check("gapped lines, blank line unticked", false, gappedLines, func(txn *RegistrationTxn) {
+		txn.Terms2 = "on"
+	})
+}
+
+// TestRegistrationTxn_TermsBindFromTheFormOnly binds ticked checkboxes the way PostRegister does,
+// and keeps them out of the welcome token
+func TestRegistrationTxn_TermsBindFromTheFormOnly(t *testing.T) {
+
+	posted := url.Values{
+		"displayName":  {"Ada Lovelace"},
+		"emailAddress": {"ada@example.com"},
+		"username":     {"ada"},
+		"terms1":       {"on"},
+		"terms3":       {"on"},
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/register", strings.NewReader(posted.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	ctx := echo.New().NewContext(request, httptest.NewRecorder())
+
+	txn := NewRegistrationTxn()
+	require.NoError(t, ctx.Bind(&txn))
+	require.Equal(t, "on", txn.Terms1)
+	require.Equal(t, "", txn.Terms2)
+	require.Equal(t, "on", txn.Terms3)
+	require.Equal(t, "", txn.Terms4)
+
+	for key := range txn.Claims() {
+		require.NotContains(t, key, "terms", "the welcome token carries %q", key)
+	}
 }

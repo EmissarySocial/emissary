@@ -146,6 +146,11 @@ func (service *Registration) Validate(session data.Session, userService *User, r
 		return derp.BadRequest(location, "Invalid Registration. Please try again")
 	}
 
+	// RULE: The form must tick every Terms of Service checkbox that the Domain shows
+	if !txn.AcceptsTerms(readOnlyDomain.RegistrationData) {
+		return derp.BadRequest(location, "Please accept the Terms of Service to register.")
+	}
+
 	// Validate everything that a signed welcome token must also satisfy
 	if err := service.ValidateSigned(session, userService, txn); err != nil {
 		return derp.Wrap(err, location, "Validating registration")
