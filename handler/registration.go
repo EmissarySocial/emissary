@@ -11,6 +11,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/steranko"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/labstack/echo/v4"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -66,9 +67,9 @@ func PostRegister(ctx *steranko.Context, factory *service.Factory, session data.
 		return inlineError(ctx, derp.RootMessage(err))
 	}
 
-	// Send Welcome Email that includes the user's registration token
+	// RULE: A failed welcome email is shown in the form, because htmx discards a 500 without a word
 	if err := factory.Email().SendWelcome(session, txn); err != nil {
-		return derp.Wrap(err, location, "Sending welcome email")
+		return welcomeEmailFailed(ctx, derp.Wrap(err, location, "Sending welcome email"))
 	}
 
 	// Build confirmation response
@@ -84,6 +85,19 @@ func PostRegister(ctx *steranko.Context, factory *service.Factory, session data.
 
 	// Report success to the client
 	return nil
+}
+
+// welcomeEmailFailedMessage tells a visitor that their registration stopped because its email could not be sent
+const welcomeEmailFailedMessage = "We could not send your confirmation email, so your registration was not completed. Please try again later."
+
+// welcomeEmailFailed reports a failed welcome email and tells the visitor, in the form, that registration did not complete
+func welcomeEmailFailed(ctx echo.Context, err error) error {
+
+	// Report the error for the site's operators
+	derp.Report(err)
+
+	// RULE: The visitor sees fixed text, because the send error can quote an address or the SMTP setup
+	return inlineError(ctx, welcomeEmailFailedMessage)
 }
 
 // GetCompleteRegistration finalizes a registration request by processing a JWT token passed from the confirmation email to the query string.

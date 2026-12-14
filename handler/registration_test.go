@@ -1,12 +1,15 @@
 package handler
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -89,4 +92,28 @@ func TestRegistrationRefusedPage(t *testing.T) {
 			require.Equal(t, test.expected, actual)
 		})
 	}
+}
+
+// TestWelcomeEmailFailed pins the message a visitor sees when the welcome email cannot be sent (BUG-006143)
+func TestWelcomeEmailFailed(t *testing.T) {
+
+	// Simulate the form's htmx post
+	request := httptest.NewRequest(http.MethodPost, "/register", nil)
+	recorder := httptest.NewRecorder()
+	ctx := echo.New().NewContext(request, recorder)
+
+	// The send fails because the Domain has no SMTP connection
+	sendError := derp.Internal("TestWelcomeEmailFailed", "Cannot send email because SMTP is not configured for this domain", "user-welcome")
+	require.NoError(t, welcomeEmailFailed(ctx, sendError))
+
+	// A 200 that htmx swaps into the form's message area
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "#htmx-response-message", recorder.Header().Get("Hx-Retarget"))
+	require.Equal(t, "innerHTML", recorder.Header().Get("Hx-Reswap"))
+
+	// The visitor sees fixed text, and nothing from the send error
+	body := recorder.Body.String()
+	require.Contains(t, body, welcomeEmailFailedMessage)
+	require.Contains(t, body, `class="text-red"`)
+	require.NotContains(t, body, "SMTP")
 }
