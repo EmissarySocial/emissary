@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"context"
+	"fmt"
 	"iter"
 	"maps"
 	"reflect"
@@ -247,6 +248,8 @@ func convertMapValue(value any) any {
 
 	switch typedValue := value.(type) {
 
+	case nil:
+		return nil
 	case int:
 		return int32(typedValue) // #nosec G115 -- index specs are developer-supplied direction/flag values (1, -1), never attacker-controlled
 	case string:
@@ -264,7 +267,7 @@ func convertMapValue(value any) any {
 	}
 
 	// Fallback for other types
-	log.Debug().Msg("Unrecognized type in primitive map: " + reflect.TypeOf(value).String())
+	log.Debug().Msg(fmt.Sprintf("Unrecognized type in primitive map: %T", value))
 
 	return value
 }
