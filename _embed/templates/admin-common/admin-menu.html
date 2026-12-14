@@ -5,6 +5,6 @@
 <a href="/admin/domain/index" hx-boost="true" class="turboclick menu-item ellipsis {{if eq . `domain`}}selected{{end}}">{{icon "settings"}} General</a>
 <a href="/admin/navigation/index" hx-boost="true" class="turboclick menu-item ellipsis {{if eq . `navigation`}}selected{{end}}">{{icon "menu"}} Content</a>
 <a href="/admin/rules/index" hx-boost="true" class="turboclick menu-item ellipsis {{if eq . `rules`}}selected{{end}}">{{icon "filter"}} Rules</a>
-<a href="/admin/users/index" hx-boost="true" class="turboclick menu-item ellipsis {{if in . `users` `groups`}}selected{{end}}">{{icon "people"}} People</a>
+<a href="/admin/users/index" hx-boost="true" class="turboclick menu-item ellipsis {{if in . `users` `groups` `starterPacks`}}selected{{end}}">{{icon "people"}} People</a>
 <a href="/admin/tags/index" hx-boost="true" class="turboclick menu-item ellipsis {{if in . `search` `followers` `following` `tags`}}selected{{end}}">{{icon "search"}} Search</a>
 <a href="/admin/connections/index" hx-boost="true" class="turboclick menu-item ellipsis {{if in . `connections` `mls` `relays` `syndication` `sso`}}selected{{end}}">{{icon "cloud"}} External</a>

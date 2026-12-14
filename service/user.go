@@ -70,6 +70,7 @@ type User struct {
 	searchTagService        *SearchTag
 	steranko                func(data.Session) *steranko.Steranko
 	streamService           *Stream
+	tagFollowService        *TagFollow
 	userConnectionService   *UserConnection
 	templateService         *Template
 	queue                   *queue.Queue
@@ -124,6 +125,7 @@ func (service *User) Refresh(factory *Factory) {
 	service.searchResultService = factory.SearchResult()
 	service.steranko = factory.Steranko
 	service.streamService = factory.Stream()
+	service.tagFollowService = factory.TagFollow()
 	service.userConnectionService = factory.UserConnection()
 	service.templateService = factory.Template()
 	service.sseUpdateChannel = factory.SSEUpdateChannel()

@@ -1,0 +1,30 @@
+{
+	templateId: admin-onboarding
+	templateRole: admin
+	category: Admin
+	model: Domain
+	extends: ["admin-common"]
+	containedBy:["admin"]
+	label: Onboarding
+	description: "Domain Owners only.  Turns Starter Packs on and off for new Users"
+	schema: {type: "object", properties: {
+		starterPacks: {type:"boolean"}
+	}}
+	actions: {
+
+		// The on/off switch, drawn inside admin-starterPacks/index.html
+		index: {
+			roles:["owner"]
+			steps: [
+				{do: "edit", options: ["cancel-button:hide"], form:{
+					type:layout-vertical
+					children: [
+						{type:"toggle", path:"starterPacks", options:{"text":"Offer Starter Packs to new users"}}
+					]
+				}}
+				{do: "save", comment:"Starter Packs switched"}
+				{do: "inline-save-button"}
+			]
+		}
+	}
+}

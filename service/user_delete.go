@@ -102,6 +102,7 @@ func (service *User) ownedRecords() []ownedRecord {
 		{name: "Notification", remove: service.notificationService.DeleteByUserID},
 		{name: "Response", remove: service.responseService.DeleteByUserID},
 		{name: "Bookmark", remove: service.bookmarkService.DeleteByUserID},
+		{name: "TagFollow", remove: service.tagFollowService.DeleteByUserID},
 		{name: "KeyPackage", remove: service.keyPackageService.DeleteByUserID},
 		{name: "InboxActivity", remove: service.inboxService.DeleteByUserID},
 		{name: "Object", remove: service.objectService.DeleteByUserID},

@@ -143,6 +143,17 @@ func buildAdmin_GetBuilder(ctx *steranko.Context, factory *service.Factory, sess
 
 		return build.NewSearchTag(factory, session, ctx.Request(), ctx.Response(), template, &searchTag, actionID)
 
+	case "StarterPack":
+		starterPack := model.NewStarterPack()
+
+		if !objectID.IsZero() {
+			if err := factory.StarterPack().LoadByID(session, objectID, &starterPack); err != nil {
+				return nil, derp.Wrap(err, location, "Loading StarterPack", objectID)
+			}
+		}
+
+		return build.NewStarterPack(factory, session, ctx.Request(), ctx.Response(), template, &starterPack, actionID)
+
 	case "User":
 		user := model.NewUser()
 
@@ -155,6 +166,6 @@ func buildAdmin_GetBuilder(ctx *steranko.Context, factory *service.Factory, sess
 		return build.NewUser(factory, session, ctx.Request(), ctx.Response(), template, &user, actionID)
 
 	default:
-		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Domain', 'Search', 'SSO', 'Followers', 'Following', 'Syndication', 'Group', 'Relay', 'Rule', 'Stream', 'Tag', or 'User'", template.Model)
+		return nil, derp.NotFound(location, "Template MODEL must be one of: 'Domain', 'Search', 'SSO', 'Followers', 'Following', 'Syndication', 'Group', 'Relay', 'Rule', 'StarterPack', 'Stream', 'Tag', or 'User'", template.Model)
 	}
 }

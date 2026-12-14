@@ -197,6 +197,21 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "SendSearchResult":
 		return WithSession(consumer.serverFactory, args, SendSearchResult)
 
+	case service.TaskDeliverToTagFollowers:
+		return WithSession(consumer.serverFactory, args, DeliverToTagFollowers)
+
+	case service.TaskSubscribeTagRelay:
+		return WithSession(consumer.serverFactory, args, SubscribeTagRelay)
+
+	case service.TaskUnsubscribeTagRelay:
+		return WithSession(consumer.serverFactory, args, UnsubscribeTagRelay)
+
+	case service.TaskSyncTagRelays:
+		return WithSession(consumer.serverFactory, args, SyncTagRelays)
+
+	case service.TaskBackfillTagFollow:
+		return WithSession(consumer.serverFactory, args, BackfillTagFollow)
+
 	case "SendSearchResult-SearchQuery":
 		return WithSession(consumer.serverFactory, args, SendSearchResult_SearchQuery)
 
@@ -205,6 +220,15 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case "Shuffle":
 		return WithFactory(consumer.serverFactory, args, Shuffle)
+
+	case service.TaskSyncStarterPack:
+		return WithFactory(consumer.serverFactory, args, SyncStarterPack)
+
+	case "SyncStarterPacks":
+		return WithSession(consumer.serverFactory, args, SyncStarterPacks)
+
+	case service.TaskFollowStarterPackAccount:
+		return WithSession(consumer.serverFactory, args, FollowStarterPackAccount)
 
 	case service.TaskSyncStreamSource:
 		return WithSession(consumer.serverFactory, args, SyncStreamSource)
