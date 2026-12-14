@@ -19,7 +19,7 @@ require (
 	github.com/benpate/exp v0.12.0
 	github.com/benpate/exp-builder v0.14.0
 	github.com/benpate/floodgate v0.2.0
-	github.com/benpate/form v0.37.0
+	github.com/benpate/form v0.38.0
 	github.com/benpate/geo v0.5.0
 	github.com/benpate/hannibal v0.53.0
 	github.com/benpate/html v0.20.0
@@ -32,7 +32,7 @@ require (
 	github.com/benpate/rosetta v0.58.0
 	github.com/benpate/sherlock v0.26.0
 	github.com/benpate/sniff v0.4.0
-	github.com/benpate/steranko v0.37.0
+	github.com/benpate/steranko v0.38.0
 	github.com/benpate/table v0.13.0
 	github.com/benpate/toot v0.12.3
 	github.com/benpate/toot-echo v0.8.2

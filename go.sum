@@ -75,8 +75,8 @@ github.com/benpate/exp-builder v0.14.0 h1:cpgq96JMraGTke9BP4ti8oM1I21KD/6a6mEJeH
 github.com/benpate/exp-builder v0.14.0/go.mod h1:g6vdirlyXIb/DmoFbwEwEKt+eNRQQt3KJqiWMd52ZCY=
 github.com/benpate/floodgate v0.2.0 h1:GZSkMJH/x3qHNnGpMqUEkqu3VOGeJi/ydwlSQVP6s5c=
 github.com/benpate/floodgate v0.2.0/go.mod h1:sdKZkJkTLK43Jyc4+J5NH5I6Xrh4se+bzNWm6KZp26M=
-github.com/benpate/form v0.37.0 h1:I3MEN5odQLLrRwugswp66w1UALGb9YGUL1sSV6vCoio=
-github.com/benpate/form v0.37.0/go.mod h1:Y6S5H08ypsijeDf9H/ekbKOWuZA2+UEJhTjE2PqN12s=
+github.com/benpate/form v0.38.0 h1:OJ3xvTMw0uIEjNLGgTLM82wrdSKgzh9J2ZxAPVcU1eM=
+github.com/benpate/form v0.38.0/go.mod h1:rseMjQfXdEF/dBwl9ECf4XPIfBhm/TbXsfMMacbe1qE=
 github.com/benpate/geo v0.5.0 h1:3LMRe7ii/FHsejQHLL7pTOzfBH/4HvtoFmst9Q55JNI=
 github.com/benpate/geo v0.5.0/go.mod h1:bFaGOhq+qgukps3NdLaC21M1FPo24ZQZka1CRemPP2I=
 github.com/benpate/hannibal v0.53.0 h1:xzOlloLN+knsNw5CEGpiFlAmOZCuwE6QLE3t0s2PzjM=
@@ -101,8 +101,8 @@ github.com/benpate/sherlock v0.26.0 h1:RL2xLLkJ0aXyj5mdRGLUpPOXlwt5ojr7kNm0jY545
 github.com/benpate/sherlock v0.26.0/go.mod h1:AJapbczOUQ9bQQdfYBnE0czHI/r5lnxQAUfVQ4gHScw=
 github.com/benpate/sniff v0.4.0 h1:OSQqDdzzsZ/ZUzRD8oGNzuSYjXlFNu2qPud6riUobYk=
 github.com/benpate/sniff v0.4.0/go.mod h1:0dj3mPh7rwZkVFMvjeD6RNVtDqQ3pmMsYVg1NI9RAic=
-github.com/benpate/steranko v0.37.0 h1:h2pM9IyndPP0N45KbPBY4G9JxOuAeSn92zgYSMW4UQA=
-github.com/benpate/steranko v0.37.0/go.mod h1:iDYPm7GW7hH00vMHvRTZD8udgEmWbzONGxgAbxJCPVA=
+github.com/benpate/steranko v0.38.0 h1:2m/SvgYtnPXzkAlZ5MY0oWUznRXuTUWRsK+a6UrickI=
+github.com/benpate/steranko v0.38.0/go.mod h1:QUMzdF3/4M2fCXSJ9gwo/6MgN0IyyVtE+Vy7GmAR5xk=
 github.com/benpate/table v0.13.0 h1:WOxfropAeaTdD8jHWK2aiFOVK3zvu6iONdPtSKgghqc=
 github.com/benpate/table v0.13.0/go.mod h1:5jadgcctVXjXbVH6Pk9mtDybnDmTpHdmHqgQMnplKog=
 github.com/benpate/toot v0.12.3 h1:0WUKCmvBcq0GxbQup3pL2SRifYOrJ9sDlC3HkR3Rdbk=
