@@ -19,7 +19,7 @@ require (
 	github.com/benpate/exp v0.12.0
 	github.com/benpate/exp-builder v0.14.0
 	github.com/benpate/floodgate v0.2.0
-	github.com/benpate/form v0.39.0
+	github.com/benpate/form v0.40.0
 	github.com/benpate/geo v0.5.0
 	github.com/benpate/hannibal v0.53.0
 	github.com/benpate/html v0.20.0
