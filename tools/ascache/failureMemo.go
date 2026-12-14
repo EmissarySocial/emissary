@@ -41,7 +41,7 @@ func (memo *FailureMemo) failedRecently(url string) bool {
 		return false
 	}
 
-	if memo.now().After(until) {
+	if memo.clock().After(until) {
 		delete(memo.until, url)
 		return false
 	}
@@ -55,10 +55,15 @@ func (memo *FailureMemo) remember(url string) {
 	memo.mutex.Lock()
 	defer memo.mutex.Unlock()
 
+	// A FailureMemo made without NewFailureMemo has nowhere to remember anything yet
+	if memo.until == nil {
+		memo.until = make(map[string]time.Time)
+	}
+
 	// RULE: When full, drop expired entries first, and start over only if that is not enough
 	if len(memo.until) >= failureMemoLimit {
 
-		now := memo.now()
+		now := memo.clock()
 
 		for key, until := range memo.until {
 			if now.After(until) {
@@ -71,7 +76,17 @@ func (memo *FailureMemo) remember(url string) {
 		}
 	}
 
-	memo.until[url] = memo.now().Add(memo.window)
+	memo.until[url] = memo.clock().Add(memo.window)
+}
+
+// clock returns the current time, from the memo's own clock when it has one
+func (memo *FailureMemo) clock() time.Time {
+
+	if memo.now == nil {
+		return time.Now()
+	}
+
+	return memo.now()
 }
 
 // forget clears the URL after a successful fetch
