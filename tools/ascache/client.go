@@ -300,11 +300,6 @@ func (client *Client) timeoutSession(timeout time.Duration) (data.Session, conte
 		return nil, nil, derp.Wrap(err, location, "Connecting to common database")
 	}
 
-	if session == nil {
-		cancel()
-		return nil, nil, derp.Internal(location, "Database session is nil.  This should never happen.")
-	}
-
 	return session, cancel, nil
 }
 
@@ -321,6 +316,11 @@ func (client *Client) session(ctx context.Context) (data.Session, error) {
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Connecting to common database")
+	}
+
+	// RULE: Every caller uses the session straight away, so a nil one must be an error here
+	if session == nil {
+		return nil, derp.Internal(location, "Database session is nil.  This should never happen.")
 	}
 
 	return session, nil

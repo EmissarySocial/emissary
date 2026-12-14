@@ -11,6 +11,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
+	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
@@ -750,5 +751,33 @@ func TestClient_NilDatabase(t *testing.T) {
 	value.Object = mapof.Any{"id": "https://remote.example/@alice"}
 
 	require.NotPanics(t, func() { err = client.save(context.Background(), "https://remote.example/@alice", &value) })
+	require.Error(t, err)
+}
+
+// nilSessionServer is a database that answers every Session request with no session and no error
+type nilSessionServer struct{}
+
+// Session returns neither a session nor an error
+func (nilSessionServer) Session(context.Context) (data.Session, error) {
+	return nil, nil
+}
+
+// WithTransaction runs nothing
+func (nilSessionServer) WithTransaction(context.Context, data.TransactionCallbackFunc) (any, error) {
+	return nil, nil
+}
+
+// TestClient_NilSession refuses to delete when the database hands back no session, instead of panicking
+func TestClient_NilSession(t *testing.T) {
+
+	client := New(&countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}, nil, nilSessionServer{}, "Application", primitive.NilObjectID, "test.example")
+
+	var err error
+	require.NotPanics(t, func() { err = client.Delete("https://remote.example/@alice") })
+	require.Error(t, err)
+	require.Equal(t, "Database session is nil.  This should never happen.", derp.RootMessage(err))
+
+	// Every other path that opens a session gets the same answer
+	_, _, err = client.timeoutSession(time.Second)
 	require.Error(t, err)
 }
