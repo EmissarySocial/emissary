@@ -48,6 +48,7 @@ Extend each test's reach rather than working around it.
 - **A behavior that declares parameters is installed with parentheses, even empty ones: `install select()`.** Without them it throws before its first line.
 - **A behavior builds elements with `make` and sets properties or `textContent`, not an HTML string through `put`.** `colorpicker._hs` still interpolates, which is safe only while every colorpicker uses `Format: "color"`.
 - **Navigate with `set window.location to my @data-href`, never `go to url`.** Its URL is a naked string that ends at the first space, which a valid URL may contain, and html/template filters `data-href` as a URL (`TestTemplates_NoGoToURL`).
+- **A field that sets a new password installs the validator with `validator:"/.validate/password", validator-method:"query"`.** Without a method, `validator` sends the value in the URL, and a URL reaches proxy and load-balancer logs. The route answers only QUERY (`TestValidatorURLsAreRouted`).
 - **Under jsdom, `on load` does not fire and `install` does not run `init`.** Run a trivial control handler first, and dispatch a custom event in place of `load`.
 
 ## Remote and user values

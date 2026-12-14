@@ -29,35 +29,41 @@
 				<p>Hello, <b>{{.Username}}</b>. Enter your new password below.</p>
 			{{- end -}}
 
-			<form method="post" action="/signin/reset-code" onsubmit="return validateReset(this)">
+			{{- $policy := .PasswordPolicy -}}
+
+			<form hx-post="/signin/reset-code" hx-target="#htmx-response-message" hx-push-url="false">
 				<input type="hidden" name="userId" value="{{.UserID}}">
 				<input type="hidden" name="code" value="{{.Code}}">
 
 				<div class="layout-vertical">
 					<div class="layout-elements">
 						<div class="layout-element">
-							<input type="password" name="password" placeholder="New Password" autofocus required>
-							<div class="text-sm text-gray">Enter your new password here.  It must not be easy to guess.</div>
+							<!-- The validator asks the server, so the browser enforces the same policy -->
+							<div class="badge-container">
+								<input type="password" name="password" placeholder="New Password" minlength="{{$policy.MinLength}}" autocomplete="new-password" autofocus required oninput="resetCodeMatch(this.form)" script="install validator(url:'/.validate/password', method:'QUERY')">
+							</div>
+							<div class="text-sm text-gray">
+								{{- range $policy.Descriptions -}}
+									<div>{{.}}</div>
+								{{- end -}}
+							</div>
 						</div>
 						<div class="layout-element">
-							<input type="password" name="password2" placeholder="Confirm Password" required>
+							<input type="password" name="password2" placeholder="Confirm Password" autocomplete="new-password" required oninput="resetCodeMatch(this.form)">
 							<div class="text-sm text-gray">Re-enter your password to prevent mistakes.</div>
 						</div>
 					</div>
 				</div>
 				<button type="submit" class="primary">{{if .IsInvitation}}Save Password{{else}}Reset Password{{end}}</button>
 				<button type="button" class="button" script="on click set window.location to '/signin'">Cancel</button>
+				<span id="htmx-response-message"></span>
 			</form>
 		</div>
 	</main>
 	
 	<script>
-		function validateReset(form) {
-			if (form.password.value !== form.password2.value) {
-				alert("Passwords must match. Please check your entries");
-				return false;
-			}
-			return true
+		function resetCodeMatch(form) {
+			form.password2.setCustomValidity(form.password.value === form.password2.value ? "" : "Passwords must match")
 		}
 	</script>
 
