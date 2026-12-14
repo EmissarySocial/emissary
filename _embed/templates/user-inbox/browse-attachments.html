@@ -8,14 +8,15 @@
 			transition my *opacity to 0 over 100ms then
 			hide me
 
-		on showImageDetail(url) from window
+		on showImageDetail(url, description) from window
 			set image to the first <img/> in me
 			set my *opacity to 0
 			set image.src to url
+			set image.alt to description
 			show me then
 			transition my *opacity to 1 over 200ms
 		">
-		<img class="width-100% margin-vertical">
+		<img alt="" class="width-100% margin-vertical">
 		<div class="pos-absolute-top-right text-xs hover-reveal">
 			<button>Hide</button>
 		</div>
@@ -25,10 +26,10 @@
 		{{- range $attachment := $document.Attachment.Range -}}
 			{{- if hasPrefix $attachment.MediaType "image/" -}}
 				<img src="{{$attachment.URL}}"
-					alt="{{$attachment.Summary}}"
+					alt="{{$attachment.AltText}}"
 					class="clickable"
 					style="min-height:60px; max-height:240px; aspect-ratio:{{$attachment.AspectRatio}};"
-					script="on click send showImageDetail(url:my src) to #id_{{$document.Metadata.HashedID}}_preview"/>
+					script="on click send showImageDetail(url:my src, description:my alt) to #id_{{$document.Metadata.HashedID}}_preview"/>
 			{{- end -}}
 		{{- end -}}
 	</div>
@@ -38,7 +39,7 @@
 	{{- $image := $document.ImageOrIcon -}}
 	{{- if $image.NotNil -}}
 		<div class="margin-top-lg">
-			<img src="{{$image.URL}}" alt="{{$image.Summary}}" style="min-height:60px; max-height:240px; {{- if $image.HasDimensions}} aspect-ratio:{{$image.AspectRatio}};{{end}}"/>
+			<img src="{{$image.URL}}" alt="{{$image.AltText}}" style="min-height:60px; max-height:240px; {{- if $image.HasDimensions}} aspect-ratio:{{$image.AspectRatio}};{{end}}"/>
 		</div>
 	{{- end -}}
 

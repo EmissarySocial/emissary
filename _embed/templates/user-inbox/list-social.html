@@ -70,7 +70,7 @@
 					<div class="flex-row">
 						<div class="width-32 flex-shrink-0 noselect">
 							{{- if $attributedTo.Icon.NotNil -}}
-								<img src="{{$attributedTo.Icon.Href}}" class="circle width-32">
+								<img src="{{$attributedTo.Icon.Href}}" alt="" class="circle width-32">
 							{{- else -}}
 								<div class="circle width-32"></div>
 							{{- end -}}
@@ -131,7 +131,7 @@
 
 									{{- if $image.NotNil -}}
 										<div class="margin-vertical">
-											<img src="{{$image.Href}}" alt="{{$image.Summary}}" loading="lazy" class="rounded width-100% max-width-512" style="{{if $image.HasDimensions}}aspect-ratio:{{$image.AspectRatio}}{{end}}"/>
+											<img src="{{$image.Href}}" alt="{{$image.AltText}}" loading="lazy" class="rounded width-100% max-width-512" style="{{if $image.HasDimensions}}aspect-ratio:{{$image.AspectRatio}}{{end}}"/>
 										</div>
 									{{- end -}}
 

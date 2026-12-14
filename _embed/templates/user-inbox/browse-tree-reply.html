@@ -83,7 +83,7 @@
 						{{- $documentImage := $document.Image -}}
 						{{- if ne "" $documentImage.Href -}}
 							<div class="margin-top-large">
-								<img src="{{$documentImage.Href}}" alt="{{$documentImage.Summary}}" class="block width-100%">
+								<img src="{{$documentImage.Href}}" alt="{{$documentImage.AltText}}" class="block width-100%">
 							</div>
 						{{- end -}}
 					</div>

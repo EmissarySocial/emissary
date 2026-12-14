@@ -56,6 +56,7 @@ Extend each test's reach rather than working around it.
 - **No remote or user-edited value goes into `hx-vals`.** htmx parses it as JSON after the browser decodes the escaping. Use a `urlquery` link parameter; `TestTemplates_NoFederatedValueInHxVals` checks the federated folders.
 - **A `<select>` whose options come from data uses the `select` behavior (`data-options`, `data-value`, `data-prefix`), not `{{range}}`.** The minifier deletes actions inside `<select>`.
 - **Every `target="_blank"` has `rel="noopener noreferrer"`, appended to any existing `rel`.** `rel="me"` in `user-outbox/sidebar.html` is the rel-me identity claim.
+- **Every `<img>` has an `alt`, and a remote image's is `.AltText`, never `.Summary`.** hannibal's `AltText` reads `name`, where Mastodon and Emissary put the description, then `summary`. Use `alt=""` for an avatar beside its name or an image beside its link's text; without `alt`, a screen reader may read the file name. An image that is a link's only content needs a real `alt`.
 - **An email body reads only values Go always supplies.** A missing key passed to a typed helper such as `htmlMinimal` stops the render, and the send is not retried (BUG-372). Wrap optional parts in `{{with}}`.
 
 ## Outbox and Profile
