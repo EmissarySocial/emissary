@@ -68,19 +68,19 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 		result[vocab.PropertyUpdated] = datetime.FromUnixSeconds(stream.EditDate)
 	}
 
-	// Mastodon hides a post behind its "summary" when "sensitive" is set. Other kinds of Stream
-	// use Label as their title.
-	if warning := stream.ContentWarning(); warning != "" {
-		result[vocab.PropertySummary] = warning
-		result[propertySensitive] = true
-	} else if stream.Label != "" {
+	if stream.Label != "" {
 		result[vocab.PropertyName] = stream.Label
 	}
 
-	/* REMOVED SUMMARY because this is used by Mastodon as a Content Warning
-	if stream.Summary != "" {
-		result[vocab.PropertySummary] = stream.Summary
-	} */
+	// RULE: Summary is sent only on a Sensitive Stream, because Mastodon shows a Note's summary
+	// as a content warning whether or not "sensitive" is set
+	if stream.Sensitive {
+		result[propertySensitive] = true
+
+		if warning := stream.ContentWarning(); warning != "" {
+			result[vocab.PropertySummary] = warning
+		}
+	}
 
 	if stream.Content.HTML != "" {
 		result[vocab.PropertyContent] = stream.Content.HTML

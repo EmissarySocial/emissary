@@ -45,6 +45,7 @@ func TestContentFingerprint(t *testing.T) {
 		"place address": func(stream *model.Stream) { stream.Location.Formatted = "2 Main Street" },
 		"start date":    func(stream *model.Stream) { stream.StartDate = datetime.DateTime{Time: start.Add(time.Minute)} },
 		"end date":      func(stream *model.Stream) { stream.EndDate = datetime.DateTime{} },
+		"sensitive":     func(stream *model.Stream) { stream.Sensitive = true },
 	}
 
 	for name, edit := range authored {
@@ -78,6 +79,21 @@ func TestContentFingerprint(t *testing.T) {
 			require.Equal(t, baseline, fingerprint(stream))
 		})
 	}
+}
+
+// TestContentFingerprint_UnchangedForExistingStreams pins the hash of a Stream that is not Sensitive, so
+// adding the Sensitive field dated no edit on Streams fingerprinted before it existed
+func TestContentFingerprint_UnchangedForExistingStreams(t *testing.T) {
+
+	stream := model.NewStream()
+	stream.Label = "Title"
+
+	before, err := fingerprint("Title", "", "", "", "", "", int64(0), int64(0))
+	require.NoError(t, err)
+
+	after, err := contentFingerprint(&stream)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
 }
 
 // TestDateEdit pins when a new fingerprint dates an edit: only a change on a Stream that was already in the outbox

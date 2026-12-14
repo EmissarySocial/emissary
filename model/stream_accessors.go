@@ -33,6 +33,7 @@ func StreamSchema() schema.Element {
 			"name":             schema.String{Format: "text", MaxLength: 256},
 			"label":            schema.String{Format: "text", MaxLength: 256},
 			"summary":          schema.String{Format: "html", MaxLength: 2048},
+			"sensitive":        schema.Boolean{},
 			"icon":             schema.String{Format: "token", MaxLength: 64},
 			"iconUrl":          schema.String{Format: "url"},
 			"attributedTo":     PersonLinkSchema(),
@@ -112,6 +113,9 @@ func (stream *Stream) GetPointer(name string) (any, bool) {
 
 	case "summary":
 		return &stream.Summary, true
+
+	case "sensitive":
+		return &stream.Sensitive, true
 
 	case "icon":
 		return &stream.Icon, true

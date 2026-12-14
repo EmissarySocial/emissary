@@ -40,7 +40,8 @@ type Stream struct {
 	URL              string                  `json:"url,omitzero"              bson:"url,omitempty"`          // URL of the original document
 	Token            delta.String            `json:"token,omitzero"            bson:"token,omitempty"`        // Unique value that identifies this element in the URL
 	Label            string                  `json:"label,omitzero"            bson:"label,omitempty"`        // Label/Title of the document
-	Summary          string                  `json:"summary,omitzero"          bson:"summary,omitempty"`      // Brief summary of the document
+	Summary          string                  `json:"summary,omitzero"          bson:"summary,omitempty"`      // Brief summary of the document.  On a Sensitive Stream, it is the content warning.
+	Sensitive        bool                    `json:"sensitive,omitzero"        bson:"sensitive,omitempty"`    // TRUE if readers should see this document only after choosing to (ActivityPub "sensitive")
 	Icon             string                  `json:"icon,omitzero"             bson:"icon,omitempty"`         // Icon CSS/Token for the document
 	IconURL          string                  `json:"iconUrl,omitzero"          bson:"iconUrl,omitempty"`      // URL of this document's icon/thumbnail image
 	Context          string                  `json:"context,omitzero"          bson:"context,omitempty"`      // Context of this document (usually a URL)
@@ -127,17 +128,15 @@ func (stream Stream) Name() string {
 	return stream.Label
 }
 
-// ContentWarning returns the warning that a Note is hidden behind, or "" for other kinds of Stream.
-// A Note keeps its warning in Label, which other kinds of Stream use as their title.
+// ContentWarning returns the text that a Sensitive Stream is hidden behind, or "" when it is not Sensitive
 func (stream Stream) ContentWarning() string {
 
-	// Mastodon apps store their spoiler text in Label, and only ever create Notes.
-	// TODO(BUG-08): give Stream a ContentWarning field of its own, and move Notes' Label into it
-	if stream.SocialRole != vocab.ObjectTypeNote {
+	// RULE: Summary is a warning only on a Sensitive Stream, because Mastodon shows any summary as one
+	if !stream.Sensitive {
 		return ""
 	}
 
-	return stream.Label
+	return stream.Summary
 }
 
 // Permalink returns the canonical URL of this Stream
@@ -582,7 +581,7 @@ func (stream Stream) Toot(host string) object.Status {
 		Content:     stream.Content.HTML,
 		Visibility:  "public",
 		SpoilerText: stream.ContentWarning(),
-		Sensitive:   stream.ContentWarning() != "",
+		Sensitive:   stream.Sensitive,
 		URL:         stream.URL,
 		InReplyToID: stream.InReplyTo,
 		Pinned:      stream.IsFeatured,
@@ -743,6 +742,7 @@ func (stream *Stream) Update(other Stream) {
 	stream.Token = other.Token
 	stream.Label = other.Label
 	stream.Summary = other.Summary
+	stream.Sensitive = other.Sensitive
 	stream.IconURL = other.IconURL
 	stream.Icon = other.Icon
 	stream.Context = other.Context

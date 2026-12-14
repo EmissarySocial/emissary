@@ -34,7 +34,7 @@ func calcEditDate(stream *model.Stream, now time.Time) error {
 func contentFingerprint(stream *model.Stream) (string, error) {
 
 	// RULE: The place is what the author typed.  Geocoding fills in the rest later, which is not an edit.
-	return fingerprint(
+	values := []any{
 		stream.Label,
 		stream.Summary,
 		stream.Content.Raw,
@@ -43,7 +43,14 @@ func contentFingerprint(stream *model.Stream) (string, error) {
 		stream.Location.Formatted,
 		unixSeconds(stream.StartDate),
 		unixSeconds(stream.EndDate),
-	)
+	}
+
+	// RULE: Sensitive is hashed only when set, so every fingerprint stored before it existed still matches
+	if stream.Sensitive {
+		values = append(values, "sensitive")
+	}
+
+	return fingerprint(values...)
 }
 
 // dateEdit stores a Stream's new content fingerprint, and dates an edit when it differs from the

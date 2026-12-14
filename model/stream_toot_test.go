@@ -8,12 +8,13 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// TestStream_Toot_Sensitive confirms a post with a content warning is reported as sensitive
+// TestStream_Toot_Sensitive confirms a Sensitive post reports its Summary as its warning
 func TestStream_Toot_Sensitive(t *testing.T) {
 
 	withWarning := NewStream()
 	withWarning.SocialRole = vocab.ObjectTypeNote
-	withWarning.Label = "Spoilers ahead"
+	withWarning.Summary = "Spoilers ahead"
+	withWarning.Sensitive = true
 
 	status := withWarning.Toot("https://example.com")
 	require.Equal(t, "Spoilers ahead", status.SpoilerText)
@@ -24,19 +25,24 @@ func TestStream_Toot_Sensitive(t *testing.T) {
 	require.False(t, plain.Sensitive)
 }
 
-// TestStream_ContentWarning confirms only a Note's Label is a content warning, and an Article's is its title
+// TestStream_ContentWarning confirms only a Sensitive Stream's Summary is a warning, and a Label never is
 func TestStream_ContentWarning(t *testing.T) {
 
-	note := NewStream()
-	note.SocialRole = vocab.ObjectTypeNote
-	note.Label = "Spoilers ahead"
-	require.Equal(t, "Spoilers ahead", note.ContentWarning())
+	titled := NewStream()
+	titled.SocialRole = vocab.ObjectTypeNote
+	titled.Label = "Sunset over the bay"
+	require.Empty(t, titled.ContentWarning())
+	require.False(t, titled.Toot("https://example.com").Sensitive)
 
-	article := NewStream()
-	article.SocialRole = vocab.ObjectTypeArticle
-	article.Label = "My Holiday"
-	require.Empty(t, article.ContentWarning())
-	require.False(t, article.Toot("https://example.com").Sensitive)
+	summarized := NewStream()
+	summarized.SocialRole = vocab.ObjectTypeNote
+	summarized.Summary = "Shows on the calendar"
+	require.Empty(t, summarized.ContentWarning())
+
+	flagged := NewStream()
+	flagged.Sensitive = true
+	require.Empty(t, flagged.ContentWarning())
+	require.True(t, flagged.Toot("https://example.com").Sensitive)
 
 	require.Empty(t, NewStream().ContentWarning())
 }

@@ -73,7 +73,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **`ActivityPubActor` is written only from an actor the server resolved, and the guest code contains that actor's id.** `WebfingerUsername` is derived from the actor; every lookup goes through `actorLoader`, not `digit.Lookup`.
 - **`RangeByIdentifiers` drops blank identifiers,** because an empty actor matches every record.
 - **A User's Identity gets the email only while `HasVerifiedEmail()` is TRUE.** Only `MarkEmailVerified` writes `VerifiedEmailAddress`, from the welcome, reset, and verify-email links.
-- **The verify-email JWT uses claims `VE` and `VA`, not `sub`, `U`, or `I`,** which steranko reads as a session.
+- **The verify-email JWT uses claims `VE`, `VA`, and `VN`, not `sub`, `U`, or `I`,** which steranko reads as a session.
+- **A verify-email link proves an address only when its own User, signed in, uses it with a POST (`ConsumeVerifyEmailToken`).** A GET only checks (`LoadVerifyEmailToken`), and the `VN` code is cleared on use and replaced on each send. Without the session check, a mail scanner or the mailbox's owner could give that address, and its guest purchases, to the account that asked (BUG-006186).
 - **Every User owns one Identity (`LoadOrCreateForUser`).** `claimForUser` stores it before `Save` settles Privileges, so the index picks the winner before any Privilege moves.
 - **A guest link fills only an empty slot of an unowned Identity (`FillIdentifier`),** and refuses a value that `BelongsToMember`.
 - **`Identity.Save` settles Privileges before its write, and `uniquify` does not strip an owned Identity.** An owned Identity grants Privileges only to its own User's session.
@@ -122,6 +123,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 
 - **`Stream.Save` and `Delete` do not send; the `Stream-Outbox` task (`SyncOutbox`) sends after commit.** `outboxAction` compares `isOutbox` with `fingerprint`, and `claimFingerprint` claims every send.
 - **`Stream.JSONLD` stays deterministic,** because the fingerprint hashes it.
+- **`Label` always goes out as `name`, and `Summary` goes out as `summary` only on a `Sensitive` Stream.** Mastodon shows a Note's `summary` as a content warning even when `sensitive` is false, and Qwertylicious Notes keep an ordinary summary there (BUG-006205).
+- **A field added to `contentFingerprint` after Streams were fingerprinted is hashed only when set,** as `Sensitive` is. Hashing its zero value changes every stored fingerprint and dates a false edit on each Stream's next save.
 - **`Move` and an import do not send.** `Move` clears `isOutbox` and the fingerprint; an import records the fingerprint (`markFollowersCurrent`).
 - **A profile's feed is `QueryPublicOutbox`, not the profile's children.** Qwertylicious keeps posts inside collections, so only `attributedTo.userId` reaches them; it lists only Streams `anonymous` may view, whoever asks (BUG-005903).
 - **`IsPublished` means `isOutbox`.** Do not gate what a site-only page needs on it; only `applyOutboxState` writes `publishDate`.
