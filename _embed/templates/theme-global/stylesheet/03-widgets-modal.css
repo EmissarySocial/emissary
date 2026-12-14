@@ -187,6 +187,27 @@ html:has(#modal) body *:not(#modal-window, #modal-header) {
 	object-position: top center;
 }
 
+/* RULE: during a swap #modal-frame, then the group, draws the window, so only its contents cross-fade (see AGENTS.md) */
+#modal-frame,
+::view-transition-group(modal-window) {
+	background-color: var(--page-background);
+	outline: solid 1px var(--gray40);
+	outline-offset: -1px;
+	border-radius: 8px;
+	box-shadow: 0px 0px 20px 0px rgba(0, 0, 0, 0.3);
+}
+
+#modal-frame {
+	position: absolute;
+}
+
+/* RULE: snapshots carry no window; :active-view-transition ends the strip on the frame the overlay goes */
+html.modal-swap:active-view-transition #modal-window {
+	background-color: transparent;
+	border-color: transparent;
+	box-shadow: none;
+}
+
 #modal .layout-title,
 #modal #modal-title {
 	font-weight: calc(var(--weight) + 100);
