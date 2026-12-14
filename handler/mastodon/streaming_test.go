@@ -1,7 +1,9 @@
 package mastodon
 
 import (
+	"bufio"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/benpate/derp"
+	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -204,4 +207,26 @@ func TestNotificationStreamFor(t *testing.T) {
 	notificationSubs := newStreamingSubscriptions(notifications)
 	notificationSubs.set(streamUserNotification, true)
 	require.Equal(t, streamUserNotification, notificationStreamFor(notifications, notificationSubs))
+}
+
+// hijackableRecorder is a ResponseRecorder whose connection can be taken over, like an HTTP/1.1 one
+type hijackableRecorder struct {
+	*httptest.ResponseRecorder
+}
+
+// Hijack satisfies http.Hijacker without a real connection
+func (hijackableRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return nil, nil, nil
+}
+
+// TestCanHijack looks past middleware wrappers to the real connection, which HTTP/2 cannot hand over
+func TestCanHijack(t *testing.T) {
+
+	// A plain recorder stands in for HTTP/2: no Hijack at all
+	require.False(t, canHijack(httptest.NewRecorder()))
+	require.False(t, canHijack(echo.NewResponse(httptest.NewRecorder(), echo.New())))
+
+	// An HTTP/1.1 connection can be taken over, even from behind Echo's wrapper
+	require.True(t, canHijack(hijackableRecorder{httptest.NewRecorder()}))
+	require.True(t, canHijack(echo.NewResponse(hijackableRecorder{httptest.NewRecorder()}, echo.New())))
 }
