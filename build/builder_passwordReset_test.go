@@ -62,3 +62,15 @@ func newPasswordResetForCode(t *testing.T, user model.User, code string) Passwor
 		Theme: Theme{Common: Common{_request: request}},
 	}
 }
+
+// TestPasswordReset_PasswordPolicy verifies that the reset page publishes the server's password policy
+func TestPasswordReset_PasswordPolicy(t *testing.T) {
+
+	factory := stubPasswordFactory{steranko: newFastSteranko()}
+	builder := PasswordReset{Theme: Theme{Common: Common{_factory: factory}}}
+
+	policy := builder.PasswordPolicy()
+
+	require.Equal(t, 8, policy.MinLength)
+	require.Equal(t, []string{"Must be at least 8 characters long"}, policy.Descriptions)
+}

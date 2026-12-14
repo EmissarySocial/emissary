@@ -236,14 +236,14 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 
 	// RULE: Ensure that passwords match
 	if txn.Password != txn.Password2 {
-		return derp.BadRequest(location, "Passwords do not match")
+		return build.WrapInlineError(ctx.Response(), derp.Validation("Passwords do not match"))
 	}
 
 	// RULE: New password must satisfy the server-side password policy (minimum length,
 	// strength, and any configured breach rules). This is the authoritative check; the
-	// reset-code template's minLength is only a client-side convenience.
+	// reset-code template's validator is only a client-side convenience.
 	if err := factory.Steranko(session).ValidatePassword(txn.Password); err != nil {
-		return derp.Wrap(err, location, "Password does not meet requirements")
+		return build.WrapInlineError(ctx.Response(), derp.Validation(derp.RootMessage(err)))
 	}
 
 	// Try to load the user by userID and resetCode
@@ -252,6 +252,12 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 	user := model.NewUser()
 
 	if err := userService.LoadByResetCode(session, txn.UserID, txn.Code, &user); err != nil {
+
+		// A link that was used, expired, or never existed is the visitor's to fix, so say so on the form
+		if derp.IsNotFound(err) || derp.IsUnauthorized(err) {
+			return build.WrapInlineError(ctx.Response(), derp.Validation("This link has expired or was already used. Please request a new password reset."))
+		}
+
 		return derp.Wrap(err, location, "Loading user")
 	}
 
@@ -290,7 +296,7 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 			derp.Report(derp.Wrap(err, location, "Sending password set email to user", user.Username))
 		}
 
-		return ctx.Redirect(http.StatusSeeOther, "/signin?message=password-set&username="+user.Username)
+		return redirectAfterReset(ctx, "/signin?message=password-set&username="+user.Username)
 	}
 
 	if err := emailService.SendPasswordResetConfirmation(session, &user); err != nil {
@@ -298,5 +304,16 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 	}
 
 	// Forward to the sign-in page with a success message
-	return ctx.Redirect(http.StatusSeeOther, "/signin?message=password-reset&username="+user.Username)
+	return redirectAfterReset(ctx, "/signin?message=password-reset&username="+user.Username)
+}
+
+// redirectAfterReset sends the browser to the provided URL: htmx follows HX-Redirect, and a plain form a 303.
+func redirectAfterReset(ctx *steranko.Context, next string) error {
+
+	if isHTMXRequest(ctx) {
+		ctx.Response().Header().Set("HX-Redirect", next)
+		return ctx.NoContent(http.StatusNoContent)
+	}
+
+	return ctx.Redirect(http.StatusSeeOther, next)
 }

@@ -5,6 +5,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
+	"github.com/benpate/steranko"
 )
 
 // PasswordReset is a Builder for the "choose a new password" pages, which are reached
@@ -63,4 +64,9 @@ func (w PasswordReset) IsInvitation() bool {
 // back alongside the new password.
 func (w PasswordReset) Code() string {
 	return w.QueryParam("code")
+}
+
+// PasswordPolicy returns the requirements a new password must meet, as the server enforces them.
+func (w PasswordReset) PasswordPolicy() steranko.PasswordPolicy {
+	return w._factory.Steranko(w._session).PasswordPolicy()
 }

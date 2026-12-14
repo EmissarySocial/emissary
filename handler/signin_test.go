@@ -14,39 +14,69 @@ import (
 )
 
 // PostResetCode must enforce the server-side password policy BEFORE loading the user or hashing the
-// password, so that a crafted reset-code POST (which ignores the template's client-side minLength)
-// cannot set a password that is too short. Steranko's default schema requires at least 8 characters;
-// the rejection happens right after the passwords-match check and before any database work, so a
+// password, so that a crafted reset-code POST (which skips the template's validator) cannot set a
+// password that is too short. Each refusal answers on the form, before any database work, so a
 // zero Factory is enough -- steranko.New's dependencies are stored, never called, on this path.
 
-// resetCodeRequest builds a urlencoded reset-code POST carrying a matching password pair.
-func resetCodeRequest(password string) *steranko.Context {
+// resetCodeRequest builds a urlencoded reset-code POST from htmx, carrying the provided password pair.
+func resetCodeRequest(password string, password2 string) (*steranko.Context, *httptest.ResponseRecorder) {
 
 	form := url.Values{
 		"password":  {password},
-		"password2": {password},
+		"password2": {password2},
 		"userId":    {"000000000000000000000000"},
 		"code":      {"reset-code"},
 	}
 
 	request := httptest.NewRequest(http.MethodPost, "/signin/reset-code", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("HX-Request", "true")
 
 	recorder := httptest.NewRecorder()
-	return &steranko.Context{Context: echo.New().NewContext(request, recorder)}
+	return &steranko.Context{Context: echo.New().NewContext(request, recorder)}, recorder
 }
 
-// A reset-code submission with a password below the policy minimum must be rejected before any
-// database work, not accepted and saved.
+// A reset-code submission with a password below the policy minimum is refused on the form, with the
+// policy's own message, before any database work.
 func TestPostResetCode_RejectsShortPassword(t *testing.T) {
 
-	ctx := resetCodeRequest("a") // 1 character: far below steranko's 8-character default
+	ctx, recorder := resetCodeRequest("a", "a") // 1 character: far below steranko's 8-character default
 	factory := &service.Factory{}
 
 	// unusedSession panics on any database work, which the rejection must come before
 	err := PostResetCode(ctx, factory, unusedSession{})
 
-	require.NotNil(t, err, "a password below the policy minimum must be rejected")
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "#htmx-response-message", recorder.Header().Get("HX-Retarget"))
+	require.Equal(t, `<span class="text-red">Minimum length is 8</span>`, recorder.Body.String())
+}
+
+// A reset-code submission whose two entries differ is refused on the form.
+func TestPostResetCode_RejectsMismatch(t *testing.T) {
+
+	ctx, recorder := resetCodeRequest("long-enough-1", "long-enough-2")
+
+	err := PostResetCode(ctx, &service.Factory{}, unusedSession{})
+
+	require.NoError(t, err)
+	require.Equal(t, "#htmx-response-message", recorder.Header().Get("HX-Retarget"))
+	require.Equal(t, `<span class="text-red">Passwords do not match</span>`, recorder.Body.String())
+}
+
+// redirectAfterReset sends htmx to the sign-in page through HX-Redirect, and a plain form through a 303.
+func TestRedirectAfterReset(t *testing.T) {
+
+	ctx, recorder := resetCodeRequest("", "")
+	require.NoError(t, redirectAfterReset(ctx, "/signin?message=password-reset"))
+	require.Equal(t, http.StatusNoContent, recorder.Code)
+	require.Equal(t, "/signin?message=password-reset", recorder.Header().Get("HX-Redirect"))
+
+	ctx, recorder = resetCodeRequest("", "")
+	ctx.Request().Header.Del("HX-Request")
+	require.NoError(t, redirectAfterReset(ctx, "/signin?message=password-reset"))
+	require.Equal(t, http.StatusSeeOther, recorder.Code)
+	require.Equal(t, "/signin?message=password-reset", recorder.Header().Get("Location"))
 }
 
 // TestSignInAndReturnTo verifies that signing out to switch accounts returns to the whole page, query included,
