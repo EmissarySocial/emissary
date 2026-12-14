@@ -449,6 +449,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.HEAD("/.validate/group/token", handler.WithOwner(factory, handler.GetValidateGroupToken))
 	e.GET("/.validate/user/username", handler.WithFactory(factory, handler.GetValidateUsername))
 	e.HEAD("/.validate/user/username", handler.WithFactory(factory, handler.GetValidateUsername))
+	e.Add(handler.MethodQuery, "/.validate/password", handler.WithFactory(factory, handler.QueryValidatePassword))
 	e.GET("/.validate/user/exists", handler.WithAuthenticatedUser(factory, handler.GetValidateUserExists))
 	e.HEAD("/.validate/user/exists", handler.WithAuthenticatedUser(factory, handler.GetValidateUserExists))
 	e.GET("/.validate/folder/name", handler.WithAuthenticatedUser(factory, handler.GetValidateFoldername))

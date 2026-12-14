@@ -279,7 +279,7 @@ func WithAPIFactory(serverFactory *server.Factory, fn WithFunc0) echo.HandlerFun
 		}
 
 		/////////////////////////////////////////////////////////
-		// GET and HEAD requests use a simple "read only" database session
+		// GET, HEAD, and QUERY requests use a simple "read only" database session
 
 		// Call the continuation function
 		if isReadOnlyMethod(ctx.Request().Method) {
@@ -327,10 +327,13 @@ func WithAPIFactory(serverFactory *server.Factory, fn WithFunc0) echo.HandlerFun
 	}
 }
 
+// MethodQuery is the HTTP QUERY method: a safe, idempotent request that carries its query in the body.
+const MethodQuery = "QUERY"
+
 // isReadOnlyMethod returns TRUE for the HTTP methods that WithFactory serves from a
 // read-only database session instead of a transaction.
 func isReadOnlyMethod(method string) bool {
-	return method == http.MethodGet || method == http.MethodHead
+	return method == http.MethodGet || method == http.MethodHead || method == MethodQuery
 }
 
 // WithFollowing handles boilerplate code for requests that load a Following object

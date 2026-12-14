@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -32,6 +34,52 @@ func GetValidateSignupCode(ctx *steranko.Context, factory *service.Factory, sess
 	}
 
 	// If the username is allowed, then return a success
+	return ctx.JSON(http.StatusOK, mapof.Any{
+		"valid":   true,
+		"message": "",
+	})
+}
+
+// maxValidatePasswordBody bounds the body of a password check: a field name, a password, and their URL encoding.
+const maxValidatePasswordBody = 64 * 1024
+
+// QueryValidatePassword checks a proposed password against the server's password policy.
+// The password arrives in the body of a QUERY request, so it never appears in a URL.
+func QueryValidatePassword(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
+
+	const location = "handler.QueryValidatePassword"
+
+	// Read the form from the body ourselves, because ParseForm reads a body only for POST, PUT, and PATCH
+	body, err := io.ReadAll(io.LimitReader(ctx.Request().Body, maxValidatePasswordBody+1))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Reading request body")
+	}
+
+	if len(body) > maxValidatePasswordBody {
+		return ctx.JSON(http.StatusOK, mapof.Any{
+			"valid":   false,
+			"message": "Password is too long",
+		})
+	}
+
+	values, err := url.ParseQuery(string(body))
+
+	if err != nil {
+		return ctx.JSON(http.StatusBadRequest, mapof.Any{
+			"valid":   false,
+			"message": "Invalid request",
+		})
+	}
+
+	// RULE: Report the policy's own message, which names the requirement that failed
+	if err := factory.Steranko(session).ValidatePassword(values.Get("value")); err != nil {
+		return ctx.JSON(http.StatusOK, mapof.Any{
+			"valid":   false,
+			"message": derp.RootMessage(err),
+		})
+	}
+
 	return ctx.JSON(http.StatusOK, mapof.Any{
 		"valid":   true,
 		"message": "",
