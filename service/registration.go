@@ -168,6 +168,11 @@ func (service *Registration) ValidateSigned(session data.Session, userService *U
 		return derp.BadRequest(location, "Invalid Registration. Please try again")
 	}
 
+	// RULE: Username must fit the stored length, so the welcome email names the account it creates
+	if err := validateUsernameLength(txn.Username); err != nil {
+		return derp.Wrap(err, location, usernameTooLongMessage)
+	}
+
 	user := model.NewUser()
 
 	// UserID must not already exist in the database

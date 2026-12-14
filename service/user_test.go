@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -42,6 +43,19 @@ func TestUser_ValidateUsername_FreeUsername(t *testing.T) {
 	service, session := newUserValidateTestService(newActorStream("group", "alice"))
 
 	require.NoError(t, service.ValidateUsername(session, primitive.NewObjectID(), "bob"))
+}
+
+// TestUser_ValidateUsername_MaxLength accepts a username at the stored limit and refuses one past it
+func TestUser_ValidateUsername_MaxLength(t *testing.T) {
+
+	service, session := newUserValidateTestService()
+
+	require.NoError(t, service.ValidateUsername(session, primitive.NewObjectID(), strings.Repeat("a", model.UsernameMaxLength)))
+
+	err := service.ValidateUsername(session, primitive.NewObjectID(), strings.Repeat("a", model.UsernameMaxLength+1))
+	require.Error(t, err)
+	require.True(t, derp.IsBadRequest(err))
+	require.Equal(t, usernameTooLongMessage, derp.Message(err))
 }
 
 // TestUser_ValidateUsername_StreamErrorIsNotAvailability confirms that a database failure while

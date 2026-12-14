@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -148,6 +149,25 @@ func TestRegistration_ValidateSigned_RefusesAnInvalidTransaction(t *testing.T) {
 
 	require.Error(t, err)
 	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+}
+
+// TestRegistration_ValidateSigned_UsernameMaxLength refuses a username longer than the User schema
+// stores, before a welcome email can promise it, and accepts one at the limit
+func TestRegistration_ValidateSigned_UsernameMaxLength(t *testing.T) {
+
+	service := Registration{}
+	userService := NewUser()
+
+	txn := newTestRegistrationTxn()
+	txn.Username = strings.Repeat("a", model.UsernameMaxLength)
+	require.NoError(t, service.ValidateSigned(newEmptySession(t), &userService, txn))
+
+	txn.Username = strings.Repeat("a", model.UsernameMaxLength+1)
+	err := service.ValidateSigned(newEmptySession(t), &userService, txn)
+
+	require.Error(t, err)
+	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+	require.Equal(t, usernameTooLongMessage, derp.RootMessage(err))
 }
 
 // TestRegistration_GroupLists_SkipEmptyTokens ignores the empty entry that a stray comma leaves,
