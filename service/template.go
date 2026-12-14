@@ -350,6 +350,10 @@ func (service *Template) Add(templateID string, filesystem fs.FS, definition []b
 	}
 
 	// Add the template into the prep library
+	if service.templatePrep == nil {
+		service.templatePrep = make(set.Map[model.Template])
+	}
+
 	service.templateFolders[result.TemplateID] = templateID
 	service.templatePrep[result.TemplateID] = result
 
