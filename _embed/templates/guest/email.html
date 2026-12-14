@@ -2,28 +2,48 @@
 	<!-- A link fills an empty slot and never replaces a filled one, so changing an address is remove, then add (BUG-314) -->
 	<h1>{{icon "email"}} Your Email Address</h1>
 
-	<div class="alert-gray margin-bottom-lg">
-		<b>{{.EmailAddress}}</b><br>
-		<br>
-		To use a different address, remove this one and then add the new one.  Purchases made with this address stay with it,
-		so to reach them again you'll need to sign in with this address.
-	</div>
+	{{- if or .HasWebfingerUsername .HasActivityPubActor -}}
 
-	<div class="margin-top-lg flex-row flex-align-center">
-		<button
-			class="warning"
-			hx-post="/@guest/identifier"
-			hx-vals='{"identifierType": "EMAIL","identifier": ""}'
-			hx-confirm="This will remove your Email Address from this guest identity. Are you sure you want to continue?"
-		>Remove Email</button>
-		<button type="button" script="on click trigger closeModal">Cancel</button>
-		<span id="htmx-response-message" class="flex-grow"></span>
-	</div>
+		<div class="margin-bottom-lg">
+			<b>{{.EmailAddress}}</b><br>
+			<br>
+			To use a different address, remove this one and then add the new one.  Purchases made with this address stay with it,
+			so to reach them again you'll need to sign in with this address.
+		</div>
+
+		<div class="margin-top-lg flex-row flex-align-center">
+			<button
+				type="button"
+				class="warning"
+				hx-post="/@guest/identifier"
+				hx-vals='{"identifierType": "EMAIL","identifier": ""}'
+				hx-confirm="This will remove your Email Address from this guest identity. Are you sure you want to continue?"
+			>Remove Email</button>
+			<button type="button" script="on click trigger closeModal">Cancel</button>
+			<span id="htmx-response-message" class="flex-grow"></span>
+		</div>
+
+	{{- else -}}
+
+		<!-- The server refuses to remove a guest's last identifier, so this modal offers Sign Out instead of Remove -->
+		<div class="margin-bottom-lg">
+			<b>{{.EmailAddress}}</b><br>
+			<br>
+			Purchases made with this address stay with it, so to reach them again you'll need to sign in with this address.
+			To use a different address, sign out and then sign in with the new one.
+		</div>
+
+		<div class="margin-top-lg flex-row flex-align-center">
+			<button type="button" class="primary" hx-post="/signout">Sign Out</button>
+			<button type="button" script="on click trigger closeModal">Cancel</button>
+		</div>
+
+	{{- end -}}
 
 {{- else -}}
 	<h1>{{icon "email"}} Add an Email Address</h1>
 
-	<div class="alert-gray margin-bottom-lg">
+	<div class="margin-bottom-lg">
 		When you add an email address to your guest profile, you'll connect any purchases you made using that address.
 	</div>
 

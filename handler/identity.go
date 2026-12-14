@@ -404,7 +404,7 @@ func PostIdentityIdentifier(ctx *steranko.Context, factory *service.Factory, ses
 
 	// RULE: A guest keeps at least one identifier, or nobody can sign in to it again (BUG-314 §7)
 	if identity.IsEmpty() {
-		return inlineError(ctx, "Add another email address or Fediverse username before you remove this one.")
+		return inlineError(ctx, "This is how you sign in to this guest profile, so it can't be removed. To use a different one, sign out and then sign in with it.")
 	}
 
 	if err := identityService.Save(session, identity, "Removed identifier: "+identifierType); err != nil {

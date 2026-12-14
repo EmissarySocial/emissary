@@ -1,20 +1,40 @@
 <!-- A link fills an empty slot and never replaces a filled one, so changing a username is remove, then add (BUG-314) -->
 <h1>⁂ Fediverse Username</h1>
 
-<div class="alert-gray margin-bottom-lg">
-	<b>{{.WebfingerUsername}}</b><br>
-	<br>
-	To use a different username, remove this one and then add the new one.  Purchases made with this username stay with it,
-	so to reach them again you'll need to sign in with this username.
-</div>
+{{- if .HasEmailAddress -}}
 
-<div class="margin-top-lg flex-row flex-align-center">
-	<button
-		class="warning"
-		hx-post="/@guest/identifier"
-		hx-vals='{"identifierType": "WEBFINGER","identifier": ""}'
-		hx-confirm="This will remove your Fediverse Username from this guest identity. Are you sure you want to continue?"
-	>Remove Username</button>
-	<button type="button" script="on click trigger closeModal">Cancel</button>
-	<span id="htmx-response-message" class="flex-grow"></span>
-</div>
+	<div class="alert-gray margin-bottom-lg">
+		<b>{{.WebfingerUsername}}</b><br>
+		<br>
+		To use a different username, remove this one and then add the new one.  Purchases made with this username stay with it,
+		so to reach them again you'll need to sign in with this username.
+	</div>
+
+	<div class="margin-top-lg flex-row flex-align-center">
+		<button
+			type="button"
+			class="warning"
+			hx-post="/@guest/identifier"
+			hx-vals='{"identifierType": "WEBFINGER","identifier": ""}'
+			hx-confirm="This will remove your Fediverse Username from this guest identity. Are you sure you want to continue?"
+		>Remove Username</button>
+		<button type="button" script="on click trigger closeModal">Cancel</button>
+		<span id="htmx-response-message" class="flex-grow"></span>
+	</div>
+
+{{- else -}}
+
+	<!-- The server refuses to remove a guest's last identifier, so this modal offers Sign Out instead of Remove -->
+	<div class="alert-gray margin-bottom-lg">
+		<b>{{.WebfingerUsername}}</b><br>
+		<br>
+		This is how you sign in to this guest profile. To use a different username, sign out and then sign in with the new one.
+		Purchases made with this username stay with it, so to reach them again you'll need to sign in with this username.
+	</div>
+
+	<div class="margin-top-lg flex-row flex-align-center">
+		<button type="button" class="primary" hx-post="/signout">Sign Out</button>
+		<button type="button" script="on click trigger closeModal">Cancel</button>
+	</div>
+
+{{- end -}}
