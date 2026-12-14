@@ -11,6 +11,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/mapof"
@@ -730,5 +731,24 @@ func TestClient_NilInnerClient(t *testing.T) {
 	require.NotPanics(t, func() {
 		err = client.Revalidate("https://remote.example/@alice")
 	})
+	require.Error(t, err)
+}
+
+// TestClient_NilDatabase refuses to save or delete when there is no cache database, instead of panicking
+func TestClient_NilDatabase(t *testing.T) {
+
+	client := New(&countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}, nil, nil, "Application", primitive.NilObjectID, "test.example")
+
+	// Delete reports the missing database, with its cause
+	var err error
+	require.NotPanics(t, func() { err = client.Delete("https://remote.example/@alice") })
+	require.Error(t, err)
+	require.Equal(t, "Common Database is not initialized", derp.RootMessage(err))
+
+	// save refuses a document that would otherwise be written
+	value := NewValue()
+	value.Object = mapof.Any{"id": "https://remote.example/@alice"}
+
+	require.NotPanics(t, func() { err = client.save(context.Background(), "https://remote.example/@alice", &value) })
 	require.Error(t, err)
 }

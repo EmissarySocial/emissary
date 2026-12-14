@@ -246,10 +246,10 @@ func (client *Client) Delete(url string) error {
 	ctx, cancel := timeoutContext(directDeleteTimeout)
 	defer cancel()
 
-	session, err := client.commonDatabase.Session(ctx)
+	session, err := client.session(ctx)
 
 	if err != nil {
-		return derp.Internal(location, "Unable to connect to ActivityStream cache")
+		return derp.Wrap(err, location, "Unable to connect to ActivityStream cache", url)
 	}
 
 	collection := client.collection(session)
@@ -343,6 +343,11 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 
 	if uri.NotSameHost(url, documentID) {
 		return nil
+	}
+
+	// RULE: There must be a database to write to
+	if client.commonDatabase == nil {
+		return derp.Internal(location, "Common Database is not initialized", url)
 	}
 
 	_, err := client.commonDatabase.WithTransaction(ctx, func(session data.Session) (any, error) {
