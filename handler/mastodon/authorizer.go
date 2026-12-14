@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/derp"
 	"github.com/benpate/toot"
+	"github.com/benpate/toot/route"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -48,6 +49,16 @@ func Authorizer(serverFactory *server.Factory) toot.Authorizer[model.Authorizati
 			return model.Authorization{}, derp.Unauthorized(location, "Invalid bearer token: unrecognized claims")
 		}
 
+		// RULE: An app token names no User, so it is honored only on the one route that needs none
+		if authorization.IsAppToken() {
+
+			if err := requireApp(*authorization, request.URL.Path, clientLoader(factory)); err != nil {
+				return model.Authorization{}, derp.Wrap(err, location, "Checking app token")
+			}
+
+			return *authorization, nil
+		}
+
 		// RULE: The grant behind the token must still exist, so disconnecting an app takes effect at once
 		if err := requireGrant(*authorization, grantLoader(factory)); err != nil {
 			return model.Authorization{}, derp.Wrap(err, location, "Checking OAuth grant")
@@ -55,6 +66,51 @@ func Authorizer(serverFactory *server.Factory) toot.Authorizer[model.Authorizati
 
 		// Return the token to the caller.
 		return *authorization, nil
+	}
+}
+
+// requireApp returns a 401 when an app token is used on any route but "verify app credentials", or
+// its client is gone, and passes any other loading error through
+func requireApp(authorization model.Authorization, path string, loadClient func(clientID primitive.ObjectID) error) error {
+
+	const location = "handler.mastodon.requireApp"
+
+	// RULE: Every other handler assumes a User.  Checked first, so a refusal costs no query
+	if path != route.GetApplication_VerifyCredentials {
+		return derp.Unauthorized(location, "An app token cannot use this route")
+	}
+
+	// RULE: Only a missing client retires its tokens; a database error must not look like a revoke
+	if err := loadClient(authorization.ClientID); err != nil {
+
+		if derp.IsNotFound(err) {
+			return derp.Unauthorized(location, "OAuth client has been deleted", authorization.ClientID.Hex())
+		}
+
+		return derp.Wrap(err, location, "Loading OAuth client", authorization.ClientID.Hex())
+	}
+
+	// The app is who it says it is
+	return nil
+}
+
+// clientLoader returns a function that loads one OAuth client from this domain's database
+func clientLoader(factory *service.Factory) func(clientID primitive.ObjectID) error {
+
+	const location = "handler.mastodon.clientLoader"
+
+	return func(clientID primitive.ObjectID) error {
+
+		session, cancel, err := factory.Session(10 * time.Second)
+
+		if err != nil {
+			return derp.Wrap(err, location, "Creating session")
+		}
+
+		defer cancel()
+
+		client := model.NewOAuthClient()
+		return factory.OAuthClient().LoadByClientID(session, clientID, &client)
 	}
 }
 

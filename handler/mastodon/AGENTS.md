@@ -36,6 +36,15 @@ A list handler can't call `userCanStream` on results it already fetched — by t
 
 Used by `GetStatus`'s own URL-permalink fallback, which still takes the gap above, and so does `PostStatus_Translate`, which loads its post through `GetStatus`. `DeleteStatus`, `GetStatus_Source`, and `PutStatus` instead resolve the request's own domain from `t.Host` and load the Stream via `loadStreamByStatusID` (a hex status ID, falling back to a URL) -- `DeleteStatus` used to call `getStreamFromURL` directly, which parses the *status ID* as a URL to find the domain; a bare hex ID has no host, so every delete failed with 421 regardless of who owned the post. `PostStatus_Translate` once had the same bug, and now takes whichever path `GetStatus` takes for its ID.
 
+## An app token is honored on one route only
+
+A Mastodon app gets an app token from the `client_credentials` grant before anyone signs in. It names the client and no User (`Authorization.IsAppToken`), so `auth.UserID` is zero.
+
+- **`requireApp` in [authorizer.go](authorizer.go) accepts an app token only on `GET /api/v1/apps/verify_credentials`, and answers 401 everywhere else.** Every other handler assumes a User, and `toot-echo` lets a bare `read` scope through every `read:*` route. On a `Public` route `toot-echo` discards the 401, so the caller is anonymous.
+- **Adding a route to that check needs a handler that is correct for a zero `UserID`.** A zero `userID` must never reach a query.
+- **A User's token carries no `ClientID`, so read the client through `tokenClientID`,** which falls back to the token's grant.
+- **`verify_credentials` never returns `client_secret` (`verifiedApplication`).** A stolen token would otherwise yield the secret, which mints app tokens and redeems codes.
+
 ## Every implemented handler must use one of three authorization shapes
 
 A full cross-handler pass confirmed the package holds to this; keep it that way when implementing stubs:

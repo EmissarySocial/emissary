@@ -10,6 +10,7 @@ import (
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // PostApplication implements the Mastodon "create an application" endpoint, registering a new OAuth client
@@ -76,15 +77,57 @@ func GetApplication_VerifyCredentials(serverFactory *server.Factory) func(model.
 		}
 
 		defer cancel()
-		// Get the Application from the database
-		oauthClientService := factory.OAuthClient()
-		result := model.NewOAuthClient()
 
-		// Try to load the client record from the database
-		if err := oauthClientService.LoadByClientID(session, auth.ClientID, &result); err != nil {
-			return object.Application{}, derp.Wrap(err, location, "Loading application")
+		// Find the client this token was issued to
+		clientID, err := tokenClientID(auth, func(userID primitive.ObjectID, grantID primitive.ObjectID) (model.OAuthUserToken, error) {
+			grant := model.NewOAuthUserToken()
+			err := factory.OAuthUserToken().LoadByID(session, userID, grantID, &grant)
+			return grant, err
+		})
+
+		if err != nil {
+			return object.Application{}, derp.Wrap(err, location, "Finding the token's client")
 		}
 
-		return result.Toot(), nil
+		// Load the client record from the database
+		result := model.NewOAuthClient()
+
+		if err := factory.OAuthClient().LoadByClientID(session, clientID, &result); err != nil {
+			return object.Application{}, derp.Wrap(err, location, "Loading application", clientID)
+		}
+
+		return verifiedApplication(result), nil
 	}
+}
+
+// tokenClientID returns the OAuth client a token was issued to: an app token names it, and a User's
+// token names the grant that does
+func tokenClientID(auth model.Authorization, loadGrant func(userID primitive.ObjectID, grantID primitive.ObjectID) (model.OAuthUserToken, error)) (primitive.ObjectID, error) {
+
+	const location = "handler.mastodon.tokenClientID"
+
+	// An app token carries its client
+	if !auth.ClientID.IsZero() {
+		return auth.ClientID, nil
+	}
+
+	// A User's token carries only its grant, which records the client
+	grant, err := loadGrant(auth.UserID, auth.OAuthUserTokenID)
+
+	if err != nil {
+		return primitive.NilObjectID, derp.Wrap(err, location, "Loading OAuth grant", auth.OAuthUserTokenID)
+	}
+
+	return grant.ClientID, nil
+}
+
+// verifiedApplication returns a client as the Mastodon Application that "verify credentials" serves, without its secret
+func verifiedApplication(client model.OAuthClient) object.Application {
+
+	result := client.Toot()
+
+	// RULE: A token proves less than the secret does, so a token never reads the secret back
+	result.ClientSecret = ""
+
+	return result
 }
