@@ -1,10 +1,22 @@
-behavior validator(url, method)
+-- Checks a field against a server validator, and draws a check mark or an X beside it.
+-- With checkOn set to change, it checks when the visitor leaves the field rather than on every key, for a check that counts guesses.
+behavior validator(url, method, checkOn)
 
 	on load
 		trigger validate
 	end
 
 	on keyup queue last
+		if checkOn is "change" then
+			exit
+		end
+		trigger validate
+	end
+
+	on change queue last
+		if checkOn is not "change" then
+			exit
+		end
 		trigger validate
 	end
 
@@ -17,37 +29,60 @@ behavior validator(url, method)
 			exit
 		end
 
-		set fields to "field=" + encodeURIComponent(my.name) + "&value=" + encodeURIComponent(my.value)
-
-		-- Without a method, send the value in the query string of a GET
-		if no method then
-			set targetUrl to url
-
-			if targetUrl.indexOf("?") == -1 then
-				set targetUrl to targetUrl + "?"
-			end
-
-			fetch `${targetUrl}&${fields}` as json
-
-		-- With a method (such as QUERY), send the value in the body, so it never appears in a URL
-		else
-			fetch `${url}` as json with method: method.toUpperCase(), body: fields, headers: {"Content-Type": "application/x-www-form-urlencoded"}
-		end
+		call validatorCheck(url, method, my.name, my.value)
+		set verdict to it
 
 		tell <.badge /> in my parentNode
 			remove yourself
 		end
 
-		if the result.valid is true then
+		if verdict.valid is true then
 			me.setCustomValidity("")
 			put `<span class="green badge">&check;</span>` at the end of my parentNode
 		else
-			me.setCustomValidity(result.message)
+			me.setCustomValidity(verdict.message)
 			put `<span class="red badge">X</span>` at the end of my parentNode
 		end
 
 		me.reportValidity()
 
 	end
+
+end
+
+js
+// validatorCheck asks a server validator about one field, and resolves to {valid, message}.
+// It never rejects: a failed request or an HTTP error reads as invalid, so no stale check mark survives it.
+function validatorCheck(url, method, name, value) {
+
+	var fields = "field=" + encodeURIComponent(name) + "&value=" + encodeURIComponent(value)
+	var request
+
+	// With a method (such as QUERY), send the value in the body, so it never appears in a URL
+	if (method) {
+		request = fetch(url, {method: String(method).toUpperCase(), body: fields, headers: {"Content-Type": "application/x-www-form-urlencoded"}})
+	} else {
+		request = fetch(url + (url.indexOf("?") == -1 ? "?" : "") + "&" + fields)
+	}
+
+	return request.then(validatorVerdict, function() {
+		return {valid: false, message: ""}
+	})
+}
+
+// validatorVerdict reads the answer of a validator.  Only a 2xx JSON answer with valid true is valid.
+function validatorVerdict(response) {
+
+	// The Digital Dome answers a blocked client in plain text, and marks it with this header
+	if (response.headers.get("X-Dome-Blocked")) {
+		return {valid: false, message: "Too many attempts. Please wait a minute, then try again."}
+	}
+
+	return response.json().then(function(body) {
+		return {valid: response.ok && (body.valid === true), message: String(body.message || "")}
+	}, function() {
+		return {valid: false, message: ""}
+	})
+}
 
 end
