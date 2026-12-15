@@ -25,9 +25,10 @@ import (
 
 // Inbox manages all Inbox records for a User.
 type Inbox struct {
-	activityService *ActivityStream
-	host            string
-	queue           *queue.Queue
+	activityService  *ActivityStream
+	followingService *Following
+	host             string
+	queue            *queue.Queue
 }
 
 // NewInbox returns a fully populated Inbox service
@@ -42,6 +43,7 @@ func NewInbox() Inbox {
 // Refresh updates any stateful data that is cached inside this service.
 func (service *Inbox) Refresh(factory *Factory) {
 	service.activityService = factory.ActivityStream()
+	service.followingService = factory.Following()
 	service.host = factory.Host()
 	service.queue = factory.Queue()
 }
@@ -146,6 +148,9 @@ func (service *Inbox) Save(session data.Session, inboxActivity *model.InboxActiv
 
 		inboxActivity.RawActivity = rawActivity
 	}
+
+	// RULE: Classify after stripping, so a blind recipient does not count as an addressee
+	service.classify(session, inboxActivity)
 
 	// Validate the record using the schema
 	if err := service.Schema().Validate(inboxActivity); err != nil {
@@ -400,8 +405,8 @@ func inboxRealtimeArgs(host string, activity *model.InboxActivity) []mapof.Any {
 		inboxRealtimeTopic(host, activity, realtime.TopicInboxActivity, payload),
 	}
 
-	// RULE: Public activities nudge nothing else
-	if activity.IsPublic {
+	// RULE: Only direct activities nudge the conversation topics
+	if !activity.IsDirect {
 		return result
 	}
 

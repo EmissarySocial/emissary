@@ -10,6 +10,7 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/uri"
 	"github.com/rs/zerolog/log"
@@ -157,6 +158,7 @@ func (service *Following) connect(session data.Session, following *model.Followi
 	// Set values in the Following record...
 	following.Label = actor.Name()
 	following.ProfileURL = actor.ID()
+	following.FollowersURL = actor.Get(vocab.PropertyFollowers).ID()
 	following.IconURL = actor.IconOrImage().URL()
 	following.Username = actor.UsernameOrID()
 
@@ -193,6 +195,7 @@ func (service *Following) ConnectActivityPub(session data.Session, following *mo
 
 	// Update the Following record with the remote URL
 	following.ProfileURL = remoteActor.ID()
+	following.FollowersURL = remoteActor.Get(vocab.PropertyFollowers).ID()
 	following.StatusMessage = "Pending ActivityPub connection"
 
 	// Try to get the Actor (don't need Following channel)

@@ -20,6 +20,7 @@ type Following struct {
 	URL           string             `json:"url"           bson:"url"`           // Human-Facing URL that is being followed.
 	Username      string             `json:"username"      bson:"username"`      // Username of the actor that is being followed (@username@server.social).
 	ProfileURL    string             `json:"profileUrl"    bson:"profileUrl"`    // Updated, computer-facing URL that is being followed.
+	FollowersURL  string             `json:"followersUrl"  bson:"followersUrl"`  // URL of the followers collection of the actor that is being followed.
 	IconURL       string             `json:"iconUrl"       bson:"iconUrl"`       // URL of an the avatar/icon image that represents this "following"
 	Behavior      string             `json:"behavior"      bson:"behavior"`      // Behavior determines the types of records to import from this Actor [POSTS+REPLIES]
 	IsPublic      bool               `json:"isPublic"      bson:"isPublic"`      // If TRUE, this following is visible to the public
