@@ -8,6 +8,7 @@ import (
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // The stock data-mock server cannot back these tests: its HardDelete is unimplemented (which aborts
@@ -174,10 +175,14 @@ func (collection *fakeCollection) contextErr() error {
 }
 
 // matchURLs returns a matcher for the two `urls` predicates the cache issues: an EQUAL from
-// loadByURL, and an IN from removeDuplicates.  Both mean "this value answers to that URL".
+// loadForActor, and an IN from removeDuplicates.  Both mean "this value answers to that URL".
 func matchURLs(value Value) exp.MatcherFunc {
 
 	return func(predicate exp.Predicate) bool {
+
+		if predicate.Field == "actorId" {
+			return matchActor(value, predicate)
+		}
 
 		if predicate.Field != "urls" {
 			return false
@@ -203,4 +208,21 @@ func matchURLs(value Value) exp.MatcherFunc {
 
 		return false
 	}
+}
+
+// matchActor answers the `actorId` predicates the cache issues: an EQUAL for one owner's rows,
+// and an IN for the rows an actor may read.
+func matchActor(value Value, predicate exp.Predicate) bool {
+
+	switch predicate.Operator {
+
+	case exp.OperatorEqual:
+		return predicate.Value == value.ActorID
+
+	case exp.OperatorIn:
+		actors, ok := predicate.Value.([]primitive.ObjectID)
+		return ok && slices.Contains(actors, value.ActorID)
+	}
+
+	return false
 }

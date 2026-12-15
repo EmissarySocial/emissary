@@ -165,7 +165,7 @@ func TestClient_Load_ForgedCacheHeaderIsStripped(t *testing.T) {
 	require.NoError(t, err)
 
 	value := NewValue()
-	require.NoError(t, client.loadByURL(session, "https://evil.example/@mallory", &value))
+	require.NoError(t, client.loadForActor(session, "https://evil.example/@mallory", &value))
 	require.Empty(t, value.HTTPHeader.Get(HeaderHannibalCache))
 	require.Empty(t, value.HTTPHeader.Get(HeaderHannibalCacheDate))
 }
@@ -296,7 +296,7 @@ func TestClient_Load_SeenBeforeIsStamped(t *testing.T) {
 	require.NoError(t, err)
 
 	value := NewValue()
-	require.NoError(t, client.loadByURL(session, url, &value))
+	require.NoError(t, client.loadForActor(session, url, &value))
 	require.Empty(t, value.HTTPHeader.Get(HeaderHannibalSeenBefore))
 
 	// Once the copy is deleted, the document is new again
@@ -592,7 +592,7 @@ func cachedURLs(t *testing.T, client *Client, key string) []string {
 
 	value := NewValue()
 
-	if err := client.loadByURL(session, key, &value); err != nil {
+	if err := client.loadForActor(session, key, &value); err != nil {
 		return nil
 	}
 
@@ -664,7 +664,7 @@ func ageCachedValue(t *testing.T, client *Client, url string, age time.Duration)
 	require.NoError(t, err)
 
 	value := NewValue()
-	require.NoError(t, client.loadByURL(session, url, &value))
+	require.NoError(t, client.loadForActor(session, url, &value))
 
 	seconds := int64(age.Seconds())
 	value.Received = value.Received - seconds

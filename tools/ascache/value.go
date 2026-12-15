@@ -20,6 +20,7 @@ import (
 // may be served.
 type Value struct {
 	ValueID primitive.ObjectID `bson:"_id"`
+	ActorID primitive.ObjectID `bson:"actorId"` // The local actor that a document that is not public was fetched for
 
 	// Original HTTP Response
 	URLs     sliceof.String    `bson:"urls"`     // One or more URLs used to retrieve this document
