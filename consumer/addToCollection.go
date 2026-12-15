@@ -55,7 +55,7 @@ func AddToCollection(factory *service.Factory, session data.Session, args mapof.
 	}
 
 	// If we're here, then the document can't be added to a collection.
-	derp.Report(derp.Internal(location, "Document could not be added to a collection", "url: "+objectID, document.Map()))
+	derp.Report(derp.Internal(location, "Document could not be added to a collection", "url: "+objectID))
 
 	// Return "success" to indicate that we don't need to requeue this task.
 	return queue.Success()

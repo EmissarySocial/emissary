@@ -35,7 +35,7 @@ func inbox_LikeOrAnnounce(context Context, activity streams.Document) error {
 	actorID := activity.ActorID()
 
 	if actorID == "" {
-		return derp.BadRequest(location, "Activity must have an ActorID", activity.Value())
+		return derp.BadRequest(location, "Activity must have an ActorID", "activityId: "+activity.ID())
 	}
 
 	// ACCEPTANCE: A User's inbox is a curated newsfeed, so it does not accept arbitrary traffic.
@@ -100,7 +100,7 @@ func inbox_LikeOrAnnounce(context Context, activity streams.Document) error {
 		originType := getOriginType(activity.Type())
 
 		if err := context.factory.Following().SaveNewsItem(context.session, following, document, originType); err != nil {
-			return derp.Wrap(err, location, "Saving news item", context.user.UserID, activity.Value())
+			return derp.Wrap(err, location, "Saving news item", "userId: "+context.user.UserID.Hex(), "activityId: "+activity.ID())
 		}
 	}
 

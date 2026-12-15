@@ -130,7 +130,7 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	disposition, err := inbox_ValidateActivity(context, activity)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Validating ActivityPub request", activity.Value())
+		return derp.Wrap(err, location, "Validating ActivityPub request", "activityId: "+activity.ID())
 	}
 
 	// RULE: A muted actor's plain DM, and MLS for a User the Domain bars from it, are accepted but
@@ -170,7 +170,7 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 
 	// Save the activity to the actor's Inbox, stamped with its disposition
 	if err := inbox_SaveActivity(context, activity, object, disposition); err != nil {
-		return derp.Wrap(err, location, "Saving activity to inbox", activity.Value())
+		return derp.Wrap(err, location, "Saving activity to inbox", "activityId: "+activity.ID())
 	}
 
 	// Create Notifications for this activity (mentions, replies, reactions).  This runs centrally,
@@ -208,12 +208,12 @@ func inbox_ValidateActivity(context Context, activity streams.Document) (model.R
 
 	// Require that the Activity has a valid ActorID
 	if actorID := activity.ActorID(); actorID == "" {
-		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have an ActorID", activity.Value())
+		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have an ActorID", "activityId: "+activity.ID())
 	}
 
 	// Require that the activity has a valid Type
 	if activityType := activity.Type(); activityType == "" {
-		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have a Type", activity.Value())
+		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have a Type", "activityId: "+activity.ID(), "actorId: "+activity.ActorID())
 	}
 
 	// NOTE: activitypub.ReceiveRequest has already bound the activity's id to its actor's origin

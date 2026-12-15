@@ -51,7 +51,7 @@ func inbox_CreateOrUpdate(context Context, activity streams.Document) error {
 		loaded, err := document.Load()
 
 		if err != nil {
-			return derp.Wrap(err, location, "Loading embedded object", document.Value())
+			return derp.Wrap(err, location, "Loading embedded object", "objectId: "+document.ID())
 		}
 
 		document = loaded
@@ -110,7 +110,7 @@ func inbox_CreateOrUpdate(context Context, activity streams.Document) error {
 
 		// Followed source: save the post into the User's newsfeed (with de-duplication).
 		if err := followingService.SaveNewsItem(context.session, &following, document, model.OriginTypePrimary); err != nil {
-			return derp.Wrap(err, location, "Saving news item", context.user.UserID, activity.Value())
+			return derp.Wrap(err, location, "Saving news item", "userId: "+context.user.UserID.Hex(), "activityId: "+activity.ID())
 		}
 
 	} else if !derp.IsNotFound(err) {
