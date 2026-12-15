@@ -24,7 +24,7 @@ require (
 	github.com/benpate/hannibal v0.53.0
 	github.com/benpate/html v0.20.0
 	github.com/benpate/icon v0.7.0
-	github.com/benpate/mediaserver v0.23.0
+	github.com/benpate/mediaserver v0.24.0
 	github.com/benpate/oembed v0.6.0
 	github.com/benpate/re v0.8.0
 	github.com/benpate/redact v0.2.0
@@ -102,7 +102,7 @@ require (
 	github.com/dolthub/maphash v0.1.0 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/fogleman/gg v1.3.0 // indirect
-	github.com/gammazero/deque v1.2.4 // indirect
+	github.com/gammazero/deque v1.2.5 // indirect
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
 	github.com/go-git/go-billy/v5 v5.9.2 // indirect
 	github.com/go-git/go-git/v5 v5.19.4 // indirect
