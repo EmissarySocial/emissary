@@ -21,7 +21,7 @@ require (
 	github.com/benpate/floodgate v0.2.0
 	github.com/benpate/form v0.41.0
 	github.com/benpate/geo v0.5.0
-	github.com/benpate/hannibal v0.54.0
+	github.com/benpate/hannibal v0.55.0
 	github.com/benpate/html v0.20.0
 	github.com/benpate/icon v0.7.0
 	github.com/benpate/mediaserver v0.24.0
