@@ -63,8 +63,7 @@ func PostRegister(ctx *steranko.Context, factory *service.Factory, session data.
 
 	// Validate the transaction
 	if err := factory.Registration().Validate(session, factory.User(), readOnlyDomain, txn); err != nil {
-		derp.Report(derp.Wrap(err, location, "Validating registration"))
-		return inlineError(ctx, derp.RootMessage(err))
+		return registrationRefused(ctx, factory.DigitalDome(), derp.Wrap(err, location, "Validating registration"))
 	}
 
 	// RULE: A failed welcome email is shown in the form, because htmx discards a 500 without a word
@@ -85,6 +84,26 @@ func PostRegister(ctx *steranko.Context, factory *service.Factory, session data.
 
 	// Report success to the client
 	return nil
+}
+
+// clientBlocker is the part of the Digital Dome that counts a refused request against its client
+type clientBlocker interface {
+	Block(request *http.Request)
+}
+
+// registrationRefused shows a refused registration form the reason, and counts a wrong secret against the client
+func registrationRefused(ctx echo.Context, blocker clientBlocker, err error) error {
+
+	// RULE: A wrong secret is a guess, so it counts toward the Dome's block on the client IP (BUG-006150).
+	// The visitor's own mistake is not reported to the error log
+	if derp.IsForbidden(err) {
+		blocker.Block(ctx.Request())
+		return inlineError(ctx, derp.RootMessage(err))
+	}
+
+	// Any other refusal is reported, then shown in the form
+	derp.Report(err)
+	return inlineError(ctx, derp.RootMessage(err))
 }
 
 // welcomeEmailFailedMessage tells a visitor that their registration stopped because its email could not be sent
@@ -212,8 +231,9 @@ func PostUpdateRegistration(ctx *steranko.Context, factory *service.Factory, ses
 		return derp.NotFound(location, "Secret not found")
 	}
 
+	// RULE: A wrong secret answers 403, which the Dome counts against the client IP (BUG-006150)
 	if !txn.MatchesSecret(secret) {
-		return derp.BadRequest(location, "Invalid Registration Transaction")
+		return derp.Forbidden(location, "Invalid Registration Transaction")
 	}
 
 	if txn.IsInvalid() {
