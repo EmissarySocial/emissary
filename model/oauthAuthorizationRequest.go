@@ -28,8 +28,8 @@ type OAuthAuthorizationRequest struct {
 	CodeChallengeMethod string `json:"codeChallengeMethod" query:"code_challenge_method" form:"code_challenge_method"` // PKCE method: "S256" or "plain"
 	ForceLogin          bool   `json:"forceLogin"          query:"force_login"           form:"force_login"`           // Mastodon parameter, accepted and not used
 	Language            string `json:"language"            query:"language"              form:"language"`              // Mastodon parameter, accepted and not used
-	Me                  string `json:"me"                  query:"me"                    form:"-"`                     // IndieAuth §5.2 hint, shown on the consent page and never posted back
-	Decision            string `json:"-"                   query:"-"                     form:"decision"`              // The User's answer on the consent form
+	Me                  string `json:"me"                  query:"me"`                                                 // IndieAuth §5.2 hint, shown on the consent page and never posted back
+	Decision            string `json:"-"                                                 form:"decision"`              // The User's answer on the consent form
 }
 
 // NewOAuthAuthorizationRequest returns a fully initialized, empty OAuthAuthorizationRequest

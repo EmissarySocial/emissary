@@ -22,8 +22,8 @@ type RegistrationTxn struct {
 	RemoveGroups   string `json:"removeGroups"   form:"removeGroups"`   // optional: Comma-separated list of GroupIDs to remove the User from
 	Secret         string `json:"-"              form:"secret"`         // optional: Secret typed into the registration form. Never written into Claims
 
-	// Internal values assigned by the server
-	UserID string `json:"userId" form:"-"` // optional: Unique identifier for the User to be created.  Prevents replay/reuse attacks
+	// Internal values assigned by the server. No binder tag, because echo binds `form:"-"` to a field named "-" (BUG-006285)
+	UserID string `json:"-"` // Unique identifier for the User to be created, minted by NewRegistrationTxn.  Prevents replay/reuse attacks
 }
 
 // NewRegistrationTxn returns a fully initialized RegistrationTxn object
