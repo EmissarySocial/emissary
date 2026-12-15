@@ -1,13 +1,14 @@
 package build
 
 import (
-	"github.com/benpate/delta"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/benpate/delta"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/exp"
