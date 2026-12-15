@@ -56,7 +56,7 @@ Builders wrap model objects for templates; steps here are the execute side of th
 
 - **An empty value in `PipelineResult.Headers` deletes the header (`WithoutHeader`).** That is how `set-frame-policy` removes the `X-Frame-Options` that `middleware.SecurityHeaders` set before the pipeline ran. It also replaces the whole `Content-Security-Policy`, so a future script policy must be merged into it (BUG-002968).
 - **[StepViewHTML](step_ViewHTML.go) sends ETag/Last-Modified but does not answer 304.** A parent page goes stale when a child changes.
-- **`sort` loads each key inside the owner's scope.** A model with no rule in `sortScope` is refused; a new one needs a rule and a `TestSortScope` row.
+- **`sort` loads each key inside the owner's scope.** A model or page with no rule in `sortScope` is refused; a new one needs a rule and a `TestSortScope` row. A profile (`Outbox`) sorts its User's top-level Streams for that User alone, because a domain owner passes every role check (BUG-006154).
 - **`sort-widgets` treats an absent location field as "unchanged" and `""` as "empty".** This keeps a form without placement data from deleting every widget.
 - **`upload-attachments` enforces `accept-type` by sniffing the bytes.** An empty `accept-type` allows anything.
 - **`edit-attachments` deletes one file or none.** The ID comes from `?attachmentId=` and must belong to this object's category. Files and order come from `ParseBody`. Row URLs come from `BasePath()` and `actionID()`, not `RelativeURL()`. The row sets `hx-encoding="multipart/form-data"` itself.

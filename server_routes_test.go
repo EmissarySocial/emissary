@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -298,4 +300,20 @@ func urlPath(t *testing.T, value string) string {
 	require.Nil(t, err)
 
 	return parsed.Path
+}
+
+// TestRoutes_InviteCodeValidatorIsRouted asserts that the validator the invite-code form installs
+// names a real route.  TestValidatorURLsAreRouted reads only hjson, and this one is in the HTML
+func TestRoutes_InviteCodeValidatorIsRouted(t *testing.T) {
+
+	view, err := os.ReadFile("_embed/templates/registration-invite-code/view.html")
+	require.NoError(t, err)
+
+	// The form checks its code only when the visitor leaves the field (BUG-006150)
+	match := regexp.MustCompile(`install validator\(url:'([^']+)', checkOn:'change'\)`).FindSubmatch(view)
+	require.Len(t, match, 2, "the invite code field must install the validator with checkOn:'change'")
+
+	// The path falls through to the "/:stream/:action" catch-all, so compare patterns, not status codes
+	url := string(match[1])
+	require.Equal(t, url, matchedGetRoute(makeTestRoutes(), url))
 }
