@@ -13,7 +13,7 @@
 			confirmation: {type:"string", maxLength:8192}
 			inboxTemplate: {type:"string", maxLength:128}
 			outboxTemplate: {type:"string", maxLength:128}
-			groupId: {type:"string", maxLength:255}
+			addGroups: {type:"string", maxLength:255}
 			terms1: {type:"string", maxLength:2048}
 			terms2: {type:"string", maxLength:2048}
 			terms3: {type:"string", maxLength:2048}
@@ -45,7 +45,7 @@
 					children:[
 						{type:"select", path:"inboxTemplate", label:"Inbox", options:{provider:"inbox-templates"}},
 						{type:"select", path:"outboxTemplate", label:"Outbox", options:{provider:"outbox-templates"}},
-						{type:"select", path:"groupId", label:"Add to Group...", description:"New users will be added to this group", format:"objectId", options:{provider:"groups"}},
+						{type:"select", path:"addGroups", label:"Add to Group...", description:"New users will be added to this group", format:"objectId", options:{provider:"groups"}},
 					]
 				},
 				{
