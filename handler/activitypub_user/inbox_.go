@@ -360,6 +360,8 @@ func inbox_SaveActivity(context Context, activity, object streams.Document, disp
 	inboxActivity.IsPublic = activity.IsPublic()
 	inboxActivity.Disposition = disposition
 
+	// IsDirect is not set here. Inbox.Save computes it for every writer, after it strips blind recipients.
+
 	// PublishedDate is stored in MILLISECONDS (see model.InboxActivity and the outbox2 write path),
 	// so use UnixMilli — .Unix() here would store seconds and sort this activity ~1000x too early.
 	if publishedDate := activity.Published(); !publishedDate.IsZero() {
@@ -370,7 +372,7 @@ func inbox_SaveActivity(context Context, activity, object streams.Document, disp
 
 	// Save the Activity to the User's Inbox
 	if err := inboxService.Save(context.session, &inboxActivity, ""); err != nil {
-		return derp.Wrap(err, location, "Saving direct message", context.user.UserID, activity.Value())
+		return derp.Wrap(err, location, "Saving activity to inbox", "userId: "+context.user.UserID.Hex(), "activityId: "+inboxActivity.ActivityID)
 	}
 
 	// Suxxess
