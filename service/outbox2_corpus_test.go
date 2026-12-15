@@ -634,6 +634,41 @@ func TestOutbox2_PutUserActivity_LoopsBack(t *testing.T) {
 	require.True(t, duplicate, "the delivered copy is dropped as a duplicate")
 }
 
+// TestOutbox2_PutUserActivity_LoopsBackMessages verifies that a message reaches its sender's inbox
+// when it does not name the sender, and that any other activity still needs to name them
+func TestOutbox2_PutUserActivity_LoopsBackMessages(t *testing.T) {
+
+	const recipient = "https://remote.social/users/bob"
+
+	addressed := func(test outbox2CorpusTest, activityType string, object any) streams.Document {
+		return streams.NewDocument(mapof.Any{
+			vocab.PropertyType:   activityType,
+			vocab.PropertyActor:  test.world.Actor,
+			vocab.PropertyTo:     []any{recipient},
+			vocab.PropertyObject: object,
+		})
+	}
+
+	note := mapof.Any{vocab.PropertyType: vocab.ObjectTypeNote, vocab.PropertyContent: "Hello"}
+
+	t.Run("a message sent to someone else", func(t *testing.T) {
+		test := newOutbox2CorpusTest(t)
+
+		activityURL, err := test.service.PutUserActivity(test.session, test.userID, addressed(test, vocab.ActivityTypeCreate, note))
+		require.NoError(t, err)
+		require.Equal(t, int64(1), test.countInbox(t))
+		require.True(t, test.service.inboxService.IsDuplicateActivity(test.session, test.userID, activityURL))
+	})
+
+	t.Run("a Like sent to someone else", func(t *testing.T) {
+		test := newOutbox2CorpusTest(t)
+
+		_, err := test.service.PutUserActivity(test.session, test.userID, addressed(test, vocab.ActivityTypeLike, recipient+"/statuses/1"))
+		require.NoError(t, err)
+		require.Zero(t, test.countInbox(t))
+	})
+}
+
 // TestOutbox2_Publish_NoLoopback verifies that Publish never writes to an inbox, so a self-addressed
 // reaction is processed by the inbox handlers when its delivered copy arrives
 func TestOutbox2_Publish_NoLoopback(t *testing.T) {

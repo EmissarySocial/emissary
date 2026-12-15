@@ -22,10 +22,12 @@ import (
 
 // Object manages all interactions with the Object collection
 type Object struct {
-	host           string
-	locatorService *Locator
-	outbox2Service *Outbox2
-	queue          *queue.Queue
+	host              string
+	collectionService *Collection
+	inboxService      *Inbox
+	locatorService    *Locator
+	outbox2Service    *Outbox2
+	queue             *queue.Queue
 }
 
 // NewObject returns a fully populated Object service
@@ -40,6 +42,8 @@ func NewObject() Object {
 // Refresh updates any stateful data that is cached inside this service.
 func (service *Object) Refresh(factory *Factory) {
 	service.host = factory.Host()
+	service.collectionService = factory.Collection()
+	service.inboxService = factory.Inbox()
 	service.locatorService = factory.Locator()
 	service.outbox2Service = factory.Outbox2()
 	service.queue = factory.Queue()
@@ -182,6 +186,11 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 		return "", "", derp.NotImplemented(location, "Public notes are not supported at this time.")
 	}
 
+	// RULE: Every direct message leaves in one shape, whichever app wrote it
+	if err := service.normalizeDirectMessage(session, userID, activity); err != nil {
+		return "", "", derp.Wrap(err, location, "Normalizing direct message")
+	}
+
 	document := activity.Object()
 	object := model.NewObject()
 
@@ -197,6 +206,11 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 	object.UserID = userID
 	object.Permissions = document.Recipients()
 	object.Value = objectValue
+
+	// RULE: The author may read their own Object, whether or not it names them
+	if authorURL := service.host + "/@" + userID.Hex(); object.Permissions.NotContains(authorURL) {
+		object.Permissions = append(object.Permissions, authorURL)
+	}
 
 	if err := service.Save(session, &object, "Created via ActivityPub Outbox"); err != nil {
 		return "", "", derp.Wrap(err, location, "Saving object", "objectId: "+object.ObjectID.Hex())

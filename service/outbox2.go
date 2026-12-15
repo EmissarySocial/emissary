@@ -212,7 +212,7 @@ func (service *Outbox2) PutUserActivity(session data.Session, userID primitive.O
 	}
 
 	// RULE: conversations-mls reads the KeyPackages it addresses to its own actor within the same
-	// request, so only a client's own activity is also written straight into its actor's inbox
+	// request, and a sender's message history is read from their inbox
 	if err := service.loopback(session, userID, activity); err != nil {
 		return "", derp.Wrap(err, location, "Saving activity to the actor's inbox", activityURL)
 	}
@@ -314,18 +314,19 @@ func (service *Outbox2) Publish(session data.Session, actorType string, actorID 
 	return activityURL, nil
 }
 
-// loopback writes a User's self-addressed activity straight into their own inbox. The delivered
-// copy still arrives later, and the inbox drops it as a duplicate.
+// loopback writes a User's own message, or any activity they address to themselves, straight into
+// their inbox. A delivered copy that arrives later is dropped as a duplicate.
 func (service *Outbox2) loopback(session data.Session, userID primitive.ObjectID, asActivity streams.Document) error {
 
 	const location = "service.Outbox2.loopback"
 
-	// RULE: Only an activity addressed to its own actor loops back
 	item := model.NewOutboxItem()
 	item.Activity = asActivity.Map()
 	item.CalcRecipients()
 
-	if !item.Recipients.Contains(service.locator.UserURL(userID)) {
+	// RULE: A message loops back however it is addressed, because Mastodon-style senders do not name
+	// themselves. Any other activity loops back only when it is addressed to its own actor.
+	if !isMessageActivity(asActivity) && !item.Recipients.Contains(service.locator.UserURL(userID)) {
 		return nil
 	}
 
@@ -348,6 +349,18 @@ func (service *Outbox2) loopback(session data.Session, userID primitive.ObjectID
 	}
 
 	return nil
+}
+
+// isMessageActivity returns TRUE for the activities that write, edit, or remove a message
+func isMessageActivity(activity streams.Document) bool {
+
+	switch activity.Type() {
+
+	case vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate, vocab.ActivityTypeDelete:
+		return true
+	}
+
+	return false
 }
 
 // queueDelivery queues the fan-out of an activity to everyone it names, for after the

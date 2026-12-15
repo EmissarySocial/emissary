@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ import (
 // newTestObjectServices returns an Object service wired to an Outbox2, both on example.com
 func newTestObjectServices() (*Object, *Outbox2) {
 	locator := Locator{host: "https://example.com"}
-	outbox2 := Outbox2{locator: &locator, host: "https://example.com"}
+	outbox2 := Outbox2{locator: &locator, host: "https://example.com", inboxService: &Inbox{}}
 	object := Object{host: "https://example.com", locatorService: &locator, outbox2Service: &outbox2}
 	return &object, &outbox2
 }
@@ -59,17 +60,28 @@ func TestObject_CreateAddressed(t *testing.T) {
 	require.Equal(t, objectURL, activity.Object().ID(), "the delivered activity carries the server's object id")
 	require.Equal(t, activityURL, activity.ID(), "the delivered activity carries the server's activity id")
 
-	// The Object is readable only by its recipients
+	// The Object is readable only by its recipients and its author
 	object := model.NewObject()
 	require.NoError(t, session.Collection("Object").Load(exp.Equal("userId", userID), &object))
 	require.Equal(t, objectURL, object.Value[vocab.PropertyID])
-	require.Equal(t, []string{"https://remote.example/@bob"}, []string(object.Permissions))
+	require.Equal(t, []string{"https://remote.example/@bob", "https://example.com/@" + userID.Hex()}, []string(object.Permissions))
+
+	// The note leaves in the shape other servers read as a direct message
+	note := streams.NewDocument(object.Value)
+	require.Equal(t, []string{"https://remote.example/@bob"}, []string(note.To().IDs()))
+	require.Equal(t, []string{"https://remote.example/@bob"}, slices.Collect(note.RangeMentions()))
+	require.True(t, note.Get(vocab.PropertyDirectMessage).Bool())
 
 	// The activity is in the sender's outbox, addressed to the same recipient
 	item := model.NewOutboxItem()
 	require.NoError(t, session.Collection("OutboxItem").Load(exp.Equal("actorId", userID), &item))
 	require.Equal(t, activityURL, item.URL)
 	require.True(t, item.Recipients.Contains("https://remote.example/@bob"))
+
+	// The sender's own inbox has a copy, though the note does not name them
+	inboxCount, err := session.Collection("Inbox").Count(exp.Equal("userId", userID))
+	require.NoError(t, err)
+	require.Equal(t, int64(1), inboxCount)
 }
 
 // TestObject_CreateAddressed_RefusesPublic confirms a public note is refused before anything is saved
