@@ -141,9 +141,10 @@ func (service *Registration) Validate(session data.Session, userService *User, r
 
 	const location = "service.Registration.Validate"
 
-	// RULE: The form must carry the Domain's secret, when the Domain requires one
+	// RULE: The form must carry the Domain's secret, when the Domain requires one.
+	// Forbidden tells the caller to count this guess against the client (BUG-006150)
 	if !txn.MatchesSecret(readOnlyDomain.RegistrationData.GetString("secret")) {
-		return derp.BadRequest(location, "Invalid Registration. Please try again")
+		return derp.Forbidden(location, wrongSecretMessage(readOnlyDomain.RegistrationID))
 	}
 
 	// RULE: The form must tick every Terms of Service checkbox that the Domain shows
@@ -158,6 +159,48 @@ func (service *Registration) Validate(session data.Session, userService *User, r
 
 	// This form appears to be valid.
 	return nil
+}
+
+// CheckInviteCode returns nil when the Domain uses the invite-code form and the code is its secret,
+// and Forbidden when the code is wrong
+func (service *Registration) CheckInviteCode(readOnlyDomain *model.Domain, code string) error {
+
+	const location = "service.Registration.CheckInviteCode"
+
+	// RULE: A Domain is required
+	if readOnlyDomain == nil {
+		return derp.Internal(location, "Domain must not be nil")
+	}
+
+	// RULE: Only the invite-code form's secret may be checked, so no other secret can be guessed here
+	if readOnlyDomain.RegistrationID != registrationIDInviteCode {
+		return derp.NotFound(location, "This site does not use invite codes")
+	}
+
+	// RULE: A wrong code is Forbidden, which tells the caller to count it against the client
+	txn := model.NewRegistrationTxn()
+	txn.Secret = code
+
+	if !txn.MatchesSecret(readOnlyDomain.RegistrationData.GetString("secret")) {
+		return derp.Forbidden(location, wrongSecretMessage(readOnlyDomain.RegistrationID))
+	}
+
+	// Open sesame
+	return nil
+}
+
+// registrationIDInviteCode is the registrationId of the invite-only sign-up form
+const registrationIDInviteCode = "register-invite-code"
+
+// wrongSecretMessage returns the message a visitor sees when a registration form carries the wrong secret
+func wrongSecretMessage(registrationID string) string {
+
+	// Only the invite-code form asks the visitor to type its secret
+	if registrationID == registrationIDInviteCode {
+		return "That invite code is not correct."
+	}
+
+	return "Invalid Registration. Please try again"
 }
 
 // ValidateSigned confirms that a transaction from a signed welcome token can still create a User.
@@ -227,9 +270,7 @@ func (service *Registration) Register(session data.Session, groupService *Group,
 		return model.User{}, derp.Wrap(err, location, "Creating User from registration")
 	}
 
-	if err := service.setUserData(session, groupService, readOnlyDomain, &user, txn, registration.AllowedFields); err != nil {
-		return model.User{}, derp.Wrap(err, location, "Setting user data")
-	}
+	service.setUserData(session, groupService, readOnlyDomain, &user, txn, registration.AllowedFields)
 
 	// RULE: Only a welcome link proves the address.  A transaction posted with the Domain's secret
 	// carries an address that nobody has mailed (BUG-006025)
@@ -299,7 +340,7 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 	}
 
 	if !txn.MatchesSecret(secret) {
-		return derp.BadRequest(location, "Invalid Registration Transaction")
+		return derp.Forbidden(location, "Invalid Registration Transaction")
 	}
 
 	if txn.IsInvalid() {
@@ -324,9 +365,7 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 	}
 
 	// Update user data from the transaction
-	if err := service.setUserData(session, groupService, readOnlyDomain, &user, txn, registration.AllowedFields); err != nil {
-		return derp.Wrap(err, location, "Setting user data")
-	}
+	service.setUserData(session, groupService, readOnlyDomain, &user, txn, registration.AllowedFields)
 
 	// Try to save the User to the database
 	if err := userService.Save(session, &user, "Created by Online Registration"); err != nil {
@@ -338,7 +377,7 @@ func (service *Registration) UpdateRegistration(session data.Session, groupServi
 }
 
 // setUserData copies all allowed fields from the Transaction into the User, and silently warns if any field names are not recognized
-func (service *Registration) setUserData(session data.Session, groupService *Group, readOnlyDomain *model.Domain, user *model.User, txn model.RegistrationTxn, allowedFields []string) error {
+func (service *Registration) setUserData(session data.Session, groupService *Group, readOnlyDomain *model.Domain, user *model.User, txn model.RegistrationTxn, allowedFields []string) {
 
 	const location = "service.Registration.setUserData"
 
@@ -387,14 +426,10 @@ func (service *Registration) setUserData(session data.Session, groupService *Gro
 			}
 
 		case "addGroups":
-			if err := service.addGroups(session, groupService, user, txn.AddGroups); err != nil {
-				return derp.Wrap(err, location, "Adding user to group", txn.AddGroups)
-			}
+			service.addGroups(session, groupService, user, txn.AddGroups)
 
 		case "removeGroups":
-			if err := service.removeGroups(session, groupService, user, txn.RemoveGroups); err != nil {
-				return derp.Wrap(err, location, "Adding user to group", txn.RemoveGroups)
-			}
+			service.removeGroups(session, groupService, user, txn.RemoveGroups)
 
 		default:
 			derp.Report(derp.Internal(location, "Unknown field", fieldName))
@@ -415,29 +450,15 @@ func (service *Registration) setUserData(session data.Session, groupService *Gro
 		user.OutboxTemplate = outboxTemplate
 	}
 
-	if addGroups := readOnlyDomain.RegistrationData.GetString("addGroups"); addGroups != "" {
-		if err := service.addGroups(session, groupService, user, addGroups); err != nil {
-			return derp.Wrap(err, location, "Adding user to group", addGroups)
-		}
-	}
-
-	if removeGroups := readOnlyDomain.RegistrationData.GetString("removeGroups"); removeGroups != "" {
-		if err := service.removeGroups(session, groupService, user, removeGroups); err != nil {
-			return derp.Wrap(err, location, "Adding user to group", removeGroups)
-		}
-	}
-
-	return nil
+	// Group settings from the Domain.  "Add to Group..." saves to addGroups (BUG-006145)
+	service.addGroups(session, groupService, user, readOnlyDomain.RegistrationData.GetString("addGroups"))
+	service.removeGroups(session, groupService, user, readOnlyDomain.RegistrationData.GetString("removeGroups"))
 }
 
 // addGroups adds a User to each listed Group (using either the group.GroupID or the group.Token)
-func (service *Registration) addGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) error {
+func (service *Registration) addGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) {
 
 	const location = "service.Registration.addGroups"
-
-	if groupIDs == "" {
-		return nil
-	}
 
 	for _, token := range strings.Split(groupIDs, ",") {
 
@@ -447,27 +468,23 @@ func (service *Registration) addGroups(session data.Session, groupService *Group
 			continue
 		}
 
-		// Locate the Group using ID or Token
+		// RULE: A Group that will not load is reported and skipped, so a deleted Group
+		// never blocks a registration (BUG-006145)
 		group := model.NewGroup()
 		if err := groupService.LoadByToken(session, token, &group); err != nil {
-			return derp.Wrap(err, location, "Loading group", token)
+			derp.Report(derp.Wrap(err, location, "Loading group", token))
+			continue
 		}
 
 		// Add the User to the Group
 		user.AddGroup(group.GroupID)
-
 	}
-	return nil
 }
 
 // removeGroups removes a User from each listed Group (using either the group.GroupID or the group.Token)
-func (service *Registration) removeGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) error {
+func (service *Registration) removeGroups(session data.Session, groupService *Group, user *model.User, groupIDs string) {
 
 	const location = "service.Registration.removeGroups"
-
-	if groupIDs == "" {
-		return nil
-	}
 
 	for _, token := range strings.Split(groupIDs, ",") {
 
@@ -477,15 +494,15 @@ func (service *Registration) removeGroups(session data.Session, groupService *Gr
 			continue
 		}
 
-		// Locate the Group using ID or Token
+		// RULE: A Group that will not load is reported and skipped, so a deleted Group
+		// never blocks a registration (BUG-006145)
 		group := model.NewGroup()
 		if err := groupService.LoadByToken(session, token, &group); err != nil {
-			return derp.Wrap(err, location, "Loading group", token)
+			derp.Report(derp.Wrap(err, location, "Loading group", token))
+			continue
 		}
 
 		// Remove the User from the Group
 		user.RemoveGroup(group.GroupID)
 	}
-
-	return nil
 }
