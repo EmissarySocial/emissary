@@ -9,6 +9,7 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/steranko"
 	"github.com/rs/zerolog/log"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // ReIndexActivityStreamCache is a handler function that queues up individual tasks to
@@ -16,7 +17,8 @@ import (
 func ReIndexActivityStreamCache(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
 	activityStreamService := factory.ActivityStream()
-	iterator := activityStreamService.Range(context.Background(), exp.All())
+	// A zero User reads only the documents stored for everyone; private copies are not revalidated
+	iterator := activityStreamService.Range(context.Background(), primitive.NilObjectID, exp.All())
 
 	for cachedValue := range iterator {
 
