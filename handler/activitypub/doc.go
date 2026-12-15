@@ -12,7 +12,7 @@
 // (still unverified) actor and the signature keyId, so it may DENY but never GRANT -- returning
 // ResultValid would short-circuit the chain and skip signature verification entirely.  Stage 2, the
 // authoritative gate on the VERIFIED actor, runs after verification, in the inbox handlers
-// themselves.  IsWireGateException and IsMLSCreate name the activities Stage 1 must never discard.
+// themselves.  IsWireGateException and hannibal's Document.IsMLSCreate name the activities Stage 1 must never discard.
 //
 // Outbound, Collection, PagedCollection, and CollectionPage build the paged OrderedCollections that
 // back the outbox, followers, liked, featured, and children URLs.  Serving them from here keeps every

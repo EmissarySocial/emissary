@@ -3,7 +3,6 @@ package activitypub_user
 import (
 	"strings"
 
-	"github.com/EmissarySocial/emissary/handler/activitypub"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/derp"
@@ -11,6 +10,7 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
+	"github.com/benpate/uri"
 )
 
 // init registers the Create and Update handlers, and the object types that are deliberately ignored
@@ -30,15 +30,14 @@ func init() {
 	inboxRouter.Add(vocab.ActivityTypeUpdate, vocab.ObjectTypeTombstone, inbox_Unknown)
 }
 
-// inbox_CreateOrUpdate adds a public Create or Update activity to the User's newsfeed
+// inbox_CreateOrUpdate adds a Create or Update activity to the User's newsfeed and threads, unless it is a direct message
 func inbox_CreateOrUpdate(context Context, activity streams.Document) error {
 
 	const location = "handler.activitypub_user.inbox_CreateOrUpdate"
 
-	// RULE: No additional processing for non-public activites. These have already
-	// been added to the User's inbox (in inbox_SaveActivity) so they'll be picked
-	// up by the chat client without any further action.
-	if activity.NotPublic() {
+	// RULE: A direct message is already in the User's inbox, where the chat client reads it. Every
+	// other post goes on to the newsfeed, a followers-only or limited one included.
+	if activity.NotPublic() && context.factory.Inbox().IsDirect(context.session, context.user.UserID, activity) {
 		return nil
 	}
 
@@ -64,20 +63,37 @@ func inbox_CreateOrUpdate(context Context, activity streams.Document) error {
 		return nil
 	}
 
-	// RULE: An Update makes the cached copy of its object stale, so reload it from its origin
-	if inbox_IsOwnUpdate(activity, document) {
+	// Specific rules for public/private messages
+	switch activity.IsPublic() {
 
-		// The signature collapses the copies of one Update that arrive for each local follower
-		postcommit.Publish(
-			context.session,
-			context.factory.Queue(),
-			"ReindexActivityStream",
-			mapof.Any{
-				"hostname": context.factory.Hostname(),
-				"url":      document.ID(),
-			},
-			queue.WithSignature(document.ID()),
-		)
+	// Public Messages: An Update makes the cached copy of its object stale, so reload it from its origin
+	case true:
+
+		if inbox_IsOwnUpdate(activity, document) {
+
+			// The signature collapses the copies of one Update that arrive for each local follower
+			postcommit.Publish(
+				context.session,
+				context.factory.Queue(),
+				"ReindexActivityStream",
+				mapof.Any{
+					"hostname": context.factory.Hostname(),
+					"url":      document.ID(),
+				},
+				queue.WithSignature(document.ID()),
+			)
+		}
+
+	// Private Messages: cache in owner's private cache.
+	case false:
+
+		// RULE: A post that is not public is kept in this User's own copy of the cache, so their newsfeed
+		// reads it without a fetch. Only an inline object from its actor's own origin is trusted. (D19)
+		if activity.Object().IsMap() && uri.IsSameOrigin(activity.ActorID(), document.ID()) {
+			if err := context.factory.ActivityStream().SaveForUser(context.user.UserID, document); err != nil {
+				derp.Report(derp.Wrap(err, location, "Saving private post for its recipient", document.ID()))
+			}
+		}
 	}
 
 	// Place the post into the User's newsfeed IF it came from a source they Follow. A post from a
@@ -143,7 +159,7 @@ func inbox_IsOwnUpdate(activity streams.Document, object streams.Document) bool 
 	}
 
 	// RULE: An actor can refresh only the objects on its own origin (D19)
-	return activitypub.IsSameOrigin(activity.ActorID(), object.ID())
+	return uri.IsSameOrigin(activity.ActorID(), object.ID())
 }
 
 // hasLocalReplyOrContext returns TRUE if the document belongs to a context that

@@ -12,6 +12,7 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
+	"github.com/benpate/uri"
 	"github.com/rs/zerolog/log"
 )
 
@@ -158,7 +159,7 @@ func inbox_CanDeferObject(host string, objectID string) bool {
 		return false
 	}
 
-	return !activitypub.IsSameOrigin(host, objectID)
+	return uri.NotSameOrigin(host, objectID)
 }
 
 // isMessageAllowed decides whether an inbound activity is allowed into this User's inbox, per D8.
