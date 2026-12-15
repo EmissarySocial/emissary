@@ -125,6 +125,11 @@ func addToCollection_Continue(factory *service.Factory, session data.Session, ac
 		return queue.Error(derp.Wrap(err, location, "Loading collection", collectionID.Hex()))
 	}
 
+	// RULE: A direct context lists no messages, because each is read by its own addressing
+	if collection.IsDirectContext() {
+		return queue.Success()
+	}
+
 	// Check permissions to see if the actor is allowed to add to this collection
 	if collection.NotWritable(actorID) {
 		return queue.Failure(derp.Forbidden(location, "Actor does not have permission to add to this collection", "collectionID: "+collectionID.Hex(), "userID: "+userID.Hex(), "actorID: "+actorID))

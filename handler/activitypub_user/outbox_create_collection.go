@@ -24,6 +24,7 @@ func outbox_CreateOrderedCollection(context Context, activity streams.Document) 
 	collectionService := context.factory.Collection()
 	collection := model.NewCollection()
 	collection.UserID = context.user.UserID
+	collection.CollectionType = model.CollectionTypeContext // With no parent, this is a context of direct messages
 	collection.Read = document.Recipients()
 	collection.Write = document.Recipients()
 

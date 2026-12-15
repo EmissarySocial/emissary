@@ -92,6 +92,11 @@ func (service *Collection) Save(session data.Session, collection *model.Collecti
 
 	const location = "service.Collection.Save"
 
+	// RULE: Every stored Collection has a type, so that no reader has to guess what an empty one means
+	if collection.CollectionType == "" {
+		collection.CollectionType = model.CollectionTypeCustom
+	}
+
 	// Validate the value before saving
 	if err := service.Schema().Validate(collection); err != nil {
 		return derp.Wrap(err, location, "Validating Collection", collection)
