@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/benpate/derp"
-	"github.com/benpate/rosetta/slice"
 )
 
 /******************************************
@@ -76,11 +75,9 @@ func (req *OAuthAuthorizationRequest) Validate(client OAuthClient) error {
 	}
 
 	// RULE: Verify that scope is valid.  A request that names no scope asks for nothing, so there is nothing to refuse
-	if client.Scopes.NotEmpty() {
-		for _, scope := range req.Scopes() {
-			if !slice.Contains(client.Scopes, scope) {
-				return derp.BadRequest(location, "Invalid scope", "provided: "+scope, "allowed: "+strings.Join(client.Scopes, ","))
-			}
+	for _, scope := range req.Scopes() {
+		if !client.AllowsScope(scope) {
+			return derp.BadRequest(location, "Invalid scope", "provided: "+scope, "allowed: "+strings.Join(client.Scopes, ","))
 		}
 	}
 

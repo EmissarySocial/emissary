@@ -254,6 +254,13 @@ func (service *OAuthUserToken) CreateFromUser(session data.Session, user *model.
 	grant.APIUser = true
 	grant.CodeRedeemed = true // there is no authorization code in this path
 
+	// RULE: Grant only scopes the client registered, the same rule a browser authorization applies
+	for _, value := range grant.Scopes {
+		if !client.AllowsScope(value) {
+			return model.OAuthUserToken{}, derp.BadRequest(location, "Invalid scope", "provided: "+value, "allowed: "+strings.Join(client.Scopes, ","))
+		}
+	}
+
 	// Mint the access + initial refresh token.
 	if err := service.mintInitialTokens(&grant, time.Now()); err != nil {
 		return model.OAuthUserToken{}, derp.Wrap(err, location, "Minting tokens")
