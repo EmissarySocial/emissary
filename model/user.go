@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"html"
 	"slices"
 	"time"
@@ -504,7 +503,7 @@ func (user User) GetJSONLD() mapof.Any {
 			return mapof.Any{
 				vocab.PropertyType: "PropertyValue",
 				vocab.PropertyName: link.Name,
-				"value":            fmt.Sprintf(`<a href="%s" rel="me nofollow noopener" translate="no">%s</a>`, link.ProfileURL, link.ProfileURL),
+				"value":            profileLinkHTML(link.ProfileURL),
 			}
 		})
 	}
@@ -721,15 +720,20 @@ func (user User) tootFields() []object.AccountField {
 			continue
 		}
 
-		address := html.EscapeString(link.ProfileURL)
-
 		result = append(result, object.AccountField{
 			Name:  link.Name,
-			Value: `<a href="` + address + `" rel="me nofollow noopener" translate="no">` + address + `</a>`,
+			Value: profileLinkHTML(link.ProfileURL),
 		})
 	}
 
 	return result
+}
+
+// profileLinkHTML returns the rel="me" link that the actor document and the Mastodon API both show
+// for one profile address, escaped so the address can only ever be text
+func profileLinkHTML(profileURL string) string {
+	address := html.EscapeString(profileURL)
+	return `<a href="` + address + `" rel="me nofollow noopener" translate="no">` + address + `</a>`
 }
 
 // TootSourceFields returns this User's profile links as the plain-text fields a Mastodon client
