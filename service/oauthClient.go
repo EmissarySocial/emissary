@@ -1,7 +1,6 @@
 package service
 
 import (
-	"crypto/subtle"
 	"net/url"
 	"strings"
 
@@ -300,10 +299,9 @@ func (service *OAuthClient) ValidateClientSecret(session data.Session, clientID 
 		return derp.Wrap(err, location, "Loading client", clientID)
 	}
 
-	// Confirm the client.Secret using a constant-time comparison to avoid
-	// leaking the secret through timing.
-	if subtle.ConstantTimeCompare([]byte(client.ClientSecret), []byte(clientSecret)) != 1 {
-		return derp.BadRequest(location, "Invalid client_secret")
+	// RULE: Use the model's check, which refuses an empty secret, so a client with none can't match ""
+	if err := client.ValidateSecret(clientSecret); err != nil {
+		return derp.Wrap(err, location, "Invalid client_secret", clientID)
 	}
 
 	// Success!
