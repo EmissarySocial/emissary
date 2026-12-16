@@ -569,6 +569,11 @@ func (service *OAuthUserToken) DeleteByUserID(session data.Session, userID primi
 // when zero)
 func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.ObjectID, scopes string, lifetime time.Duration) (string, error) {
 
+	// RULE: Only zero means "never expires", so a sign slip can't mint a permanent token
+	if lifetime < 0 {
+		return "", derp.Internal("service.OAuthUserToken.JWT", "Token lifetime cannot be negative", lifetime.String())
+	}
+
 	now := time.Now()
 
 	// Collect claims
