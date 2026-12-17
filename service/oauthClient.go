@@ -2,6 +2,7 @@ package service
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -141,10 +142,33 @@ func (service *OAuthClient) Schema() schema.Schema {
  * Custom Queries
  ******************************************/
 
-// QueryByUserID returns a slice of OAuthClients
+// QueryByUserID returns the OAuthClients that the provided User has granted access to
 func (service *OAuthClient) QueryByUserID(session data.Session, userID primitive.ObjectID) (sliceof.Object[model.OAuthClient], error) {
-	criteria := exp.Equal("userId", userID)
-	return service.Query(session, criteria, option.Fields("_id", "name", "summary", "iconUrl", "website"))
+
+	const location = "service.OAuthClient.QueryByUserID"
+
+	// Clients belong to no User, so find them through the User's live grants
+	tokens, err := service.oauthUserTokenService.Query(session, exp.Equal("userId", userID), option.Fields("clientId"))
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Querying the User's grants", userID.Hex())
+	}
+
+	// Collect each granted client once
+	clientIDs := make([]primitive.ObjectID, 0, len(tokens))
+
+	for _, token := range tokens {
+		if !slices.Contains(clientIDs, token.ClientID) {
+			clientIDs = append(clientIDs, token.ClientID)
+		}
+	}
+
+	// RULE: A User with no grants has no clients
+	if len(clientIDs) == 0 {
+		return sliceof.Object[model.OAuthClient]{}, nil
+	}
+
+	return service.Query(session, exp.In("_id", clientIDs), option.Fields("_id", "name", "summary", "iconUrl", "website"))
 }
 
 // LoadByClientID loads a single OAuth client using the "client_id" field (which is just a stringified ObjectID)
