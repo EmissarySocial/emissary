@@ -7,7 +7,6 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/benpate/derp"
-	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -40,8 +39,8 @@ func PostApplication(serverFactory *server.Factory) func(model.Authorization, tx
 		oauthClient := model.NewOAuthClient()
 		oauthClient.Name = t.ClientName
 		oauthClient.Website = t.Website
-		oauthClient.RedirectURIs = convert.SliceOfString(t.RedirectURIs)
-		oauthClient.Scopes = strings.Split(t.Scopes, " ")
+		oauthClient.RedirectURIs = applicationRedirectURIs(t.RedirectURIs)
+		oauthClient.Scopes = applicationScopes(t.Scopes)
 		oauthClient.MastodonAPIClient = true
 
 		// Save the application to the database
@@ -53,6 +52,24 @@ func PostApplication(serverFactory *server.Factory) func(model.Authorization, tx
 		// Success
 		return oauthClient.Toot(), nil
 	}
+}
+
+// applicationScopes reads an app's requested scopes, which Mastodon separates by spaces and defaults to "read"
+func applicationScopes(value string) []string {
+
+	// RULE: Fields drops the empty scopes that a doubled or trailing space would leave
+	if scopes := strings.Fields(value); len(scopes) > 0 {
+		return scopes
+	}
+
+	return []string{"read"}
+}
+
+// applicationRedirectURIs reads an app's redirect URIs, which Mastodon accepts one per line
+func applicationRedirectURIs(value string) []string {
+
+	// A URI cannot hold whitespace, so any run of it separates two of them
+	return strings.Fields(value)
 }
 
 // GetApplication_VerifyCredentials implements the Mastodon "verify application credentials" endpoint
