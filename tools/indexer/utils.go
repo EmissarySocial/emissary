@@ -55,6 +55,37 @@ func compareModel(currentIndex mapof.Any, newIndex mongo.IndexModel) bool {
 	return false
 }
 
+// sameKeyOrder returns TRUE if the live index lists its keys in the declared order. Order matters to a
+// compound index, and a declaration without an order (a bson.M) cannot disagree with it.
+func sameKeyOrder(currentIndex bson.Raw, newIndex mongo.IndexModel) bool {
+
+	declared, isOrdered := newIndex.Keys.(bson.D)
+
+	if !isOrdered {
+		return true
+	}
+
+	keys, isDocument := currentIndex.Lookup("key").DocumentOK()
+
+	if !isDocument {
+		return false
+	}
+
+	elements, err := keys.Elements()
+
+	if err != nil || len(elements) != len(declared) {
+		return false
+	}
+
+	for index, element := range elements {
+		if element.Key() != declared[index].Key {
+			return false
+		}
+	}
+
+	return true
+}
+
 // narrowCollation returns a copy of the live index whose collation holds only the keys that the
 // declared index sets. The live index is returned unchanged when either side has no collation.
 func narrowCollation(currentIndex mapof.Any, newIndexMap mapof.Any) mapof.Any {
