@@ -2,6 +2,7 @@ package ascache
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -66,6 +67,22 @@ func TestFailureMemo_Limit(t *testing.T) {
 
 	memo.remember("https://down.example/1")
 	require.Len(t, memo.until, 1)
+}
+
+// TestFailureMemo_FullMemoKeepsEntriesForAKnownURL never empties a full memo to remember a URL it already holds
+func TestFailureMemo_FullMemoKeepsEntriesForAKnownURL(t *testing.T) {
+
+	memo := NewFailureMemo(time.Hour)
+
+	for index := range failureMemoLimit {
+		memo.remember("https://remote.example/" + strconv.Itoa(index))
+	}
+
+	// Remembering a URL already held moves its window and keeps everything else
+	memo.remember("https://remote.example/0")
+
+	require.Len(t, memo.until, failureMemoLimit)
+	require.True(t, memo.failedRecently("https://remote.example/9999"))
 }
 
 // TestClient_Load_ServerFailureIsRemembered confirms a 502 origin is contacted once per window

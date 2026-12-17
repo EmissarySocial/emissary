@@ -60,8 +60,9 @@ func (memo *FailureMemo) remember(url string) {
 		memo.until = make(map[string]time.Time)
 	}
 
-	// RULE: When full, drop expired entries first, and start over only if that is not enough
-	if len(memo.until) >= failureMemoLimit {
+	// RULE: When full, a new URL drops expired entries first, and starts over only if that is not
+	// enough. A URL already remembered only moves its window, so it never empties the memo.
+	if _, known := memo.until[url]; !known && len(memo.until) >= failureMemoLimit {
 
 		now := memo.clock()
 
