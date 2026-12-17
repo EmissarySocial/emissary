@@ -18,7 +18,7 @@ func TestObject_ErrorsCarryNoValue(t *testing.T) {
 
 	// O13: these errors attached the whole Object, value included, and the mongo reporter
 	// stores every detail in ErrorLog
-	service := Object{host: "https://example.com"}
+	service := Object{host: "https://example.com", locatorService: &Locator{host: "https://example.com"}}
 	session := brokenSession{}
 	userID := primitive.NewObjectID()
 

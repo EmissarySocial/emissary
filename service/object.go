@@ -187,6 +187,17 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 		return "", "", derp.NotImplemented(location, "Public notes are not supported at this time.")
 	}
 
+	// RULE: Refuse another actor's activity BEFORE saving too, as the outbox would refuse it afterward
+	actorID, err := service.locatorService.ParseUser(activity.ActorID())
+
+	if err != nil {
+		return "", "", derp.Wrap(err, location, "Parsing userID from actorID", "actorID: "+activity.ActorID())
+	}
+
+	if actorID != userID {
+		return "", "", derp.Forbidden(location, "Actor does not match authenticated user", "actorID: "+activity.ActorID())
+	}
+
 	document := activity.Object()
 	object := model.NewObject()
 

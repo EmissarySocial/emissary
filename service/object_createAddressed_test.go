@@ -90,6 +90,24 @@ func TestObject_CreateAddressed_RefusesPublic(t *testing.T) {
 	require.Zero(t, count, "a refused public note must not leave an Object behind")
 }
 
+// TestObject_CreateAddressed_RefusesOtherActor confirms another actor's note is refused before anything is saved
+func TestObject_CreateAddressed_RefusesOtherActor(t *testing.T) {
+
+	objectService, _ := newTestObjectServices()
+	session, err := mockdb.New().Session(context.Background())
+	require.NoError(t, err)
+
+	activity := newTestNoteActivity(primitive.NewObjectID(), "https://remote.example/@bob")
+
+	_, _, err = objectService.CreateAddressed(session, primitive.NewObjectID(), activity)
+	require.Error(t, err)
+	require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
+
+	count, err := session.Collection("Object").Count(exp.All())
+	require.NoError(t, err)
+	require.Zero(t, count, "a refused note must not leave an Object behind")
+}
+
 // TestOutbox2_PutUserActivity_RefusesOtherActor confirms a User cannot send as someone else
 func TestOutbox2_PutUserActivity_RefusesOtherActor(t *testing.T) {
 
