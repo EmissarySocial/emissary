@@ -108,7 +108,16 @@ func remoteReactorAccount(account object.Account, originHost string, ownHost str
 	}
 
 	// An account on the post's own server is named without a domain; add it
-	acct := account.Acct
+	acct := strings.TrimPrefix(account.Acct, "@")
+
+	if acct == "" {
+		acct = account.Username
+	}
+
+	// RULE: An account with no name at all cannot be shown as "@origin"
+	if acct == "" {
+		return object.Account{}, false
+	}
 
 	if !strings.Contains(acct, "@") {
 		acct += "@" + originHost
@@ -151,7 +160,9 @@ func webURLOrEmpty(address string) string {
 
 // sameDomain returns TRUE if two hosts name the same domain, ignoring case and any port.
 func sameDomain(left string, right string) bool {
-	return strings.EqualFold(strings.Split(left, ":")[0], strings.Split(right, ":")[0])
+
+	// Hostname understands IPv6 brackets, where splitting on ":" leaves only "["
+	return strings.EqualFold((&url.URL{Host: left}).Hostname(), (&url.URL{Host: right}).Hostname())
 }
 
 // reactorMemo is a small, short-lived, concurrency-safe memory of reactor lists by key
