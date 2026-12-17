@@ -178,18 +178,27 @@ func cursorValue(cursor string, resolve cursorResolver) (int64, bool) {
 // may also send the post's URL, or the encoded URL of a post that isn't in the
 // feed (see model.EncodeRemoteStatusID).
 func loadNewsItemByStatusID(factory *service.Factory, session data.Session, userID primitive.ObjectID, statusID string, newsItem *model.NewsItem) error {
+	return loadNewsItemFrom(factory.NewsFeed(), session, userID, statusID, newsItem)
+}
 
-	newsFeedService := factory.NewsFeed()
+// newsItemLoader loads one of a User's NewsItems by its ID or by its post's URL
+type newsItemLoader interface {
+	LoadByID(session data.Session, userID primitive.ObjectID, newsItemID primitive.ObjectID, newsItem *model.NewsItem) error
+	LoadByURL(session data.Session, userID primitive.ObjectID, url string, newsItem *model.NewsItem) error
+}
+
+// loadNewsItemFrom loads the NewsItem behind a Mastodon status ID from the provided loader
+func loadNewsItemFrom(loader newsItemLoader, session data.Session, userID primitive.ObjectID, statusID string, newsItem *model.NewsItem) error {
 
 	if newsItemID, err := primitive.ObjectIDFromHex(statusID); err == nil {
-		return newsFeedService.LoadByID(session, userID, newsItemID, newsItem)
+		return loader.LoadByID(session, userID, newsItemID, newsItem)
 	}
 
 	if postURL, ok := model.DecodeRemoteStatusID(statusID); ok {
-		return newsFeedService.LoadByURL(session, userID, postURL, newsItem)
+		return loader.LoadByURL(session, userID, postURL, newsItem)
 	}
 
-	return newsFeedService.LoadByURL(session, userID, statusID, newsItem)
+	return loader.LoadByURL(session, userID, statusID, newsItem)
 }
 
 // reloadedStatus re-reads a NewsItem and returns it as a full Status, so a write

@@ -615,7 +615,7 @@ func PostStatus_Mute(serverFactory *server.Factory) func(model.Authorization, tx
 		newsFeedService := factory.NewsFeed()
 		message := model.NewNewsItem()
 
-		if err := newsFeedService.LoadByURL(session, auth.UserID, t.ID, &message); err != nil {
+		if err := loadNewsItemByStatusID(factory, session, auth.UserID, t.ID, &message); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Retrieving message")
 		}
 
@@ -655,7 +655,7 @@ func PostStatus_Unmute(serverFactory *server.Factory) func(model.Authorization, 
 		newsFeedService := factory.NewsFeed()
 		message := model.NewNewsItem()
 
-		if err := newsFeedService.LoadByURL(session, auth.UserID, t.ID, &message); err != nil {
+		if err := loadNewsItemByStatusID(factory, session, auth.UserID, t.ID, &message); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Retrieving message")
 		}
 
