@@ -175,6 +175,12 @@ func sendPushToSubscription(factory *service.Factory, session data.Session, subs
 	send, payload := factory.WebPush().Send, payloads.web
 
 	if subscription.IsMobile() {
+
+		// Nothing for a mobile app to show, so nothing to send it
+		if payloads.mobile == nil {
+			return false
+		}
+
 		send, payload = factory.MobilePush().Send, payloads.mobile
 	}
 
