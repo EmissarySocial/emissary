@@ -293,7 +293,7 @@ func PostList_Accounts(serverFactory *server.Factory) func(model.Authorization, 
 	const location = "handler.mastodon.PostList_Accounts"
 
 	return func(auth model.Authorization, t txn.PostList_Accounts) (struct{}, error) {
-		return moveListAccounts(serverFactory, auth, t.Host, t.ID, t.AccountIDs, location)
+		return moveListAccounts(serverFactory, auth, t.Host, "", t.ID, t.AccountIDs, location)
 	}
 }
 
@@ -305,13 +305,13 @@ func DeleteList_Accounts(serverFactory *server.Factory) func(model.Authorization
 	const location = "handler.mastodon.DeleteList_Accounts"
 
 	return func(auth model.Authorization, t txn.DeleteList_Accounts) (struct{}, error) {
-		return moveListAccounts(serverFactory, auth, t.Host, "", t.AccountIDs, location)
+		return moveListAccounts(serverFactory, auth, t.Host, t.ID, "", t.AccountIDs, location)
 	}
 }
 
 // moveListAccounts files each account's Following record into the named Folder (folderID), or
-// back to the caller's default Folder when folderID is empty.
-func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, host string, folderID string, accountIDs []string, location string) (struct{}, error) {
+// back to the caller's default Folder when folderID is empty. A fromListID moves only accounts in that list.
+func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, host string, fromListID string, folderID string, accountIDs []string, location string) (struct{}, error) {
 
 	factory, session, cancel, err := statusSession(serverFactory, host, location)
 
@@ -327,6 +327,15 @@ func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, h
 		var err error
 		if folderObjectID, err = primitive.ObjectIDFromHex(folderID); err != nil {
 			return struct{}{}, derp.Wrap(err, location, "Invalid Folder ID", folderID)
+		}
+	}
+
+	fromFolderID := primitive.NilObjectID
+
+	if fromListID != "" {
+		var err error
+		if fromFolderID, err = primitive.ObjectIDFromHex(fromListID); err != nil {
+			return struct{}{}, derp.NotFound(location, "List not found", fromListID)
 		}
 	}
 
@@ -346,6 +355,11 @@ func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, h
 			continue
 		}
 
+		// RULE: Removing from one list leaves an account that sits in a different list where it is
+		if !followingInList(following, fromFolderID) {
+			continue
+		}
+
 		following.FolderID.Set(folderObjectID)
 
 		if err := followingService.Save(session, &following, "Updated via Mastodon API"); err != nil {
@@ -354,6 +368,11 @@ func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, h
 	}
 
 	return struct{}{}, nil
+}
+
+// followingInList returns TRUE if the Following is filed in the list, or if no list is named (listID is zero)
+func followingInList(following model.Following, listID primitive.ObjectID) bool {
+	return listID.IsZero() || following.FolderID.Value() == listID
 }
 
 // GetAccount_Lists answers the lists that contain an account: the Folder it is followed into, or none
