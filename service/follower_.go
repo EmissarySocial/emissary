@@ -543,10 +543,19 @@ func (service *Follower) DeleteByUserID(session data.Session, userID primitive.O
 
 	const location = "service.Follower.DeleteByUserID"
 
+	// RULE: A failed query is an error, never "no followers", or the User is deleted with Followers left behind
+	followers, err := service.List(session, exp.Equal("parentId", userID).AndEqual("type", model.FollowerTypeUser))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying followers", "userId: "+userID.Hex())
+	}
+
+	defer derp.ReportFunc(followers.Close)
+
 	// RULE: DeleteWithoutSync, never Delete. Removing a User must not push an unsubscribe for
 	// every one of their followers into that same User's own mailing list -- which is silent,
 	// happens at the far end, and cannot be undone through the API (D14).
-	for follower := range service.RangeByUserID(session, userID) {
+	for follower := model.NewFollower(); followers.Next(&follower); follower = model.NewFollower() {
 
 		if err := service.DeleteWithoutSync(session, &follower, comment); err != nil {
 			return derp.Wrap(err, location, "Deleting follower", "followerId: "+follower.FollowerID.Hex())
