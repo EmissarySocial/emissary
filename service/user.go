@@ -463,9 +463,16 @@ func (service *User) ListOwners(session data.Session) (data.Iterator, error) {
 }
 
 // ListOwnersAsSlice returns a slice of UserSummaries for all Users who are marked as owners
-func (service *User) ListOwnersAsSlice(session data.Session) []model.UserSummary {
-	it, _ := service.ListOwners(session)
-	return slices.Collect(RangeFunc(it, model.NewUserSummary))
+func (service *User) ListOwnersAsSlice(session data.Session) ([]model.UserSummary, error) {
+
+	// RULE: A failed query is an error, never "this server has no owners"
+	it, err := service.ListOwners(session)
+
+	if err != nil {
+		return nil, derp.Wrap(err, "service.User.ListOwnersAsSlice", "Listing owners")
+	}
+
+	return slices.Collect(RangeFunc(it, model.NewUserSummary)), nil
 }
 
 // RangeByGroup returns an iterator of all Users that match a provided groupID

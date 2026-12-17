@@ -216,12 +216,16 @@ func displayDomainUsersModal(ctx echo.Context, factory *service.Factory, session
 	const location = "handler.displayDomainUsersModal"
 
 	// Populate the data value
-	userService := factory.User()
+	owners, err := factory.User().ListOwnersAsSlice(session)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Listing owners")
+	}
 
 	data := mapof.Any{
 		"DomainID":  domainConfig.DomainID,
 		"Domain":    domainConfig.Label,
-		"Users":     userService.ListOwnersAsSlice(session),
+		"Users":     owners,
 		"UpdatedID": ctx.QueryParam("userId"),
 	}
 

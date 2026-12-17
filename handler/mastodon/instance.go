@@ -24,7 +24,13 @@ import (
 // resolve to anything.
 func contactAccount(factory *service.Factory, session data.Session) object.Account {
 
-	owners := factory.User().ListOwnersAsSlice(session)
+	owners, err := factory.User().ListOwnersAsSlice(session)
+
+	// A failed lookup is logged, but only leaves the contact card empty; apps still need the rest of the server info
+	if err != nil {
+		derp.Report(derp.Wrap(err, "handler.mastodon.contactAccount", "Listing owners"))
+		return object.Account{}
+	}
 
 	if len(owners) == 0 {
 		return object.Account{}
