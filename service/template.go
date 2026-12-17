@@ -210,7 +210,7 @@ func (service *Template) loadTemplates(haltOnError bool) {
 
 			case DefinitionEmail:
 				if err := service.emailService.Add(subdirectory, file); err != nil {
-					maybeHalt(derp.Wrap(err, location, "Adding theme"), haltOnError)
+					maybeHalt(derp.Wrap(err, location, "Adding email", directoryName), haltOnError)
 				}
 
 			case DefinitionTheme:
@@ -240,8 +240,10 @@ func (service *Template) loadTemplates(haltOnError bool) {
 	}
 
 	// Calculate inheritance for Templates
-	if err := service.calculateAllInheritance(); err != nil {
-		maybeHalt(derp.Wrap(err, location, "Calculating Template inheritance"), haltOnError)
+	inheritanceErr := service.calculateAllInheritance()
+
+	if inheritanceErr != nil {
+		maybeHalt(derp.Wrap(inheritanceErr, location, "Calculating Template inheritance"), haltOnError)
 	}
 
 	// Report outboxes without the Profile tabs.  This never halts, unlike validateTemplates
@@ -252,6 +254,12 @@ func (service *Template) loadTemplates(haltOnError bool) {
 	// Calculate inheritance for Themes, then publish them.  Themes do not wait for
 	// Template validation below, because a Template failure has never held them back
 	service.themeService.Publish()
+
+	// RULE: A Template that could not inherit its parent is half-built, so none are published,
+	// as a failed validation does below, and the Templates already live keep serving (BUG-180)
+	if inheritanceErr != nil {
+		return
+	}
 
 	// Validate required fields for all Templates.  Any failure publishes none of them,
 	// so the Templates already live keep serving (BUG-180)
