@@ -534,12 +534,12 @@ func (service *NewsFeed) MarkUnmuted(session data.Session, message *model.NewsIt
 	const location = "service.NewsFeed.MarkUnmuted"
 
 	// Set status to READ (unmuted).  If the message is unchanged, then exit
-	if isUpdated := message.MarkRead(); !isUpdated {
+	if isUpdated := message.MarkUnmuted(); !isUpdated {
 		return nil
 	}
 
 	// Save the message
-	if err := service.Save(session, message, "Set Status to MUTED"); err != nil {
+	if err := service.Save(session, message, "Set Status to READ (unmuted)"); err != nil {
 		return derp.Wrap(err, location, "Saving message")
 	}
 

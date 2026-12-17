@@ -659,9 +659,9 @@ func PostStatus_Unmute(serverFactory *server.Factory) func(model.Authorization, 
 			return object.Status{}, derp.Wrap(err, location, "Retrieving message")
 		}
 
-		// Mark the message as Muted
+		// Mark the message as Unmuted
 		if err := newsFeedService.MarkUnmuted(session, &message); err != nil {
-			return object.Status{}, derp.Wrap(err, location, "Muting message")
+			return object.Status{}, derp.Wrap(err, location, "Unmuting message")
 		}
 
 		return message.Toot(factory.Host()), nil
