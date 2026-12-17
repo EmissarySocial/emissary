@@ -518,7 +518,7 @@ func GetAccount_Statuses(serverFactory *server.Factory) func(model.Authorization
 
 		// Only posts with a hashtag, if asked (as when a client opens a featured tag)
 		if tagged := strings.TrimPrefix(t.Tagged, "#"); tagged != "" {
-			criteria = exp.And(criteria, exp.In("tags.name", hashtagSpellings(factory, session, tagged)))
+			criteria = exp.And(criteria, service.HashtagNameCriteria(hashtagSpellings(factory, session, tagged)))
 		}
 
 		limit := pageLimit(t.Limit)
