@@ -118,6 +118,7 @@ func (service *User) Refresh(factory *Factory) {
 	service.productService = factory.Product()
 	service.pushSubscriptionService = factory.PushSubscription()
 	service.responseService = factory.Response()
+	service.searchTagService = factory.SearchTag()
 	service.ruleService = factory.Rule()
 	service.ruleSuppressionService = factory.RuleSuppression()
 	service.searchResultService = factory.SearchResult()
@@ -653,6 +654,11 @@ func (service *User) CalcNewUsername(session data.Session, user *model.User) err
 	base = strings.ReplaceAll(base, ".", "")
 	base, _, _ = strings.Cut(base, "@")
 
+	// RULE: A name that cleans down to nothing ("...", "@ann") falls back to the User's ID
+	if base == "" {
+		base = user.UserID.Hex()
+	}
+
 	// Try to use the preferred username with no slug
 	exists, err := service.UsernameExists(session, user.UserID, base)
 
@@ -798,6 +804,11 @@ func (service *User) CalcFollowerCount(session data.Session, userID primitive.Ob
 func (service *User) CalcFollowingCount(session data.Session, userID primitive.ObjectID) error {
 
 	const location = "service.User.CalcFollowingCount"
+
+	// RULE: Only a real User has a following count to set
+	if userID.IsZero() {
+		return nil
+	}
 
 	userCollection := service.collection(session)
 	followingCollection := service.followingCollection(session)
