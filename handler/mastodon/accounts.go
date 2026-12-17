@@ -1596,6 +1596,26 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 	}
 }
 
+// removeFollower sends an ActivityPub follower its Reject, then deletes the Follower record
+func removeFollower(follower *model.Follower, sendReject func() error, deleteFollower func() error) error {
+
+	const location = "handler.mastodon.removeFollower"
+
+	// RULE: Reject before deleting. A failed Reject keeps the Follower, so a retry can send it again.
+	if follower.Method == model.FollowerMethodActivityPub {
+		if err := sendReject(); err != nil {
+			return derp.Wrap(err, location, "Sending Reject")
+		}
+	}
+
+	if err := deleteFollower(); err != nil {
+		return derp.Wrap(err, location, "Deleting follower")
+	}
+
+	// Don't let the door hit you
+	return nil
+}
+
 // PostAccount_RemoveFromFollowers stops an account following the User, and sends its server a Reject
 // https://docs.joinmastodon.org/methods/accounts/#remove_from_followers
 func PostAccount_RemoveFromFollowers(serverFactory *server.Factory) func(model.Authorization, txn.PostAccount_RemoveFromFollowers) (object.Relationship, error) {
@@ -1637,23 +1657,25 @@ func PostAccount_RemoveFromFollowers(serverFactory *server.Factory) func(model.A
 			return buildRelationship(factory, session, auth, t.ID), nil
 		}
 
-		if err := followerService.Delete(session, &follower, "Removed via Mastodon API"); err != nil {
-			return object.Relationship{}, derp.Wrap(err, location, "Removing follower", accountURL)
-		}
-
 		// Tell the follower's server, which otherwise still thinks the follow stands
-		if follower.Method == model.FollowerMethodActivityPub {
+		sendReject := func() error {
 
 			user := model.NewUser()
 
 			if err := factory.User().LoadByID(session, auth.UserID, &user); err != nil {
-				return object.Relationship{}, derp.Wrap(err, location, "Loading user")
+				return derp.Wrap(err, location, "Loading user")
 			}
 
 			rejectID := followerService.ActivityPubID(&follower) + "#reject"
-			if err := factory.Outbox2().SendRejectFollow(session, user.ActivityPubURL(), rejectID, accountURL); err != nil {
-				return object.Relationship{}, derp.Wrap(err, location, "Sending Reject", accountURL)
-			}
+			return factory.Outbox2().SendRejectFollow(session, user.ActivityPubURL(), rejectID, accountURL)
+		}
+
+		deleteFollower := func() error {
+			return followerService.Delete(session, &follower, "Removed via Mastodon API")
+		}
+
+		if err := removeFollower(&follower, sendReject, deleteFollower); err != nil {
+			return object.Relationship{}, derp.Wrap(err, location, "Removing follower", accountURL)
 		}
 
 		return buildRelationship(factory, session, auth, t.ID), nil
