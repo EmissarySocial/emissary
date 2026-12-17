@@ -3,8 +3,10 @@ package mastodon
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
@@ -34,6 +36,11 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 		// RULE: Emissary has no polls, so a post with one is refused rather than published without it
 		if len(transaction.Poll.Options) > 0 {
 			return object.Status{}, errPollsNotSupported(location)
+		}
+
+		// RULE: A post longer than the limit this server advertises is refused, as Mastodon refuses it
+		if err := checkStatusLength(transaction.Status, transaction.SpoilerText, location); err != nil {
+			return object.Status{}, err
 		}
 
 		// Get the factory for this domain
@@ -752,6 +759,11 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 			return object.Status{}, errPollsNotSupported(location)
 		}
 
+		// RULE: An edit is held to the same length as a new post
+		if err := checkStatusLength(t.Status, t.SpoilerText, location); err != nil {
+			return object.Status{}, err
+		}
+
 		// RULE: t.ID is whatever this API handed the client back for the status (a Stream's
 		// hex ID, ordinarily) -- never necessarily its own URL, which LoadByURL alone required
 		// and made every edit 404 (see loadStreamByStatusID / DeleteStatus's identical fix).
@@ -951,6 +963,32 @@ func requireStatusAuthor(stream *model.Stream, location string) error {
 
 	if stream.AttributedTo.UserID.IsZero() {
 		return derp.BadRequest(location, "This post has no author, so it cannot be edited here", stream.StreamID, derp.WithCode(http.StatusUnprocessableEntity))
+	}
+
+	return nil
+}
+
+// statusURLPattern finds the web addresses in a post, which count as a fixed length
+var statusURLPattern = regexp.MustCompile(`https?://[^\s<>"]+`)
+
+// statusMentionPattern finds "@user@domain" mentions, whose domain does not count toward the length
+var statusMentionPattern = regexp.MustCompile(`(@[\p{L}\p{N}_.-]+)@[\p{L}\p{N}.-]+\.[\p{L}]+`)
+
+// statusLength counts a post's text and content warning the way Mastodon does: every web address
+// counts as instanceCharactersPerURL, and a mention counts only its "@user" part
+func statusLength(text string, spoilerText string) int {
+
+	text = statusURLPattern.ReplaceAllString(text, strings.Repeat("x", instanceCharactersPerURL))
+	text = statusMentionPattern.ReplaceAllString(text, "$1")
+
+	return utf8.RuneCountInString(text) + utf8.RuneCountInString(spoilerText)
+}
+
+// checkStatusLength refuses a post longer than the limit this server advertises
+func checkStatusLength(text string, spoilerText string, location string) error {
+
+	if length := statusLength(text, spoilerText); length > instanceMaxCharacters {
+		return derp.BadRequest(location, "Text is too long", length, instanceMaxCharacters, derp.WithCode(http.StatusUnprocessableEntity))
 	}
 
 	return nil
