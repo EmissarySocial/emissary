@@ -272,13 +272,13 @@ func (service *Outbox2) Publish(session data.Session, actorType string, actorID 
 
 		// RULE: Publish an activity once. Look its URL up first, because a duplicate-key
 		// error would abort the whole request transaction.
-		count, err := service.collection(session).Count(exp.Equal("url", activityURL))
+		isPublished, err := service.claimActivityURL(session, activityURL)
 
 		if err != nil {
 			return "", derp.Wrap(err, location, "Checking for a published activity", activityURL)
 		}
 
-		if count > 0 {
+		if isPublished {
 			return activityURL, nil
 		}
 	}
@@ -312,6 +312,45 @@ func (service *Outbox2) Publish(session data.Session, actorType string, actorID 
 	}
 
 	return activityURL, nil
+}
+
+// claimActivityURL returns TRUE if a live activity already has this URL. A deleted row that still
+// holds the URL is removed, so the URL's unique index has room for the new activity.
+func (service *Outbox2) claimActivityURL(session data.Session, activityURL string) (bool, error) {
+
+	const location = "service.Outbox2.claimActivityURL"
+
+	// Count every row with this URL, deleted or not, because the unique index counts them all
+	criteria := exp.Equal("url", activityURL)
+	total, err := service.collection(session).Count(criteria)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Counting activities", activityURL)
+	}
+
+	// A URL that no row holds is free
+	if total == 0 {
+		return false, nil
+	}
+
+	// Only a live row means the activity is already published
+	live, err := service.collection(session).Count(notDeleted(criteria))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Counting live activities", activityURL)
+	}
+
+	if live > 0 {
+		return true, nil
+	}
+
+	// RULE: A leftover deleted row would block the insert, so it goes before a re-publish
+	if err := service.collection(session).HardDelete(criteria); err != nil {
+		return false, derp.Wrap(err, location, "Removing a deleted activity", activityURL)
+	}
+
+	// Room at the inn
+	return false, nil
 }
 
 // loopback writes a User's self-addressed activity straight into their own inbox. The delivered

@@ -673,3 +673,41 @@ func FuzzAddressIDs(f *testing.F) {
 		addFollowersToPublic(first, "https://example.com/@user/pub/followers")
 	})
 }
+
+// TestOutbox2_Publish_OverADeletedRow re-publishes an activity whose URL a soft-deleted row still holds,
+// instead of reporting it as already published
+func TestOutbox2_Publish_OverADeletedRow(t *testing.T) {
+
+	test := newOutbox2FollowUpTest(t)
+	activityURL := test.actor() + "/likes/1"
+
+	// A deleted row left behind (by an older server) still holds the URL in the unique index
+	leftover := model.NewOutboxItem()
+	leftover.ActorType = model.ActorTypeUser
+	leftover.ActorID = test.userID
+	leftover.URL = activityURL
+	leftover.ActivityType = vocab.ActivityTypeLike
+	leftover.DeleteDate = 1
+	require.NoError(t, test.service.collection(test.session).Save(&leftover, "test"))
+	require.Zero(t, test.count(t, vocab.ActivityTypeLike), "the leftover is not live")
+
+	// Publishing the same activity again stores it and queues its delivery
+	like := streams.NewDocument(mapof.Any{
+		vocab.PropertyID:     activityURL,
+		vocab.PropertyType:   vocab.ActivityTypeLike,
+		vocab.PropertyActor:  test.actor(),
+		vocab.PropertyObject: "https://remote.example/notes/1",
+	})
+
+	result, err := test.service.Publish(test.session, model.ActorTypeUser, test.userID, like, model.NewAnonymousPermissions())
+	require.NoError(t, err)
+	require.Equal(t, activityURL, result)
+	require.Equal(t, activityURL, test.only(t, vocab.ActivityTypeLike).URL)
+	require.Len(t, test.tasks.Drain(), 1, "the activity is delivered")
+
+	// Publishing it a third time finds the live row, and stores and sends nothing new
+	_, err = test.service.Publish(test.session, model.ActorTypeUser, test.userID, like, model.NewAnonymousPermissions())
+	require.NoError(t, err)
+	require.Equal(t, 1, test.count(t, vocab.ActivityTypeLike))
+	require.Empty(t, test.tasks.Drain())
+}
