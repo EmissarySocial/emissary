@@ -292,13 +292,28 @@ func (service *ActivityStream) QueryByContext(ctx context.Context, contextName s
 		return sliceof.NewObject[streams.Document](), nil
 	}
 
-	// Query the database
+	const location = "service.ActivityStream.QueryByContext"
+
+	// RULE: Query directly, not through Range, so a lost database is an error and never an empty thread
+	collection, err := service.collection(ctx)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Connecting to database")
+	}
+
 	criteria := exp.Equal("object.context", contextName).AndGreaterThan("published", afterDate)
-	values := service.Range(ctx, criteria, option.SortAsc("published"), option.MaxRows(int64(maxRows)))
-	result := sliceof.NewObject[streams.Document]()
+	iterator, err := collection.Iterator(criteria, option.SortAsc("published"), option.MaxRows(int64(maxRows)))
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Querying database", contextName)
+	}
+
+	defer derp.ReportFunc(iterator.Close)
 
 	// Map into model.DocumentLink records
-	for value := range values {
+	result := sliceof.NewObject[streams.Document]()
+
+	for value := ascache.NewValue(); iterator.Next(&value); value = ascache.NewValue() {
 		result = append(result, value.AsDocument())
 	}
 
