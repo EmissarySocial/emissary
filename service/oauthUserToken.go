@@ -501,6 +501,14 @@ func (service *OAuthUserToken) RefreshGrant(session data.Session, grant *model.O
 		return derp.Wrap(err, location, "Generating refresh token")
 	}
 
+	// RULE: Sign the access token before saving the rotation. A failed signing then leaves the
+	// client's current refresh token valid, instead of a saved secret the client never received.
+	token, err := service.JWT(grant.OAuthUserTokenID, grant.UserID, strings.Join(issuedScopes, " "), grant.AccessTokenLifetime())
+
+	if err != nil {
+		return derp.Wrap(err, location, "Generating access token")
+	}
+
 	grant.RotateRefresh(newSecret, now)
 
 	// RULE: Persist the rotation with the ORIGINAL granted scopes intact, so a later
@@ -509,15 +517,8 @@ func (service *OAuthUserToken) RefreshGrant(session data.Session, grant *model.O
 		return derp.Wrap(err, location, "Saving grant")
 	}
 
-	// Mint the response pair. issuedScopes applies to THIS access token only; the
-	// grant.Scopes assignment below is an in-memory-only mutation to drive the
-	// response (the record was already saved with the full granted scopes).
-	token, err := service.JWT(grant.OAuthUserTokenID, grant.UserID, strings.Join(issuedScopes, " "), grant.AccessTokenLifetime())
-
-	if err != nil {
-		return derp.Wrap(err, location, "Generating access token")
-	}
-
+	// Fill in the response pair. issuedScopes applies to THIS access token only; the
+	// grant.Scopes assignment below is in memory only (the record keeps the full granted scopes).
 	grant.Token = token
 	grant.RefreshToken = model.BuildRefreshToken(grant.OAuthUserTokenID, grant.Generation, newSecret)
 	grant.Scopes = issuedScopes
