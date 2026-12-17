@@ -390,7 +390,9 @@ func (service *NewsFeed) LoadOldestUnread(session data.Session, userID primitive
 
 	const location = "service.NewsFeed.LoadOldestUnread"
 
-	criteria := exp.Equal("userId", userID)
+	criteria := exp.Equal("userId", userID).
+		AndEqual("readDate", math.MaxInt64)
+
 	sort := option.SortAsc("createDate")
 
 	it, err := service.List(session, criteria, option.FirstRow(), sort)
