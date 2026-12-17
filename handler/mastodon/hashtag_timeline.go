@@ -538,6 +538,8 @@ func hashtagHistory(statuses []object.Status, now time.Time, days int) []object.
 	// A negative day count cannot size the tallies, so it means no history
 	days = max(days, 0)
 
+	// RULE: Days are UTC days, so "today" is read in UTC too, or a server behind UTC drops its evening posts
+	now = now.UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
 	uses := make([]int, days)
