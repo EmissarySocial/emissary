@@ -1428,11 +1428,18 @@ func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, 
 	}
 }
 
+// accountSearchQuery returns the account search text without surrounding spaces or a leading "@"
+func accountSearchQuery(q string) string {
+
+	// Spaces come off first, so " @ann" loses its "@" too
+	return strings.TrimPrefix(strings.TrimSpace(q), "@")
+}
+
 // searchAccounts is the shared implementation behind GetAccount_Search and GetSearch: prefix
 // matches first, then the exact-handle/URL fallback (resolveOneAccount) fills any remaining room.
 func searchAccounts(factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, limit int64, offset int) ([]object.Account, error) {
 
-	query := strings.TrimSpace(strings.TrimPrefix(q, "@"))
+	query := accountSearchQuery(q)
 
 	if query == "" {
 		return []object.Account{}, nil
