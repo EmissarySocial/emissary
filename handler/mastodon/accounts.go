@@ -1598,6 +1598,18 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 
 		defer cancel()
 
+		// RULE: A bare username names a local User, as Mastodon reads it, so it is never fetched
+		if username, isLocal := localLookupUsername(t.Acct); isLocal {
+
+			user := model.NewUser()
+
+			if err := factory.User().LoadByUsername(session, username, &user); err != nil {
+				return object.Account{}, derp.Wrap(err, location, "Loading user", t.Acct)
+			}
+
+			return tootUser(factory, session, auth, &user), nil
+		}
+
 		// Load the Account as an ActivityStream
 		client := factory.ActivityStream().UserClient(auth.UserID)
 		document, err := client.Load(t.Acct)
@@ -1606,6 +1618,11 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 			// See the matching comment in GetAccount: don't let a remote origin's own
 			// status code read to the client as its own bearer token being invalid.
 			return object.Account{}, derp.Wrap(err, location, "Loading document", derp.WithBadGateway())
+		}
+
+		// RULE: Only an actor is an account; a post or a collection at that address is not
+		if !document.IsActor() {
+			return object.Account{}, derp.NotFound(location, "Account not found", t.Acct)
 		}
 
 		// Map the ActivityStream to a Mastodon Account. The caller already told us
@@ -1618,6 +1635,18 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 		// Success.
 		return result, nil
 	}
+}
+
+// localLookupUsername returns the username in a lookup that names a local User, with no domain and no URL
+func localLookupUsername(acct string) (string, bool) {
+
+	username := strings.TrimPrefix(strings.TrimSpace(acct), "@")
+
+	if username == "" || strings.ContainsAny(username, "@:/") {
+		return "", false
+	}
+
+	return username, true
 }
 
 // removeFollower sends an ActivityPub follower its Reject, then deletes the Follower record
