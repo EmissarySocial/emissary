@@ -24,7 +24,6 @@ import (
 	"github.com/benpate/rosetta/html"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/schema/format"
-	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/steranko"
 	"github.com/benpate/turbine/queue"
@@ -591,12 +590,45 @@ func (service *User) QueryBlockedActors(session data.Session, userID primitive.O
 	}
 
 	// Extract the blocked userIDs
-	blockedUserIDs := slice.Map(rules, func(rule model.Rule) string {
-		return rule.Trigger
-	})
+	blockedUserIDs, err := service.blockedLocalUserIDs(session, rules)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Resolving blocked actors")
+	}
+
+	// RULE: Rules that block no local User find no one
+	if len(blockedUserIDs) == 0 {
+		return []model.User{}, nil
+	}
 
 	// Query all users
-	return service.Query(session, criteria.AndEqual("_id", blockedUserIDs), option.SortAsc("createDate"))
+	return service.Query(session, criteria.AndIn("_id", blockedUserIDs), option.SortAsc("createDate"))
+}
+
+// blockedLocalUserIDs returns the IDs of the local Users that the provided ACTOR rules block
+func (service *User) blockedLocalUserIDs(session data.Session, rules []model.Rule) ([]primitive.ObjectID, error) {
+
+	result := make([]primitive.ObjectID, 0, len(rules))
+
+	for _, rule := range rules {
+
+		// The MatchKey holds the resolved actor URL; the Trigger is what the User typed
+		actorURL := first.String(strings.TrimPrefix(rule.MatchKey, model.RuleTypeActor+":"), rule.Trigger)
+		userID, err := service.ParseProfileURL(session, actorURL)
+
+		// RULE: Actors on other servers, and usernames no one holds, are not local Users
+		if derp.IsBadRequest(err) || derp.IsNotFound(err) {
+			continue
+		}
+
+		if err != nil {
+			return nil, derp.Wrap(err, "service.User.blockedLocalUserIDs", "Parsing actor URL", actorURL)
+		}
+
+		result = append(result, userID)
+	}
+
+	return result, nil
 }
 
 /******************************************
