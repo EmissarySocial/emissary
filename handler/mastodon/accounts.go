@@ -33,13 +33,26 @@ func loadUserByAccountID(factory *service.Factory, session data.Session, id stri
 	user := model.NewUser()
 
 	if objectID, err := primitive.ObjectIDFromHex(id); err == nil {
-		if err := factory.User().LoadByID(session, objectID, &user); err == nil {
-			return user, nil
+
+		// RULE: Only "not found" moves on to the next lookup; a database failure is returned as itself
+		if err := factory.User().LoadByID(session, objectID, &user); err == nil || !derp.IsNotFound(err) {
+			return user, err
 		}
 	}
 
 	err := factory.User().LoadByProfileURL(session, id, &user)
 	return user, err
+}
+
+// localUserMiss returns nil when a local User lookup simply found no one, and the error itself
+// when the lookup failed, so a database failure is never mistaken for "not a local account"
+func localUserMiss(err error) error {
+
+	if err == nil || derp.IsNotFound(err) {
+		return nil
+	}
+
+	return err
 }
 
 // resolveAccountURL resolves a Mastodon account ID to the account's real,
@@ -431,8 +444,14 @@ func GetAccount(serverFactory *server.Factory) func(model.Authorization, txn.Get
 		defer cancel()
 
 		// Load the User -- a local account, if there's a User row for this ID.
-		if user, err := loadUserByAccountID(factory, session, t.ID); err == nil {
+		user, err := loadUserByAccountID(factory, session, t.ID)
+
+		if err == nil {
 			return tootUser(factory, session, auth, &user), nil
+		}
+
+		if err := localUserMiss(err); err != nil {
+			return object.Account{}, derp.Wrap(err, location, "Loading user", t.ID)
 		}
 
 		// Not local -- try resolving to a cached remote actor's real URL. This also
@@ -886,6 +905,11 @@ func GetAccount_FeaturedTags(serverFactory *server.Factory) func(model.Authoriza
 		user, err := loadUserByAccountID(factory, session, t.ID)
 
 		if err != nil {
+
+			if err := localUserMiss(err); err != nil {
+				return nil, toot.PageInfo{}, derp.Wrap(err, location, "Loading user", t.ID)
+			}
+
 			return []object.FeaturedTag{}, toot.PageInfo{}, nil
 		}
 
