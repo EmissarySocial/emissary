@@ -91,7 +91,7 @@ func listReactors(serverFactory *server.Factory, auth model.Authorization, host 
 		pageInfo.MinID = strconv.FormatInt(responses[0].CreateDate, 10)
 	}
 
-	accounts := actorsToAccounts(factory, session, auth, actors)
+	accounts := actorsToAccounts(factory, session, auth, actors, false)
 
 	// A post on another server is also asked for who reacted there, since this server only knows its own users
 	if maxID == "" {
