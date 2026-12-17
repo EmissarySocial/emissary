@@ -71,16 +71,53 @@ func PostMedia(serverFactory *server.Factory) func(model.Authorization, txn.Post
 		attachment.Width = width
 		attachment.Height = height
 
-		if err := factory.MediaServer().Put(attachment.AttachmentID.Hex(), reader); err != nil {
-			return object.MediaAttachment{}, derp.Wrap(err, location, "Saving uploaded file")
-		}
+		attachmentService := factory.Attachment()
+		mediaServer := factory.MediaServer()
+		filename := attachment.AttachmentID.Hex()
 
-		if err := factory.Attachment().Save(session, &attachment, "Uploaded via Mastodon API"); err != nil {
-			return object.MediaAttachment{}, derp.Wrap(err, location, "Saving attachment record")
+		err = storeMedia(
+			func() error { return attachmentService.Schema().Validate(&attachment) },
+			func() error { return mediaServer.Put(filename, reader) },
+			func() error { return attachmentService.Save(session, &attachment, "Uploaded via Mastodon API") },
+			func() error { return mediaServer.Delete(filename) },
+		)
+
+		if err != nil {
+			return object.MediaAttachment{}, derp.Wrap(err, location, "Storing upload")
 		}
 
 		return attachmentToMediaAttachment(attachment), nil
 	}
+}
+
+// storeMedia validates an upload's record, writes its file, then saves the record,
+// removing the file again if the record cannot be saved
+func storeMedia(validate func() error, putFile func() error, saveRecord func() error, removeFile func() error) error {
+
+	const location = "handler.mastodon.storeMedia"
+
+	// RULE: Check the record first, so an invalid upload never writes a file
+	if err := validate(); err != nil {
+		return derp.Wrap(err, location, "Validating attachment")
+	}
+
+	// Write the file
+	if err := putFile(); err != nil {
+		return derp.Wrap(err, location, "Saving uploaded file")
+	}
+
+	// RULE: A file with no record is unreachable, so remove it when the record fails
+	if err := saveRecord(); err != nil {
+
+		if removeErr := removeFile(); removeErr != nil {
+			derp.Report(derp.Wrap(removeErr, location, "Removing orphaned file"))
+		}
+
+		return derp.Wrap(err, location, "Saving attachment record")
+	}
+
+	// Picture perfect
+	return nil
 }
 
 // sniffLimit is the most of an upload read while looking for its size. Phone photos keep EXIF
