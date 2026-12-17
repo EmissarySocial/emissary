@@ -334,11 +334,19 @@ func (service *SearchTag) NormalizeTags(session data.Session, tagNames ...string
 
 	const location = "service.SearchTag.NormalizeTags"
 
-	// Sort so we can traverse both slices simultaneously.
-	slices.Sort(tagNames)
+	// Sort a copy, so the caller's slice keeps its order, then keep one name per token
+	sorted := slices.Clone(tagNames)
+	slices.Sort(sorted)
 
-	// use canonical values for all tag names
-	tagValues := slice.Map(tagNames, model.ToToken)
+	tagNames = make([]string, 0, len(sorted))
+	tagValues := make([]string, 0, len(sorted))
+
+	for _, tagName := range sorted {
+		if tagValue := model.ToToken(tagName); !slices.Contains(tagValues, tagValue) {
+			tagNames = append(tagNames, tagName)
+			tagValues = append(tagValues, tagValue)
+		}
+	}
 
 	// Retrieve all matching tags (sorted by value)
 	dbTags, err := service.QueryByValue(session, tagValues, option.SortAsc("value"))
@@ -365,8 +373,8 @@ func (service *SearchTag) NormalizeTags(session data.Session, tagNames ...string
 
 		if found {
 
-			// Add non-blocked tags to the result
-			if dbTag.StateID != model.SearchTagStateBlocked {
+			// Add non-blocked tags to the result, once each
+			if dbTag.StateID != model.SearchTagStateBlocked && !slices.Contains(resultValues, dbTag.Value) {
 				resultNames = append(resultNames, dbTag.Name)
 				resultValues = append(resultValues, dbTag.Value)
 			}
