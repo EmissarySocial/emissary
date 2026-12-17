@@ -298,7 +298,14 @@ func (service *SearchTag) FindAllowedTags(session data.Session, query string) ([
 // QueryAllowedByPrefix returns the ALLOWED and FEATURED tags whose value begins with the prefix, alphabetically.
 func (service *SearchTag) QueryAllowedByPrefix(session data.Session, prefix string, limit int64) ([]model.SearchTag, error) {
 
-	criteria := exp.BeginsWith("value", model.ToToken(prefix)).
+	token := model.ToToken(prefix)
+
+	// RULE: A prefix of only punctuation leaves no token, and an empty prefix would match every tag
+	if token == "" {
+		return []model.SearchTag{}, nil
+	}
+
+	criteria := exp.BeginsWith("value", token).
 		AndIn("stateId", []int{model.SearchTagStateAllowed, model.SearchTagStateFeatured})
 
 	return service.Query(session, criteria, option.SortAsc("value"), option.MaxRows(limit))
