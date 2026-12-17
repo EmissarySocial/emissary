@@ -1,7 +1,6 @@
 package model
 
 import (
-	"fmt"
 	"net/url"
 	"regexp"
 	"time"
@@ -715,10 +714,14 @@ func (stream Stream) SyndicationData() mapof.Any {
 // UpdateAttachmentURLs updates values in the Stream that match the remoteURL to the localURL
 func (stream *Stream) UpdateAttachmentURLs(remoteURL string, localURL string) {
 
+	// RULE: An empty remoteURL names nothing, and would otherwise overwrite every blank value
+	if remoteURL == "" {
+		return
+	}
+
 	// Replace matching values in the Data
 	for key := range stream.Data {
 		if value := stream.Data.GetString(key); value == remoteURL {
-			fmt.Println("- " + key + ":" + remoteURL + " match!!")
 			stream.Data[key] = localURL
 		}
 	}
