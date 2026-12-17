@@ -44,6 +44,12 @@ func (service *Stream) SummarizeByUser(session data.Session, authorization model
 // SummarizeByUserHashtag returns the count and newest publish date of a User's visible posts
 // tagged with any of the given tag names (alternate spellings of one tag)
 func (service *Stream) SummarizeByUserHashtag(session data.Session, authorization model.Authorization, ownerID primitive.ObjectID, names []string) (int64, int64, error) {
+
+	// RULE: No tag names match no posts. A nil list would also send `$in: null`, which MongoDB rejects.
+	if len(names) == 0 {
+		return 0, 0, nil
+	}
+
 	return service.summarizeUserPosts(session, authorization, ownerID, exp.In("tags.name", names))
 }
 
