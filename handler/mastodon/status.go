@@ -772,6 +772,12 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 			return object.Status{}, derp.Wrap(err, location, "Editing stream")
 		}
 
+		// RULE: A Stream with no author is a site page, not a status.  Refused before any change, so it is
+		// never rewritten as plain text or republished as the caller's own post
+		if err := requireStatusAuthor(&stream, location); err != nil {
+			return object.Status{}, err
+		}
+
 		// RULE: Rebuild via contentService.New, not just .Raw -- .HTML is what every reader
 		// (tootStream, the web page, federation) actually renders.
 
@@ -795,7 +801,7 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 		// The edit is dated just before its save, which is how the streaming API knows the two.
 		stream.EditDate = time.Now().Unix()
 
-		if err := saveStatusEdit(factory, session, auth, &stream); err != nil {
+		if err := saveStatusEdit(factory, session, &stream); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Saving edit", t.ID)
 		}
 
@@ -807,7 +813,7 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 
 // saveStatusEdit saves an edited Stream, republishing it when it is already published so its
 // followers receive an Update, as an edit on the website does
-func saveStatusEdit(factory *service.Factory, session data.Session, auth model.Authorization, stream *model.Stream) error {
+func saveStatusEdit(factory *service.Factory, session data.Session, stream *model.Stream) error {
 
 	const location = "handler.mastodon.saveStatusEdit"
 
@@ -818,13 +824,13 @@ func saveStatusEdit(factory *service.Factory, session data.Session, auth model.A
 		return streamService.Save(session, stream, "Edited via Mastodon API")
 	}
 
-	// RULE: Publish credits the post to the User it is given, so it gets the author, not
+	// RULE: Publish credits the post to the User it is given, so it gets the author, never
 	// the caller, who may be a domain owner moderating someone else's post
-	authorID := stream.AttributedTo.UserID
-
-	if authorID.IsZero() {
-		authorID = auth.UserID
+	if err := requireStatusAuthor(stream, location); err != nil {
+		return err
 	}
+
+	authorID := stream.AttributedTo.UserID
 
 	author := model.NewUser()
 
@@ -935,6 +941,16 @@ func GetStatus_Source(serverFactory *server.Factory) func(model.Authorization, t
 
 		return result, nil
 	}
+}
+
+// requireStatusAuthor returns a 422 for a Stream that names no author, which the Mastodon API cannot edit
+func requireStatusAuthor(stream *model.Stream, location string) error {
+
+	if stream.AttributedTo.UserID.IsZero() {
+		return derp.BadRequest(location, "This post has no author, so it cannot be edited here", stream.StreamID, derp.WithCode(http.StatusUnprocessableEntity))
+	}
+
+	return nil
 }
 
 // errPollsNotSupported is the 422 that a post or edit with a poll gets
