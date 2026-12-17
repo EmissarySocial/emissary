@@ -344,13 +344,14 @@ func (service *Stream) CalcContext(session data.Session, stream *model.Stream) e
 	collection.Read = sliceof.String{vocab.NamespacePublic}  // <- this will need to be updated when we add support for non-public streams.
 	collection.Write = sliceof.String{vocab.NamespacePublic} // <- this will need to be updated when we add support for non-public streams.
 
-	// Set the Stream to use the Context Collection
-	stream.Context = service.collectionService.ActivityPubURL(collection.UserID, collection.CollectionID)
-
 	// Save the Context Collection
 	if err := service.collectionService.Save(session, &collection, "Created for new Stream context"); err != nil {
 		return derp.Wrap(err, location, "Saving context collection", stream.StreamID.Hex())
 	}
+
+	// RULE: Point the Stream at the collection only once it exists. A Stream with a Context is never
+	// given a new one, so a failed save must leave it empty for the next try.
+	stream.Context = service.collectionService.ActivityPubURL(collection.UserID, collection.CollectionID)
 
 	// Add this Stream to the Context Collection
 	if err := service.collectionService.AddItem(session, &collection, stream.ActivityPubURL(), stream.InReplyTo); err != nil {
