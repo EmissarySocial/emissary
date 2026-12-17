@@ -343,8 +343,9 @@ func (service *SearchTag) NormalizeTags(session data.Session, tagNames ...string
 	// Retrieve all matching tags (sorted by value)
 	dbTags, err := service.QueryByValue(session, tagValues, option.SortAsc("value"))
 
+	// RULE: A failed lookup keeps the names as written, as an unknown tag would, so callers never wipe their tags
 	if err != nil {
-		return sliceof.NewString(), sliceof.NewString(), derp.Wrap(err, location, "Querying existing tags")
+		return sliceof.String(tagNames), sliceof.String(tagValues), derp.Wrap(err, location, "Querying existing tags")
 	}
 
 	// Initialize Result values
