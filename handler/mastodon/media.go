@@ -224,28 +224,33 @@ func loadCallerMedia(factory *service.Factory, session data.Session, auth model.
 
 	const location = "handler.mastodon.loadCallerMedia"
 
+	// RULE: An ID that cannot be a media ID names no media, which is a 404 and not a server failure
 	attachmentID, err := primitive.ObjectIDFromHex(mediaID)
 
 	if err != nil {
-		return model.Attachment{}, derp.Wrap(err, location, "Invalid media ID", mediaID)
+		return model.Attachment{}, derp.NotFound(location, "Media not found", mediaID)
 	}
 
+	// The caller's own pending upload
 	attachment := model.NewEmptyAttachment()
 
 	if err := factory.Attachment().LoadByID(session, model.AttachmentObjectTypeUser, auth.UserID, attachmentID, &attachment); err == nil {
 		if attachment.Category == mediaCategory {
 			return attachment, nil
 		}
+	} else if !derp.IsNotFound(err) {
+		return model.Attachment{}, derp.Wrap(err, location, "Loading pending media", mediaID)
 	}
 
+	// Otherwise, media already attached to a Stream
 	if err := factory.Attachment().Load(session, exp.Equal("_id", attachmentID).AndEqual("objectType", model.AttachmentObjectTypeStream), &attachment); err != nil {
-		return model.Attachment{}, derp.NotFound(location, "Media not found", mediaID)
+		return model.Attachment{}, mediaLookupError(err, location, mediaID)
 	}
 
 	stream := model.NewStream()
 
 	if err := factory.Stream().LoadByID(session, attachment.ObjectID, &stream); err != nil {
-		return model.Attachment{}, derp.NotFound(location, "Media not found", mediaID)
+		return model.Attachment{}, mediaLookupError(err, location, mediaID)
 	}
 
 	if err := userOwnsStream(&auth, &stream); err != nil {
@@ -253,6 +258,16 @@ func loadCallerMedia(factory *service.Factory, session data.Session, auth model.
 	}
 
 	return attachment, nil
+}
+
+// mediaLookupError answers 404 for media that is not there, and returns any other failure as itself
+func mediaLookupError(err error, location string, mediaID string) error {
+
+	if derp.IsNotFound(err) {
+		return derp.NotFound(location, "Media not found", mediaID)
+	}
+
+	return derp.Wrap(err, location, "Loading media", mediaID)
 }
 
 // setStatusMedia makes a Stream's media exactly the requested attachments, in order: it attaches
