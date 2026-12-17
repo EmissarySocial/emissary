@@ -1,6 +1,8 @@
 package asstrict
 
 import (
+	"reflect"
+
 	"github.com/benpate/hannibal/property"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/deep"
@@ -12,7 +14,7 @@ type Slice[T property.Value] []T
 // NewSlice converts an arbitrary value into a Slice, mapping each item through the provided function
 func NewSlice[T property.Value](fn func(any) T, value any) Slice[T] {
 
-	items := convert.SliceOfAny(value)
+	items := sliceOfValues(value)
 
 	result := make(Slice[T], 0, len(items))
 
@@ -21,6 +23,17 @@ func NewSlice[T property.Value](fn func(any) T, value any) Slice[T] {
 	}
 
 	return result
+}
+
+// sliceOfValues returns the items in value, treating a lone object as a list of one
+func sliceOfValues(value any) []any {
+
+	// RULE: ActivityStreams allows one object where a list is expected, as in "tag": {...}
+	if value != nil && reflect.ValueOf(value).Kind() == reflect.Map {
+		return []any{value}
+	}
+
+	return convert.SliceOfAny(value)
 }
 
 // Get returns a value of the given property
