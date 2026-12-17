@@ -60,6 +60,7 @@ func (adapter GeocodeNetwork) ManualConfig() form.Form {
 						{Group: "Recommended", Value: "GEOAPIFY", Label: "Geoapify"},
 						{Group: "Supported", Value: "FREEIPAPI", Label: "FreeIPAPI.com"},
 						{Group: "Supported", Value: "IPAPICOM", Label: "IP-API.COM"},
+						{Group: "Supported", Value: "IP2LOCATIONIO", Label: "IP2Location.io"},
 						{Group: "Supported", Value: "STATIC", Label: "Static Location"},
 					}},
 				},

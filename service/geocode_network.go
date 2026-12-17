@@ -74,6 +74,9 @@ func newNetworkGeocoder(config mapof.Any) geocoder.NetworkGeocoder {
 	case "IPAPICOM":
 		return geocoder.NewIPAPICOM(config.GetString("apiKey"))
 
+	case "IP2LOCATIONIO":
+		return geocoder.NewIP2LOCATIONIO(config.GetString("apiKey"))
+
 	case "GEOAPIFY":
 		return geocoder.NewGeoapify(config.GetString("apiKey"))
 

@@ -16,7 +16,7 @@ func TestGeocodeNetwork_OfferedProviders(t *testing.T) {
 
 	config := NewGeocodeNetwork().ManualConfig()
 
-	require.Equal(t, []string{"GEOAPIFY", "FREEIPAPI", "IPAPICOM", "STATIC"},
+	require.Equal(t, []string{"GEOAPIFY", "FREEIPAPI", "IPAPICOM", "IP2LOCATIONIO", "STATIC"},
 		selectOptionValues(config, "data.provider"))
 }
 
@@ -44,6 +44,7 @@ func TestGeocodeNetwork_StaticModeSwapsTheCredentialForCoordinates(t *testing.T)
 	}{
 		"a lookup service takes a key": {"GEOAPIFY", "api-key", "", ""},
 		"FreeIPAPI takes a key":        {"FREEIPAPI", "api-key", "", ""},
+		"IP2Location.io takes a key":   {"IP2LOCATIONIO", "api-key", "", ""},
 		"STATIC takes coordinates":     {"STATIC", "", "39.7392", "-104.9903"},
 		"no provider takes nothing":    {"", "", "", ""},
 	}
