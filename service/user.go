@@ -647,7 +647,13 @@ func (service *User) CalcNewUsername(session data.Session, user *model.User) err
 	base, _, _ = strings.Cut(base, "@")
 
 	// Try to use the preferred username with no slug
-	if !service.UsernameExists(session, user.UserID, base) {
+	exists, err := service.UsernameExists(session, user.UserID, base)
+
+	if err != nil {
+		return derp.Wrap(err, "service.User.CalcNewUsername", "Checking username", base)
+	}
+
+	if !exists {
 		user.Username = base
 		return nil
 	}
@@ -655,8 +661,15 @@ func (service *User) CalcNewUsername(session data.Session, user *model.User) err
 	// Otherwise, try slug values until we find a unique username (31 attempts)
 	for i := 1; i < 32; i++ {
 		slug := random.GenerateInt(1000, 9999)
+		username := base + strconv.Itoa(slug)
 
-		if username := base + strconv.Itoa(slug); !service.UsernameExists(session, user.UserID, username) {
+		exists, err := service.UsernameExists(session, user.UserID, username)
+
+		if err != nil {
+			return derp.Wrap(err, "service.User.CalcNewUsername", "Checking username", username)
+		}
+
+		if !exists {
 			user.Username = username
 			return nil
 		}
@@ -708,13 +721,19 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 	}
 
 	// RULE: Username must be unique
-	if service.UsernameExists(session, userID, username) {
+	exists, err := service.UsernameExists(session, userID, username)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Checking username", username)
+	}
+
+	if exists {
 		return derp.BadRequest(location, "Username is already in use", username)
 	}
 
 	// RULE: Username must not match a Stream token, because both are acct: handles (see AGENTS.md)
 	stream := model.NewStream()
-	err := service.streamService.Load(session, exp.Equal("token", username), &stream, option.CaseSensitive(false))
+	err = service.streamService.Load(session, exp.Equal("token", username), &stream, option.CaseSensitive(false))
 
 	if err == nil {
 		return derp.BadRequest(location, "Username is already in use by a page", username)
@@ -728,17 +747,25 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 }
 
 // UsernameExists returns TRUE if another User holds the provided username in any letter case
-func (service *User) UsernameExists(session data.Session, userID primitive.ObjectID, username string) bool {
+func (service *User) UsernameExists(session data.Session, userID primitive.ObjectID, username string) (bool, error) {
 	user := model.NewUser()
 
 	criteria := exp.Equal("username", username).
 		AndNotEqual("_id", userID)
 
-	// RULE: Compare without regard to case, as every lookup by username does (BUG-006020)
-	err := service.Load(session, criteria, &user, option.CaseSensitive(false))
+	// RULE: Compare without regard to case, as every lookup by username does (BUG-006020).
+	// Only "not found" means the name is free; a failed lookup is not an answer.
+	if err := service.Load(session, criteria, &user, option.CaseSensitive(false)); err != nil {
 
-	// If found, return TRUE.  If NOT found, return FALSE.
-	return err == nil
+		if derp.IsNotFound(err) {
+			return false, nil
+		}
+
+		return false, derp.Wrap(err, "service.User.UsernameExists", "Loading User by username", username)
+	}
+
+	// Taken. Pick another one, friend.
+	return true, nil
 }
 
 // CalcFollowerCount recalculates the denormalized follower count for the provided User

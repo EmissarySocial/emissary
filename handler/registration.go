@@ -146,7 +146,7 @@ func GetCompleteRegistration(ctx *steranko.Context, factory *service.Factory, se
 // registrationLookup is the part of the User service that explains a refused welcome link
 type registrationLookup interface {
 	LoadByID(session data.Session, userID primitive.ObjectID, result *model.User) error
-	UsernameExists(session data.Session, userID primitive.ObjectID, username string) bool
+	UsernameExists(session data.Session, userID primitive.ObjectID, username string) (bool, error)
 }
 
 // registrationRefusedPage returns the Theme page that explains why a welcome link cannot create its
@@ -161,9 +161,12 @@ func registrationRefusedPage(session data.Session, userService registrationLooku
 		}
 	}
 
-	// Someone else holds the username, in any letter case
-	if (txn.Username != "") && userService.UsernameExists(session, primitive.NilObjectID, txn.Username) {
-		return "register-complete-taken"
+	// Someone else holds the username, in any letter case.
+	// A failed lookup shows the general page, since this only picks which explanation to show.
+	if txn.Username != "" {
+		if taken, err := userService.UsernameExists(session, primitive.NilObjectID, txn.Username); err == nil && taken {
+			return "register-complete-taken"
+		}
 	}
 
 	return otherwise
