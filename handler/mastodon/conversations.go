@@ -154,6 +154,14 @@ func addSentMessages(groups []conversationGroup, sent []sentMessage, limit int) 
 	return groups
 }
 
+// newestConversations groups received and sent direct messages into conversations, and keeps the newest up to limit
+func newestConversations(messages []model.Notification, sent []sentMessage, limit int) []conversationGroup {
+
+	// RULE: Group and sort every message before the limit, so a newer sent-only conversation is never crowded out
+	groups := addSentMessages(groupConversations(messages, len(messages)), sent, len(messages)+len(sent))
+	return groups[:min(len(groups), limit)]
+}
+
 // sentDirectMessages returns the direct messages a User has sent, newest first, once per recipient.
 func sentDirectMessages(factory *service.Factory, session data.Session, userID primitive.ObjectID) ([]sentMessage, error) {
 
@@ -168,6 +176,12 @@ func sentDirectMessages(factory *service.Factory, session data.Session, userID p
 
 	for object := range objects {
 		for _, recipient := range object.Permissions {
+
+			// An empty recipient names no one, so it cannot start a conversation
+			if recipient == "" {
+				continue
+			}
+
 			result = append(result, sentMessage{RecipientURL: recipient, Date: object.CreateDate, Note: object.Value})
 		}
 	}
@@ -265,17 +279,14 @@ func GetConversations(serverFactory *server.Factory) func(model.Authorization, t
 			return []object.Conversation{}, toot.PageInfo{}, derp.Wrap(err, location, "Querying direct messages")
 		}
 
-		// Group them into one conversation per sender, then add the messages the User sent
-		limit := int(pageLimit(t.Limit))
-		groups := groupConversations(messages, limit)
-
+		// Group them into one conversation per person, with the messages the User sent
 		sent, err := sentDirectMessages(factory, session, auth.UserID)
 
 		if err != nil {
 			return []object.Conversation{}, toot.PageInfo{}, derp.Wrap(err, location, "Reading sent messages")
 		}
 
-		groups = addSentMessages(groups, sent, limit)
+		groups := newestConversations(messages, sent, int(pageLimit(t.Limit)))
 
 		user := model.NewUser()
 
