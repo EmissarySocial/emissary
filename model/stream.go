@@ -636,12 +636,7 @@ func (stream Stream) HasParent() bool {
 
 // ParentURL returns the URL for the parent object
 func (stream Stream) ParentURL() string {
-	if streamURL, err := url.Parse(stream.URL); err == nil {
-		streamURL.Path = stream.ParentID.Hex()
-		return streamURL.String()
-	}
-
-	return ""
+	return stream.siblingURL(stream.ParentID)
 }
 
 // HasGrandparent returns TRUE if this Stream has a GrandparentID
@@ -651,15 +646,25 @@ func (stream Stream) HasGrandparent() bool {
 
 // GrandparentURL returns the URL of the parent of the parent of this Stream (if it exists)
 func (stream Stream) GrandparentURL() string {
+	return stream.siblingURL(stream.GrandparentID())
+}
 
-	if grandparentID := stream.GrandparentID(); !grandparentID.IsZero() {
-		if streamURL, err := url.Parse(stream.URL); err == nil {
-			streamURL.Path = grandparentID.Hex()
-			return streamURL.String()
-		}
+// siblingURL returns the URL of another Stream on this Stream's server, or "" if there is none
+func (stream Stream) siblingURL(streamID primitive.ObjectID) string {
+
+	// RULE: A missing Stream has no URL, and only a host can serve one
+	if streamID.IsZero() {
+		return ""
 	}
 
-	return ""
+	streamURL, err := url.Parse(stream.URL)
+
+	if err != nil || streamURL.Host == "" {
+		return ""
+	}
+
+	// Keep only the origin; this Stream's own query and fragment do not belong to the other one
+	return streamURL.Scheme + "://" + streamURL.Host + "/" + streamID.Hex()
 }
 
 // GrandparentID returns the ID of the parent of the parent of this Stream (if it exists)
