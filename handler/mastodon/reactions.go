@@ -179,7 +179,7 @@ func reactionFallbackURL(statusID string, loadNewsItemURL func(primitive.ObjectI
 	}
 
 	// RULE: Any other ID is not found.  Echoing it back as an address would have this server fetch whatever URL a caller sent
-	if newsItemID, err := primitive.ObjectIDFromHex(statusID); err == nil {
+	if newsItemID, err := primitive.ObjectIDFromHex(unwrapBoostID(statusID)); err == nil {
 		if postURL, err := loadNewsItemURL(newsItemID); err == nil && model.IsWebURL(postURL) {
 			return postURL, nil
 		}

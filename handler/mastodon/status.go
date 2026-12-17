@@ -136,7 +136,8 @@ func GetStatus(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 			return getRemoteStatus(serverFactory, authorization, t.Host, postURL, location)
 		}
 
-		if localID, err := primitive.ObjectIDFromHex(t.ID); err == nil {
+		// A boost wrapper's ID ("b" + NewsItemID) answers with the boosted post
+		if localID, err := primitive.ObjectIDFromHex(unwrapBoostID(t.ID)); err == nil {
 			return getLocalStatus(serverFactory, authorization, t.Host, localID, location)
 		}
 
@@ -290,7 +291,7 @@ func resolveStatusURL(factory *service.Factory, session data.Session, authorizat
 		return postURL
 	}
 
-	localID, err := primitive.ObjectIDFromHex(id)
+	localID, err := primitive.ObjectIDFromHex(unwrapBoostID(id))
 
 	if err != nil {
 		return id
@@ -729,6 +730,8 @@ func setStatusPinned(serverFactory *server.Factory, auth model.Authorization, ho
 // loadStreamByStatusID loads the Stream behind a status ID -- the Stream's hex ID (what
 // Stream.Toot hands out) or, failing that, its URL.
 func loadStreamByStatusID(factory *service.Factory, session data.Session, statusID string, stream *model.Stream) error {
+
+	statusID = unwrapBoostID(statusID)
 
 	if streamID, err := primitive.ObjectIDFromHex(statusID); err == nil {
 		return factory.Stream().LoadByID(session, streamID, stream)

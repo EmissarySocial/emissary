@@ -39,3 +39,19 @@ func TestReactionFallbackURL(t *testing.T) {
 		require.Empty(t, postURL, statusID)
 	}
 }
+
+// TestReactionFallbackURL_BoostWrapper resolves a boost wrapper's ID to the boosted post's address
+func TestReactionFallbackURL_BoostWrapper(t *testing.T) {
+
+	newsItemID := primitive.NewObjectID()
+	postURL := "https://remote.example/posts/1"
+
+	loadNewsItemURL := func(id primitive.ObjectID) (string, error) {
+		require.Equal(t, newsItemID, id)
+		return postURL, nil
+	}
+
+	result, err := reactionFallbackURL(boostWrapperID(newsItemID.Hex()), loadNewsItemURL)
+	require.NoError(t, err)
+	require.Equal(t, postURL, result)
+}

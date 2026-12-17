@@ -57,3 +57,37 @@ func TestLoadNewsItemFrom(t *testing.T) {
 	require.Equal(t, postURL, loader.byURL)
 	require.True(t, loader.byID.IsZero())
 }
+
+// TestUnwrapBoostID reads a boost wrapper's ID back to its post, and leaves every other ID alone
+func TestUnwrapBoostID(t *testing.T) {
+
+	newsItemID := primitive.NewObjectID().Hex()
+
+	// What the timeline hands out unwraps to the post
+	require.Equal(t, newsItemID, unwrapBoostID(boostWrapperID(newsItemID)))
+
+	// Nothing else changes
+	for _, id := range []string{
+		newsItemID,
+		"https://remote.example/b/" + newsItemID,
+		model.EncodeRemoteStatusID("https://remote.example/posts/1"),
+		"b",
+		"bnot-an-object-id",
+		"b" + newsItemID + "0",
+		"",
+	} {
+		require.Equal(t, id, unwrapBoostID(id), id)
+	}
+}
+
+// TestLoadNewsItemFrom_BoostWrapper finds the post behind a boost wrapper's ID
+func TestLoadNewsItemFrom_BoostWrapper(t *testing.T) {
+
+	newsItemID := primitive.NewObjectID()
+	loader := &fakeNewsItemLoader{}
+	newsItem := model.NewNewsItem()
+
+	require.NoError(t, loadNewsItemFrom(loader, nil, primitive.NewObjectID(), boostWrapperID(newsItemID.Hex()), &newsItem))
+	require.Equal(t, newsItemID, loader.byID)
+	require.Empty(t, loader.byURL)
+}
