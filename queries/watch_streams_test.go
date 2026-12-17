@@ -57,6 +57,26 @@ func TestWatchStreams_SkipsUnusableRecords(t *testing.T) {
 	require.Equal(t, realtime.NewMessage_Updated(streamID), first)
 }
 
+// TestWatchStreams_TopLevelStreamTellsNoParent sends no parent message for a Stream with no parent
+func TestWatchStreams_TopLevelStreamTellsNoParent(t *testing.T) {
+
+	database := newWatchTestDatabase(t)
+	topLevelID := primitive.NewObjectID()
+	childID := primitive.NewObjectID()
+	parentID := primitive.NewObjectID()
+
+	messages := startMessageWatcher(t, database, WatchStreams)
+
+	first := awaitMessage(t, messages, func() {
+		upsertRecord(t, database, "Stream", topLevelID, bson.M{"label": "top level"})
+		upsertRecord(t, database, "Stream", childID, bson.M{"parentId": parentID})
+	})
+
+	// The top-level Stream's own update comes next to the child's, with nothing for the zero ID between
+	require.Equal(t, realtime.NewMessage_Updated(topLevelID), first)
+	require.Equal(t, realtime.NewMessage_Updated(childID), nextMessage(t, messages), "no message for the zero ID")
+}
+
 // TestSendMessage pins that a send either delivers or gives up when canceled, never hangs
 func TestSendMessage(t *testing.T) {
 
