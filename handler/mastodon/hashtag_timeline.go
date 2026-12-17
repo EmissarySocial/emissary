@@ -115,6 +115,11 @@ func GetTimeline_Hashtag(serverFactory *server.Factory) func(model.Authorization
 	}
 }
 
+// hashtagURL returns the address of a hashtag's page on the server at host (which includes its protocol)
+func hashtagURL(host string, name string) string {
+	return host + "/tags/" + url.PathEscape(name)
+}
+
 // https://docs.joinmastodon.org/methods/tags/#get
 //
 // History is a tally of this server's own posts merged with the histories that followed servers
@@ -127,9 +132,16 @@ func GetTag(serverFactory *server.Factory) func(model.Authorization, txn.GetTag)
 
 		name := strings.TrimPrefix(strings.TrimSpace(t.ID), "#")
 
+		// RULE: The tag's URL names this server's own hostname, never whatever the Host header said
+		factory, err := serverFactory.ByHostname(t.Host)
+
+		if err != nil {
+			return object.Tag{}, derp.Wrap(err, location, "Unrecognized Domain")
+		}
+
 		result := object.Tag{
 			Name:    name,
-			URL:     uri.GuessProtocolForHostname(t.Host) + t.Host + "/tags/" + url.PathEscape(name),
+			URL:     hashtagURL(factory.Host(), name),
 			History: []object.TagHistory{},
 		}
 
@@ -137,10 +149,10 @@ func GetTag(serverFactory *server.Factory) func(model.Authorization, txn.GetTag)
 			return result, nil
 		}
 
-		factory, session, cancel, err := statusSession(serverFactory, t.Host, location)
+		session, cancel, err := factory.Session(time.Minute)
 
 		if err != nil {
-			derp.Report(err)
+			derp.Report(derp.Wrap(err, location, "Creating session"))
 			return result, nil
 		}
 

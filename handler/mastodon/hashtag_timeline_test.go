@@ -295,3 +295,10 @@ func TestHashtagHistory_NegativeDays(t *testing.T) {
 	// A real day count still counts
 	require.Len(t, mergeHashtagHistories(histories, 7), 1)
 }
+
+// TestHashtagURL builds a tag's address on the server's own host, escaping the name
+func TestHashtagURL(t *testing.T) {
+	require.Equal(t, "https://social.example/tags/gardening", hashtagURL("https://social.example", "gardening"))
+	require.Equal(t, "http://localhost:8080/tags/caf%C3%A9", hashtagURL("http://localhost:8080", "café"))
+	require.Equal(t, "https://social.example/tags/a%2Fb", hashtagURL("https://social.example", "a/b"))
+}
