@@ -107,5 +107,11 @@ func profileFieldAddress(value string) (string, bool) {
 		return "", false
 	}
 
+	// RULE: A profile link never carries a username or password.  This also refuses "mailto:me@example.com",
+	// which the https:// prefix would read as the user "mailto" at example.com
+	if parsed.User != nil {
+		return "", false
+	}
+
 	return parsed.String(), true
 }
