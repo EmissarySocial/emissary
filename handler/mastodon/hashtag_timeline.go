@@ -198,7 +198,14 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 
 	const location = "handler.mastodon.localHashtagStatuses"
 
-	streams, err := factory.Stream().QueryByHashtag(session, auth, hashtagSpellings(factory, session, hashtag), criteria, option.MaxRows(limit))
+	// RULE: Only spellings that can name a hashtag, so the row limit counts hashtag posts alone
+	spellings := hashtagOnlySpellings(hashtagSpellings(factory, session, hashtag))
+
+	if len(spellings) == 0 {
+		return nil
+	}
+
+	streams, err := factory.Stream().QueryByHashtag(session, auth, spellings, criteria, option.MaxRows(limit))
 
 	if err != nil {
 		derp.Report(derp.Wrap(err, location, "Querying local posts", hashtag))
@@ -209,10 +216,8 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 
 	for index := range streams {
 
-		// RULE: the query matches any tag with that name, including @mentions
-		if !slices.ContainsFunc(model.TagNames(streams[index].Tags, vocab.LinkTypeHashtag), func(name string) bool {
-			return strings.EqualFold(name, hashtag)
-		}) {
+		// RULE: The query matches tags of any type, so keep only posts with a matching #hashtag
+		if !hasHashtag(streams[index].Tags, spellings) {
 			continue
 		}
 
@@ -220,6 +225,22 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 	}
 
 	return result
+}
+
+// hashtagOnlySpellings drops the spellings that hold an "@", which only @mentions are stored with
+func hashtagOnlySpellings(spellings []string) []string {
+	return slices.DeleteFunc(slices.Clone(spellings), func(name string) bool {
+		return strings.Contains(name, "@")
+	})
+}
+
+// hasHashtag returns TRUE if the tags include a #hashtag spelled like any of the names, in any capitalization
+func hasHashtag(tags model.TagList, spellings []string) bool {
+	return slices.ContainsFunc(model.TagNames(tags, vocab.LinkTypeHashtag), func(name string) bool {
+		return slices.ContainsFunc(spellings, func(spelling string) bool {
+			return strings.EqualFold(name, spelling)
+		})
+	})
 }
 
 // hashtagSpellings returns the stored tag names a hashtag may appear under on this server
