@@ -809,6 +809,13 @@ func acctWithHost(acct string, profileURL string) string {
 
 // atoiOrZero reads a Mastodon count, which the API sends as a string, treating anything unparseable as 0.
 func atoiOrZero(value string) int {
-	number, _ := strconv.Atoi(value)
+
+	// RULE: Atoi returns MaxInt for an out-of-range number, and a remote server's count is never negative
+	number, err := strconv.Atoi(value)
+
+	if (err != nil) || (number < 0) {
+		return 0
+	}
+
 	return number
 }
