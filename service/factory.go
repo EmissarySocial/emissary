@@ -1143,16 +1143,16 @@ func (factory *Factory) Model(name string) (ModelService, error) {
 	case "identity":
 		return factory.Identity(), nil
 
-	case "keyPackage":
+	case "keypackage":
 		return factory.KeyPackage(), nil
 
-	case "merchantAccount":
+	case "merchantaccount":
 		return factory.MerchantAccount(), nil
 
-	case "userConnection":
+	case "userconnection":
 		return factory.UserConnection(), nil
 
-	case "oauthUserToken":
+	case "oauthusertoken":
 		return factory.OAuthUserToken(), nil
 
 	case "privilege":
