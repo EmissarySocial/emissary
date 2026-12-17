@@ -579,7 +579,7 @@ func (stream Stream) Toot(host string) object.Status {
 		EditedAt:    editedAt,
 		Account:     stream.AttributedTo.Toot(host),
 		Content:     stream.Content.HTML,
-		Visibility:  "public",
+		Visibility:  stream.tootVisibility(),
 		SpoilerText: stream.ContentWarning(),
 		Sensitive:   stream.Sensitive,
 		URL:         stream.URL,
@@ -591,6 +591,17 @@ func (stream Stream) Toot(host string) object.Status {
 		ReblogsCount:    stream.ShareCount,
 		RepliesCount:    stream.ReplyCount,
 	}
+}
+
+// tootVisibility returns the Mastodon visibility for this Stream: "public" when anonymous visitors may
+// view it, and "private" when only some people may
+func (stream Stream) tootVisibility() string {
+
+	if stream.IsPublic() {
+		return "public"
+	}
+
+	return "private"
 }
 
 // tootDate returns the date (Unix seconds) that a Mastodon client shows for this Stream
