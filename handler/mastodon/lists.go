@@ -60,7 +60,7 @@ func GetList(serverFactory *server.Factory) func(model.Authorization, txn.GetLis
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return object.List{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return object.List{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -142,7 +142,7 @@ func PutList(serverFactory *server.Factory) func(model.Authorization, txn.PutLis
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return object.List{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return object.List{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -193,7 +193,7 @@ func DeleteList(serverFactory *server.Factory) func(model.Authorization, txn.Del
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return struct{}{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return struct{}{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -241,7 +241,7 @@ func GetList_Accounts(serverFactory *server.Factory) func(model.Authorization, t
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return nil, toot.PageInfo{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -326,7 +326,7 @@ func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, h
 	if folderID != "" {
 		var err error
 		if folderObjectID, err = primitive.ObjectIDFromHex(folderID); err != nil {
-			return struct{}{}, derp.Wrap(err, location, "Invalid Folder ID", folderID)
+			return struct{}{}, derp.NotFound(location, "List not found", folderID)
 		}
 	}
 

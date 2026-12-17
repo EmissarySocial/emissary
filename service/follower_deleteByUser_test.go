@@ -39,6 +39,11 @@ func (unreadableCollection) Query(_ any, _ exp.Expression, _ ...option.Option) e
 	return derp.Internal("service.unreadableCollection.Query", "Synthetic failure")
 }
 
+// Load always fails, as a lost database would
+func (unreadableCollection) Load(_ exp.Expression, _ data.Object, _ ...option.Option) error {
+	return derp.Internal("service.unreadableCollection.Load", "Synthetic failure")
+}
+
 // TestFollower_DeleteByUserID_QueryFails returns an error when the Followers cannot be read, instead of reporting success
 func TestFollower_DeleteByUserID_QueryFails(t *testing.T) {
 
