@@ -677,9 +677,11 @@ func (service *NewsFeed) RangePurgeable(session data.Session, following *model.F
 	purgeDuration := time.Duration(following.PurgeDuration) * 24 * time.Hour
 	purgeDate := time.Now().Add(0 - purgeDuration).Unix()
 
-	// Activities in the INBOX can be purged if they are READ and older than the purge date
+	// Activities in the INBOX can be purged if they are READ and older than the purge date.
+	// Filtered like the other Following queries, so the userId + origin.followingId index serves it
 	criteria := exp.
-		Equal("followingId", following.FollowingID).
+		Equal("userId", following.UserID).
+		AndEqual("origin.followingId", following.FollowingID).
 		AndGreaterThan("readDate", 0).
 		AndLessThan("readDate", purgeDate)
 
