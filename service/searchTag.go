@@ -306,6 +306,12 @@ func (service *SearchTag) QueryAllowedByPrefix(session data.Session, prefix stri
 
 // QueryByValue returns all tags in a list
 func (service *SearchTag) QueryByValue(session data.Session, values []string, options ...option.Option) (sliceof.Object[model.SearchTag], error) {
+
+	// RULE: No values match no tags. A nil list would also send `$in: null`, which MongoDB rejects.
+	if len(values) == 0 {
+		return sliceof.NewObject[model.SearchTag](), nil
+	}
+
 	criteria := exp.In("value", values)
 	return service.Query(session, criteria, options...)
 }
