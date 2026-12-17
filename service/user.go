@@ -833,7 +833,8 @@ func (service *User) DeleteImage(session data.Session, user *model.User, note st
 		return nil
 	}
 
-	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.ImageID, note); err != nil {
+	// RULE: An attachment that is already gone still has its reference cleared, or it could never be removed
+	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.ImageID, note); err != nil && !derp.IsNotFound(err) {
 		return derp.Wrap(err, location, "Deleting banner attachment", user.UserID)
 	}
 
@@ -856,8 +857,8 @@ func (service *User) DeleteAvatar(session data.Session, user *model.User, note s
 		return nil
 	}
 
-	// Delete the existing Avatar file
-	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.IconID, note); err != nil {
+	// Delete the existing Avatar file.  RULE: one that is already gone still has its reference cleared
+	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.IconID, note); err != nil && !derp.IsNotFound(err) {
 		return derp.Wrap(err, location, "Deleting avatar attachment", user.UserID)
 	}
 
