@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"html"
+	"net/url"
 	"slices"
 	"time"
 
@@ -777,6 +778,11 @@ func (user User) ActivityIntentProfile() mapof.Any {
 
 // Host returns the protocol + hostname of the server where this User's profile lives
 func (user User) Host() string {
+
+	// RULE: The profile's own scheme and host keep a custom port and IPv6 brackets, which Hostname drops
+	if profile, err := url.Parse(user.ProfileURL); err == nil && profile.Scheme != "" && profile.Host != "" {
+		return profile.Scheme + "://" + profile.Host
+	}
 
 	hostname := user.Hostname()
 
