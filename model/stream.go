@@ -772,6 +772,7 @@ func (stream *Stream) Update(other Stream) {
 	stream.EditDate = other.EditDate
 	stream.IsFeatured = other.IsFeatured
 	stream.IsOutbox = other.IsOutbox
+	stream.IsSubscribable = other.IsSubscribable // Follows the TemplateID copied above
 	stream.Fingerprint = other.Fingerprint
 	stream.ContentFingerprint = other.ContentFingerprint
 	stream.ReplyPolicy = other.ReplyPolicy
