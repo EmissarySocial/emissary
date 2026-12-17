@@ -12,6 +12,9 @@ import (
 	"github.com/benpate/uri"
 )
 
+// TaskImportItems names the queued task that imports every item of an Import
+const TaskImportItems = "ImportItems"
+
 // ImportItems is a queue consumer that processes individual ImportItem records for a given Import.
 // When this task completes, it re-queues itself to process the next ImportItem in the database.
 // If there are no more ImportItem records to process, then the Import moves to "REVIEWING".

@@ -103,7 +103,7 @@ func ImportStartup(factory *service.Factory, session data.Session, user *model.U
 	}
 
 	// Start a task (post-commit) to import all of the items for this source
-	postcommit.Publish(session, factory.Queue(), "ImportItems", args)
+	postcommit.Publish(session, factory.Queue(), TaskImportItems, args)
 
 	// Let's get this party started.
 	return queue.Success()
