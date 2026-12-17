@@ -2,6 +2,7 @@ package mastodon
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 	"runtime/debug"
 	"time"
@@ -286,19 +287,21 @@ func GetInstance_DomainBlocks(serverFactory *server.Factory) func(model.Authoriz
 		}
 
 		// Map the results into a slice of DomainBlocks
-		result := slice.Map(rules, func(rule model.Rule) object.DomainBlock {
+		return slice.Map(rules, domainBlockToot), nil
+	}
+}
 
-			digest := sha256.Sum256([]byte(rule.Trigger))
+// domainBlockToot returns a server-wide domain block Rule as a Mastodon DomainBlock
+func domainBlockToot(rule model.Rule) object.DomainBlock {
 
-			return object.DomainBlock{
-				Domain:   rule.Trigger,
-				Digest:   string(digest[:]),
-				Severity: object.DomainBlockSeveritySuspend,
-				Comment:  rule.Summary,
-			}
-		})
+	// RULE: Mastodon sends the digest as hex.  Raw bytes are not valid text, so JSON would mangle them.
+	digest := sha256.Sum256([]byte(rule.Trigger))
 
-		return result, nil
+	return object.DomainBlock{
+		Domain:   rule.Trigger,
+		Digest:   hex.EncodeToString(digest[:]),
+		Severity: object.DomainBlockSeveritySuspend,
+		Comment:  rule.Summary,
 	}
 }
 
