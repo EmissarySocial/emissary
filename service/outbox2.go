@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"iter"
 	"math"
 	"time"
@@ -722,11 +723,19 @@ func (service *Outbox2) DeleteByActor(session data.Session, actorType string, ac
 		return derp.Wrap(err, location, "Querying Outbox activities", "actorType: "+actorType, "actorId: "+actorID.Hex())
 	}
 
+	// RULE: Try every activity, then return the failures, so a User is never deleted with activities left behind
+	var failures []error
+
 	for message := range rangeFunc {
 		if err := service.Delete(session, &message, "Deleted"); err != nil {
-			derp.Report(derp.Wrap(err, location, "Deleting Outbox activity", "activityId: "+message.ActivityID.Hex()))
+			failures = append(failures, derp.Wrap(err, location, "Deleting Outbox activity", "activityId: "+message.ActivityID.Hex()))
 		}
 	}
 
+	if len(failures) > 0 {
+		return errors.Join(failures...)
+	}
+
+	// Gone, gone, the damage done
 	return nil
 }
