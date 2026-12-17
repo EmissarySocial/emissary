@@ -572,6 +572,7 @@ func (stream Stream) Toot(host string) object.Status {
 		editedAt = MastodonDate(time.Unix(stream.EditDate, 0))
 	}
 
+	// InReplyToID is left to the caller: a reply's ID depends on whether its parent is stored here
 	return object.Status{
 		ID:          stream.StreamID.Hex(),
 		URI:         stream.ActivityPubURL(),
@@ -583,7 +584,6 @@ func (stream Stream) Toot(host string) object.Status {
 		SpoilerText: stream.ContentWarning(),
 		Sensitive:   stream.Sensitive,
 		URL:         stream.URL,
-		InReplyToID: stream.InReplyTo,
 		Pinned:      stream.IsFeatured,
 
 		// Denormalized counters, kept current by the Response and reply services
