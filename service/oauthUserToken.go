@@ -210,11 +210,12 @@ func (service *OAuthUserToken) LoadByID(session data.Session, userID primitive.O
 	return service.Load(session, criteria, result)
 }
 
-// LoadByUserAndScope returns all OAUthUserTokens for the provided UserID that match the provided scope
+// LoadByUserAndScope loads an OAuthUserToken for the provided UserID that grants the provided scope
 func (service *OAuthUserToken) LoadByUserAndScope(session data.Session, userID primitive.ObjectID, scope string, result *model.OAuthUserToken) error {
 
+	// Equality on an array field matches any element, where $in would need an array
 	criteria := exp.Equal("userId", userID).
-		AndIn("scopes", scope)
+		AndEqual("scopes", scope)
 
 	return service.Load(session, criteria, result)
 }
