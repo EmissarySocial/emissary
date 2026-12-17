@@ -468,11 +468,6 @@ func (service *User) ListOwnersAsSlice(session data.Session) []model.UserSummary
 	return slices.Collect(RangeFunc(it, model.NewUserSummary))
 }
 
-// ListByIdentities returns all users that appear in the list of identities
-func (service *User) ListByIdentities(session data.Session, identities []string) (data.Iterator, error) {
-	return service.List(session, exp.In("identities", identities))
-}
-
 // RangeByGroup returns an iterator of all Users that match a provided groupID
 func (service *User) RangeByGroup(session data.Session, group primitive.ObjectID) (iter.Seq[model.User], error) {
 	return service.Range(session, exp.Equal("groupIds", group))
