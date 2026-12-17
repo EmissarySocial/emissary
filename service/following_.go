@@ -436,15 +436,17 @@ func (service *Following) QueryByFolder(session data.Session, userID primitive.O
 	return result, err
 }
 
-// QueryByFolderAndExp returns a slice of all following for a given user
-func (service *Following) QueryByFolderAndExp(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, criteria exp.Expression) ([]model.FollowingSummary, error) {
+// QueryByFolderAndExp returns a User's follows in one Folder that match the criteria, newest first
+func (service *Following) QueryByFolderAndExp(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, criteria exp.Expression, options ...option.Option) ([]model.FollowingSummary, error) {
 
 	result := make([]model.FollowingSummary, 0)
 	criteria = criteria.
 		AndEqual("userId", userID).
 		AndEqual("folderId", folderID)
 
-	err := service.collection(session).Query(&result, notDeleted(criteria), option.Fields(model.FollowingSummaryFields()...), option.SortAsc("label"))
+	// RULE: Newest first, by the createDate that this list's paging cursors are built from
+	options = append(options, option.Fields(model.FollowingSummaryFields()...), option.SortDesc("createDate"))
+	err := service.collection(session).Query(&result, notDeleted(criteria), options...)
 	return result, err
 }
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
+	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/toot"
@@ -263,7 +264,7 @@ func GetList_Accounts(serverFactory *server.Factory) func(model.Authorization, t
 		// Query all Following records in this Folder
 		followingService := factory.Following()
 		criteria := queryExpression(t)
-		followingSummaries, err := followingService.QueryByFolderAndExp(session, auth.UserID, folderID, criteria)
+		followingSummaries, err := followingService.QueryByFolderAndExp(session, auth.UserID, folderID, criteria, listAccountsOptions(t.Limit)...)
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Querying database")
@@ -271,17 +272,35 @@ func GetList_Accounts(serverFactory *server.Factory) func(model.Authorization, t
 
 		// Convert the results to a slice of objects
 		result := slice.Map(followingSummaries, func(following model.FollowingSummary) object.Account {
-
-			return model.WithMastodonDefaultImages(object.Account{
-				ID:     following.FollowingID.Hex(),
-				URL:    following.URL,
-				Avatar: following.IconURL,
-			}, factory.Host())
+			return listAccountToot(following, factory.Host())
 		})
 
 		// Return results to caller
 		return result, getPageInfo(followingSummaries), nil
 	}
+}
+
+// listAccountToot returns a followed account in a list as a Mastodon Account
+func listAccountToot(following model.FollowingSummary, host string) object.Account {
+
+	// The account is named by its profile URL, as every other surface names it, so apps can act on it
+	profileURL := following.ProfileURL
+
+	if profileURL == "" {
+		profileURL = following.URL
+	}
+
+	return model.RemoteActorAccount(profileURL, following.Label, following.IconURL, time.UnixMilli(following.CreateDate), host)
+}
+
+// listAccountsOptions limits a page of list accounts as Mastodon does: no limit returns them all, and 80 at most
+func listAccountsOptions(limit int64) []option.Option {
+
+	if limit <= 0 {
+		return nil
+	}
+
+	return []option.Option{option.MaxRows(min(limit, 80))}
 }
 
 // https://docs.joinmastodon.org/methods/lists/#accounts-add
