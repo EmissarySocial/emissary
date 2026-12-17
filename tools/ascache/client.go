@@ -171,10 +171,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 			client.failures.remember(url)
 		}
 
-		// If the original document is gone, and we're forcing a reload, then remove the value from the cache
+		// If the original document is gone, and we're forcing a reload, then remove the value from the cache.
+		// RULE: The origin's 404 is the answer; a failed cleanup is logged, never returned in its place
 		if derp.IsNotFound(err) && config.isWriteAllowed() {
 			if inner := client.Delete(url); inner != nil {
-				return result, derp.Wrap(inner, location, "Removing document from cache", url)
+				derp.Report(derp.Wrap(inner, location, "Removing document from cache", url))
 			}
 		}
 
