@@ -746,7 +746,7 @@ func GetAccount_Followers(serverFactory *server.Factory) func(model.Authorizatio
 				return []object.Account{}, toot.PageInfo{}, nil
 			}
 
-			return ownFollowers(factory, session, auth.UserID, pageLimit(t.Limit)), toot.PageInfo{}, nil
+			return ownFollowers(factory, session, auth.UserID, queryExpression(t), pageLimit(t.Limit))
 		}
 
 		// A remote account lists its followers from its own collection
@@ -768,23 +768,26 @@ func GetAccount_Followers(serverFactory *server.Factory) func(model.Authorizatio
 	}
 }
 
-// ownFollowers lists the people following a local User, newest first.
-func ownFollowers(factory *service.Factory, session data.Session, userID primitive.ObjectID, limit int64) []object.Account {
+// ownFollowers lists one page of the people following a local User, newest first
+func ownFollowers(factory *service.Factory, session data.Session, userID primitive.ObjectID, criteria exp.Expression, limit int64) ([]object.Account, toot.PageInfo, error) {
 
-	criteria := exp.Equal("type", model.FollowerTypeUser).AndEqual("parentId", userID).AndEqual("stateId", model.FollowerStateActive)
-	result := make([]object.Account, 0)
+	const location = "handler.mastodon.ownFollowers"
 
-	for follower := range factory.Follower().Range(session, criteria, option.SortDesc("createDate"), option.MaxRows(limit)) {
+	followers, err := factory.Follower().QueryProfilesByUser(session, userID, criteria, limit)
 
-		// A follower with no profile (an email or feed subscriber) has no account to show
-		if follower.Actor.ProfileURL == "" {
-			continue
-		}
-
-		result = append(result, follower.Actor.Toot(factory.Host()))
+	if err != nil {
+		return nil, toot.PageInfo{}, derp.Wrap(err, location, "Querying followers")
 	}
 
-	return result
+	result := make([]object.Account, len(followers))
+	dates := make([]int64, len(followers))
+
+	for index, follower := range followers {
+		result[index] = follower.Actor.Toot(factory.Host())
+		dates[index] = follower.CreateDate
+	}
+
+	return result, datePageInfo(dates, limit), nil
 }
 
 // GetAccount_Following implements the Mastodon "get account following" endpoint: the caller's own list,
@@ -836,16 +839,21 @@ func GetAccount_Following(serverFactory *server.Factory) func(model.Authorizatio
 			return accounts, pageInfo, nil
 		}
 
-		records, err := factory.Following().RangeByUserID(session, auth.UserID)
+		// The caller's own list, one page at a time, newest first
+		limit := pageLimit(t.Limit)
+		records, err := factory.Following().Query(session, queryExpression(t).AndEqual("userId", auth.UserID), option.SortDesc("createDate"), option.MaxRows(limit))
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Querying following")
 		}
 
-		result := make([]object.Account, 0)
+		result := make([]object.Account, 0, len(records))
+		dates := make([]int64, len(records))
 		client := factory.ActivityStream().UserClient(auth.UserID)
 
-		for following := range records {
+		for index, following := range records {
+
+			dates[index] = following.CreateDate
 
 			profileURL := following.ProfileURL
 			if profileURL == "" {
@@ -864,7 +872,7 @@ func GetAccount_Following(serverFactory *server.Factory) func(model.Authorizatio
 			result = append(result, model.RemoteActorAccount(profileURL, following.Label, following.IconURL, time.UnixMilli(following.CreateDate), factory.Host()))
 		}
 
-		return result, toot.PageInfo{}, nil
+		return result, datePageInfo(dates, limit), nil
 	}
 }
 
