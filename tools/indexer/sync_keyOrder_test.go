@@ -45,6 +45,7 @@ func TestSync_RebuildsIndexWhenKeyOrderChanges(t *testing.T) {
 		if index.Lookup("name").StringValue() == "idx_Example_Compound" {
 			elements, err := index.Lookup("key").Document().Elements()
 			require.NoError(t, err)
+			require.NotEmpty(t, elements)
 			require.Equal(t, "createDate", elements[0].Key())
 			return
 		}
