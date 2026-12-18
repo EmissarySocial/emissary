@@ -241,10 +241,11 @@ func GetInstance_Peers(serverFactory *server.Factory) func(model.Authorization, 
 }
 
 // https://docs.joinmastodon.org/methods/instance/#activity
-func GetInstance_Activity(serverFactory *server.Factory) func(model.Authorization, txn.GetInstance_Activity) (map[string]any, error) {
+func GetInstance_Activity(serverFactory *server.Factory) func(model.Authorization, txn.GetInstance_Activity) ([]map[string]any, error) {
 
-	return func(model.Authorization, txn.GetInstance_Activity) (map[string]any, error) {
-		return map[string]any{}, nil
+	// Emissary keeps no weekly activity statistics, so it answers with no weeks
+	return func(model.Authorization, txn.GetInstance_Activity) ([]map[string]any, error) {
+		return []map[string]any{}, nil
 	}
 }
 
