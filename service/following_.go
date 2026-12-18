@@ -528,6 +528,23 @@ func (service *Following) LoadByURL(session data.Session, userID primitive.Objec
  * Custom Actions
  ******************************************/
 
+// FollowersURL returns the followers collection of an actor the User follows, or "" when it is not known
+func (service *Following) FollowersURL(session data.Session, userID primitive.ObjectID, actorID string) string {
+
+	// A service built without a Following service (in a test) knows no followers collection
+	if (service == nil) || (actorID == "") {
+		return ""
+	}
+
+	following := model.NewFollowing()
+
+	if err := service.LoadByURL(session, userID, actorID, &following); err != nil {
+		return ""
+	}
+
+	return following.FollowersURL
+}
+
 // GetFollowingID returns the ID of the User's Following record for the provided URI, if one exists
 func (service *Following) GetFollowingID(session data.Session, userID primitive.ObjectID, uri string) (string, error) {
 

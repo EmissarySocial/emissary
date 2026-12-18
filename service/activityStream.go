@@ -275,6 +275,13 @@ func (service *ActivityStream) Save(document streams.Document) error {
 	return service.AppClient().Save(document)
 }
 
+// SaveForUser writes a document that is not public into one User's own copy of the cache, where
+// no other actor reads it. The caller has already bound the document to its sender's origin.
+func (service *ActivityStream) SaveForUser(userID primitive.ObjectID, document streams.Document) error {
+	asnormalizer.Stamp(&document)
+	return service.UserClient(userID).Save(document)
+}
+
 // Delete removes a single document from the database by its URL
 func (service *ActivityStream) Delete(url string) error {
 	return service.AppClient().Delete(url)
@@ -284,8 +291,9 @@ func (service *ActivityStream) Delete(url string) error {
  * Custom Query Methods
  ******************************************/
 
-// QueryByContext returns a slice of streams.Document values that are associated with the specified context name.
-func (service *ActivityStream) QueryByContext(ctx context.Context, contextName string, afterDate int64, maxRows int) (sliceof.Object[streams.Document], error) {
+// QueryByContext returns the cached documents in a context that the User may read: those stored
+// for everyone, and the User's own private copies. A zero userID reads only the former.
+func (service *ActivityStream) QueryByContext(ctx context.Context, userID primitive.ObjectID, contextName string, afterDate int64, maxRows int) (sliceof.Object[streams.Document], error) {
 
 	// RULE: Do not query empty contexts
 	if contextName == "" {
@@ -294,15 +302,9 @@ func (service *ActivityStream) QueryByContext(ctx context.Context, contextName s
 
 	const location = "service.ActivityStream.QueryByContext"
 
-	// RULE: Query directly, not through Range, so a lost database is an error and never an empty thread
-	collection, err := service.collection(ctx)
-
-	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to database")
-	}
-
+	// RULE: Read through documentIterator, not Range, so a lost database is an error and never an empty thread
 	criteria := exp.Equal("object.context", contextName).AndGreaterThan("published", afterDate)
-	iterator, err := collection.Iterator(criteria, option.SortAsc("published"), option.MaxRows(int64(maxRows)))
+	iterator, err := service.documentIterator(ctx, userID, criteria, option.SortAsc("published"), option.MaxRows(int64(maxRows)))
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Querying database", contextName)
@@ -388,12 +390,13 @@ func (service *ActivityStream) looksLikeValidURI(uri string) bool {
 }
 
 // QueryReplies returns a channel of the cached documents that reply to the specified document
-func (service *ActivityStream) QueryReplies(ctx context.Context, inReplyTo string, done <-chan struct{}) <-chan streams.Document {
-	return service.queryByRelation(ctx, "Reply", inReplyTo, "after", 0, done)
+func (service *ActivityStream) QueryReplies(ctx context.Context, userID primitive.ObjectID, inReplyTo string, done <-chan struct{}) <-chan streams.Document {
+	return service.queryByRelation(ctx, userID, "Reply", inReplyTo, "after", 0, done)
 }
 
-// Range iterates over the cached ActivityStream documents that match the provided criteria
-func (service *ActivityStream) Range(ctx context.Context, criteria exp.Expression, options ...option.Option) iter.Seq[ascache.Value] {
+// Range iterates over the cached ActivityStream documents that match the provided criteria and
+// that the User may read. A zero userID reads only the documents stored for everyone.
+func (service *ActivityStream) Range(ctx context.Context, userID primitive.ObjectID, criteria exp.Expression, options ...option.Option) iter.Seq[ascache.Value] {
 
 	const location = "service.ActivityStream.Range"
 
@@ -407,8 +410,8 @@ func (service *ActivityStream) Range(ctx context.Context, criteria exp.Expressio
 			return
 		}
 
-		// Query the database
-		iterator, err := collection.Iterator(criteria, options...)
+		// RULE: Every query is limited to the documents its User may read
+		iterator, err := collection.Iterator(exp.And(criteria, ascache.VisibleTo(userID)), options...)
 
 		if err != nil {
 			derp.Report(derp.Wrap(err, location, "Querying database", criteria))
@@ -425,13 +428,13 @@ func (service *ActivityStream) Range(ctx context.Context, criteria exp.Expressio
 }
 
 // QueryLikesBeforeDate returns a channel of "Like" documents that target the specified URL, published before the specified date.
-func (service *ActivityStream) QueryLikesBeforeDate(ctx context.Context, relationHref string, maxDate int64, done <-chan struct{}) <-chan streams.Document {
-	return service.queryByRelation(ctx, vocab.ActivityTypeLike, relationHref, "before", maxDate, done)
+func (service *ActivityStream) QueryLikesBeforeDate(ctx context.Context, userID primitive.ObjectID, relationHref string, maxDate int64, done <-chan struct{}) <-chan streams.Document {
+	return service.queryByRelation(ctx, userID, vocab.ActivityTypeLike, relationHref, "before", maxDate, done)
 }
 
 // queryByRelation returns a channel of streams.Document values related to the specified URL,
 // published "before" or "after" the specified date (in Unix seconds).
-func (service *ActivityStream) queryByRelation(ctx context.Context, relationType string, relationHref string, cutType string, cutDate int64, done <-chan struct{}) <-chan streams.Document {
+func (service *ActivityStream) queryByRelation(ctx context.Context, userID primitive.ObjectID, relationType string, relationHref string, cutType string, cutDate int64, done <-chan struct{}) <-chan streams.Document {
 
 	const location = "service.ActivityStream.queryByRelation"
 
@@ -461,7 +464,7 @@ func (service *ActivityStream) queryByRelation(ctx context.Context, relationType
 		}
 
 		// Try to query the database
-		documents, err := service.documentIterator(ctx, criteria, sortOption)
+		documents, err := service.documentIterator(ctx, userID, criteria, sortOption)
 
 		if err != nil {
 			derp.Report(derp.Wrap(err, location, "Querying database"))
@@ -469,6 +472,13 @@ func (service *ActivityStream) queryByRelation(ctx context.Context, relationType
 		}
 
 		defer derp.ReportFunc(documents.Close)
+
+		// Each document is bound to its reader's client, so a later load is made as that User
+		client := service.AppClient()
+
+		if !userID.IsZero() {
+			client = service.UserClient(userID)
+		}
 
 		// Write documents into the result channel until done (or done)
 
@@ -484,7 +494,7 @@ func (service *ActivityStream) queryByRelation(ctx context.Context, relationType
 					value.Object,
 					streams.WithHTTPHeader(value.HTTPHeader),
 					streams.WithMetadata(value.Metadata),
-					streams.WithClient(service.AppClient()),
+					streams.WithClient(client),
 				)
 			}
 		}
@@ -564,7 +574,7 @@ func (service *ActivityStream) KeyPairFunc(actorType string, actorID primitive.O
  ******************************************/
 
 // iterator reads from the database and returns a data.Iterator with the result values.
-func (service *ActivityStream) documentIterator(ctx context.Context, criteria exp.Expression, options ...option.Option) (data.Iterator, error) {
+func (service *ActivityStream) documentIterator(ctx context.Context, userID primitive.ObjectID, criteria exp.Expression, options ...option.Option) (data.Iterator, error) {
 
 	const location = "service.ActivityStream.documentIterator"
 
@@ -579,7 +589,8 @@ func (service *ActivityStream) documentIterator(ctx context.Context, criteria ex
 		return nil, derp.Internal(location, "Collection cannot be nil. This should never happen.")
 	}
 
-	return collection.Iterator(criteria, options...)
+	// RULE: Every query is limited to the documents its User may read
+	return collection.Iterator(exp.And(criteria, ascache.VisibleTo(userID)), options...)
 }
 
 // collection creates a new mongodb Session and returns the mongodb Collection that stores ActivityStream documents

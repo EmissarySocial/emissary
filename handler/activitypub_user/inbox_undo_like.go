@@ -5,6 +5,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/uri"
 )
 
 // init registers the handlers that undo Like, Dislike, and Announce activities
@@ -53,7 +54,7 @@ func inboxUndoLike(context Context, activity streams.Document) error {
 	// above is satisfied trivially by attacker-supplied content. Binding the id host to the verified
 	// actor's host stops an attacker from evicting arbitrary cache entries by naming someone else's URL.
 	if originalActivityID := originalActivity.ID(); originalActivityID != "" {
-		if !activitypub.IsSameOrigin(activity.ActorID(), originalActivityID) {
+		if uri.NotSameOrigin(activity.ActorID(), originalActivityID) {
 			return derp.Forbidden(location, "Undone activity must share the same origin as the actor", activity.ActorID(), originalActivityID)
 		}
 	}

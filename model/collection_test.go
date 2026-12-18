@@ -403,7 +403,7 @@ func TestCollectionSchema_CollectionTypes(t *testing.T) {
 
 	s := schema.New(CollectionSchema())
 
-	for _, collectionType := range []string{CollectionTypeContext, CollectionTypeReplies, CollectionTypeLikes, CollectionTypeDislikes, CollectionTypeShares, CollectionTypeQuotes} {
+	for _, collectionType := range []string{CollectionTypeContext, CollectionTypeReplies, CollectionTypeLikes, CollectionTypeDislikes, CollectionTypeShares, CollectionTypeQuotes, CollectionTypeCustom} {
 		collection := NewCollection()
 		require.Nil(t, s.Set(&collection, "collectionType", collectionType), collectionType)
 		require.Equal(t, collectionType, collection.CollectionType)
@@ -411,4 +411,34 @@ func TestCollectionSchema_CollectionTypes(t *testing.T) {
 
 	collection := NewCollection()
 	require.NotNil(t, s.Set(&collection, "collectionType", "Bookmarks"), "an unknown collection type is refused")
+}
+
+// TestCollection_IsDirectContext confirms a direct context is a Context with no parent, and that a Collection of no type is not one
+func TestCollection_IsDirectContext(t *testing.T) {
+
+	tests := []struct {
+		name            string
+		parentID        primitive.ObjectID
+		collectionType  string
+		isDirectContext bool
+	}{
+		{name: "typed", collectionType: CollectionTypeContext, isDirectContext: true},
+		{name: "no type", isDirectContext: false},
+		{name: "custom", collectionType: CollectionTypeCustom},
+		{name: "context of a Stream", parentID: primitive.NewObjectID(), collectionType: CollectionTypeContext},
+		{name: "replies of a Stream", parentID: primitive.NewObjectID(), collectionType: CollectionTypeReplies},
+		{name: "likes with no parent", collectionType: CollectionTypeLikes},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+
+			collection := NewCollection()
+			collection.ParentID = test.parentID
+			collection.CollectionType = test.collectionType
+
+			require.Equal(t, test.collectionType == CollectionTypeContext, collection.IsContext())
+			require.Equal(t, test.isDirectContext, collection.IsDirectContext())
+		})
+	}
 }

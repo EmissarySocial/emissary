@@ -24,7 +24,7 @@ func (client *Client) CalcParentRelationships(session data.Session, relationType
 
 		// Try to load the "parent" item from the cache.
 		parentValue := NewValue()
-		if err := client.loadByURL(session, relationHref, &parentValue); err != nil {
+		if err := client.loadForActor(session, relationHref, &parentValue); err != nil {
 
 			// If the "parent" doesn't exist in the cache, then try to load it... later.
 			if derp.IsNotFound(err) {
@@ -85,7 +85,8 @@ func (client *Client) CountRelatedValues(session data.Session, relationType stri
 
 	count, err := collection.Count(
 		exp.Equal("metadata.relationType", relationType).
-			AndEqual("metadata.relationHref", relationHref),
+			AndEqual("metadata.relationHref", relationHref).
+			And(VisibleTo(client.actorID)),
 	)
 
 	if err != nil {

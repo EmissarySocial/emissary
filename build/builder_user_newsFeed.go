@@ -650,7 +650,7 @@ func (w Inbox) Message() model.NewsItem {
 func (w Inbox) QueryByContext(contextID string, afterDate int64, maxRows int) (sliceof.Object[streams.Document], error) {
 
 	activityService := w._factory.ActivityStream()
-	result, err := activityService.QueryByContext(w._request.Context(), contextID, afterDate, maxRows)
+	result, err := activityService.QueryByContext(w._request.Context(), w.AuthenticatedID(), contextID, afterDate, maxRows)
 
 	if err != nil {
 		return result, err
@@ -680,7 +680,7 @@ func (w Inbox) LikesBefore(url string, dateString string, maxRows int) sliceof.O
 	// Get all "Like" activities that target the provided URL
 	activityService := w._factory.ActivityStream()
 	maxDate := convert.Int64Default(dateString, math.MaxInt)
-	likes := activityService.QueryLikesBeforeDate(w._request.Context(), url, maxDate, done)
+	likes := activityService.QueryLikesBeforeDate(w._request.Context(), w.AuthenticatedID(), url, maxDate, done)
 
 	// Collect into a slice, newest-first
 	result := slice.Reverse(channel.Slice(likes))

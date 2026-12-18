@@ -13,6 +13,7 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/channel"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // These tests save reactions the way an inbox does, through ActivityStream.Save and the real cache,
@@ -86,6 +87,33 @@ func TestQueryLikesBeforeDate_DeletedLike(t *testing.T) {
 	require.Empty(t, queryLikesTestIDs(t, service, likesTestPost, math.MaxInt))
 }
 
+// TestQueryByContext_PrivateCopies confirms that a thread shows a User their own private copies
+// beside the public documents, and shows another User, or no User, only the public ones.
+func TestQueryByContext_PrivateCopies(t *testing.T) {
+
+	service := newLikesTestService(t)
+	alice := primitive.NewObjectID()
+	bob := primitive.NewObjectID()
+
+	const thread = "https://remote.test/contexts/1"
+
+	publicNote := map[string]any{vocab.PropertyID: "https://remote.test/notes/public", vocab.PropertyType: vocab.ObjectTypeNote, vocab.PropertyContext: thread, vocab.PropertyTo: []any{vocab.NamespaceActivityStreamsPublic}}
+	privateNote := map[string]any{vocab.PropertyID: "https://remote.test/notes/private", vocab.PropertyType: vocab.ObjectTypeNote, vocab.PropertyContext: thread, vocab.PropertyTo: []any{"https://localhost/@alice"}}
+
+	require.NoError(t, service.Save(streams.NewDocument(publicNote)))
+	require.NoError(t, service.SaveForUser(alice, streams.NewDocument(privateNote)))
+
+	count := func(userID primitive.ObjectID) int {
+		result, err := service.QueryByContext(t.Context(), userID, thread, 0, 16)
+		require.NoError(t, err)
+		return len(result)
+	}
+
+	require.Equal(t, 2, count(alice))
+	require.Equal(t, 1, count(bob))
+	require.Equal(t, 1, count(primitive.NilObjectID))
+}
+
 /******************************************
  * Helpers
  ******************************************/
@@ -143,7 +171,7 @@ func queryLikesTestIDs(t *testing.T, service *ActivityStream, postURL string, cu
 
 	result := make([]string, 0)
 
-	for like := range service.QueryLikesBeforeDate(t.Context(), postURL, cutoff, done) {
+	for like := range service.QueryLikesBeforeDate(t.Context(), primitive.NilObjectID, postURL, cutoff, done) {
 		require.Equal(t, vocab.ActivityTypeLike, like.Type())
 		require.Equal(t, postURL, like.Object().ID())
 		result = append(result, like.ID())

@@ -33,6 +33,25 @@ func Inbox(ctx context.Context, database *mongo.Database) error {
 			Options: options.Index().SetPartialFilterExpression(bson.M{"isPublic": false}),
 		},
 
+		// idx_Inbox_Direct serves the direct-message collection, which filters by userId and
+		// isDirect and sorts by _id. It sits beside idx_Inbox_DirectMessages, which the MLS collection still uses.
+		"idx_Inbox_Direct": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "userId", Value: 1},
+				{Key: "_id", Value: 1},
+			},
+			Options: options.Index().SetPartialFilterExpression(bson.M{"isDirect": true}),
+		},
+
+		// idx_Inbox_Direct_Object finds the direct message that a reply, an edit, or a reaction names
+		"idx_Inbox_Direct_Object": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "userId", Value: 1},
+				{Key: "objectId", Value: 1},
+			},
+			Options: options.Index().SetPartialFilterExpression(bson.M{"isDirect": true}),
+		},
+
 		// idx_Inbox_User serves the general inbox listing (Inbox.RangeByUser), which filters by
 		// userId and sorts by _id. The DirectMessages index above is partial on isPublic:false, so
 		// it cannot serve an all-messages listing; without this non-partial index MongoDB blocking-

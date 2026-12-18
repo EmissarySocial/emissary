@@ -100,11 +100,24 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A cache query by date uses the top-level integer `published`, not `object.published`.**
 - **"New" is `isFreshDocument`, not `!ascache.FromCache`,** because a polled copy has always expired.
 
+## Direct messages and contexts
+
+- **`Inbox.Save` decides once, for a new row, whether an activity is direct (`isDirect`).** hannibal's `streams.IsDirectMessage` is the rule: MLS, or a post that names the User and mentions everyone else it names. A followers-only or limited post is not public and not direct, and goes to the newsfeed. `Inbox.IsDirect` gives the handler and `Notification` the same answer.
+- **The server marks a message direct and does not group it.** It keeps no roster, places no message, and adds no property to a served row. The Conversations app groups messages by context key and decides who belongs to a group (`codecPlaintext.ts` in `conversations-mls`). Do not add a roster or a placement rule here.
+- **A direct message is read by its own addressing.** The outbox serves an item to the actor that published it and to each actor it names (`OutboxItem.IsVisibleTo`), and a stored Object's permissions are its recipients and its author.
+- **A context key is a message's `context`, or its `conversation` when it has no `context`** (hannibal's `Document.ContextOrConversation`). Mastodon reads only `conversation`, and its older threads send only that. A key need not be a URL.
+- **A direct context is a `model.Collection` of type `Context` with no parent (`IsDirectContext`).** Its URL is the context key of the messages its User starts, and that is its only job: it lists no messages, and the `AddToCollection` task skips it. The Conversations app creates one for a new group, and `Collection.CreateContext` creates one for a message that names no context. `IsContext` is true for any Collection of type `Context`, a Stream's included.
+- **Every stored Collection has a type.** `Collection.Save` gives one with none the type `Custom`, and `IsDirectContext` requires `Context`. v048 types the direct contexts stored before this rule; one that an old-code server creates during a deploy stays untyped and is not a direct context, so deploy every server together.
+- **No Collection is created for a context that someone else started.** The message's own key is all the server needs.
+- **`Object.CreateAddressed` rewrites every outgoing plaintext Note (`normalizeDirectMessage`):** `to` names each recipient but the sender, each has a Mention tag, there is no `cc`, `directMessage` is true, and `context` and `conversation` are both the context key.
+- **The outgoing context key is the first of three (`contextKeyFor`):** the one the message names, the one of the stored message it replies to (`Inbox.ContextOfMessage`), or the URL of a new Collection. The second is how a reply from a Mastodon app, which sends no context, stays in its group.
+- **An Update is direct when the message it edits is stored as direct, whatever its new addressing** (`Inbox.isDirect`). Mastodon still sends the Update to a person whose mention the edit removed.
+
 ## Outbound federation
 
 - **`Outbox2.Save` only stores; `Publish` queues hannibal's fan-out.** Addressing decides delivery, and only Emissary writes it.
 - **A Stream's audience comes from `Stream.Addressing`, which reads `DefaultAllow`,** not from `Groups`, `Circles`, or `Products`.
-- **Write Public as `vocab.NamespaceActivityStreamsPublic`, and test for it with `isPublicURI`,** which accepts all three spellings.
+- **Write Public as `vocab.NamespaceActivityStreamsPublic`, and test for it with hannibal's `streams.IsPublicIRI`,** which accepts all three spellings.
 - **Read addressing and actors by id (`Recipients()`, `addressIDs`, `ActorID()`), not as strings.** An embedded object reads as an empty string.
 - **`visibleCriteria` is the query form of `OutboxItem.IsVisibleTo`;** change both together.
 - **Build recipients from full addressing, then send `hannibal.StripBlindRecipients`' copy.**

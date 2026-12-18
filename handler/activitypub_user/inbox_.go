@@ -32,13 +32,14 @@ func GetInboxCollection(ctx *steranko.Context, factory *service.Factory, session
 	)
 }
 
-// GetInboxCollection_DirectMessages serves the private (direct-message) subset of the User's inbox.
+// GetInboxCollection_DirectMessages serves the direct messages in the User's inbox. A followers-only
+// post is not public either, and is not served here.
 func GetInboxCollection_DirectMessages(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
 	// Items carry the "emissary:labels" property (4C): persisted receive-time stamps merged with the
 	// viewer's current rules, so the client can hide or annotate without its own rule engine.
 	inboxService := factory.Inbox()
-	criteria := exp.Equal("isPublic", false)
+	criteria := exp.Equal("isDirect", true)
 
 	return collection.Serve(ctx.Response(), ctx.Request(),
 		user.ActivityPubURL()+"/pub/inbox/direct-messages",
@@ -129,7 +130,7 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	disposition, err := inbox_ValidateActivity(context, activity)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Validating ActivityPub request", activity.Value())
+		return derp.Wrap(err, location, "Validating ActivityPub request", "activityId: "+activity.ID())
 	}
 
 	// RULE: A muted actor's plain DM, and MLS for a User the Domain bars from it, are accepted but
@@ -137,6 +138,11 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	userCanMLS := factory.Domain().Cached().UserCanMLS(user)
 
 	if inbox_SuppressStorage(disposition, activity, userCanMLS) {
+		return ctx.String(http.StatusOK, "")
+	}
+
+	// RULE: An actor delivers only its own posts. Another author's post is accepted and not stored.
+	if inbox_IsForgedAuthor(activity) {
 		return ctx.String(http.StatusOK, "")
 	}
 
@@ -164,7 +170,7 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 
 	// Save the activity to the actor's Inbox, stamped with its disposition
 	if err := inbox_SaveActivity(context, activity, object, disposition); err != nil {
-		return derp.Wrap(err, location, "Saving activity to inbox", activity.Value())
+		return derp.Wrap(err, location, "Saving activity to inbox", "activityId: "+activity.ID())
 	}
 
 	// Create Notifications for this activity (mentions, replies, reactions).  This runs centrally,
@@ -202,12 +208,12 @@ func inbox_ValidateActivity(context Context, activity streams.Document) (model.R
 
 	// Require that the Activity has a valid ActorID
 	if actorID := activity.ActorID(); actorID == "" {
-		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have an ActorID", activity.Value())
+		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have an ActorID", "activityId: "+activity.ID())
 	}
 
 	// Require that the activity has a valid Type. A missing type reads as vocab.Unknown, never "".
 	if activityType := activity.Type(); activityType == "" || activityType == vocab.Unknown {
-		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have a Type", activity.Value())
+		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have a Type", "activityId: "+activity.ID(), "actorId: "+activity.ActorID())
 	}
 
 	// NOTE: activitypub.ReceiveRequest has already bound the activity's id to its actor's origin
@@ -230,7 +236,7 @@ func inbox_ValidateActivity(context Context, activity streams.Document) (model.R
 	// (4B): it is accepted carrying this disposition, because a skipped ciphertext breaks the
 	// conversation's epoch ratchet. The 401 is byte-and-status identical to a signature failure (D3)
 	// so a blocked server cannot tell it was blocked (vs. a transient auth error).
-	if disposition.IsBlocked() && !activitypub.IsWireGateException(activity.Type()) && !activitypub.IsMLSCreate(activity) {
+	if disposition.IsBlocked() && !activitypub.IsWireGateException(activity.Type()) && !activity.IsMLSCreate() {
 		return model.RuleDisposition{}, derp.Unauthorized(location, "Cannot validate received activity", activity.ActorID())
 	}
 
@@ -248,7 +254,7 @@ func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.D
 
 	// RULE: MLS is never dropped for its sender (4B), only for a recipient the Domain bars from MLS.
 	// A peer that saved this User's keys before the mode changed can still deliver ciphertext.
-	if activitypub.IsMLSCreate(activity) {
+	if activity.IsMLSCreate() {
 		return !userCanMLS
 	}
 
@@ -272,6 +278,36 @@ func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.D
 	return true
 }
 
+// inbox_IsForgedAuthor returns TRUE when a Create or Update has an inline object that names
+// authors, and the activity's actor is not one of them.
+func inbox_IsForgedAuthor(activity streams.Document) bool {
+
+	switch activity.Type() {
+
+	case vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate:
+
+	// RULE: An Announce, a Like, or a Delete legitimately names another author's object
+	default:
+		return false
+	}
+
+	// A linked object is not read here, because reading it would fetch it
+	object := activity.Object()
+
+	if !object.IsMap() {
+		return false
+	}
+
+	// RULE: An actor document has no author, and an Update of one is the actor's own
+	authors := object.AttributedTo().IDs()
+
+	if len(authors) == 0 {
+		return false
+	}
+
+	return authors.NotContains(activity.ActorID())
+}
+
 // inbox_DropContent returns TRUE when someone else's post (a Create, Update, or Announce) is muted or
 // blocked for this User, by its sender or by its content. It is accepted but never stored.
 func inbox_DropContent(disposition model.RuleDisposition, activity streams.Document) bool {
@@ -281,7 +317,7 @@ func inbox_DropContent(disposition model.RuleDisposition, activity streams.Docum
 	}
 
 	// RULE: MLS is never dropped for its sender (4B), because a skipped ciphertext breaks the epoch
-	if activitypub.IsMLSCreate(activity) {
+	if activity.IsMLSCreate() {
 		return false
 	}
 
@@ -324,6 +360,8 @@ func inbox_SaveActivity(context Context, activity, object streams.Document, disp
 	inboxActivity.IsPublic = activity.IsPublic()
 	inboxActivity.Disposition = disposition
 
+	// IsDirect is not set here. Inbox.Save computes it for every writer, after it strips blind recipients.
+
 	// PublishedDate is stored in MILLISECONDS (see model.InboxActivity and the outbox2 write path),
 	// so use UnixMilli — .Unix() here would store seconds and sort this activity ~1000x too early.
 	if publishedDate := activity.Published(); !publishedDate.IsZero() {
@@ -334,7 +372,7 @@ func inbox_SaveActivity(context Context, activity, object streams.Document, disp
 
 	// Save the Activity to the User's Inbox
 	if err := inboxService.Save(context.session, &inboxActivity, ""); err != nil {
-		return derp.Wrap(err, location, "Saving direct message", context.user.UserID, activity.Value())
+		return derp.Wrap(err, location, "Saving activity to inbox", "userId: "+context.user.UserID.Hex(), "activityId: "+inboxActivity.ActivityID)
 	}
 
 	// Suxxess

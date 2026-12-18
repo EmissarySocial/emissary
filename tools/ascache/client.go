@@ -118,7 +118,7 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 		// Try to find the document in the cache
 		value := NewValue()
 
-		if err := client.loadByURL(session, url, &value); err == nil {
+		if err := client.loadForActor(session, url, &value); err == nil {
 
 			seenBefore = true
 
@@ -132,9 +132,9 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 			// If the cache is allowed then check it here. A caller that allows stale copies also takes an expired one.
 			if config.isReadAllowed() && (value.NotExpired() || config.allowStale) {
 
-				// If this value is stale (or expired), then
-				// trigger a background revalidation.
-				if value.ShouldRevalidate() {
+				// If this value is stale (or expired), then trigger a background revalidation.
+				// A private copy is not revalidated, because the task is not signed as its actor.
+				if value.ActorID.IsZero() && value.ShouldRevalidate() {
 					client.revalidate(&value)
 				}
 
@@ -256,9 +256,10 @@ func (client *Client) Delete(url string) error {
 
 	collection := client.collection(session)
 
-	// Load the document from the database (to recalculate statistics after delete)
+	// Load the document from the database (to recalculate statistics after delete).
+	// This read names no actor, because the value is not returned to the caller.
 	value := NewValue()
-	if err := client.loadByURL(session, url, &value); err != nil {
+	if err := client.load(session, exp.Equal("urls", url), &value); err != nil {
 
 		if derp.IsNotFound(err) {
 			return nil
@@ -267,7 +268,7 @@ func (client *Client) Delete(url string) error {
 		return derp.Wrap(err, location, "Loading cached ActivityStream document", url)
 	}
 
-	// Delete the document from the cache
+	// Delete the document from the cache, with every actor's private copy of it
 	criteria := exp.Equal("urls", url)
 
 	if err := collection.HardDelete(criteria); err != nil {
@@ -352,6 +353,20 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 		return derp.Internal(location, "Common Database is not initialized", url)
 	}
 
+	// RULE: A document that is not public is kept for the actor it was fetched for, and no one else.
+	// A client with no actor keeps no copy, so the document is fetched each time.
+	isPrivate := isPrivateDocument(value.Object)
+	value.ActorID = primitive.NilObjectID
+
+	if isPrivate {
+
+		if client.actorID.IsZero() {
+			return nil
+		}
+
+		value.ActorID = client.actorID
+	}
+
 	_, err := client.commonDatabase.WithTransaction(ctx, func(session data.Session) (any, error) {
 
 		// Write to trace log
@@ -359,6 +374,11 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 		// Calculate caching rules and exit if cache is not allowed.
 		cacheControl := cacheheader.Parse(value.HTTPHeader)
 		if client.obeyHeaders && cacheControl.NotCacheAllowed() {
+			return nil, nil
+		}
+
+		// RULE: The origin's no-store is honored for a document that is not public
+		if isPrivate && cacheControl.NoStore {
 			return nil, nil
 		}
 
@@ -371,7 +391,7 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 		// There may be multiple URLs that point to the same document, so we're
 		// doing this check HERE using the object.id field.
 
-		if err := client.removeDuplicates(session, value.URLs...); err != nil {
+		if err := client.removeDuplicates(session, value.ActorID, value.URLs...); err != nil {
 			return nil, derp.Wrap(err, location, "Searching for duplicate document in cache")
 		}
 
@@ -401,14 +421,15 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 	return err
 }
 
-// removeDuplicates removes all valus that have duplicate URLs
-func (client *Client) removeDuplicates(session data.Session, urls ...string) error {
+// removeDuplicates removes the values that have duplicate URLs and belong to the same actor, or
+// to everyone when the actor is zero
+func (client *Client) removeDuplicates(session data.Session, actorID primitive.ObjectID, urls ...string) error {
 
 	const location = "ascache.Client.removeDuplicates"
 
 	collection := client.collection(session)
 
-	criteria := exp.In("urls", urls)
+	criteria := exp.In("urls", urls).And(ownedBy(actorID))
 
 	if err := collection.HardDelete(criteria); err != nil {
 		return derp.Wrap(err, location, "Removing duplicate documents from cache", urls)
@@ -497,12 +518,6 @@ func (client *Client) asDocument(value Value) streams.Document {
 /******************************************
  * Other Queries
  ******************************************/
-
-// loadByURL loads a Value from the cache using its URL.
-// This value can match any of the URLs in the "urls" array.
-func (client *Client) loadByURL(session data.Session, url string, value *Value) error {
-	return client.load(session, exp.Equal("urls", url), value)
-}
 
 // load loads a Value from the cache using any criteria expression.
 func (client *Client) load(session data.Session, criteria exp.Expression, value *Value) error {

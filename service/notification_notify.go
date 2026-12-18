@@ -69,7 +69,7 @@ func (service *Notification) notifyFromCreateOrUpdate(session data.Session, user
 	// DIRECT: a private message, which outranks everything below it.  A DM that also replies to
 	// one of this user's posts is still a DM -- it lives in the Conversations app, and that is
 	// where its Notification must point.
-	if isDirectMessage(activity, user) {
+	if service.isDirectMessage(session, activity, user) {
 		return service.NotifyDirectMessage(session, user, activity, object)
 	}
 
@@ -427,28 +427,9 @@ func actorPersonLink(actor streams.Document) model.PersonLink {
 	}
 }
 
-// isDirectMessage returns TRUE if this activity is a private message TO this user: non-public, and
-// addressed to them BY NAME.
-//
-// Both halves are important.  Non-public alone would also match a followers-only post, which is
-// a timeline post that belongs in the public viewer, not a conversation.  The distinction is exact
-// rather than heuristic: a followers-only post addresses the author's *followers collection* URL,
-// while a direct message addresses this user's *actor* URL, so only a real DM names them.
-//
-// Addressing -- not the presence of a Mention tag -- is the test, because a DM that never tags the
-// recipient is still a DM, and it already appears in their Conversations app (the direct-message
-// inbox collection serves every non-public activity).  Before this, such a message produced an
-// unread badge in the chat app and no Notification at all.
-//
-// Recipients from the activity AND its object are both consulted: the conversations-mls codecs put
-// `to` on both, but other clients address only one or the other.  A union is safe here because this
-// is a classification, not an access gate.
-func isDirectMessage(activity streams.Document, user *model.User) bool {
-
-	// A public post is never a direct message, even inside a private wrapper
-	if activity.IsPublic() || activity.Object().IsPublic() {
-		return false
-	}
+// isDirectMessage returns TRUE if this activity belongs in the User's conversations. It asks the
+// same question, with the same answer, that Inbox.Save stores on the activity's row.
+func (service *Notification) isDirectMessage(session data.Session, activity streams.Document, user *model.User) bool {
 
 	actorURL := user.ActivityPubURL()
 
@@ -456,21 +437,14 @@ func isDirectMessage(activity streams.Document, user *model.User) bool {
 		return false
 	}
 
-	if activity.Recipients().Contains(actorURL) {
-		return true
-	}
-
-	return activity.Object().Recipients().Contains(actorURL)
+	followersURL := service.followingService.FollowersURL(session, user.UserID, activity.ActorID())
+	return streams.IsDirectMessage(activity, activity.Object(), actorURL, followersURL)
 }
 
-// messageCodec returns the Subtype for a DIRECT Notification: MLS when the message is end-to-end
-// encrypted ciphertext, otherwise PLAINTEXT.  This mirrors the media-type test in
-// handler/activitypub.IsMLSCreate (duplicated rather than imported, because `service` must not
-// depend on `handler`); the privacy and inline-object conditions that function also checks are
-// already established by isDirectMessage and by reading the object we were handed.
+// messageCodec returns the Subtype for a DIRECT Notification: MLS for ciphertext, otherwise PLAINTEXT
 func messageCodec(object streams.Document) string {
 
-	if object.MediaType() == vocab.MediaTypeMLS {
+	if object.IsMLSMessage() {
 		return model.NotificationSubtypeMLS
 	}
 

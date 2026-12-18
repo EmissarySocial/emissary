@@ -29,19 +29,23 @@ func realtimeTopics(t *testing.T, activity model.InboxActivity) []int {
 }
 
 // TestInbox_RealtimeTopics confirms the topic cascade: every stored activity nudges the
-// generic Inbox topic, non-public activities add the DirectMessage topic, and MLS messages add
+// generic Inbox topic, direct activities add the DirectMessage topic, and MLS messages add
 // the MLS topic on top of both.
 func TestInbox_RealtimeTopics(t *testing.T) {
 
 	public := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsPublic: true}
 	require.Equal(t, []int{realtime.TopicInboxActivity}, realtimeTopics(t, public))
 
-	directMessage := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsPublic: false}
+	// A followers-only post is not public, and is not a direct message either
+	limited := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsPublic: false}
+	require.Equal(t, []int{realtime.TopicInboxActivity}, realtimeTopics(t, limited))
+
+	directMessage := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsDirect: true}
 	require.Equal(t,
 		[]int{realtime.TopicInboxActivity, realtime.TopicInboxActivity_DirectMessage},
 		realtimeTopics(t, directMessage))
 
-	mls := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsPublic: false, MediaType: vocab.MediaTypeMLS}
+	mls := model.InboxActivity{UserID: primitive.NewObjectID(), InboxActivityID: primitive.NewObjectID(), IsDirect: true, MediaType: vocab.MediaTypeMLS}
 	require.Equal(t,
 		[]int{realtime.TopicInboxActivity, realtime.TopicInboxActivity_DirectMessage, realtime.TopicInboxActivity_DirectMessage_MLS},
 		realtimeTopics(t, mls))
@@ -54,6 +58,7 @@ func TestInbox_RealtimeLabels(t *testing.T) {
 	mls := model.NewInboxActivity()
 	mls.UserID = primitive.NewObjectID()
 	mls.MediaType = vocab.MediaTypeMLS
+	mls.IsDirect = true
 	mls.RawActivity = mapof.Any{"type": vocab.ActivityTypeCreate}
 	mls.Disposition = model.RuleDisposition{Action: model.RuleActionBlock, Tier: model.RuleOriginUser}
 

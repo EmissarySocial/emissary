@@ -1,10 +1,10 @@
 package activitypub_user
 
 import (
-	"github.com/EmissarySocial/emissary/handler/activitypub"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/uri"
 )
 
 // init registers the handler for inbound Delete activities
@@ -19,7 +19,7 @@ func init() {
 		}
 
 		// RULE: Actors can only delete objects from their own origin, not evict arbitrary cache entries (D19)
-		if !activitypub.IsSameOrigin(activity.ActorID(), activity.Object().ID()) {
+		if uri.NotSameOrigin(activity.ActorID(), activity.Object().ID()) {
 			return derp.Forbidden(location, "Actor and Object must share the same origin", activity.ActorID(), activity.Object().ID())
 		}
 

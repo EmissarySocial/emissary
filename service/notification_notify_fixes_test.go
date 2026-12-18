@@ -45,7 +45,7 @@ func TestIsDirectMessage_PublicObjectInPrivateWrapper(t *testing.T) {
 		},
 	})
 
-	require.False(t, isDirectMessage(activity, user))
+	require.False(t, (&Notification{}).isDirectMessage(nil, activity, user))
 }
 
 // TestNotification_Notify_RefreshDoesNotPushAgain pushes a notification once, not again when it is refreshed

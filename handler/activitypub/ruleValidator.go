@@ -108,7 +108,7 @@ func (v RuleValidator) Validate(request *http.Request, document *streams.Documen
 	// RULE: inline non-public MLS is never fast-discarded (4B): every ciphertext must reach storage
 	// for epoch safety, so its rules are evaluated -- and stamped -- at Stage 2 instead. No possible
 	// discard means no reason to query, either.
-	if IsMLSCreate(*document) {
+	if document.IsMLSCreate() {
 		return validator.ResultUnknown
 	}
 

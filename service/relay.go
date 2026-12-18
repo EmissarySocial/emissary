@@ -384,7 +384,7 @@ func (service *Relay) setStatus(session data.Session, relay *model.Relay, actorU
 	const location = "service.Relay.setStatus"
 
 	// RULE: Only an actor on the relay's own origin (scheme, host, and port) may answer for it
-	if !uri.IsSameOrigin(actorURL, relay.InboxURL) {
+	if uri.NotSameOrigin(actorURL, relay.InboxURL) {
 		return derp.Forbidden(location, "Answer must come from the relay's own origin", actorURL, relay.InboxURL)
 	}
 

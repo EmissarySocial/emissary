@@ -14,8 +14,8 @@ type Collection struct {
 	ParentID       primitive.ObjectID `json:"parentId"       bson:"parentId,omitempty"`       // ID of the object that owns this collection
 	ParentType     string             `json:"parentType"     bson:"parentType,omitempty"`     // Type of the object that owns this collection
 	CollectionType string             `json:"collectionType" bson:"collectionType,omitempty"` // Type of collection (Context, Replies, etc.)
-	Read           sliceof.String     `json:"read"           bson:"read"`                     // List of people who are participating in this collection
-	Write          sliceof.String     `json:"write"          bson:"write"`                    // List of people who are participating in this collection
+	Read           sliceof.String     `json:"read"           bson:"read"`                     // List of people who may read this collection
+	Write          sliceof.String     `json:"write"          bson:"write"`                    // List of people who may add to this collection
 	TotalItems     int                `json:"totalItems"     bson:"totalItems"`               // Total number of items in this collection
 
 	journal.Journal `json:"-" bson:",inline"`
@@ -110,6 +110,16 @@ func (collection Collection) NotReadable(actorID string) bool {
 // IsWritable returns TRUE if the provided actor is allowed to write to this Collection
 func (collection Collection) IsWritable(actorID string) bool {
 	return collection.Write.ContainsAny(actorID, vocab.NamespacePublic)
+}
+
+// IsContext returns TRUE if this Collection is a Context, whatever owns it
+func (collection Collection) IsContext() bool {
+	return collection.CollectionType == CollectionTypeContext
+}
+
+// IsDirectContext returns TRUE if this Collection is a context of direct messages: a Context with no parent
+func (collection Collection) IsDirectContext() bool {
+	return collection.IsContext() && collection.ParentID.IsZero()
 }
 
 // NotWritable returns TRUE if the provided actor is NOT allowed to write to this Collection
