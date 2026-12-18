@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/benpate/data"
@@ -120,6 +121,18 @@ func signVAPIDToken(endpoint string, subscriber string, privateKey string) (stri
 		return "", derp.Wrap(err, location, "Parsing endpoint", endpoint)
 	}
 
+	// RULE: The audience is the push service's origin, so an endpoint with no scheme or host has none
+	if endpointURL.Scheme == "" || endpointURL.Host == "" {
+		return "", derp.BadRequest(location, "Endpoint must be an absolute URL", endpoint)
+	}
+
+	// The subject is a mailto: or https: URI, so a bare address gets "mailto:" once, never twice
+	subject := subscriber
+
+	if !strings.HasPrefix(subject, "mailto:") && !strings.HasPrefix(subject, "https:") {
+		subject = "mailto:" + subject
+	}
+
 	privateBytes, err := decodeBase64URL(privateKey)
 
 	if err != nil {
@@ -135,7 +148,7 @@ func signVAPIDToken(endpoint string, subscriber string, privateKey string) (stri
 	claims := jwt.MapClaims{
 		"aud": endpointURL.Scheme + "://" + endpointURL.Host,
 		"exp": time.Now().Add(mobilePushVAPIDLifetime).Unix(),
-		"sub": "mailto:" + subscriber,
+		"sub": subject,
 	}
 
 	token, err := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(signingKey)

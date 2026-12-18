@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"context"
+	"fmt"
 	"iter"
 	"maps"
 	"reflect"
@@ -52,6 +53,37 @@ func compareModel(currentIndex mapof.Any, newIndex mongo.IndexModel) bool {
 
 	log.Trace().Msg("indexes do not match")
 	return false
+}
+
+// sameKeyOrder returns TRUE if the live index lists its keys in the declared order. Order matters to a
+// compound index, and a declaration without an order (a bson.M) cannot disagree with it.
+func sameKeyOrder(currentIndex bson.Raw, newIndex mongo.IndexModel) bool {
+
+	declared, isOrdered := newIndex.Keys.(bson.D)
+
+	if !isOrdered {
+		return true
+	}
+
+	keys, isDocument := currentIndex.Lookup("key").DocumentOK()
+
+	if !isDocument {
+		return false
+	}
+
+	elements, err := keys.Elements()
+
+	if err != nil || len(elements) != len(declared) {
+		return false
+	}
+
+	for index, element := range elements {
+		if element.Key() != declared[index].Key {
+			return false
+		}
+	}
+
+	return true
 }
 
 // narrowCollation returns a copy of the live index whose collation holds only the keys that the
@@ -247,6 +279,8 @@ func convertMapValue(value any) any {
 
 	switch typedValue := value.(type) {
 
+	case nil:
+		return nil
 	case int:
 		return int32(typedValue) // #nosec G115 -- index specs are developer-supplied direction/flag values (1, -1), never attacker-controlled
 	case string:
@@ -264,7 +298,7 @@ func convertMapValue(value any) any {
 	}
 
 	// Fallback for other types
-	log.Debug().Msg("Unrecognized type in primitive map: " + reflect.TypeOf(value).String())
+	log.Debug().Msg(fmt.Sprintf("Unrecognized type in primitive map: %T", value))
 
 	return value
 }

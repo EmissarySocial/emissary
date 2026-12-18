@@ -210,11 +210,12 @@ func (service *OAuthUserToken) LoadByID(session data.Session, userID primitive.O
 	return service.Load(session, criteria, result)
 }
 
-// LoadByUserAndScope returns all OAUthUserTokens for the provided UserID that match the provided scope
+// LoadByUserAndScope loads an OAuthUserToken for the provided UserID that grants the provided scope
 func (service *OAuthUserToken) LoadByUserAndScope(session data.Session, userID primitive.ObjectID, scope string, result *model.OAuthUserToken) error {
 
+	// Equality on an array field matches any element, where $in would need an array
 	criteria := exp.Equal("userId", userID).
-		AndIn("scopes", scope)
+		AndEqual("scopes", scope)
 
 	return service.Load(session, criteria, result)
 }
@@ -253,6 +254,13 @@ func (service *OAuthUserToken) CreateFromUser(session data.Session, user *model.
 	grant.Scopes = scopesFromString(scope, client.Scopes)
 	grant.APIUser = true
 	grant.CodeRedeemed = true // there is no authorization code in this path
+
+	// RULE: Grant only scopes the client registered, the same rule a browser authorization applies
+	for _, value := range grant.Scopes {
+		if !client.AllowsScope(value) {
+			return model.OAuthUserToken{}, derp.BadRequest(location, "Invalid scope", "provided: "+value, "allowed: "+strings.Join(client.Scopes, ","))
+		}
+	}
 
 	// Mint the access + initial refresh token.
 	if err := service.mintInitialTokens(&grant, time.Now()); err != nil {
@@ -493,6 +501,14 @@ func (service *OAuthUserToken) RefreshGrant(session data.Session, grant *model.O
 		return derp.Wrap(err, location, "Generating refresh token")
 	}
 
+	// RULE: Sign the access token before saving the rotation. A failed signing then leaves the
+	// client's current refresh token valid, instead of a saved secret the client never received.
+	token, err := service.JWT(grant.OAuthUserTokenID, grant.UserID, strings.Join(issuedScopes, " "), grant.AccessTokenLifetime())
+
+	if err != nil {
+		return derp.Wrap(err, location, "Generating access token")
+	}
+
 	grant.RotateRefresh(newSecret, now)
 
 	// RULE: Persist the rotation with the ORIGINAL granted scopes intact, so a later
@@ -501,15 +517,8 @@ func (service *OAuthUserToken) RefreshGrant(session data.Session, grant *model.O
 		return derp.Wrap(err, location, "Saving grant")
 	}
 
-	// Mint the response pair. issuedScopes applies to THIS access token only; the
-	// grant.Scopes assignment below is an in-memory-only mutation to drive the
-	// response (the record was already saved with the full granted scopes).
-	token, err := service.JWT(grant.OAuthUserTokenID, grant.UserID, strings.Join(issuedScopes, " "), grant.AccessTokenLifetime())
-
-	if err != nil {
-		return derp.Wrap(err, location, "Generating access token")
-	}
-
+	// Fill in the response pair. issuedScopes applies to THIS access token only; the
+	// grant.Scopes assignment below is in memory only (the record keeps the full granted scopes).
 	grant.Token = token
 	grant.RefreshToken = model.BuildRefreshToken(grant.OAuthUserTokenID, grant.Generation, newSecret)
 	grant.Scopes = issuedScopes
@@ -561,6 +570,11 @@ func (service *OAuthUserToken) DeleteByUserID(session data.Session, userID primi
 // JWT encodes an access token that carries the provided grant's ID, valid for lifetime (no expiry
 // when zero)
 func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.ObjectID, scopes string, lifetime time.Duration) (string, error) {
+
+	// RULE: Only zero means "never expires", so a sign slip can't mint a permanent token
+	if lifetime < 0 {
+		return "", derp.Internal("service.OAuthUserToken.JWT", "Token lifetime cannot be negative", lifetime.String())
+	}
 
 	now := time.Now()
 

@@ -40,7 +40,8 @@ func remoteAccountList(client streams.Client, factory *service.Factory, session 
 // enough. It also returns the next page's URL, or "" when the collection is exhausted.
 func collectActorURLs(client streams.Client, collection streams.Document, cursor string, limit int64) ([]string, string) {
 
-	actorURLs := make([]string, 0, limit)
+	// A negative limit cannot size the list; the walk below still stops after one page
+	actorURLs := make([]string, 0, max(limit, 0))
 
 	// Load the collection if it is only a link
 	collection, ok := loadIfLink(client, collection)

@@ -11,6 +11,8 @@ import (
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
+	"github.com/benpate/data"
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/mapof"
@@ -698,4 +700,99 @@ func TestClient_asDocument_FillsMissingHashedID(t *testing.T) {
 
 	// A row with no ID gets nothing, and does not panic
 	require.Empty(t, client.asDocument(NewValue()).Metadata.HashedID)
+}
+
+// TestClient_NilInnerClient serves cached documents and refuses fetches when there is no inner client,
+// instead of panicking
+func TestClient_NilInnerClient(t *testing.T) {
+
+	// Fill a shared cache through a Client that has an origin
+	database := newFakeServer()
+	filler := New(&countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}, nil, database, "Application", primitive.NilObjectID, "test.example")
+	_, err := filler.Load("https://remote.example/@alice")
+	require.NoError(t, err)
+
+	// A Client with no origin can be built over the same cache
+	var client *Client
+	require.NotPanics(t, func() {
+		client = New(nil, nil, database, "Application", primitive.NilObjectID, "test.example")
+	})
+
+	// Cached documents still load
+	document, err := client.Load("https://remote.example/@alice")
+	require.NoError(t, err)
+	require.Equal(t, "https://remote.example/@alice", document.ID())
+
+	// Anything that needs the origin is an error, not a panic
+	require.NotPanics(t, func() {
+		_, err = client.Load("https://remote.example/@bob")
+	})
+	require.Error(t, err)
+
+	require.NotPanics(t, func() {
+		err = client.Revalidate("https://remote.example/@alice")
+	})
+	require.Error(t, err)
+}
+
+// TestClient_NilDatabase refuses to save or delete when there is no cache database, instead of panicking
+func TestClient_NilDatabase(t *testing.T) {
+
+	client := New(&countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}, nil, nil, "Application", primitive.NilObjectID, "test.example")
+
+	// Delete reports the missing database, with its cause
+	var err error
+	require.NotPanics(t, func() { err = client.Delete("https://remote.example/@alice") })
+	require.Error(t, err)
+	require.Equal(t, "Common Database is not initialized", derp.RootMessage(err))
+
+	// save refuses a document that would otherwise be written
+	value := NewValue()
+	value.Object = mapof.Any{"id": "https://remote.example/@alice"}
+
+	require.NotPanics(t, func() { err = client.save(context.Background(), "https://remote.example/@alice", &value) })
+	require.Error(t, err)
+}
+
+// nilSessionServer is a database that answers every Session request with no session and no error
+type nilSessionServer struct{}
+
+// Session returns neither a session nor an error
+func (nilSessionServer) Session(context.Context) (data.Session, error) {
+	return nil, nil
+}
+
+// WithTransaction runs nothing
+func (nilSessionServer) WithTransaction(context.Context, data.TransactionCallbackFunc) (any, error) {
+	return nil, nil
+}
+
+// TestClient_NilSession refuses to delete when the database hands back no session, instead of panicking
+func TestClient_NilSession(t *testing.T) {
+
+	client := New(&countingClient{publicKeyPEM: "PEM-ORIGINAL", maxAge: 3600}, nil, nilSessionServer{}, "Application", primitive.NilObjectID, "test.example")
+
+	var err error
+	require.NotPanics(t, func() { err = client.Delete("https://remote.example/@alice") })
+	require.Error(t, err)
+	require.Equal(t, "Database session is nil.  This should never happen.", derp.RootMessage(err))
+
+	// Every other path that opens a session gets the same answer
+	_, _, err = client.timeoutSession(time.Second)
+	require.Error(t, err)
+}
+
+// TestClient_AsCachedDocument_NilHeader stamps a cached row that was saved with no headers, instead of panicking
+func TestClient_AsCachedDocument_NilHeader(t *testing.T) {
+
+	client, _ := newTestClient()
+	value := NewValue()
+	value.Object = mapof.Any{"id": "https://remote.example/@alice"}
+	value.HTTPHeader = nil
+
+	var document streams.Document
+	require.NotPanics(t, func() { document = client.asCachedDocument(value) })
+
+	require.Equal(t, "https://remote.example/@alice", document.ID())
+	require.Equal(t, "true", document.HTTPHeader().Get(HeaderHannibalCache))
 }

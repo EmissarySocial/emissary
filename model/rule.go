@@ -1,6 +1,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/benpate/data/journal"
 	"github.com/benpate/toot/object"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -106,13 +108,19 @@ func (rule *Rule) RolesToPrivilegeIDs(roleIDs ...string) Permissions {
 // RULE: Blocking and Muting each reflect this Rule's own Action, never both at once.
 func (rule Rule) Toot() object.Relationship {
 
-	active := !rule.IsDeleted()
+	// RULE: An expired Rule is inert, so a mute that has run out no longer reads as muting
+	active := !rule.IsDeleted() && !rule.IsExpired(time.Now().Unix())
 
 	return object.Relationship{
 		ID:       rule.Trigger,
 		Blocking: active && rule.Action == RuleActionBlock,
 		Muting:   active && rule.Action == RuleActionMute,
 	}
+}
+
+// IsExpired returns TRUE if this Rule has an ExpireDate that has passed at now (Unix seconds)
+func (rule Rule) IsExpired(now int64) bool {
+	return rule.ExpireDate > 0 && rule.ExpireDate < now
 }
 
 // GetRank returns the "Rank" of this object, which is its CreateDate
@@ -141,10 +149,12 @@ func (rule Rule) OriginAdmin() bool {
 
 // OriginRemote returns TRUE if this Rule was created by a Following record.
 func (rule Rule) OriginRemote() bool {
-	return !rule.OriginUser()
+	return !rule.FollowingID.IsZero()
 }
 
 // OriginUser returns TRUE if this Rule was created by the User.
 func (rule Rule) OriginUser() bool {
-	return rule.FollowingID.IsZero()
+
+	// A server-wide Rule belongs to the administrator, never to a User
+	return !rule.OriginAdmin() && rule.FollowingID.IsZero()
 }

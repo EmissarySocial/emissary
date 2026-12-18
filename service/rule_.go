@@ -158,9 +158,9 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 	previous := service.previousRuleState(session, rule.RuleID)
 	oldAction, oldMatchKey := previous.Action, previous.MatchKey
 
-	// RULE: PublishedAction is server truth (P7-2) -- restored from the stored row so an inbound
-	// record can neither forge nor erase the publish state. Stamped below on publish/retract.
-	rule.PublishedAction = previous.PublishedAction
+	// RULE: Publish state is server truth (P7-2) -- restored from the stored row so an inbound
+	// record can neither forge nor erase it. Stamped below on publish/retract.
+	restorePublishState(rule, previous)
 
 	// RULE: Externally imported rules cannot be re-shared automatically.
 	if rule.OriginRemote() {
@@ -233,6 +233,14 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 	service.enqueueCleanup(session, *rule, oldAction, oldMatchKey, rule.Action)
 
 	return nil
+}
+
+// restorePublishState copies the stored row's publish state (PublishDate, PublishedAction) onto rule
+func restorePublishState(rule *model.Rule, previous model.Rule) {
+
+	// A PublishDate from a form or import would retract a never-published Rule on every save
+	rule.PublishDate = previous.PublishDate
+	rule.PublishedAction = previous.PublishedAction
 }
 
 // calcMatchKey returns the Rule's MatchKey, falling back to the stored key or a typed profile URL

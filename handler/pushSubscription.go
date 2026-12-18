@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -21,15 +24,36 @@ type pushSubscriptionRequest struct {
 	} `json:"keys"`
 }
 
+// readPushSubscriptionRequest decodes the browser's JSON subscription, refusing anything after it
+func readPushSubscriptionRequest(request *http.Request) (pushSubscriptionRequest, error) {
+
+	const location = "handler.readPushSubscriptionRequest"
+
+	var body pushSubscriptionRequest
+	decoder := json.NewDecoder(request.Body)
+
+	if err := decoder.Decode(&body); err != nil {
+		return pushSubscriptionRequest{}, derp.Wrap(err, location, "Invalid JSON body", derp.WithBadRequest())
+	}
+
+	// RULE: The body is exactly one JSON object.  The standard decoder stops after the first value, so
+	// anything left over is checked for here rather than silently ignored
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return pushSubscriptionRequest{}, derp.BadRequest(location, "Unexpected data after the JSON body")
+	}
+
+	return body, nil
+}
+
 // PostPushSubscription upserts a Web Push subscription for the authenticated User
 func PostPushSubscription(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
 	const location = "handler.PostPushSubscription"
 
 	// Parse the browser's subscription from the request body
-	var body pushSubscriptionRequest
+	body, err := readPushSubscriptionRequest(ctx.Request())
 
-	if err := ctx.Bind(&body); err != nil {
+	if err != nil {
 		return derp.Wrap(err, location, "Parsing request body", derp.WithBadRequest())
 	}
 
@@ -61,9 +85,9 @@ func DeletePushSubscription(ctx *steranko.Context, factory *service.Factory, ses
 	const location = "handler.DeletePushSubscription"
 
 	// Parse the endpoint to unsubscribe from the request body
-	var body pushSubscriptionRequest
+	body, err := readPushSubscriptionRequest(ctx.Request())
 
-	if err := ctx.Bind(&body); err != nil {
+	if err != nil {
 		return derp.Wrap(err, location, "Parsing request body", derp.WithBadRequest())
 	}
 

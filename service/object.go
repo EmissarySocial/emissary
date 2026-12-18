@@ -97,6 +97,11 @@ func (service *Object) Save(session data.Session, object *model.Object, note str
 	attributedToID := service.host + "/@" + object.UserID.Hex()
 	objectID := attributedToID + "/pub/objects/" + object.ObjectID.Hex()
 
+	// An Object decoded from "value": null has no map to stamp
+	if object.Value == nil {
+		object.Value = mapof.NewAny()
+	}
+
 	object.Value.SetString(vocab.PropertyAttributedTo, attributedToID)
 	object.Value.SetString(vocab.PropertyID, objectID)
 
@@ -184,6 +189,17 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 	// RULE: Refuse a public activity BEFORE saving anything, so a refused post leaves no Object behind
 	if activity.IsPublic() {
 		return "", "", derp.NotImplemented(location, "Public notes are not supported at this time.")
+	}
+
+	// RULE: Refuse another actor's activity BEFORE saving too, as the outbox would refuse it afterward
+	actorID, err := service.locatorService.ParseUser(activity.ActorID())
+
+	if err != nil {
+		return "", "", derp.Wrap(err, location, "Parsing userID from actorID", "actorID: "+activity.ActorID())
+	}
+
+	if actorID != userID {
+		return "", "", derp.Forbidden(location, "Actor does not match authenticated user", "actorID: "+activity.ActorID())
 	}
 
 	// RULE: Every direct message leaves in one shape, whichever app wrote it

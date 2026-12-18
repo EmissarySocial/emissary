@@ -64,7 +64,7 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ImportStartup":
 		return WithImport(consumer.serverFactory, args, ImportStartup)
 
-	case "ImportItems":
+	case TaskImportItems:
 		return WithImport(consumer.serverFactory, args, ImportItems)
 
 	case service.MailingListAddMember:

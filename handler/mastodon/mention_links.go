@@ -2,6 +2,7 @@ package mastodon
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -222,6 +223,11 @@ func mentionAt(text string, start int, mentions []object.StatusMention) (int, ob
 
 	for _, mention := range mentions {
 
+		// An account with no name would match every lone "@"
+		if mention.Acct == "" {
+			continue
+		}
+
 		nameLength := foldPrefixLength(text[start+1:], mention.Acct)
 
 		if nameLength < 0 {
@@ -365,7 +371,7 @@ func mentionsForDocument(document streams.Document) []object.StatusMention {
 		// Prefer the link written in the content, falling back to the actor URL
 		linkURL := actorURL
 
-		if found, ok := links["@"+strings.ToLower(username)]; ok {
+		if found, ok := contentLinkFor(links["@"+strings.ToLower(username)], actorURL); ok {
 			linkURL = found
 		}
 
@@ -380,11 +386,34 @@ func mentionsForDocument(document streams.Document) []object.StatusMention {
 	return result
 }
 
-// contentLinks maps the lowercased text of each link in HTML content (without any domain
-// part) to its href, so a mention can be matched to the link that displays it.
-func contentLinks(content string) map[string]string {
+// contentLinkFor picks the content link that displays one actor's mention. Two people can share a
+// username, so among several links it takes the one on the actor's own server.
+func contentLinkFor(candidates []string, actorURL string) (string, bool) {
 
-	result := make(map[string]string)
+	if len(candidates) == 1 {
+		return candidates[0], true
+	}
+
+	actor, err := url.Parse(actorURL)
+
+	if err != nil {
+		return "", false
+	}
+
+	for _, candidate := range candidates {
+		if parsed, err := url.Parse(candidate); err == nil && strings.EqualFold(parsed.Host, actor.Host) {
+			return candidate, true
+		}
+	}
+
+	return "", false
+}
+
+// contentLinks maps the lowercased text of each link in HTML content (without any domain
+// part) to every href that displays it, so a mention can be matched to the link that shows it.
+func contentLinks(content string) map[string][]string {
+
+	result := make(map[string][]string)
 
 	// Parse the content
 	root, err := html.Parse(strings.NewReader(content))
@@ -417,8 +446,8 @@ func contentLinks(content string) map[string]string {
 				text = "@" + name
 			}
 
-			if href != "" && text != "" {
-				result[text] = href
+			if href != "" && text != "" && !slices.Contains(result[text], href) {
+				result[text] = append(result[text], href)
 			}
 		}
 

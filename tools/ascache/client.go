@@ -14,6 +14,7 @@ package ascache
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"time"
 
@@ -58,8 +59,8 @@ func New(innerClient streams.Client, queue *queue.Queue, commonDatabase data.Ser
 	}
 
 	// Default our child's "RootClient" to our current value.
-	// This may be overridden by a parent
-	result.innerClient.SetRootClient(result)
+	// This may be overridden by a parent, and SetRootClient skips a missing child
+	result.SetRootClient(result)
 
 	// Apply option functions to the client
 	result.WithOptions(options...)
@@ -148,6 +149,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 		return streams.NilDocument(), derp.BadGateway(location, "Document failed to load recently; not retrying yet", url)
 	}
 
+	// RULE: Without an inner client there is nowhere to fetch from, so only cached documents are served
+	if client.innerClient == nil {
+		return streams.NilDocument(), derp.Internal(location, "Cache has no inner client to fetch from", url)
+	}
+
 	// Pass the request to the inner client, bounding the fetch by its own budget. Our context
 	// goes FIRST: remote applies each hook in order and WithContext assigns, so a caller who
 	// supplies a context of their own lands after ours and wins.
@@ -165,10 +171,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 			client.failures.remember(url)
 		}
 
-		// If the original document is gone, and we're forcing a reload, then remove the value from the cache
+		// If the original document is gone, and we're forcing a reload, then remove the value from the cache.
+		// RULE: The origin's 404 is the answer; a failed cleanup is logged, never returned in its place
 		if derp.IsNotFound(err) && config.isWriteAllowed() {
 			if inner := client.Delete(url); inner != nil {
-				return result, derp.Wrap(inner, location, "Removing document from cache", url)
+				derp.Report(derp.Wrap(inner, location, "Removing document from cache", url))
 			}
 		}
 
@@ -241,10 +248,10 @@ func (client *Client) Delete(url string) error {
 	ctx, cancel := timeoutContext(directDeleteTimeout)
 	defer cancel()
 
-	session, err := client.commonDatabase.Session(ctx)
+	session, err := client.session(ctx)
 
 	if err != nil {
-		return derp.Internal(location, "Unable to connect to ActivityStream cache")
+		return derp.Wrap(err, location, "Unable to connect to ActivityStream cache", url)
 	}
 
 	collection := client.collection(session)
@@ -296,11 +303,6 @@ func (client *Client) timeoutSession(timeout time.Duration) (data.Session, conte
 		return nil, nil, derp.Wrap(err, location, "Connecting to common database")
 	}
 
-	if session == nil {
-		cancel()
-		return nil, nil, derp.Internal(location, "Database session is nil.  This should never happen.")
-	}
-
 	return session, cancel, nil
 }
 
@@ -317,6 +319,11 @@ func (client *Client) session(ctx context.Context) (data.Session, error) {
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Connecting to common database")
+	}
+
+	// RULE: Every caller uses the session straight away, so a nil one must be an error here
+	if session == nil {
+		return nil, derp.Internal(location, "Database session is nil.  This should never happen.")
 	}
 
 	return session, nil
@@ -339,6 +346,11 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 
 	if uri.NotSameHost(url, documentID) {
 		return nil
+	}
+
+	// RULE: There must be a database to write to
+	if client.commonDatabase == nil {
+		return derp.Internal(location, "Common Database is not initialized", url)
 	}
 
 	// RULE: A document that is not public is kept for the actor it was fetched for, and no one else.
@@ -471,6 +483,11 @@ func (client *Client) asCachedDocument(value Value) streams.Document {
 	// The stamp is written to the in-memory copy only; it is never saved back to the database.
 	// service.ActivityStream reads it (via FromCache) to decide whether a failed signature is worth
 	// re-checking against a freshly loaded key. (BUG-22)
+	// A row saved with "httpHeader": null loads with no header map to stamp.
+	if value.HTTPHeader == nil {
+		value.HTTPHeader = make(http.Header)
+	}
+
 	value.HTTPHeader.Set(HeaderHannibalCache, "true")
 	value.HTTPHeader.Set(HeaderHannibalCacheDate, time.Now().Format(time.RFC3339))
 

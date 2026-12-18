@@ -3,6 +3,7 @@ package mastodon
 import (
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -173,23 +174,52 @@ func cursorValue(cursor string, resolve cursorResolver) (int64, bool) {
 	return resolve(id)
 }
 
+// boostWrapperID returns the status ID of the boost wrapper around a timeline post
+func boostWrapperID(statusID string) string {
+	return "b" + statusID
+}
+
+// unwrapBoostID returns the post ID inside a boost wrapper's ID, or the ID unchanged when it is not one
+func unwrapBoostID(statusID string) string {
+
+	// RULE: Only "b" plus a whole ObjectID counts, so a URL or an encoded ID is never altered
+	if inner, ok := strings.CutPrefix(statusID, "b"); ok {
+		if _, err := primitive.ObjectIDFromHex(inner); err == nil {
+			return inner
+		}
+	}
+
+	return statusID
+}
+
 // loadNewsItemByStatusID loads the NewsItem behind a Mastodon status ID. Timeline
 // statuses are identified by their NewsItemID (see NewsItem.Toot), but a client
 // may also send the post's URL, or the encoded URL of a post that isn't in the
 // feed (see model.EncodeRemoteStatusID).
 func loadNewsItemByStatusID(factory *service.Factory, session data.Session, userID primitive.ObjectID, statusID string, newsItem *model.NewsItem) error {
+	return loadNewsItemFrom(factory.NewsFeed(), session, userID, statusID, newsItem)
+}
 
-	newsFeedService := factory.NewsFeed()
+// newsItemLoader loads one of a User's NewsItems by its ID or by its post's URL
+type newsItemLoader interface {
+	LoadByID(session data.Session, userID primitive.ObjectID, newsItemID primitive.ObjectID, newsItem *model.NewsItem) error
+	LoadByURL(session data.Session, userID primitive.ObjectID, url string, newsItem *model.NewsItem) error
+}
+
+// loadNewsItemFrom loads the NewsItem behind a Mastodon status ID from the provided loader
+func loadNewsItemFrom(loader newsItemLoader, session data.Session, userID primitive.ObjectID, statusID string, newsItem *model.NewsItem) error {
+
+	statusID = unwrapBoostID(statusID)
 
 	if newsItemID, err := primitive.ObjectIDFromHex(statusID); err == nil {
-		return newsFeedService.LoadByID(session, userID, newsItemID, newsItem)
+		return loader.LoadByID(session, userID, newsItemID, newsItem)
 	}
 
 	if postURL, ok := model.DecodeRemoteStatusID(statusID); ok {
-		return newsFeedService.LoadByURL(session, userID, postURL, newsItem)
+		return loader.LoadByURL(session, userID, postURL, newsItem)
 	}
 
-	return newsFeedService.LoadByURL(session, userID, statusID, newsItem)
+	return loader.LoadByURL(session, userID, statusID, newsItem)
 }
 
 // reloadedStatus re-reads a NewsItem and returns it as a full Status, so a write

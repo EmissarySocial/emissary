@@ -211,8 +211,8 @@ func inbox_ValidateActivity(context Context, activity streams.Document) (model.R
 		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have an ActorID", "activityId: "+activity.ID())
 	}
 
-	// Require that the activity has a valid Type
-	if activityType := activity.Type(); activityType == "" {
+	// Require that the activity has a valid Type. A missing type reads as vocab.Unknown, never "".
+	if activityType := activity.Type(); activityType == "" || activityType == vocab.Unknown {
 		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have a Type", "activityId: "+activity.ID(), "actorId: "+activity.ActorID())
 	}
 

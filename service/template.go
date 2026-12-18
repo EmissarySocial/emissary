@@ -210,7 +210,7 @@ func (service *Template) loadTemplates(haltOnError bool) {
 
 			case DefinitionEmail:
 				if err := service.emailService.Add(subdirectory, file); err != nil {
-					maybeHalt(derp.Wrap(err, location, "Adding theme"), haltOnError)
+					maybeHalt(derp.Wrap(err, location, "Adding email", directoryName), haltOnError)
 				}
 
 			case DefinitionTheme:
@@ -240,8 +240,10 @@ func (service *Template) loadTemplates(haltOnError bool) {
 	}
 
 	// Calculate inheritance for Templates
-	if err := service.calculateAllInheritance(); err != nil {
-		maybeHalt(derp.Wrap(err, location, "Calculating Template inheritance"), haltOnError)
+	inheritanceErr := service.calculateAllInheritance()
+
+	if inheritanceErr != nil {
+		maybeHalt(derp.Wrap(inheritanceErr, location, "Calculating Template inheritance"), haltOnError)
 	}
 
 	// Report outboxes without the Profile tabs.  This never halts, unlike validateTemplates
@@ -252,6 +254,12 @@ func (service *Template) loadTemplates(haltOnError bool) {
 	// Calculate inheritance for Themes, then publish them.  Themes do not wait for
 	// Template validation below, because a Template failure has never held them back
 	service.themeService.Publish()
+
+	// RULE: A Template that could not inherit its parent is half-built, so none are published,
+	// as a failed validation does below, and the Templates already live keep serving (BUG-180)
+	if inheritanceErr != nil {
+		return
+	}
 
 	// Validate required fields for all Templates.  Any failure publishes none of them,
 	// so the Templates already live keep serving (BUG-180)
@@ -350,6 +358,10 @@ func (service *Template) Add(templateID string, filesystem fs.FS, definition []b
 	}
 
 	// Add the template into the prep library
+	if service.templatePrep == nil {
+		service.templatePrep = make(set.Map[model.Template])
+	}
+
 	service.templateFolders[result.TemplateID] = templateID
 	service.templatePrep[result.TemplateID] = result
 
@@ -861,12 +873,26 @@ func (service *Template) calculateAllInheritance() error {
 
 // calculateInheritance recursively calculates the inheritance for a template in the prep area
 func (service *Template) calculateInheritance(template model.Template) (model.Template, error) {
+	return service.calculateInheritanceFrom(template, nil)
+}
+
+// calculateInheritanceFrom calculates the inheritance for a template, where path names the
+// child Templates that are already waiting on it
+func (service *Template) calculateInheritanceFrom(template model.Template, path []string) (model.Template, error) {
 
 	const location = "service.Template.calculateInheritance"
+
+	// RULE: A Template cannot extend itself, directly or through its parents
+	if slices.Contains(path, template.TemplateID) {
+		return model.Template{}, derp.Internal(location, "Template inheritance loops back on itself", strings.Join(append(path, template.TemplateID), " -> "))
+	}
 
 	if len(template.Extends) == 0 {
 		return template, nil
 	}
+
+	// Siblings run one after another, so sharing path's backing array between them is safe
+	path = append(path, template.TemplateID)
 
 	for _, parentID := range template.Extends {
 		parent, exists := service.templatePrep[parentID]
@@ -880,7 +906,7 @@ func (service *Template) calculateInheritance(template model.Template) (model.Te
 			)
 		}
 
-		parent, err := service.calculateInheritance(parent)
+		parent, err := service.calculateInheritanceFrom(parent, path)
 
 		if err != nil {
 			return model.Template{}, derp.Wrap(err, location, "Calculating inheritance", template.TemplateID, parentID)

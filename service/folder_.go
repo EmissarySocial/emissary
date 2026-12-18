@@ -413,7 +413,13 @@ func (service *Folder) ValidateLabel(session data.Session, userID primitive.Obje
 	}
 
 	// RULE: Label must be unique within this User's Folders
-	if service.LabelExists(session, userID, folderID, label) {
+	exists, err := service.LabelExists(session, userID, folderID, label)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Checking folder name", label)
+	}
+
+	if exists {
 		return derp.BadRequest(location, "You already have a folder with this name", label)
 	}
 
@@ -421,15 +427,25 @@ func (service *Folder) ValidateLabel(session data.Session, userID primitive.Obje
 }
 
 // LabelExists returns TRUE if a Label is already in use by another one of this User's Folders
-func (service *Folder) LabelExists(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, label string) bool {
+func (service *Folder) LabelExists(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, label string) (bool, error) {
 
 	criteria := exp.Equal("userId", userID).
 		AndEqual("label", label).
 		AndNotEqual("_id", folderID)
 
-	// Any error (including "not found") means that the Label is available
+	// RULE: Only "not found" means the Label is free; a failed lookup is not an answer
 	folder := model.NewFolder()
-	return service.Load(session, criteria, &folder) == nil
+
+	if err := service.Load(session, criteria, &folder); err != nil {
+
+		if derp.IsNotFound(err) {
+			return false, nil
+		}
+
+		return false, err
+	}
+
+	return true, nil
 }
 
 // CalculateUnreadCount counts the number of items in a folder that were created AFTER the provided minRank,

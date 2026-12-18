@@ -76,3 +76,18 @@ func TestPersonLink_Toot_StaticAvatar(t *testing.T) {
 	require.Equal(t, "https://example.com/icon.png", account.Avatar)
 	require.Equal(t, account.Avatar, account.AvatarStatic)
 }
+
+// TestStream_Toot_Visibility labels a Stream "public" only when anonymous visitors may view it
+func TestStream_Toot_Visibility(t *testing.T) {
+
+	public := NewStream()
+	public.DefaultAllow = Permissions{MagicGroupIDAnonymous}
+	require.Equal(t, "public", public.Toot("https://social.example").Visibility)
+
+	ownersOnly := NewStream()
+	ownersOnly.DefaultAllow = Permissions{primitive.NewObjectID()}
+	require.Equal(t, "private", ownersOnly.Toot("https://social.example").Visibility)
+
+	unpublished := NewStream()
+	require.Equal(t, "private", unpublished.Toot("https://social.example").Visibility, "a Stream nobody may view yet is not public")
+}

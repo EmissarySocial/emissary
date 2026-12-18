@@ -262,8 +262,10 @@ func (service *Notification) notify(session data.Session, user *model.User, acti
 	// Publish an in-app SSE nudge (best-effort, published post-commit).
 	service.publishSSE(session, notification)
 
-	// Enqueue a Web Push delivery task (best-effort, published post-commit).
-	service.enqueueWebPush(session, notification)
+	// RULE: Only a new notification is pushed; refreshing one the User already has never pushes it twice
+	if isNew {
+		service.enqueueWebPush(session, notification)
+	}
 
 	return nil
 }
@@ -330,6 +332,12 @@ func (service *Notification) newNotification(user *model.User, notificationType 
 	notification.Type = notificationType
 	notification.ActivityID = activity.ID()
 	notification.Actor = actorPersonLink(activity.Actor())
+
+	// An actor that could not be loaded still has the address the activity names
+	if notification.Actor.ProfileURL == "" {
+		notification.Actor.ProfileURL = activity.ActorID()
+		notification.Actor.Username = activity.ActorID()
+	}
 
 	return notification
 }

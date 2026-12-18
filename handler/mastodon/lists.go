@@ -5,6 +5,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
+	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/toot"
@@ -60,7 +61,7 @@ func GetList(serverFactory *server.Factory) func(model.Authorization, txn.GetLis
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return object.List{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return object.List{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -142,7 +143,7 @@ func PutList(serverFactory *server.Factory) func(model.Authorization, txn.PutLis
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return object.List{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return object.List{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -193,7 +194,7 @@ func DeleteList(serverFactory *server.Factory) func(model.Authorization, txn.Del
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return struct{}{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return struct{}{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -241,7 +242,7 @@ func GetList_Accounts(serverFactory *server.Factory) func(model.Authorization, t
 		folderID, err := primitive.ObjectIDFromHex(t.ID)
 
 		if err != nil {
-			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Invalid Folder ID", t.ID)
+			return nil, toot.PageInfo{}, derp.NotFound(location, "List not found", t.ID)
 		}
 
 		// Get the factory for this Domain
@@ -263,7 +264,7 @@ func GetList_Accounts(serverFactory *server.Factory) func(model.Authorization, t
 		// Query all Following records in this Folder
 		followingService := factory.Following()
 		criteria := queryExpression(t)
-		followingSummaries, err := followingService.QueryByFolderAndExp(session, auth.UserID, folderID, criteria)
+		followingSummaries, err := followingService.QueryByFolderAndExp(session, auth.UserID, folderID, criteria, listAccountsOptions(t.Limit)...)
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Querying database")
@@ -271,17 +272,35 @@ func GetList_Accounts(serverFactory *server.Factory) func(model.Authorization, t
 
 		// Convert the results to a slice of objects
 		result := slice.Map(followingSummaries, func(following model.FollowingSummary) object.Account {
-
-			return model.WithMastodonDefaultImages(object.Account{
-				ID:     following.FollowingID.Hex(),
-				URL:    following.URL,
-				Avatar: following.IconURL,
-			}, factory.Host())
+			return listAccountToot(following, factory.Host())
 		})
 
 		// Return results to caller
 		return result, getPageInfo(followingSummaries), nil
 	}
+}
+
+// listAccountToot returns a followed account in a list as a Mastodon Account
+func listAccountToot(following model.FollowingSummary, host string) object.Account {
+
+	// The account is named by its profile URL, as every other surface names it, so apps can act on it
+	profileURL := following.ProfileURL
+
+	if profileURL == "" {
+		profileURL = following.URL
+	}
+
+	return model.RemoteActorAccount(profileURL, following.Label, following.IconURL, time.UnixMilli(following.CreateDate), host)
+}
+
+// listAccountsOptions limits a page of list accounts as Mastodon does: no limit returns them all, and 80 at most
+func listAccountsOptions(limit int64) []option.Option {
+
+	if limit <= 0 {
+		return nil
+	}
+
+	return []option.Option{option.MaxRows(min(limit, 80))}
 }
 
 // https://docs.joinmastodon.org/methods/lists/#accounts-add
@@ -293,7 +312,7 @@ func PostList_Accounts(serverFactory *server.Factory) func(model.Authorization, 
 	const location = "handler.mastodon.PostList_Accounts"
 
 	return func(auth model.Authorization, t txn.PostList_Accounts) (struct{}, error) {
-		return moveListAccounts(serverFactory, auth, t.Host, t.ID, t.AccountIDs, location)
+		return moveListAccounts(serverFactory, auth, t.Host, "", t.ID, t.AccountIDs, location)
 	}
 }
 
@@ -305,13 +324,13 @@ func DeleteList_Accounts(serverFactory *server.Factory) func(model.Authorization
 	const location = "handler.mastodon.DeleteList_Accounts"
 
 	return func(auth model.Authorization, t txn.DeleteList_Accounts) (struct{}, error) {
-		return moveListAccounts(serverFactory, auth, t.Host, "", t.AccountIDs, location)
+		return moveListAccounts(serverFactory, auth, t.Host, t.ID, "", t.AccountIDs, location)
 	}
 }
 
 // moveListAccounts files each account's Following record into the named Folder (folderID), or
-// back to the caller's default Folder when folderID is empty.
-func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, host string, folderID string, accountIDs []string, location string) (struct{}, error) {
+// back to the caller's default Folder when folderID is empty. A fromListID moves only accounts in that list.
+func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, host string, fromListID string, folderID string, accountIDs []string, location string) (struct{}, error) {
 
 	factory, session, cancel, err := statusSession(serverFactory, host, location)
 
@@ -326,7 +345,16 @@ func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, h
 	if folderID != "" {
 		var err error
 		if folderObjectID, err = primitive.ObjectIDFromHex(folderID); err != nil {
-			return struct{}{}, derp.Wrap(err, location, "Invalid Folder ID", folderID)
+			return struct{}{}, derp.NotFound(location, "List not found", folderID)
+		}
+	}
+
+	fromFolderID := primitive.NilObjectID
+
+	if fromListID != "" {
+		var err error
+		if fromFolderID, err = primitive.ObjectIDFromHex(fromListID); err != nil {
+			return struct{}{}, derp.NotFound(location, "List not found", fromListID)
 		}
 	}
 
@@ -346,6 +374,11 @@ func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, h
 			continue
 		}
 
+		// RULE: Removing from one list leaves an account that sits in a different list where it is
+		if !followingInList(following, fromFolderID) {
+			continue
+		}
+
 		following.FolderID.Set(folderObjectID)
 
 		if err := followingService.Save(session, &following, "Updated via Mastodon API"); err != nil {
@@ -354,6 +387,11 @@ func moveListAccounts(serverFactory *server.Factory, auth model.Authorization, h
 	}
 
 	return struct{}{}, nil
+}
+
+// followingInList returns TRUE if the Following is filed in the list, or if no list is named (listID is zero)
+func followingInList(following model.Following, listID primitive.ObjectID) bool {
+	return listID.IsZero() || following.FolderID.Value() == listID
 }
 
 // GetAccount_Lists answers the lists that contain an account: the Folder it is followed into, or none

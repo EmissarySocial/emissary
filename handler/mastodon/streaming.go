@@ -69,6 +69,11 @@ func GetStreaming(serverFactory *server.Factory) echo.HandlerFunc {
 			return derp.Wrap(err, location, "Checking scopes")
 		}
 
+		// RULE: The websocket library panics on a connection it cannot take over, which includes HTTP/2
+		if !canHijack(ctx.Response()) {
+			return derp.BadRequest(location, "Streaming needs a websocket over HTTP/1.1")
+		}
+
 		// Auth is already done and apps send no Origin, so the handshake accepts every request.
 		// A single requested subprotocol (the token) is echoed back by the library.
 		streamServer := websocket.Server{
@@ -81,6 +86,25 @@ func GetStreaming(serverFactory *server.Factory) echo.HandlerFunc {
 		streamServer.ServeHTTP(ctx.Response(), request)
 		return nil
 	}
+}
+
+// canHijack returns TRUE if the connection under this response can be taken over for a websocket
+func canHijack(writer http.ResponseWriter) bool {
+
+	// Middleware wraps the real writer, and every layer offers Hijack, so ask the innermost one
+	for {
+		unwrapper, ok := writer.(interface{ Unwrap() http.ResponseWriter })
+
+		if !ok {
+			break
+		}
+
+		writer = unwrapper.Unwrap()
+	}
+
+	// Hijacked by your own hand
+	_, ok := writer.(http.Hijacker)
+	return ok
 }
 
 // serveStream relays realtime messages for one User to one websocket until either side closes it

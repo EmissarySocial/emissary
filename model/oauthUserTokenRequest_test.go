@@ -47,3 +47,22 @@ func TestOAuthUserTokenRequest_Validate_OmitsSecrets(t *testing.T) {
 		requireRejected(t, client, OAuthUserTokenRequest{ClientID: client.ClientID.Hex(), ClientSecret: "presented-s3cr3t", RedirectURI: "https://evil.example.com"}, "Invalid redirect_uri")
 	})
 }
+
+// TestOAuthUserTokenRequest_Validate_ClientID refuses an empty client_id, even for a client whose
+// ClientURL is empty, and accepts the client's own ID
+func TestOAuthUserTokenRequest_Validate_ClientID(t *testing.T) {
+
+	client := NewOAuthClient()
+	client.ClientSecret = "s3cret"
+	client.RedirectURIs = []string{"https://app.example.com/callback"}
+	client.Scopes = []string{"read"}
+
+	empty := OAuthUserTokenRequest{ClientSecret: "s3cret"}
+	require.Equal(t, "Invalid client_id", derp.Message(empty.Validate(client)))
+
+	own := OAuthUserTokenRequest{ClientID: client.ClientID.Hex(), ClientSecret: "s3cret"}
+	require.NoError(t, own.Validate(client))
+
+	noSecret := OAuthUserTokenRequest{ClientID: client.ClientID.Hex()}
+	require.Equal(t, "Invalid client_secret", derp.Message(noSecret.Validate(client)))
+}
