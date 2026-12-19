@@ -174,6 +174,11 @@ func TestReceiveRequest_SharedChecks(t *testing.T) {
 		require.True(t, derp.IsBadRequest(err), "want BadRequest, got %v", err)
 	})
 
+	t.Run("an activity with an empty type is refused", func(t *testing.T) {
+		_, err := receive(`{"type":"","actor":"`+alice+`","object":"https://good.example/notes/1"}`, &fakeChecker{})
+		require.True(t, derp.IsBadRequest(err), "want BadRequest, got %v", err)
+	})
+
 	t.Run("a blocked actor is refused like a bad signature", func(t *testing.T) {
 		_, err := receive(`{"type":"Like","actor":"`+alice+`"}`, &fakeChecker{disposition: blocked})
 		require.True(t, derp.IsUnauthorized(err), "want Unauthorized, got %v", err)
