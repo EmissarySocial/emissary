@@ -943,6 +943,12 @@ func (factory *Factory) MasterKey() string {
 // Queue returns the Queue service, which manages background jobs.  It reads through the server
 // factory on every call and is never captured (see AGENTS.md).
 func (factory *Factory) Queue() *queue.Queue {
+
+	// NILCHECK: A Factory built without a server factory has no queue, and postcommit.Publish accepts nil
+	if factory.serverFactory == nil {
+		return nil
+	}
+
 	return factory.serverFactory.Queue()
 }
 

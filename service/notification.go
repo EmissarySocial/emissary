@@ -518,3 +518,51 @@ func (service *Notification) DeleteByObjectURL(session data.Session, userID prim
 
 	return nil
 }
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasObjectURL returns TRUE if any User on this Domain has a Notification about the provided object URL
+func (service *Notification) HasObjectURL(session data.Session, objectURL string) (bool, error) {
+
+	const location = "service.Notification.HasObjectURL"
+
+	// RULE: An empty URL would match every Notification that names no object
+	if objectURL == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("objectUrl", objectURL))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Notifications by object URL", objectURL)
+	}
+
+	return result, nil
+}
+
+// DeleteAllByObjectURL soft-deletes every User's Notifications about the provided object URL
+func (service *Notification) DeleteAllByObjectURL(session data.Session, objectURL string, note string) error {
+
+	const location = "service.Notification.DeleteAllByObjectURL"
+
+	// RULE: An empty URL would match every Notification that names no object
+	if objectURL == "" {
+		return nil
+	}
+
+	notifications, err := service.Query(session, exp.Equal("objectUrl", objectURL))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying Notifications by object URL", objectURL)
+	}
+
+	for _, notification := range notifications {
+		if err := service.Delete(session, &notification, note); err != nil {
+			return derp.Wrap(err, location, "Deleting Notification", notification.NotificationID)
+		}
+	}
+
+	return nil
+}

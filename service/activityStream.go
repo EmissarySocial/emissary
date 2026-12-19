@@ -45,6 +45,7 @@ type ActivityStream struct {
 	getCommonDatabase func() data.Server // read LIVE on every use (never captured): a config reload can reconnect the common database, and a captured handle would fail every call with "client is disconnected"
 	locatorService    *Locator
 	ruleService       *Rule
+	userService       *User
 	carpool           *clients.Carpool
 	hostname          string
 	requestHostname   func(*http.Request) string // The server factory's reading of the host a request was sent to
@@ -74,6 +75,7 @@ func (service *ActivityStream) Refresh(factory *Factory) {
 	service.getCommonDatabase = func() data.Server { return factory.CommonDatabase() }
 	service.locatorService = factory.Locator()
 	service.ruleService = factory.Rule()
+	service.userService = factory.User()
 	service.carpool = factory.Carpool()
 	service.hostname = factory.Hostname()
 	service.requestHostname = factory.RequestHostname

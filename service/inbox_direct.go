@@ -138,3 +138,27 @@ func (service *Inbox) isDirectTarget(session data.Session, userID primitive.Obje
 func (service *Inbox) userURL(userID primitive.ObjectID) string {
 	return service.host + "/@" + userID.Hex()
 }
+
+// HasDirectObject returns TRUE if the User's inbox has a direct message that names the provided object
+func (service *Inbox) HasDirectObject(session data.Session, userID primitive.ObjectID, objectID string) (bool, error) {
+
+	const location = "service.Inbox.HasDirectObject"
+
+	// RULE: An empty objectID would match every row that names no object
+	if objectID == "" {
+		return false, nil
+	}
+
+	// isDirect is sent as an equality, so the partial index idx_Inbox_Direct_Object serves it
+	criteria := exp.Equal("userId", userID).
+		AndEqual("isDirect", true).
+		AndEqual("objectId", objectID)
+
+	result, err := hasRecord(service.collection(session), criteria)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up direct messages by object", "userId: "+userID.Hex(), objectID)
+	}
+
+	return result, nil
+}

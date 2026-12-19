@@ -1126,3 +1126,22 @@ func (service *User) SearchResult(user *model.User) model.SearchResult {
 
 	return result
 }
+
+// ExistingIDs returns the provided IDs that name a User on this Domain
+func (service *User) ExistingIDs(session data.Session, userIDs []primitive.ObjectID) ([]primitive.ObjectID, error) {
+
+	const location = "service.User.ExistingIDs"
+
+	// RULE: An empty list would match every User
+	if len(userIDs) == 0 {
+		return make([]primitive.ObjectID, 0), nil
+	}
+
+	result := make([]model.IDOnly, 0, len(userIDs))
+
+	if err := service.collection(session).Query(&result, notDeleted(exp.In("_id", userIDs)), option.Fields("_id")); err != nil {
+		return nil, derp.Wrap(err, location, "Querying Users by ID")
+	}
+
+	return model.GetIDOnly(result), nil
+}

@@ -99,6 +99,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A new write path into the cache calls `asnormalizer.Stamp`,** as `ActivityStream.Save` does.
 - **A cache query by date uses the top-level integer `published`, not `object.published`.**
 - **"New" is `isFreshDocument`, not `!ascache.FromCache`,** because a polled copy has always expired.
+- **Every `Has…` and `…ByURL` lookup the Delete gate uses refuses an empty URL,** because an empty value matches every row that stores the field empty.
+- **`ActivityStream.CacheHolders` names the shared copy (a zero ID) and only the private copies of Users on this Domain** (`User.ExistingIDs`). The cache is in the common database, so another Domain's copy is not a reason to keep a Delete.
 
 ## Direct messages and contexts
 

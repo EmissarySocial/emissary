@@ -683,3 +683,37 @@ func (service *NewsFeed) RangePurgeable(session data.Session, following *model.F
 
 	return service.Range(session, criteria)
 }
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasURL returns TRUE if any User on this Domain has a NewsItem with the provided URL
+func (service *NewsFeed) HasURL(session data.Session, url string) (bool, error) {
+
+	const location = "service.NewsFeed.HasURL"
+
+	// RULE: An empty URL would match every NewsItem that has none
+	if url == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("url", url))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up NewsItems by URL", url)
+	}
+
+	return result, nil
+}
+
+// DeleteByURL marks every User's NewsItem with the provided URL as deleted
+func (service *NewsFeed) DeleteByURL(session data.Session, url string, note string) error {
+
+	// RULE: An empty URL would match every NewsItem that has none
+	if url == "" {
+		return nil
+	}
+
+	return service.DeleteMany(session, exp.Equal("url", url), note)
+}

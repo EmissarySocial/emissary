@@ -787,3 +787,56 @@ func (service *Follower) SendFollowConfirmation(session data.Session, follower *
 
 	return nil
 }
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasActor returns TRUE if any parent on this Domain has a Follower with the provided actor URL
+func (service *Follower) HasActor(session data.Session, actorID string) (bool, error) {
+
+	const location = "service.Follower.HasActor"
+
+	// RULE: An empty actorID would match every Follower that has none
+	if actorID == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("actor.profileUrl", actorID))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Followers by actor", actorID)
+	}
+
+	return result, nil
+}
+
+// DeleteByActor removes every ActivityPub Follower, of every parent, that has the provided actor URL
+func (service *Follower) DeleteByActor(session data.Session, actorID string, note string) error {
+
+	const location = "service.Follower.DeleteByActor"
+
+	// RULE: An empty actorID would match every Follower that has none
+	if actorID == "" {
+		return nil
+	}
+
+	// RULE: Only ActivityPub Followers name a remote account. An email address cannot match a URL anyway.
+	criteria := exp.Equal("actor.profileUrl", actorID).
+		AndEqual("method", model.FollowerMethodActivityPub)
+
+	followers, err := service.Query(session, criteria)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying Followers by actor", actorID)
+	}
+
+	for _, follower := range followers {
+		if err := service.Delete(session, &follower, note); err != nil {
+			return derp.Wrap(err, location, "Deleting Follower", "followerId: "+follower.FollowerID.Hex())
+		}
+	}
+
+	// Ashes to ashes
+	return nil
+}

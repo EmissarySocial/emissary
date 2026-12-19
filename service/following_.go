@@ -1148,3 +1148,45 @@ func (service *Following) reconcileDuplicate(session data.Session, following *mo
 
 	return nil
 }
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasProfileURL returns TRUE if any User on this Domain has a Following of the provided actor URL
+func (service *Following) HasProfileURL(session data.Session, profileURL string) (bool, error) {
+
+	const location = "service.Following.HasProfileURL"
+
+	// RULE: An empty URL would match every Following that has not resolved its actor yet
+	if profileURL == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("profileUrl", profileURL))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Followings by profile URL", profileURL)
+	}
+
+	return result, nil
+}
+
+// QueryByProfileURL returns every User's Following of the provided actor URL
+func (service *Following) QueryByProfileURL(session data.Session, profileURL string) ([]model.Following, error) {
+
+	const location = "service.Following.QueryByProfileURL"
+
+	// RULE: An empty URL would match every Following that has not resolved its actor yet
+	if profileURL == "" {
+		return make([]model.Following, 0), nil
+	}
+
+	result, err := service.Query(session, exp.Equal("profileUrl", profileURL))
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Querying Followings by profile URL", profileURL)
+	}
+
+	return result, nil
+}

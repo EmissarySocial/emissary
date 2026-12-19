@@ -15,6 +15,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/data"
+	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/form"
@@ -283,6 +284,18 @@ func inTransaction(session data.Session) bool {
 // notDeleted ensures that a criteria expression does not include soft-deleted items.
 func notDeleted(criteria exp.Expression) exp.Expression {
 	return criteria.And(exp.Equal("deleteDate", 0))
+}
+
+// hasRecord returns TRUE if a live record in the collection matches the criteria, reading one ID at most
+func hasRecord(collection data.Collection, criteria exp.Expression) (bool, error) {
+
+	result := make([]model.IDOnly, 0, 1)
+
+	if err := collection.Query(&result, notDeleted(criteria), option.Fields("_id"), option.FirstRow()); err != nil {
+		return false, err
+	}
+
+	return len(result) > 0, nil
 }
 
 // loadHTMLTemplateFromFilesystem locates and parses a Template sub-directory within the filesystem path

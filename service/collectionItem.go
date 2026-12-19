@@ -489,3 +489,22 @@ func (service *CollectionItem) CollectionIterator(session data.Session, record *
 		}), nil
 	}
 }
+
+// HasURI returns TRUE if any Collection on this Domain lists the provided URI
+func (service *CollectionItem) HasURI(session data.Session, uri string) (bool, error) {
+
+	const location = "service.CollectionItem.HasURI"
+
+	// RULE: An empty URI would match every item that has none
+	if uri == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("uri", uri))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up CollectionItems by URI", uri)
+	}
+
+	return result, nil
+}

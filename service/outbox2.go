@@ -704,3 +704,25 @@ func (service *Outbox2) DeleteByActor(session data.Session, actorType string, ac
 
 	return nil
 }
+
+// IsAnnouncedByStream returns TRUE if the outbox of any Stream on this Domain acts on the provided object
+func (service *Outbox2) IsAnnouncedByStream(session data.Session, objectID string) (bool, error) {
+
+	const location = "service.Outbox2.IsAnnouncedByStream"
+
+	// RULE: An empty objectID would match every activity that has no object
+	if objectID == "" {
+		return false, nil
+	}
+
+	criteria := exp.Equal("objectId", objectID).
+		AndEqual("actorType", model.ActorTypeStream)
+
+	result, err := hasRecord(service.collection(session), criteria)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Stream outboxes by object", objectID)
+	}
+
+	return result, nil
+}
