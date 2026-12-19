@@ -1,11 +1,14 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/benpate/data"
+	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
@@ -366,6 +369,79 @@ func TestActivityStream_CacheHolders(t *testing.T) {
 	holders, err = service.CacheHolders(session, "")
 	require.NoError(t, err)
 	require.Empty(t, holders)
+}
+
+// TestActivityStream_InDomainTransaction verifies that the shared cache answers inside a transaction
+// on a Domain's database, and that the transaction still holds the Domain's own writes
+func TestActivityStream_InDomainTransaction(t *testing.T) {
+
+	// Each database has its own client, as the shared database and a Domain's database do in production
+	common := mongodb.NewServer(newDomainTestDatabase(t))
+	domain := mongodb.NewServer(newDomainTestDatabase(t))
+
+	userService := NewUser()
+	service := NewActivityStream()
+	service.userService = &userService
+	service.getCommonDatabase = func() data.Server { return common }
+
+	// One copy cached for everyone, and one User, so neither collection is created inside the transaction
+	commonSession, err := common.Session(context.Background())
+	require.NoError(t, err)
+
+	value := ascache.NewValue()
+	value.URLs = sliceof.String{deleteLookupTargetURL}
+	value.Object = mapof.Any{"id": deleteLookupTargetURL, "type": "Note"}
+	require.NoError(t, commonSession.Collection("Document").Save(&value, "Fixture"))
+
+	domainSession, err := domain.Session(context.Background())
+	require.NoError(t, err)
+
+	existing := model.NewUser()
+	require.NoError(t, domainSession.Collection("User").Save(&existing, "Fixture"))
+
+	// Read the cache three ways inside the transaction, write one User, then roll everything back
+	rolledBack := errors.New("rolling back on purpose")
+	written := model.NewUser()
+
+	var holders []primitive.ObjectID
+	var holdersErr error
+	var copies []ascache.Value
+	var copiesErr error
+	ranged := 0
+
+	_, err = domain.WithTransaction(context.Background(), func(session data.Session) (any, error) {
+
+		holders, holdersErr = service.CacheHolders(session, deleteLookupTargetURL)
+		copies, copiesErr = service.CachedCopies(session.Context(), deleteLookupTargetURL)
+
+		for range service.Range(session.Context(), primitive.NilObjectID, exp.Equal("urls", deleteLookupTargetURL)) {
+			ranged++
+		}
+
+		if err := session.Collection("User").Save(&written, "Fixture"); err != nil {
+			return nil, err
+		}
+
+		return nil, rolledBack
+	})
+
+	// The transaction ended with the planned rollback, and nothing else
+	require.ErrorIs(t, err, rolledBack)
+
+	// Every read of the cache found the copy
+	require.NoError(t, holdersErr)
+	require.Equal(t, []primitive.ObjectID{primitive.NilObjectID}, holders)
+
+	require.NoError(t, copiesErr)
+	require.Len(t, copies, 1)
+	require.True(t, copies[0].ActorID.IsZero())
+
+	require.Equal(t, 1, ranged)
+
+	// The Domain's write was inside the transaction, so the rollback removed it
+	count, err := domainSession.Collection("User").Count(exp.Equal("_id", written.UserID))
+	require.NoError(t, err)
+	require.Zero(t, count)
 }
 
 // TestUser_ExistingIDs verifies that only the IDs of live Users on this Domain are returned

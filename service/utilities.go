@@ -281,6 +281,24 @@ func inTransaction(session data.Session) bool {
 	return mongo.SessionFromContext(session.Context()) != nil
 }
 
+// withoutTransaction returns a context that carries no MongoDB transaction, and keeps the deadline,
+// cancellation, and values of the one provided
+func withoutTransaction(ctx context.Context) context.Context {
+
+	// NILCHECK: A nil context has nothing to keep
+	if ctx == nil {
+		return context.Background()
+	}
+
+	// Nothing to remove, so nothing to allocate
+	if mongo.SessionFromContext(ctx) == nil {
+		return ctx
+	}
+
+	// The driver ignores a nil session, so every query below this context runs outside the transaction
+	return mongo.NewSessionContext(ctx, nil)
+}
+
 // notDeleted ensures that a criteria expression does not include soft-deleted items.
 func notDeleted(criteria exp.Expression) exp.Expression {
 	return criteria.And(exp.Equal("deleteDate", 0))

@@ -317,9 +317,29 @@ func TestDeleteRelevance_Object(t *testing.T) {
 			test.store(t, fixture)
 
 			result := NewDeleteRelevance(fixture.factory, fixture.session, test.userID).Validate(nil, newDelete(deleteTestObject))
-			require.Equal(t, test.expected, result)
+			require.Equal(t, test.expected, result, "on a plain session")
+
+			result = fixture.validateInTransaction(t, test.userID, newDelete(deleteTestObject))
+			require.Equal(t, test.expected, result, "inside a transaction")
 		})
 	}
+}
+
+// validateInTransaction runs DeleteRelevance inside a transaction on the domain's database, as every
+// inbox POST does, so the shared cache is read through another client's session context
+func (fixture deleteFixture) validateInTransaction(t *testing.T, userID primitive.ObjectID, document *streams.Document) validator.Result {
+
+	t.Helper()
+
+	result := validator.ResultUnknown
+
+	_, err := fixture.factory.WithTransaction(context.Background(), func(session data.Session) (any, error) {
+		result = NewDeleteRelevance(fixture.factory, session, userID).Validate(nil, document)
+		return nil, nil
+	})
+
+	require.NoError(t, err)
+	return result
 }
 
 // TestDeleteRelevance_Passes verifies that anything but a Delete, and a Delete with no Domain to

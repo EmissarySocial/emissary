@@ -117,6 +117,14 @@ func (fixture deleteFixture) saveCached(t *testing.T, document mapof.Any) {
 	require.NoError(t, session.Collection("Document").Save(&value, "Fixture"))
 }
 
+// runInTransaction runs a Delete task inside a transaction on the domain's database, through the
+// wrapper that WithSession uses, so the shared cache is read through another client's session context
+func (fixture deleteFixture) runInTransaction(task func(*service.Factory, data.Session) queue.Result) queue.Result {
+	return withTransactionResult(fixture.factory.WithTransaction, func(session data.Session) queue.Result {
+		return task(fixture.factory, session)
+	})
+}
+
 // isCached returns TRUE if the common database has any copy of a URL
 func (fixture deleteFixture) isCached(t *testing.T, url string) bool {
 
@@ -177,7 +185,9 @@ func TestReceiveActivityPubDeleteObject_Verified(t *testing.T) {
 
 	run := func(fixture deleteFixture, actorID string) queue.Result {
 		args := mapof.Any{"actorId": actorID, "objectId": objectURL, "verified": true}
-		return ReceiveActivityPubDeleteObject(fixture.factory, fixture.session, args, false)
+		return fixture.runInTransaction(func(factory *service.Factory, session data.Session) queue.Result {
+			return ReceiveActivityPubDeleteObject(factory, session, args, false)
+		})
 	}
 
 	t.Run("the author removes everything", func(t *testing.T) {
@@ -230,7 +240,9 @@ func TestReceiveActivityPubDeleteAccount_Verified(t *testing.T) {
 
 	// Remove the account
 	args := mapof.Any{"actorId": actorURL, "verified": true}
-	result := ReceiveActivityPubDeleteAccount(fixture.factory, fixture.session, args, false)
+	result := fixture.runInTransaction(func(factory *service.Factory, session data.Session) queue.Result {
+		return ReceiveActivityPubDeleteAccount(factory, session, args, false)
+	})
 	require.Equal(t, queue.ResultStatusSuccess, result.Status, result.Error)
 
 	// Its Follower is gone
@@ -290,7 +302,9 @@ func TestReceiveActivityPubDeleteObject_Unverified(t *testing.T) {
 			fixture.save(t, "NewsFeed", &newsItem)
 
 			args := mapof.Any{"actorId": origin.URL + "/users/alice", "objectId": objectURL, "verified": false}
-			result := ReceiveActivityPubDeleteObject(fixture.factory, fixture.session, args, test.finalAttempt)
+			result := fixture.runInTransaction(func(factory *service.Factory, session data.Session) queue.Result {
+				return ReceiveActivityPubDeleteObject(factory, session, args, test.finalAttempt)
+			})
 			require.Equal(t, test.expectResult, result.Status, result.Error)
 
 			found, err := fixture.factory.NewsFeed().HasURL(fixture.session, objectURL)
@@ -336,7 +350,9 @@ func TestReceiveActivityPubDeleteAccount_Unverified(t *testing.T) {
 			fixture.save(t, "Following", &following)
 
 			args := mapof.Any{"actorId": actorURL, "verified": false}
-			result := ReceiveActivityPubDeleteAccount(fixture.factory, fixture.session, args, false)
+			result := fixture.runInTransaction(func(factory *service.Factory, session data.Session) queue.Result {
+				return ReceiveActivityPubDeleteAccount(factory, session, args, false)
+			})
 			require.Equal(t, queue.ResultStatusSuccess, result.Status, result.Error)
 
 			reloaded := model.NewFollowing()

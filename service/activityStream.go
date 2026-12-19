@@ -605,6 +605,10 @@ func (service *ActivityStream) collection(ctx context.Context) (data.Collection,
 		return nil, derp.Internal(location, "Service not initialized")
 	}
 
+	// RULE: The shared database has its own client, which refuses a Domain transaction's session,
+	// so a caller's transaction never reaches it (see AGENTS.md)
+	ctx = withoutTransaction(ctx)
+
 	// Connect to the database (read live through the getter -- see the field comment)
 	session, err := service.getCommonDatabase().Session(ctx)
 
