@@ -41,6 +41,7 @@
 
 - **Local MongoDB connect strings need `?directConnection=true`.** Without it the client dials the replica set's advertised name and hangs until timeout.
 - **A test calls `mongotest.Require` or `mongotest.RequireReplicaSet` before `mongo.Connect`** ([tools/mongotest](tools/mongotest/README.md)). CI has no MongoDB, and each private probe waits five seconds; do not write your own.
+- **A test of code that a POST or a queue task runs calls it inside `factory.WithTransaction`, with the common database on its own client.** Production runs it that way, and a plain session hides every query the common database's client would refuse.
 - **A test URL that must pass `uri.IsValidURL` or `ValidateHostname` uses a real TLD.** `.example` is not on the IANA list, so it tests the refusal path.
 - **Every `AGENTS.md` has a sibling `CLAUDE.md` containing only `@AGENTS.md`.** Claude Code loads only `CLAUDE.md`. Use a real file, not a symlink, and write rules, not history.
 - **Fix a defect in the `benpate/*` or `EmissarySocial/*` library that owns it, through a local `replace`.** Put the `replace` at the top of `go.mod`, under the `go` line; `go mod edit -replace` appends it at the bottom.
