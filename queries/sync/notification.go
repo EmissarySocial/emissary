@@ -66,6 +66,16 @@ func Notification(ctx context.Context, database *mongo.Database) error {
 			},
 		},
 
+		// idx_Notification_Object finds every User's Notifications about one remote object, so an
+		// inbound Delete of that object is checked and removed without a scan.
+		"idx_Notification_Object": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "objectUrl", Value: 1},
+			},
+			Options: options.Index().
+				SetPartialFilterExpression(bson.M{"deleteDate": 0}),
+		},
+
 		"idx_Notification_Stream": mongo.IndexModel{
 			Keys: bson.D{
 				{Key: "streamId", Value: 1},
