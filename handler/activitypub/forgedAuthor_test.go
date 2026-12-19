@@ -1,4 +1,4 @@
-package activitypub_user
+package activitypub
 
 import (
 	"testing"
@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestInbox_IsForgedAuthor confirms a Create or Update is refused only when its inline object
+// TestIsForgedAuthor confirms a Create or Update is refused only when its inline object
 // names authors and its actor is not one of them
-func TestInbox_IsForgedAuthor(t *testing.T) {
+func TestIsForgedAuthor(t *testing.T) {
 
 	alice := "https://remote.social/users/alice"
 	bob := "https://remote.social/users/bob"
@@ -44,7 +44,7 @@ func TestInbox_IsForgedAuthor(t *testing.T) {
 
 	for _, test := range table {
 		t.Run(test.name, func(t *testing.T) {
-			require.Equal(t, test.expected, inbox_IsForgedAuthor(test.activity))
+			require.Equal(t, test.expected, IsForgedAuthor(test.activity))
 		})
 	}
 }

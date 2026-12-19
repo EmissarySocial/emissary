@@ -34,3 +34,12 @@ func sha256base64(value string) string {
 
 	return "sha-" + base64.StdEncoding.EncodeToString(hash.Sum(nil))
 }
+
+// prepend adds a value to the beginning of a slice.  It returns a shallow copy of
+// the slice so that the original value is not affected by this operation
+func prepend[T any](value T, values ...T) []T {
+	result := make([]T, 0, len(values)+1)
+	result = append(result, value)
+	result = append(result, values...)
+	return result
+}

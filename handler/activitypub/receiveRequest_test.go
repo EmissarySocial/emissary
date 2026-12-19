@@ -73,12 +73,13 @@ func TestReceiveRequest_UsesProvidedKeyFinder(t *testing.T) {
 	keyFinder := &fakeKeyFinder{}
 	checker := &fakeChecker{} // no disposition: Stage 1 defers, so the chain reaches HTTPSig
 
-	_, err := ReceiveRequest(
+	_, err := receiveRequest(
+		nil,
+		nil,
 		signedRequest("https://good.example/@friend#main-key", `{"actor":"https://good.example/@friend","type":"Create"}`),
 		nil,
 		keyFinder,
 		checker,
-		nil,
 		primitive.NilObjectID,
 	)
 
@@ -100,12 +101,13 @@ func TestReceiveRequest_BlockedKeyIDIsNotFetched(t *testing.T) {
 	keyFinder := &fakeKeyFinder{}
 	checker := &fakeChecker{disposition: model.RuleDisposition{Action: model.RuleActionBlock}}
 
-	_, err := ReceiveRequest(
+	_, err := receiveRequest(
+		nil,
+		nil,
 		signedRequest("https://relay.evil.example/actor#main-key", `{"actor":"https://good.example/@friend","type":"Create"}`),
 		nil,
 		keyFinder,
 		checker,
-		nil,
 		primitive.NilObjectID,
 	)
 
@@ -113,35 +115,6 @@ func TestReceiveRequest_BlockedKeyIDIsNotFetched(t *testing.T) {
 	require.False(t, keyFinder.called)
 	require.False(t, keyFinder.refreshed, "the refresh is a second fetch, and must be gated the same way")
 	require.Contains(t, checker.gotKeys, "DOMAIN:relay.evil.example")
-}
-
-// The canonical chain is three validators deep, with Stage 1 ahead of signature verification.
-func TestInboxValidators_ChainShape(t *testing.T) {
-
-	// All four inbox families (user, stream, domain, search) receive through the one funnel, so the two
-	// tests above hold for each of them by construction. This one pins the chain the funnel installs.
-	keyFinder := &fakeKeyFinder{}
-	config := router.NewReceiveConfig(InboxValidators(httptest.NewRequest(http.MethodPost, "http://localhost/inbox", nil), keyFinder, &fakeChecker{}, nil, primitive.NilObjectID))
-
-	require.Len(t, config.Validators, 3)
-	require.IsType(t, RuleValidator{}, config.Validators[0])
-	require.IsType(t, validator.NewHTTPSig(nil), config.Validators[1])
-	require.IsType(t, validator.NewDeletedObject(), config.Validators[2])
-
-	// Stage 1 must come BEFORE signature verification, or a blocked origin's key is fetched anyway.
-	require.Equal(t, 0, indexOfRuleValidator(config.Validators))
-}
-
-// indexOfRuleValidator returns the position of the Stage-1 RuleValidator in the chain, or -1.
-func indexOfRuleValidator(validators []router.Validator) int {
-
-	for index, item := range validators {
-		if _, ok := item.(RuleValidator); ok {
-			return index
-		}
-	}
-
-	return -1
 }
 
 // TestReceiveRequest_ActivityIDMustShareActorOrigin pins D18 at the funnel every inbox shares: an
@@ -155,7 +128,7 @@ func TestReceiveRequest_ActivityIDMustShareActorOrigin(t *testing.T) {
 
 			request := httptest.NewRequest(http.MethodPost, "http://localhost/inbox", strings.NewReader(body))
 
-			_, err := ReceiveRequest(request, nil, &fakeKeyFinder{}, &fakeChecker{}, nil, primitive.NilObjectID, router.WithValidators(validator.NewNone()))
+			_, err := receiveRequest(nil, nil, request, nil, &fakeKeyFinder{}, &fakeChecker{}, primitive.NilObjectID, router.WithValidators(validator.NewNone()))
 
 			if allowed {
 				require.NoError(t, err)
@@ -174,4 +147,61 @@ func TestReceiveRequest_ActivityIDMustShareActorOrigin(t *testing.T) {
 	test("another port", `{"id":"https://good.example:8443/activities/1","type":"Like","actor":"https://good.example/@alice"}`, false)
 	test("a urn:uuid", `{"id":"urn:uuid:550e8400-e29b-41d4-a716-446655440000","type":"Create","actor":"https://good.example/@alice"}`, false)
 	test("no actor", `{"id":"https://good.example/activities/1","type":"Like"}`, false)
+}
+
+// TestReceiveRequest_SharedChecks pins the checks that run after the validator chain for every inbox:
+// shape, the Stage-2 rule gate, and the forged-author drop. The chain is replaced, so only they decide.
+func TestReceiveRequest_SharedChecks(t *testing.T) {
+
+	const alice = "https://good.example/@alice"
+	const bob = "https://good.example/@bob"
+
+	receive := func(body string, checker *fakeChecker) (Received, error) {
+		request := httptest.NewRequest(http.MethodPost, "http://localhost/inbox", strings.NewReader(body))
+		return receiveRequest(nil, nil, request, nil, &fakeKeyFinder{}, checker, primitive.NilObjectID, router.WithValidators(validator.NewNone()))
+	}
+
+	blocked := model.RuleDisposition{Action: model.RuleActionBlock}
+	muted := model.RuleDisposition{Action: model.RuleActionMute}
+
+	t.Run("an activity with no actor is refused", func(t *testing.T) {
+		_, err := receive(`{"type":"Like","object":"https://good.example/notes/1"}`, &fakeChecker{})
+		require.True(t, derp.IsBadRequest(err), "want BadRequest, got %v", err)
+	})
+
+	t.Run("an activity with no type is refused", func(t *testing.T) {
+		_, err := receive(`{"actor":"`+alice+`","object":"https://good.example/notes/1"}`, &fakeChecker{})
+		require.True(t, derp.IsBadRequest(err), "want BadRequest, got %v", err)
+	})
+
+	t.Run("a blocked actor is refused like a bad signature", func(t *testing.T) {
+		_, err := receive(`{"type":"Like","actor":"`+alice+`"}`, &fakeChecker{disposition: blocked})
+		require.True(t, derp.IsUnauthorized(err), "want Unauthorized, got %v", err)
+	})
+
+	t.Run("a blocked actor's Follow reaches its handler", func(t *testing.T) {
+		received, err := receive(`{"type":"Follow","actor":"`+alice+`","object":"https://localhost/@me"}`, &fakeChecker{disposition: blocked})
+		require.NoError(t, err)
+		require.True(t, received.Disposition.IsBlocked())
+		require.Zero(t, received.StatusCode)
+	})
+
+	t.Run("a rules failure refuses the activity", func(t *testing.T) {
+		_, err := receive(`{"type":"Like","actor":"`+alice+`"}`, &fakeChecker{err: derp.Internal("test", "database is down")})
+		require.Error(t, err)
+	})
+
+	t.Run("a muted actor is received with its disposition", func(t *testing.T) {
+		received, err := receive(`{"type":"Like","actor":"`+alice+`"}`, &fakeChecker{disposition: muted})
+		require.NoError(t, err)
+		require.True(t, received.Disposition.IsMuted())
+		require.Equal(t, alice, received.Activity.ActorID())
+	})
+
+	t.Run("another author's post is accepted and dropped", func(t *testing.T) {
+		received, err := receive(`{"type":"Create","actor":"`+alice+`","object":{"type":"Note","attributedTo":"`+bob+`"}}`, &fakeChecker{})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusAccepted, received.StatusCode)
+		require.True(t, received.Activity.IsNil())
+	})
 }

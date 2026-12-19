@@ -1,14 +1,11 @@
 package activitypub_stream
 
 import (
-	"time"
-
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/rs/zerolog/log"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // init registers the handlers that boost inbound activities to this Stream's followers
@@ -47,16 +44,9 @@ func BoostAny(context Context, activity streams.Document) error {
 		}
 	}
 
-	// RULE: never cache or amplify content from a blocked/muted actor. A Stream is a domain-level
-	// actor, so this evaluates admin-tier rules (NilObjectID); announce() re-broadcasts to every
-	// follower, making this the one amplification choke point (block AND mute both suppress it).
-	disposition, err := context.factory.Rule().ActorDisposition(context.session, primitive.NilObjectID, activity, time.Now().Unix())
-
-	if err != nil {
-		return derp.Wrap(err, location, "Checking rules", activity.ActorID())
-	}
-
-	if disposition.IsFiltered() {
+	// RULE: never cache or amplify content from a blocked/muted actor. ReceiveRequest judged the sender by
+	// admin-tier rules, and announce() re-broadcasts to every follower, so block AND mute suppress it here.
+	if context.disposition.IsFiltered() {
 		return nil
 	}
 
