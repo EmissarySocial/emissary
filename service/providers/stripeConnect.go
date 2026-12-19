@@ -12,6 +12,7 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/uri"
+	"github.com/stripe/stripe-go/v78"
 )
 
 // stripeAPIBase is the root of every Stripe API call this provider makes
@@ -209,6 +210,7 @@ func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.S
 		Query("url", host+"/.stripe-connect/webhook/checkout").
 		Query("description", uri.Hostname(host)+" supscription updates").
 		Query("connect", "true").
+		Query("api_version", stripe.APIVersion).
 		Result(&webhookResult)
 
 	for _, event := range stripeConnectWebhookEvents {

@@ -425,9 +425,10 @@ func TestStripeConnect_Endpoint(t *testing.T) {
 
 // recordedStripeRequest is one request that newScriptedStripe received
 type recordedStripeRequest struct {
-	route   string   // "METHOD /path"
-	events  []string // the enabled_events[] it sent
-	version string   // the Stripe-Version header it sent
+	route      string   // "METHOD /path"
+	events     []string // the enabled_events[] it sent
+	version    string   // the Stripe-Version header it sent
+	apiVersion string   // the api_version parameter it sent
 }
 
 // newScriptedStripe returns a StripeConnect pointed at a fake Stripe API that answers each "METHOD /path"
@@ -448,9 +449,10 @@ func newScriptedStripe(t *testing.T, routes map[string]struct {
 
 		lock.Lock()
 		requests = append(requests, recordedStripeRequest{
-			route:   route,
-			events:  request.URL.Query()["enabled_events[]"],
-			version: request.Header.Get("Stripe-Version"),
+			route:      route,
+			events:     request.URL.Query()["enabled_events[]"],
+			version:    request.Header.Get("Stripe-Version"),
+			apiVersion: request.URL.Query().Get("api_version"),
 		})
 		lock.Unlock()
 
@@ -562,7 +564,8 @@ func TestStripeConnect_ConnectReplacesAWebhookThatStripeLost(t *testing.T) {
 }
 
 // TestStripeConnect_EveryCallSendsTheAPIVersion confirms that creating, updating, and deleting a
-// webhook endpoint all ask Stripe for the API version that stripe-go decodes
+// webhook endpoint all ask Stripe for the API version that stripe-go decodes, and that a new
+// endpoint receives its events in that version
 func TestStripeConnect_EveryCallSendsTheAPIVersion(t *testing.T) {
 
 	stripe, requests := newScriptedStripe(t, map[string]struct {
@@ -584,6 +587,12 @@ func TestStripeConnect_EveryCallSendsTheAPIVersion(t *testing.T) {
 	for _, request := range *requests {
 		require.Equal(t, stripego.APIVersion, request.version, request.route)
 	}
+
+	// Only a new endpoint names the version of the events Stripe sends it
+	require.Equal(t, "POST /v1/webhook_endpoints", (*requests)[1].route)
+	require.Equal(t, stripego.APIVersion, (*requests)[1].apiVersion)
+	require.Empty(t, (*requests)[0].apiVersion)
+	require.Empty(t, (*requests)[2].apiVersion)
 }
 
 // TestStripeConnect_ConnectReturnsARefusedUpdate confirms a refused update changes nothing, so the
