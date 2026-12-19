@@ -79,7 +79,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 - **`RouteOAuthAuthorization` sends a body containing `code` or `grant_type` to redemption, and anything else to consent.**
 - **`grant_type` is required, implicit requests must name a scope, and minting an implicit token spends its code.**
 - **`client_credentials` issues an app token only to a client that registered through the Mastodon API (`OAuthClient.MastodonAPIClient`) and presents its secret.** The server sets that flag in `PostApplication`; a client cannot claim it. The token names the client and no User, has no grant record, carries `read` whatever the request names, and never expires; deleting the OAuthClient retires it. `grant_types_supported` leaves the grant out, because no other client can use it.
-- **`model.ParseOAuthScopes` is the only scope parser.** Do not split a scope string by hand.
+- **`model.ParseOAuthScopes` is the only scope parser.** Do not split a scope string by hand. A default goes in its fallback arguments, and only for a request: a token's own empty scope means no scopes, so `Authorization.Scopes` passes none.
 - **"No. Cancel" posts `decision=deny`, and the server redirects with `error=access_denied`,** because html/template refuses links to custom app schemes.
 - **The read-only wrapper branch calls `advertiseIndieAuth` on every GET, HEAD, and QUERY while the Domain has a primary user.** Its endpoints must match `oauthMetadata` (`TestIndieAuthLinks`).
 - **The metadata document advertises only what the endpoints read** (`client_secret_post`, `none`, and scopes the consent page describes).
