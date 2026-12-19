@@ -801,8 +801,8 @@
 								children:[
 									{type:"hidden", path:"type", options:{value:"STRIPE"}}
 									{type:"text", path:"name", label:"Account Label", description:"(PRIVATE) A label for you to recognize this account", options:{required:true}}
-									{type:"text", path:"vault.publishableKey", label:"Publishable Key", description:"(PUBLIC) Create using the Stripe dashboard.", options:{placeholder:"pk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\**)|(pk_(live|test)_[A-Za-z0-9]+)"}}
-									{type:"text", path:"vault.restrictedKey", label:"Restricted Key", description:"(PRIVATE) Create using the Stripe dashboard.", options:{placeholder:"rk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\**)|(rk_(live|test)_[A-Za-z0-9]+)"}}
+									{type:"text", path:"vault.publishableKey", label:"Publishable Key", description:"(PUBLIC) Create using the Stripe dashboard.", options:{placeholder:"pk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\*+|pk_(live|test)_[A-Za-z0-9]+)$"}}
+									{type:"text", path:"vault.restrictedKey", label:"Secret Key", description:"(PRIVATE) Starts with sk_ or rk_. Create using the Stripe dashboard.", options:{placeholder:"sk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\*+|(sk|rk)_(live|test)_[A-Za-z0-9]+)$"}}
 									{type:"toggle", path:"liveMode", options:{true-text:"Mode: Live. (Use for Real Payments)", false-text:"Mode: Sandbox (Use for Tests Only)"}}
 								]
 							}

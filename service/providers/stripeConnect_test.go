@@ -127,18 +127,28 @@ func TestStripeConnect_ManualConfigStoresKeysInTheVault(t *testing.T) {
 	assert.True(t, exists, "the client ID is public and belongs in data")
 }
 
-// TestStripeConnect_KeyPatternsAcceptRealAndMaskedKeys confirms each key's schema pattern
-// admits a live key, a test key, and the asterisk mask the Vault returns on read.
+// TestStripeConnect_KeyPatternsAcceptRealAndMaskedKeys confirms each key's schema pattern admits
+// the keys Stripe issues and the Vault's mask, and refuses anything else (BUG-006256). Each value
+// is checked as the server applies the pattern and as the browser applies its pattern attribute.
 func TestStripeConnect_KeyPatternsAcceptRealAndMaskedKeys(t *testing.T) {
 
 	config := NewStripeConnect().ManualConfig()
 
-	testCases := map[string][]string{
-		"vault.publishableKey": {"pk_test_51Abc123", "pk_live_51Abc123", "********"},
-		"vault.restrictedKey":  {"rk_test_51Abc123", "rk_live_51Abc123", "********"},
+	testCases := map[string]struct {
+		accept []string
+		refuse []string
+	}{
+		"vault.publishableKey": {
+			accept: []string{"pk_test_51Abc123", "pk_live_51Abc123", model.VaultObscuredValue},
+			refuse: []string{"", "hello", "sk_test_51Abc123", "pk_test_", "pk_prod_51Abc123", "pk_test_51Abc123 trailing", "x pk_test_51Abc123", "**x"},
+		},
+		"vault.restrictedKey": {
+			accept: []string{"sk_test_51Abc123", "sk_live_51Abc123", "rk_test_51Abc123", "rk_live_51Abc123", model.VaultObscuredValue},
+			refuse: []string{"", "hello", "pk_test_51Abc123", "sk_test_", "sk_prod_51Abc123", "sk_test_51Abc123 trailing", "x sk_test_51Abc123", "**x"},
+		},
 	}
 
-	for path, values := range testCases {
+	for path, testCase := range testCases {
 
 		t.Run(path, func(t *testing.T) {
 
@@ -148,14 +158,37 @@ func TestStripeConnect_KeyPatternsAcceptRealAndMaskedKeys(t *testing.T) {
 			stringElement, isString := element.(schema.String)
 			require.True(t, isString)
 
-			pattern, err := regexp.Compile(stringElement.Pattern)
+			server, err := regexp.Compile(stringElement.Pattern)
 			require.NoError(t, err)
 
-			for _, value := range values {
-				assert.True(t, pattern.MatchString(value), "pattern must admit %q", value)
+			// The browser matches a pattern attribute against the whole value
+			browser, err := regexp.Compile("^(?:" + stringElement.Pattern + ")$")
+			require.NoError(t, err)
+
+			for _, value := range testCase.accept {
+				assert.True(t, server.MatchString(value), "server must admit %q", value)
+				assert.True(t, browser.MatchString(value), "browser must admit %q", value)
+			}
+
+			for _, value := range testCase.refuse {
+				assert.False(t, server.MatchString(value), "server must refuse %q", value)
+				assert.False(t, browser.MatchString(value), "browser must refuse %q", value)
 			}
 		})
 	}
+}
+
+// TestStripeConnect_SecretKeyValidates confirms the schema saves a secret key Stripe issues
+// today and refuses a value that is not a key (BUG-006256)
+func TestStripeConnect_SecretKeyValidates(t *testing.T) {
+
+	config := NewStripeConnect().ManualConfig()
+
+	element, exists := config.Schema.GetStringElement("vault.restrictedKey")
+	require.True(t, exists)
+
+	require.NoError(t, element.Validate("sk_test_51Abc123"))
+	require.Error(t, element.Validate("not-a-key"))
 }
 
 // TestStripeConnect_LiveModeEnumMatchesItsLabels confirms the schema admits exactly the two

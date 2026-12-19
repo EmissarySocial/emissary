@@ -18,6 +18,14 @@ import (
 // stripeAPIBase is the root of every Stripe API call this provider makes
 const stripeAPIBase = "https://api.stripe.com"
 
+// stripePublishableKeyPattern admits a publishable key, or the mask the Vault returns on read.
+// Anchored at both ends, so the server's check matches the browser's.
+const stripePublishableKeyPattern = `^(\*+|pk_(test|live)_[A-Za-z0-9]+)$`
+
+// stripeSecretKeyPattern admits a secret (sk_) or restricted (rk_) key, or the mask the Vault returns on read.
+// Anchored at both ends, so the server's check matches the browser's.
+const stripeSecretKeyPattern = `^(\*+|(sk|rk)_(test|live)_[A-Za-z0-9]+)$` // #nosec G101 -- a pattern that validates a key, not a key
+
 // StripeConnectWebhookEventsKey names the Connection data value that records which events its webhook receives
 const StripeConnectWebhookEventsKey = "webhookEvents"
 
@@ -82,8 +90,8 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 					},
 					"vault": schema.Object{
 						Properties: schema.ElementMap{
-							"publishableKey": schema.String{Required: true, Pattern: "^(\\**)|(pk_(test|live)_[A-Za-z0-9]+)"},
-							"restrictedKey":  schema.String{Required: true, Pattern: "^(\\**)|(rk_(test|live)_[A-Za-z0-9]+)"},
+							"publishableKey": schema.String{Required: true, Pattern: stripePublishableKeyPattern},
+							"restrictedKey":  schema.String{Required: true, Pattern: stripeSecretKeyPattern},
 						},
 					},
 				},
@@ -123,10 +131,10 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 				{
 					Type:        "text",
 					Path:        "vault.restrictedKey",
-					Label:       "Restricted Key",
-					Description: "Found in the <a href='https://dashboard.stripe.com/apikeys' target='_blank' rel='noopener noreferrer'>Stripe Dashboard &rarr;</a>.",
+					Label:       "Secret Key",
+					Description: "Starts with sk_ or rk_. Found in the <a href='https://dashboard.stripe.com/apikeys' target='_blank' rel='noopener noreferrer'>Stripe Dashboard &rarr;</a>. Limiting its permissions in Stripe is recommended.",
 					Options: mapof.Template{
-						"placeholder":  "rk_live_XXXXXXXXXXXXXXXXXXXXXXXXX",
+						"placeholder":  "sk_live_XXXXXXXXXXXXXXXXXXXXXXXXX",
 						"autocomplete": "off",
 						"spellcheck":   false,
 					},
