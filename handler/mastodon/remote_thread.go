@@ -125,6 +125,11 @@ func remoteAncestorsOf(client streams.Client, factory *service.Factory, session 
 			return tootStream(factory, session, &stream), stream.InReplyTo, true
 		}
 
+		// A direct message comes from the User's own inbox
+		if status, parentURL, found := directMessageStatusForURL(client, factory, session, auth, url, accounts); found {
+			return status, parentURL, true
+		}
+
 		// Any other post is read from its own server
 		document, err := client.Load(url, ascache.WithStaleAllowed())
 

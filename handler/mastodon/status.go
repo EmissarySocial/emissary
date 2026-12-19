@@ -564,28 +564,24 @@ func reloadedStreamStatus(factory *service.Factory, session data.Session, auth m
 func statusForPostURL(factory *service.Factory, session data.Session, auth model.Authorization, postURL string, location string) (object.Status, error) {
 
 	client := factory.ActivityStream().UserClient(auth.UserID)
-	post, err := client.Load(postURL, ascache.WithStaleAllowed())
 
-	if err != nil {
-		return object.Status{}, derp.Wrap(err, location, "Loading post", postURL)
-	}
-
-	authorURL := post.AttributedTo().ID()
-
-	if authorURL == "" {
-		authorURL = post.ActorID()
-	}
-
-	account, found := loadAccount(client, factory, session, authorURL)
+	// A direct message comes from the User's own inbox, and any other post from its own server
+	status, _, found := directMessageStatusForURL(client, factory, session, auth, postURL, newAccountMemo())
 
 	if !found {
-		account = model.RemoteActorAccount(authorURL, "", "", time.Time{}, factory.Host())
+
+		post, err := client.Load(postURL, ascache.WithStaleAllowed())
+
+		if err != nil {
+			return object.Status{}, derp.Wrap(err, location, "Loading post", postURL)
+		}
+
+		status = documentToStatus(post, accountForActor(client, factory, session, auth, documentAuthorURL(post), newAccountMemo()))
+		applyRemoteReply(&status, client, factory, session, post)
+		applyLinkCard(factory, session, &status)
 	}
 
-	status := documentToStatus(post, account)
-	applyRemoteReply(&status, client, factory, session, post)
-	applyLinkCard(factory, session, &status)
-
+	// Mark what the User has already done with this post
 	responseService := factory.Response()
 	response := model.NewResponse()
 
