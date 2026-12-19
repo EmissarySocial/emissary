@@ -38,11 +38,17 @@ func newSignupDomain() model.Domain {
 // newEventPayload returns the JSON for a Stripe event of the given type, wrapped around the given object
 func newEventPayload(t *testing.T, eventType stripe.EventType, object any) []byte {
 	t.Helper()
+	return newEventPayloadVersion(t, stripe.APIVersion, eventType, object)
+}
+
+// newEventPayloadVersion returns the JSON for a Stripe event in the given API version
+func newEventPayloadVersion(t *testing.T, apiVersion string, eventType stripe.EventType, object any) []byte {
+	t.Helper()
 
 	payload, err := json.Marshal(map[string]any{
 		"id":          "evt_test",
 		"object":      "event",
-		"api_version": stripe.APIVersion,
+		"api_version": apiVersion,
 		"type":        eventType,
 		"data":        map[string]any{"object": object},
 	})
@@ -268,10 +274,18 @@ func TestPostSignupWebhook_IgnoredEvent(t *testing.T) {
 // with an error, so that Stripe sends it again
 func TestPostSignupWebhook_FailureIsReturned(t *testing.T) {
 
-	test := func(name string, eventType stripe.EventType, object any) {
+	test := func(name string, object any, stripeSubscription string) {
 		t.Helper()
 
-		payload := newEventPayload(t, eventType, object)
+		routes := map[string]fakeStripeAnswer{}
+
+		if stripeSubscription != "" {
+			routes["GET /v1/subscriptions/sub_test"] = fakeStripeAnswer{status: http.StatusOK, body: stripeSubscription}
+		}
+
+		useFakeStripe(t, routes)
+
+		payload := newEventPayload(t, stripe.EventTypeCustomerSubscriptionCreated, object)
 		recorder, err := postSignupWebhook(newSignupDomain(), payload, signPayload(payload, testWebhookSecret))
 
 		require.Error(t, err, name)
@@ -280,26 +294,51 @@ func TestPostSignupWebhook_FailureIsReturned(t *testing.T) {
 		require.GreaterOrEqual(t, derp.ErrorCode(err), http.StatusBadRequest, name)
 	}
 
-	// A subscription with nothing priced in it
-	test("no items", stripe.EventTypeCustomerSubscriptionCreated, map[string]any{"id": "sub_test", "status": "active"})
-	test("empty items", stripe.EventTypeCustomerSubscriptionUpdated, map[string]any{"id": "sub_test", "items": map[string]any{"data": []any{}}})
-	test("item without a price", stripe.EventTypeCustomerSubscriptionDeleted, map[string]any{"id": "sub_test", "items": map[string]any{"data": []any{map[string]any{"id": "si_test"}}}})
+	subscription := map[string]any{"id": "sub_test"}
 
-	// A priced item whose product has no ID, which stops before the Stripe API is called
-	test("product without an ID", stripe.EventTypeCustomerSubscriptionCreated, map[string]any{
-		"id":    "sub_test",
-		"items": map[string]any{"data": []any{map[string]any{"price": map[string]any{"id": "price_test", "product": map[string]any{}}}}},
-	})
+	// An event object that names no subscription, which stops before the Stripe API is called
+	test("object is a string", "not-an-object", "")
+	test("object is an array", []any{1, 2, 3}, "")
+	test("object without an ID", map[string]any{"status": "active"}, "")
 
-	// An object that is not a subscription at all
-	test("object is a string", stripe.EventTypeCustomerSubscriptionCreated, "not-an-object")
-	test("object is an array", stripe.EventTypeCustomerSubscriptionCreated, []any{1, 2, 3})
+	// A subscription that Stripe does not have
+	test("unknown subscription", subscription, "")
+
+	// A subscription with nothing priced in it, as Stripe reports it
+	test("no items", subscription, `{"id":"sub_test","object":"subscription","status":"active"}`)
+	test("empty items", subscription, `{"id":"sub_test","object":"subscription","items":{"data":[]}}`)
+	test("item without a price", subscription, `{"id":"sub_test","object":"subscription","items":{"data":[{"id":"si_test"}]}}`)
+
+	// A priced item whose product has no ID, which stops before the product is loaded
+	test("product without an ID", subscription, `{"id":"sub_test","object":"subscription","items":{"data":[{"price":{"id":"price_test","product":{}}}]}}`)
+}
+
+// TestPostSignupWebhook_ReloadsTheSubscription accepts an event in any API version, and reads the
+// subscription from Stripe in the version that stripe-go decodes, never from the event
+func TestPostSignupWebhook_ReloadsTheSubscription(t *testing.T) {
+
+	fake := useFakeStripe(t, map[string]fakeStripeAnswer{})
+
+	object := map[string]any{"id": "sub_test", "status": "active", "items": map[string]any{"data": "a shape this version does not know"}}
+	payload := newEventPayloadVersion(t, "2026-11-18.endive", stripe.EventTypeCustomerSubscriptionUpdated, object)
+
+	_, err := postSignupWebhook(newSignupDomain(), payload, signPayload(payload, testWebhookSecret))
+	require.Error(t, err, "the fake Stripe API does not have the subscription")
+
+	requests := fake.received()
+	require.Len(t, requests, 1)
+	require.Equal(t, "GET /v1/subscriptions/sub_test", requests[0].route)
+	require.Equal(t, stripe.APIVersion, requests[0].version)
 }
 
 // TestPostSignupWebhook_ErrorNamesTheSubscription keeps the subscription's contents out of the error
 func TestPostSignupWebhook_ErrorNamesTheSubscription(t *testing.T) {
 
-	object := map[string]any{"id": "sub_test", "status": "active", "description": "private-detail-in-the-subscription"}
+	useFakeStripe(t, map[string]fakeStripeAnswer{
+		"GET /v1/subscriptions/sub_test": {status: http.StatusOK, body: `{"id":"sub_test","object":"subscription","status":"active","description":"private-detail-in-the-subscription"}`},
+	})
+
+	object := map[string]any{"id": "sub_test", "status": "active", "description": "private-detail-in-the-event"}
 	payload := newEventPayload(t, stripe.EventTypeCustomerSubscriptionCreated, object)
 
 	_, err := postSignupWebhook(newSignupDomain(), payload, signPayload(payload, testWebhookSecret))
@@ -309,6 +348,7 @@ func TestPostSignupWebhook_ErrorNamesTheSubscription(t *testing.T) {
 	require.NoError(t, marshalErr)
 	require.Contains(t, string(stored), "sub_test")
 	require.NotContains(t, string(stored), "private-detail-in-the-subscription")
+	require.NotContains(t, string(stored), "private-detail-in-the-event")
 }
 
 // TestGetSubscriptionPrice returns the first price in a subscription, or nil

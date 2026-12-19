@@ -87,4 +87,5 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 ## Stripe
 
 - **Every Stripe webhook event is signature-verified, whatever the connection's mode, and an empty signing secret refuses every event,** because anyone can sign with an empty secret (BUG-003347).
+- **A webhook accepts a verified event in any Stripe API version and reads only `stripeapi.ParseEventObject` from it** (BUG-006268). The signup webhook reloads its subscription through stripe-go's client; its tests point `stripeBackends` at a fake Stripe.
 - **`PostSignupWebhook` returns an error for any event it cannot apply,** so Stripe retries; reapplying is safe. Empty Group tokens are refused, because seeded Groups have one (BUG-006095).

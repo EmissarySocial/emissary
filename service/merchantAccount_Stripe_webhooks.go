@@ -1,8 +1,6 @@
 package service
 
 import (
-	"encoding/json"
-
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/data"
@@ -28,16 +26,11 @@ func (service *MerchantAccount) ReceiveStripeCheckoutEvent(session data.Session,
 		return CheckoutResult{}, nil
 	}
 
-	// RULE: The event must carry its data
-	if event.Data == nil {
-		return CheckoutResult{}, derp.BadRequest(location, "Event has no data", event.ID)
-	}
+	// Read only the Checkout Session's ID and metadata, which every API version shares
+	eventSession, err := stripeapi.ParseEventObject(event)
 
-	// Read only the Checkout Session's ID and metadata from the event
-	eventSession := stripe.CheckoutSession{}
-
-	if err := json.Unmarshal(event.Data.Raw, &eventSession); err != nil {
-		return CheckoutResult{}, derp.Wrap(err, location, "Unmarshalling checkout session", event.ID, derp.WithBadRequest())
+	if err != nil {
+		return CheckoutResult{}, derp.Wrap(err, location, "Reading checkout session from event")
 	}
 
 	// Find the MerchantAccount and Product that this server named when it created the session
