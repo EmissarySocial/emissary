@@ -94,6 +94,10 @@ func PreProcessor(task *queue.Task) error {
 	case service.TaskReceiveReaction:
 		task.Priority = 64
 
+	// A deleted object should vanish promptly, and a signed task waits in storage anyway
+	case service.TaskReceiveDeleteObject:
+		task.Priority = 64
+
 	case "RepairStripeConnect", "ReconcileStripeSubscriptions":
 		task.Priority = 64
 
@@ -173,6 +177,10 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 512
 
 	case "ReceiveActivityPub-Delete":
+		task.Priority = 512
+
+	// An account's removal waits an hour, and nobody is waiting on it
+	case service.TaskReceiveDeleteAccount:
 		task.Priority = 512
 
 	// A relay sends every post it carries, and nobody is waiting on any one of them, so they
