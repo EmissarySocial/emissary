@@ -11,4 +11,7 @@
 //
 // APIVersion asks Stripe to answer in the version that stripe-go's structs describe.  Every
 // call sends it, because Stripe otherwise uses the account's own default version.
+//
+// ConstructEvent and ParseEventObject verify an inbound webhook event and read the few fields of
+// its object that every API version shares, since a webhook endpoint keeps the version it was created with.
 package stripeapi

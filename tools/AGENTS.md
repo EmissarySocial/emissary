@@ -51,6 +51,7 @@ Leaf libraries; see [README.md](README.md) and the repo-wide [../AGENTS.md](../A
 - **cimd treats a 5xx or no answer as a refusal, not a fallback**, because a client record is written once. Compare `client_id` values in `ParseClientID` form.
 - **stripeapi calls Stripe through `benpate/remote`, using `stripe-go` only for its structs.** `AccountCreate`'s idempotency key must name the local record.
 - **Every hand-built Stripe call sends `stripeapi.APIVersion()`, inside or outside the package.** Without it Stripe answers in the account's default version, whose requests and responses differ from stripe-go's structs (BUG-006266).
+- **A Stripe webhook event is verified with `stripeapi.ConstructEvent` and read with `stripeapi.ParseEventObject`.** An endpoint's API version is fixed when it is created, so events arrive in any version; read anything beyond the shared fields from the Stripe API, not the event (BUG-006268).
 - **honeypot's `Validate` restores the request body** so later form binding still reads it.
 - **A test of `HTTPCache.Set` or `Get` runs the embedded `Adapter`, not httpcache's code.**
 - **datetime persists through `bson.ValueMarshaler`, which Go satisfies structurally.** If `MarshalBSONValue`'s signature drifts, stored dates silently become subdocuments; `datetime_test.go` pins the bytes.

@@ -32,8 +32,13 @@ func Subscription(restrictedKey string, connectedAccountID string, subscriptionI
 
 // SubscriptionIsActive returns true if the subscription is active or trialing
 func SubscriptionIsActive(subscription stripe.Subscription) bool {
+	return SubscriptionStatusIsActive(subscription.Status)
+}
 
-	switch subscription.Status {
+// SubscriptionStatusIsActive returns true if a subscription status is active or trialing
+func SubscriptionStatusIsActive(status stripe.SubscriptionStatus) bool {
+
+	switch status {
 
 	case stripe.SubscriptionStatusActive:
 		return true
