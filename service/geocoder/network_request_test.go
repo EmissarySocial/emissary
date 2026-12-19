@@ -42,6 +42,21 @@ func TestFREEIPAPICOM_Request(t *testing.T) {
 	require.Equal(t, -106.65, paid.result.GetFloat("longitude"))
 }
 
+// TestIP2LOCATIONIO_Request confirms IP2Location.io is called without a key when none is set,
+// and with the key as a query parameter when one is.
+func TestIP2LOCATIONIO_Request(t *testing.T) {
+
+	keyless := sendCaptured(t, NewIP2LOCATIONIO("").request, `{"latitude":35.08,"longitude":-106.65}`, http.StatusOK)
+	require.Equal(t, "https://api.ip2location.io/?ip=216.224.124.125", keyless.request.URL.String())
+	require.Empty(t, keyless.request.Header.Get("Authorization"))
+	require.Equal(t, 35.08, keyless.result.GetFloat("latitude"))
+
+	keyed := sendCaptured(t, NewIP2LOCATIONIO("ip2location-key").request, `{"latitude":35.08,"longitude":-106.65}`, http.StatusOK)
+	require.Equal(t, "https://api.ip2location.io/?ip=216.224.124.125&key=ip2location-key", keyed.request.URL.String())
+	require.Empty(t, keyed.request.Header.Get("Authorization"))
+	require.Equal(t, -106.65, keyed.result.GetFloat("longitude"))
+}
+
 // TestNetworkRequest_ErrorsOmitTheKey confirms a refused request reports neither key, whether
 // it travelled in the query string or in a header.
 func TestNetworkRequest_ErrorsOmitTheKey(t *testing.T) {
@@ -53,6 +68,10 @@ func TestNetworkRequest_ErrorsOmitTheKey(t *testing.T) {
 	freeipapi := sendCaptured(t, NewFREEIPAPICOM("freeipapi-secret-key").request, `{"error":true}`, http.StatusUnauthorized)
 	require.Error(t, freeipapi.err)
 	secretcheck.RequireAbsent(t, freeipapi.err, "freeipapi-secret-key")
+
+	ip2location := sendCaptured(t, NewIP2LOCATIONIO("ip2location-secret-key").request, `{"error":{"error_code":10000,"error_message":"Invalid API key."}}`, http.StatusUnauthorized)
+	require.Error(t, ip2location.err)
+	secretcheck.RequireAbsent(t, ip2location.err, "ip2location-secret-key")
 }
 
 // capturedRequest is what sendCaptured saw and returned for one request.

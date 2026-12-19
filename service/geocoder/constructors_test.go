@@ -30,6 +30,7 @@ var (
 	_ NetworkGeocoder = Geoapify{}
 	_ NetworkGeocoder = IPAPICOM{}
 	_ NetworkGeocoder = FREEIPAPICOM{}
+	_ NetworkGeocoder = IP2LOCATIONIO{}
 	_ NetworkGeocoder = Static{}
 	_ NetworkGeocoder = Nil{}
 
@@ -82,6 +83,7 @@ func TestConstructors_StoreCredentials(t *testing.T) {
 	require.Equal(t, "maptiler-key", NewMaptiler("maptiler-key").apiKey)
 	require.Equal(t, "ipapi-key", NewIPAPICOM("ipapi-key").apiKey)
 	require.Equal(t, "freeipapi-key", NewFREEIPAPICOM("freeipapi-key").apiKey)
+	require.Equal(t, "ip2location-key", NewIP2LOCATIONIO("ip2location-key").apiKey)
 
 	here := NewHere("here-id", "here-key")
 	require.Equal(t, "here-id", here.apiID)
@@ -98,6 +100,7 @@ func TestConstructors_EmptyCredentials(t *testing.T) {
 	require.Equal(t, "", NewMaptiler("").apiKey)
 	require.Equal(t, "", NewIPAPICOM("").apiKey)
 	require.Equal(t, "", NewFREEIPAPICOM("").apiKey)
+	require.Equal(t, "", NewIP2LOCATIONIO("").apiKey)
 	require.Equal(t, "", NewHere("", "").apiKey)
 }
 

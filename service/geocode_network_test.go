@@ -15,10 +15,11 @@ import (
 func TestNewNetworkGeocoder_EveryOfferedProvider(t *testing.T) {
 
 	expected := map[string]geocoder.NetworkGeocoder{
-		"GEOAPIFY":  geocoder.NewGeoapify("api-key"),
-		"FREEIPAPI": geocoder.NewFREEIPAPICOM("api-key"),
-		"IPAPICOM":  geocoder.NewIPAPICOM("api-key"),
-		"STATIC":    geocoder.NewStatic(39.7392, -104.9903),
+		"GEOAPIFY":      geocoder.NewGeoapify("api-key"),
+		"FREEIPAPI":     geocoder.NewFREEIPAPICOM("api-key"),
+		"IPAPICOM":      geocoder.NewIPAPICOM("api-key"),
+		"IP2LOCATIONIO": geocoder.NewIP2LOCATIONIO("api-key"),
+		"STATIC":        geocoder.NewStatic(39.7392, -104.9903),
 	}
 
 	offered := offeredNetworkProviders(t)
