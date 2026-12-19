@@ -6002,48 +6002,6 @@
 				}
 			}
 		},
-		"template:qwerty-outbox/edit-banner/0:as-modal.SubSteps/0:edit": {
-			"fields": [
-				"data.color-banner (colorpicker, schema.String)",
-				"imageUrl (upload, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"data.color-banner": "unreadable",
-						"imageUrl": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"data.color-banner": "unreadable",
-						"imageUrl": "string"
-					}
-				},
-				"hostile": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Banner Image: Value must have a valid protocol scheme (http or https only)",
-					"changes": {
-						"data": "removed",
-						"data.color-banner": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (4058 bytes, sha256 2b48a69ac117)"
-					},
-					"types": {
-						"data.color-banner": "string",
-						"imageUrl": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"data": "removed",
-						"data.color-banner": "string Sample data.color-banner"
-					},
-					"types": {
-						"data.color-banner": "string",
-						"imageUrl": "string"
-					}
-				}
-			}
-		},
 		"template:qwerty-outbox/edit-status/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"data.hardWraps (toggle, schema.String)",
@@ -7157,6 +7115,8 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
@@ -7172,7 +7132,7 @@
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": data.hardWraps: Value must be a boolean",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
@@ -7248,6 +7208,8 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
@@ -7263,7 +7225,7 @@
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": data.hardWraps: Value must be a boolean",
+					"root": ": Location: location.longitude: Floating point value is required",
 					"types": {
 						"content.raw": "string",
 						"data.hardWraps": "unreadable",
@@ -10683,16 +10645,12 @@
 		"template:qwerty-outbox/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:qwerty-outbox/delete-background/1:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:qwerty-outbox/delete-icon/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
-		"template:qwerty-outbox/delete-image/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
-		"template:qwerty-outbox/edit-banner/0:as-modal.SubSteps/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-outbox/like-button/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:qwerty-outbox/settings-collections-form/0:sort": "not pinned: POST keys are database record IDs",
 		"template:qwerty-outbox/settings-icon-delete/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:qwerty-outbox/settings-image-delete/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:qwerty-outbox/settings-images-form/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-outbox/settings-images-form/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:qwerty-outbox/sort-children/0:sort": "not pinned: POST keys are database record IDs",
-		"template:qwerty-outbox/sort-featured/0:sort": "not pinned: POST keys are database record IDs",
 		"template:qwerty-outbox/upload-banner/0:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-outbox/wizard-1/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:qwerty-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
