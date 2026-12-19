@@ -50,6 +50,7 @@ Leaf libraries; see [README.md](README.md) and the repo-wide [../AGENTS.md](../A
 - **camper's outbound fetches are SSRF surface.** A new call must use `Camper.options` so `WithAllowPrivateIPs` applies. Its known-software templates change together with `Intents.knownSoftware` in `EmissarySocial/camperjs`.
 - **cimd treats a 5xx or no answer as a refusal, not a fallback**, because a client record is written once. Compare `client_id` values in `ParseClientID` form.
 - **stripeapi calls Stripe through `benpate/remote`, using `stripe-go` only for its structs.** `AccountCreate`'s idempotency key must name the local record.
+- **Every hand-built Stripe call sends `stripeapi.APIVersion()`, inside or outside the package.** Without it Stripe answers in the account's default version, whose requests and responses differ from stripe-go's structs (BUG-006266).
 - **honeypot's `Validate` restores the request body** so later form binding still reads it.
 - **A test of `HTTPCache.Set` or `Get` runs the embedded `Adapter`, not httpcache's code.**
 - **datetime persists through `bson.ValueMarshaler`, which Go satisfies structurally.** If `MarshalBSONValue`'s signature drifts, stored dates silently become subdocuments; `datetime_test.go` pins the bytes.

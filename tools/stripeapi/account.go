@@ -18,6 +18,7 @@ func Account(restrictedKey string, accountID string) (stripe.Account, error) {
 	account := stripe.Account{}
 	txn := remote.Get("https://api.stripe.com/v1/accounts/" + url.PathEscape(accountID)).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		Result(&account)
 
 	if err := txn.Send(); err != nil {
@@ -41,6 +42,7 @@ func AccountCreate(restrictedKey string, idempotencyKey string) (stripe.Account,
 		Form("controller[requirement_collection]", "stripe"). // Stripe is responsible for collecting requirements
 		Header("Idempotency-Key", idempotencyKey).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		Result(&account)
 
 	if err := txn.Send(); err != nil {
@@ -68,6 +70,7 @@ func AccountLinkCreate(restrictedKey string, accountID string, refreshURL string
 		Form("return_url", returnURL).
 		Form("type", "account_onboarding").
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		Result(&accountLink)
 
 	if err := txn.Send(); err != nil {

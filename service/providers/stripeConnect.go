@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/remote"
@@ -204,6 +205,7 @@ func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.S
 	txn := remote.Post(adapter.endpoint("/v1/webhook_endpoints")).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
 		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion()).
 		Query("url", host+"/.stripe-connect/webhook/checkout").
 		Query("description", uri.Hostname(host)+" supscription updates").
 		Query("connect", "true").
@@ -246,7 +248,8 @@ func (adapter StripeConnect) updateWebhookEvents(restrictedKey string, webhookID
 
 	txn := remote.Post(adapter.endpoint("/v1/webhook_endpoints/" + webhookID)).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
-		With(options.BearerAuth(restrictedKey))
+		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion())
 
 	for _, event := range stripeConnectWebhookEvents {
 		txn.Query("enabled_events[]", event)
@@ -268,7 +271,8 @@ func (adapter StripeConnect) deleteWebhook(restrictedKey string, webhookID strin
 
 	txn := remote.Delete(adapter.endpoint("/v1/webhook_endpoints/" + webhookID)).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
-		With(options.BearerAuth(restrictedKey))
+		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion())
 
 	if err := txn.Send(); err != nil {
 

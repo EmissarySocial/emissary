@@ -28,6 +28,7 @@ func Prices(restrictedKey string, connectedAccountID string, priceIDs ...string)
 		// Query the Stripe API for all Prices
 		txn := remote.Get("https://api.stripe.com/v1/prices").
 			With(options.BearerAuth(restrictedKey)).
+			With(APIVersion()).
 			With(ConnectedAccount(connectedAccountID)).
 			Query("expand[]", "data.product").
 			Query("active", "true").
@@ -111,6 +112,7 @@ func Price(restrictedKey string, connectedAccountID string, priceID string) (str
 	price := stripe.Price{}
 	txn := remote.Get("https://api.stripe.com/v1/prices/"+priceID).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		With(ConnectedAccount(connectedAccountID)).
 		Query("expand[]", "product").
 		Result(&price)

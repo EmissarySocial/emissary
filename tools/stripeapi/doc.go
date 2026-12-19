@@ -8,4 +8,7 @@
 // ConnectedAccount produces the remote.Option that scopes a request to a merchant's account
 // under Stripe Connect.  Omitting it silently addresses the platform account instead, which
 // is why it is a required argument rather than a default.
+//
+// APIVersion asks Stripe to answer in the version that stripe-go's structs describe.  Every
+// call sends it, because Stripe otherwise uses the account's own default version.
 package stripeapi

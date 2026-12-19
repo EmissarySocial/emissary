@@ -17,6 +17,7 @@ func Subscription(restrictedKey string, connectedAccountID string, subscriptionI
 	subscription := stripe.Subscription{}
 	txn := remote.Get("https://api.stripe.com/v1/subscriptions/" + subscriptionID).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		With(ConnectedAccount(connectedAccountID)).
 		Result(&subscription)
 
@@ -52,6 +53,7 @@ func SubscriptionCancel(restrictedKey string, connectedAccountID string, subscri
 
 	txn := remote.Delete("https://api.stripe.com/v1/subscriptions/" + subscriptionID).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		With(ConnectedAccount(connectedAccountID))
 
 	if err := txn.Send(); err != nil {

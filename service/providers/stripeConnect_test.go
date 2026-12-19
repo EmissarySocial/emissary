@@ -14,6 +14,7 @@ import (
 	"github.com/benpate/rosetta/schema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	stripego "github.com/stripe/stripe-go/v78"
 )
 
 // StripeConnect.Connect registers a webhook with the Stripe API unless one of its two guards
@@ -424,8 +425,9 @@ func TestStripeConnect_Endpoint(t *testing.T) {
 
 // recordedStripeRequest is one request that newScriptedStripe received
 type recordedStripeRequest struct {
-	route  string   // "METHOD /path"
-	events []string // the enabled_events[] it sent
+	route   string   // "METHOD /path"
+	events  []string // the enabled_events[] it sent
+	version string   // the Stripe-Version header it sent
 }
 
 // newScriptedStripe returns a StripeConnect pointed at a fake Stripe API that answers each "METHOD /path"
@@ -445,7 +447,11 @@ func newScriptedStripe(t *testing.T, routes map[string]struct {
 		route := request.Method + " " + request.URL.Path
 
 		lock.Lock()
-		requests = append(requests, recordedStripeRequest{route: route, events: request.URL.Query()["enabled_events[]"]})
+		requests = append(requests, recordedStripeRequest{
+			route:   route,
+			events:  request.URL.Query()["enabled_events[]"],
+			version: request.Header.Get("Stripe-Version"),
+		})
 		lock.Unlock()
 
 		answer, exists := routes[route]
@@ -553,6 +559,31 @@ func TestStripeConnect_ConnectReplacesAWebhookThatStripeLost(t *testing.T) {
 	require.Equal(t, "we_new", connection.Data.GetString("webhook"))
 	require.Equal(t, "whsec_new", storedWebhookSecret(t, &connection))
 	require.Equal(t, StripeConnectWebhookEvents(), connection.Data.GetString(StripeConnectWebhookEventsKey))
+}
+
+// TestStripeConnect_EveryCallSendsTheAPIVersion confirms that creating, updating, and deleting a
+// webhook endpoint all ask Stripe for the API version that stripe-go decodes
+func TestStripeConnect_EveryCallSendsTheAPIVersion(t *testing.T) {
+
+	stripe, requests := newScriptedStripe(t, map[string]struct {
+		status int
+		body   string
+	}{
+		"POST /v1/webhook_endpoints/we_old":   {http.StatusNotFound, `{"error":{"message":"No such webhook endpoint"}}`},
+		"POST /v1/webhook_endpoints":          {http.StatusOK, `{"id":"we_new","secret":"whsec_new"}`},
+		"DELETE /v1/webhook_endpoints/we_old": {http.StatusOK, `{"deleted":true}`},
+	})
+
+	connection := model.NewConnection()
+	connection.Data.SetString("webhook", "we_old")
+	vault := mapof.String{"restrictedKey": "rk_test_1", "webhookSecret": "whsec_old"}
+
+	require.NoError(t, stripe.Connect(&connection, vault, "https://example.com"))
+	require.Len(t, *requests, 3)
+
+	for _, request := range *requests {
+		require.Equal(t, stripego.APIVersion, request.version, request.route)
+	}
 }
 
 // TestStripeConnect_ConnectReturnsARefusedUpdate confirms a refused update changes nothing, so the

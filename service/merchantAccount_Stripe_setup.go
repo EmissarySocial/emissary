@@ -41,6 +41,7 @@ func (service *MerchantAccount) stripe_Connect(merchantAccount *model.MerchantAc
 	webhookResult := mapof.NewAny()
 	txn := remote.Post("https://api.stripe.com/v1/webhook_endpoints").
 		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion()).
 		With(stripeapi.ConnectedAccount(connectedAccountID)).
 		Query("url", endpoint).
 		Query("description", uri.Hostname(service.host)+" supscription updates").
