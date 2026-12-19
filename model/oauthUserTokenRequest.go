@@ -31,11 +31,7 @@ func NewOAuthUserTokenRequest() OAuthUserTokenRequest {
 
 // Scopes returns the requested OAuth scopes, split into individual values, defaulting to "read"
 func (o OAuthUserTokenRequest) Scopes() []string {
-	if scopes := ParseOAuthScopes(o.Scope); len(scopes) > 0 {
-		return scopes
-	}
-
-	return []string{"read"}
+	return ParseOAuthScopes(o.Scope, "read")
 }
 
 // Validate confirms that a request is valid based on the settings in the OAuthClient.

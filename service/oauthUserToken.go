@@ -250,7 +250,7 @@ func (service *OAuthUserToken) CreateFromUser(session data.Session, user *model.
 	grant := model.NewOAuthUserToken()
 	grant.ClientID = client.ClientID
 	grant.UserID = user.UserID
-	grant.Scopes = scopesFromString(scope, client.Scopes)
+	grant.Scopes = model.ParseOAuthScopes(scope, client.Scopes...) // no scopes means all of the client's
 	grant.APIUser = true
 	grant.CodeRedeemed = true // there is no authorization code in this path
 
@@ -264,17 +264,6 @@ func (service *OAuthUserToken) CreateFromUser(session data.Session, user *model.
 	}
 
 	return grant, nil
-}
-
-// scopesFromString parses a space/comma-delimited scope string, falling back to the
-// client's full scope set when the request specifies none.
-func scopesFromString(scope string, fallback sliceof.String) sliceof.String {
-
-	if scopes := model.ParseOAuthScopes(scope); len(scopes) > 0 {
-		return scopes
-	}
-
-	return fallback
 }
 
 // Create creates a new grant (OAuthUserToken) for the provided application and

@@ -1,7 +1,6 @@
 package mastodon
 
 import (
-	"strings"
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -41,7 +40,7 @@ func PostApplication(serverFactory *server.Factory) func(model.Authorization, tx
 		oauthClient.Name = t.ClientName
 		oauthClient.Website = t.Website
 		oauthClient.RedirectURIs = convert.SliceOfString(t.RedirectURIs)
-		oauthClient.Scopes = strings.Split(t.Scopes, " ")
+		oauthClient.Scopes = model.ParseOAuthScopes(t.Scopes, "read") // no scopes means "read", as in Mastodon
 		oauthClient.MastodonAPIClient = true
 
 		// Save the application to the database
