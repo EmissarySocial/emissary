@@ -82,6 +82,7 @@ func TestStream_CalcContext_ErrorsNameOnlyTheStreamID(t *testing.T) {
 		err := service.CalcContext(brokenSession{}, &stream)
 		requireStreamNamedByID(t, err, stream.StreamID)
 		require.Equal(t, "Saving context collection", derp.Message(err))
+		require.Empty(t, stream.Context, "a collection that was never saved is not the Stream's context")
 	})
 
 	t.Run("adding the Stream", func(t *testing.T) {

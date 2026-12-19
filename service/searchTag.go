@@ -298,7 +298,14 @@ func (service *SearchTag) FindAllowedTags(session data.Session, query string) ([
 // QueryAllowedByPrefix returns the ALLOWED and FEATURED tags whose value begins with the prefix, alphabetically.
 func (service *SearchTag) QueryAllowedByPrefix(session data.Session, prefix string, limit int64) ([]model.SearchTag, error) {
 
-	criteria := exp.BeginsWith("value", model.ToToken(prefix)).
+	token := model.ToToken(prefix)
+
+	// RULE: A prefix of only punctuation leaves no token, and an empty prefix would match every tag
+	if token == "" {
+		return []model.SearchTag{}, nil
+	}
+
+	criteria := exp.BeginsWith("value", token).
 		AndIn("stateId", []int{model.SearchTagStateAllowed, model.SearchTagStateFeatured})
 
 	return service.Query(session, criteria, option.SortAsc("value"), option.MaxRows(limit))
@@ -306,6 +313,12 @@ func (service *SearchTag) QueryAllowedByPrefix(session data.Session, prefix stri
 
 // QueryByValue returns all tags in a list
 func (service *SearchTag) QueryByValue(session data.Session, values []string, options ...option.Option) (sliceof.Object[model.SearchTag], error) {
+
+	// RULE: No values match no tags. A nil list would also send `$in: null`, which MongoDB rejects.
+	if len(values) == 0 {
+		return sliceof.NewObject[model.SearchTag](), nil
+	}
+
 	criteria := exp.In("value", values)
 	return service.Query(session, criteria, options...)
 }
@@ -321,17 +334,26 @@ func (service *SearchTag) NormalizeTags(session data.Session, tagNames ...string
 
 	const location = "service.SearchTag.NormalizeTags"
 
-	// Sort so we can traverse both slices simultaneously.
-	slices.Sort(tagNames)
+	// Sort a copy, so the caller's slice keeps its order, then keep one name per token
+	sorted := slices.Clone(tagNames)
+	slices.Sort(sorted)
 
-	// use canonical values for all tag names
-	tagValues := slice.Map(tagNames, model.ToToken)
+	tagNames = make([]string, 0, len(sorted))
+	tagValues := make([]string, 0, len(sorted))
+
+	for _, tagName := range sorted {
+		if tagValue := model.ToToken(tagName); !slices.Contains(tagValues, tagValue) {
+			tagNames = append(tagNames, tagName)
+			tagValues = append(tagValues, tagValue)
+		}
+	}
 
 	// Retrieve all matching tags (sorted by value)
 	dbTags, err := service.QueryByValue(session, tagValues, option.SortAsc("value"))
 
+	// RULE: A failed lookup keeps the names as written, as an unknown tag would, so callers never wipe their tags
 	if err != nil {
-		return sliceof.NewString(), sliceof.NewString(), derp.Wrap(err, location, "Querying existing tags")
+		return sliceof.String(tagNames), sliceof.String(tagValues), derp.Wrap(err, location, "Querying existing tags")
 	}
 
 	// Initialize Result values
@@ -351,8 +373,8 @@ func (service *SearchTag) NormalizeTags(session data.Session, tagNames ...string
 
 		if found {
 
-			// Add non-blocked tags to the result
-			if dbTag.StateID != model.SearchTagStateBlocked {
+			// Add non-blocked tags to the result, once each
+			if dbTag.StateID != model.SearchTagStateBlocked && !slices.Contains(resultValues, dbTag.Value) {
 				resultNames = append(resultNames, dbTag.Name)
 				resultValues = append(resultValues, dbTag.Value)
 			}

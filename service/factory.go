@@ -233,6 +233,24 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	hasDatabaseChanged := factory.dbConfigChanged(newConfig)            // nolint:scopeguard - this cached value is used below.
 	hasHostnameChanged := factory.config.Hostname != newConfig.Hostname // nolint:scopeguard - this cached value is used below.
 
+	// RULE: Connect to a changed database BEFORE applying anything, so a failed connection leaves
+	// this Factory on its old configuration, and the next Refresh tries again
+	var newServer mongodb.Server
+
+	if hasDatabaseChanged {
+
+		server, err := mongodb.New(newConfig.ConnectString, newConfig.DatabaseName, options.Client())
+
+		if err != nil {
+			return derp.Wrap(err, location, "Connecting to MongoDB (Server)", newConfig.Hostname, newConfig.DatabaseName)
+		}
+
+		newServer = server
+	}
+
+	// Keep the old configuration, to roll back to if the domain service cannot start
+	previousConfig := factory.config // nolint:scopeguard - captured before the new configuration is applied.
+
 	// Update the factory with the new configuration
 	factory.config = newConfig
 
@@ -241,6 +259,65 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.attachmentCache = attachmentCache
 
 	// Refresh all services
+	factory.refreshServices()
+
+	// The client that a reconnect replaces, closed once the watchers using it have stopped
+	var previous mongodb.Server
+
+	// If the database connect string has changed,
+	// then reconnect to the new database
+	if hasDatabaseChanged {
+		previous = factory.server
+		factory.server = newServer
+	}
+
+	// Start the domain service (load domain, stamp hostname, upgrade collections, reindex).
+	// This runs AFTER the reconnect above, because Start needs a session on whichever database
+	// the new configuration points at.
+	if shouldStartDomainService(newConfig, hasDatabaseChanged, hasHostnameChanged) {
+		if err := factory.domainService.Start(); err != nil {
+
+			// RULE: Roll back to the old configuration and database, so the next Refresh tries again
+			factory.config = previousConfig
+
+			if hasDatabaseChanged {
+				factory.server = previous
+				go disconnectDatabase(newServer)
+			}
+
+			factory.refreshServices()
+
+			return derp.Wrap(err, location, "Starting domain service", newConfig.Hostname)
+		}
+	}
+
+	// REALTIME WATCHERS follow the database connection, so they restart only when it does.
+	if hasDatabaseChanged {
+
+		refreshContext := factory.newRefreshContext()
+
+		// Watch for updates to Import records
+		go queries.WatchImports(refreshContext, factory.server, factory.sseUpdateChannel)
+
+		// Watch for updates to Stream records
+		go queries.WatchStreams(refreshContext, factory.server, factory.sseUpdateChannel)
+
+		// Watch for updates to User records
+		go queries.WatchUsers(refreshContext, factory.server, factory.sseUpdateChannel)
+
+		// Watch for updates to the Domain record, which may be saved by another server
+		go queries.WatchDomain(refreshContext, factory.server, factory.domainService.publish)
+
+		// The old watchers are stopped, so only requests already in progress still use the
+		// previous client, and disconnectDatabase gives them time to finish.
+		go disconnectDatabase(previous)
+	}
+
+	return nil
+}
+
+// refreshServices re-links every service to this Factory's current configuration and dependencies
+func (factory *Factory) refreshServices() {
 	factory.activityStream.Refresh(factory)
 	factory.annotationService.Refresh(factory)
 	factory.attachmentService.Refresh(factory)
@@ -293,60 +370,6 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.userConnectionService.Refresh(factory)
 	factory.userService.Refresh(factory)
 	factory.relayService.Refresh(factory)
-
-	// The client that a reconnect replaces, closed once the watchers using it have stopped
-	var previous mongodb.Server
-
-	// If the database connect string has changed,
-	// then reconnect to the new database
-	if hasDatabaseChanged {
-
-		// Use standard mongodb client options
-		opts := options.Client()
-
-		// Create a new server connection
-		server, err := mongodb.New(newConfig.ConnectString, newConfig.DatabaseName, opts)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Connecting to MongoDB (Server)", newConfig.Hostname, newConfig.DatabaseName)
-		}
-
-		previous = factory.server
-		factory.server = server
-	}
-
-	// Start the domain service (load domain, stamp hostname, upgrade collections, reindex).
-	// This runs AFTER the reconnect above, because Start needs a session on whichever database
-	// the new configuration points at.
-	if shouldStartDomainService(newConfig, hasDatabaseChanged, hasHostnameChanged) {
-		if err := factory.domainService.Start(); err != nil {
-			return derp.Wrap(err, location, "Starting domain service", newConfig.Hostname)
-		}
-	}
-
-	// REALTIME WATCHERS follow the database connection, so they restart only when it does.
-	if hasDatabaseChanged {
-
-		refreshContext := factory.newRefreshContext()
-
-		// Watch for updates to Import records
-		go queries.WatchImports(refreshContext, factory.server, factory.sseUpdateChannel)
-
-		// Watch for updates to Stream records
-		go queries.WatchStreams(refreshContext, factory.server, factory.sseUpdateChannel)
-
-		// Watch for updates to User records
-		go queries.WatchUsers(refreshContext, factory.server, factory.sseUpdateChannel)
-
-		// Watch for updates to the Domain record, which may be saved by another server
-		go queries.WatchDomain(refreshContext, factory.server, factory.domainService.publish)
-
-		// The old watchers are stopped, so only requests already in progress still use the
-		// previous client, and disconnectDatabase gives them time to finish.
-		go disconnectDatabase(previous)
-	}
-
-	return nil
 }
 
 // shouldStartDomainService reports whether Refresh must (re)start the Domain service: on a reconnect,
@@ -1149,16 +1172,16 @@ func (factory *Factory) Model(name string) (ModelService, error) {
 	case "identity":
 		return factory.Identity(), nil
 
-	case "keyPackage":
+	case "keypackage":
 		return factory.KeyPackage(), nil
 
-	case "merchantAccount":
+	case "merchantaccount":
 		return factory.MerchantAccount(), nil
 
-	case "userConnection":
+	case "userconnection":
 		return factory.UserConnection(), nil
 
-	case "oauthUserToken":
+	case "oauthusertoken":
 		return factory.OAuthUserToken(), nil
 
 	case "privilege":

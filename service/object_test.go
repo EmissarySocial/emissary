@@ -18,7 +18,7 @@ func TestObject_ErrorsCarryNoValue(t *testing.T) {
 
 	// O13: these errors attached the whole Object, value included, and the mongo reporter
 	// stores every detail in ErrorLog
-	service := Object{host: "https://example.com"}
+	service := Object{host: "https://example.com", locatorService: &Locator{host: "https://example.com"}}
 	session := brokenSession{}
 	userID := primitive.NewObjectID()
 
@@ -68,4 +68,21 @@ func TestObject_ErrorsCarryNoValue(t *testing.T) {
 		_, _, err := service.CreateAddressed(session, userID, activity)
 		requireNoValue(t, err)
 	})
+}
+
+// TestObject_Save_NilValue stamps an Object whose value map is nil, instead of panicking
+func TestObject_Save_NilValue(t *testing.T) {
+
+	service := Object{host: "https://example.com"}
+	object := model.NewObject()
+	object.UserID = primitive.NewObjectID()
+	object.Value = nil
+
+	// brokenSession fails the write itself, after the value has been stamped
+	require.NotPanics(t, func() {
+		require.Error(t, service.Save(brokenSession{}, &object, "test"))
+	})
+
+	require.Equal(t, "https://example.com/@"+object.UserID.Hex(), object.Value.GetString(vocab.PropertyAttributedTo))
+	require.Equal(t, "https://example.com/@"+object.UserID.Hex()+"/pub/objects/"+object.ObjectID.Hex(), object.Value.GetString(vocab.PropertyID))
 }

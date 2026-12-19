@@ -163,6 +163,11 @@ func plainText(markup string) string {
 // truncateText shortens text to at most limit characters, ending with an ellipsis when it cuts.
 func truncateText(text string, limit int) string {
 
+	// RULE: With no room for even the ellipsis, there is nothing to show
+	if limit <= 0 {
+		return ""
+	}
+
 	if utf8.RuneCountInString(text) <= limit {
 		return text
 	}

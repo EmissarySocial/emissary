@@ -2,6 +2,7 @@ package ascache
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -68,6 +69,22 @@ func TestFailureMemo_Limit(t *testing.T) {
 	require.Len(t, memo.until, 1)
 }
 
+// TestFailureMemo_FullMemoKeepsEntriesForAKnownURL never empties a full memo to remember a URL it already holds
+func TestFailureMemo_FullMemoKeepsEntriesForAKnownURL(t *testing.T) {
+
+	memo := NewFailureMemo(time.Hour)
+
+	for index := range failureMemoLimit {
+		memo.remember("https://remote.example/" + strconv.Itoa(index))
+	}
+
+	// Remembering a URL already held moves its window and keeps everything else
+	memo.remember("https://remote.example/0")
+
+	require.Len(t, memo.until, failureMemoLimit)
+	require.True(t, memo.failedRecently("https://remote.example/9999"))
+}
+
 // TestClient_Load_ServerFailureIsRemembered confirms a 502 origin is contacted once per window
 func TestClient_Load_ServerFailureIsRemembered(t *testing.T) {
 
@@ -123,4 +140,21 @@ func TestClient_Load_ForcedReloadRetries(t *testing.T) {
 
 	require.Equal(t, 2, origin.calls)
 	require.False(t, memo.failedRecently("https://down.example/post"))
+}
+
+// TestFailureMemo_ZeroValue remembers and forgets failures in a FailureMemo made without NewFailureMemo,
+// instead of panicking on its missing clock and map
+func TestFailureMemo_ZeroValue(t *testing.T) {
+
+	memo := &FailureMemo{window: time.Minute}
+
+	require.NotPanics(t, func() {
+		require.False(t, memo.failedRecently("https://remote.example/@alice"))
+		memo.remember("https://remote.example/@alice")
+	})
+
+	require.True(t, memo.failedRecently("https://remote.example/@alice"))
+
+	memo.forget("https://remote.example/@alice")
+	require.False(t, memo.failedRecently("https://remote.example/@alice"))
 }

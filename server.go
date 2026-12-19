@@ -1142,7 +1142,7 @@ func errorHandler(err error, ctx echo.Context) {
 	}
 
 	// Fall through to general error handler that only returns the error code and message
-	_ = ctx.String(derp.ErrorCode(err), derp.Message(err))
+	_ = ctx.String(derp.ErrorCode(err), visitorErrorMessage(err))
 }
 
 // reportedURL returns the request URL for an error report or log line, with every query
@@ -1167,6 +1167,17 @@ func apiErrorMessage(err error) string {
 	return derp.RootMessage(err)
 }
 
+// visitorErrorMessage returns the text a web visitor or remote server is shown for an error: the
+// message for a 4xx, and only the status text for a server failure, whose details stay in the error log
+func visitorErrorMessage(err error) string {
+
+	if code := derp.ErrorCode(err); code >= http.StatusInternalServerError {
+		return http.StatusText(code)
+	}
+
+	return derp.Message(err)
+}
+
 // handleActivityPubError displays a simple JSON error message for ActivityPub requests
 // (instead of an HTML result)
 func handleActivityPubError(ctx echo.Context, err error) bool {
@@ -1178,7 +1189,7 @@ func handleActivityPubError(ctx echo.Context, err error) bool {
 
 	result := mapof.Any{
 		"statusCode": derp.ErrorCode(err),
-		"message":    derp.Message(err),
+		"message":    visitorErrorMessage(err),
 	}
 
 	_ = ctx.JSON(derp.ErrorCode(err), result)

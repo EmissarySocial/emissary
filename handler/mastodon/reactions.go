@@ -15,6 +15,7 @@ import (
 	"github.com/benpate/toot"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 const (
@@ -90,7 +91,7 @@ func listReactors(serverFactory *server.Factory, auth model.Authorization, host 
 		pageInfo.MinID = strconv.FormatInt(responses[0].CreateDate, 10)
 	}
 
-	accounts := actorsToAccounts(factory, session, auth, actors)
+	accounts := actorsToAccounts(factory, session, auth, actors, false)
 
 	// A post on another server is also asked for who reacted there, since this server only knows its own users
 	if maxID == "" {
@@ -155,7 +156,36 @@ func reactionTargetURL(factory *service.Factory, session data.Session, auth mode
 		return stream.ActivityPubURL(), nil
 	}
 
-	return resolveStatusURL(factory, session, auth, statusID), nil
+	// loadNewsItemURL returns the address of one of the caller's own inbox items
+	loadNewsItemURL := func(newsItemID primitive.ObjectID) (string, error) {
+		newsItem := model.NewNewsItem()
+		if err := factory.NewsFeed().LoadByID(session, auth.UserID, newsItemID, &newsItem); err != nil {
+			return "", err
+		}
+		return newsItem.URL, nil
+	}
+
+	return reactionFallbackURL(statusID, loadNewsItemURL)
+}
+
+// reactionFallbackURL returns the post address behind a status ID that is not a local post: an encoded
+// remote post, or one of the caller's own inbox items
+func reactionFallbackURL(statusID string, loadNewsItemURL func(primitive.ObjectID) (string, error)) (string, error) {
+
+	const location = "handler.mastodon.reactionFallbackURL"
+
+	if postURL, ok := model.DecodeRemoteStatusID(statusID); ok {
+		return postURL, nil
+	}
+
+	// RULE: Any other ID is not found.  Echoing it back as an address would have this server fetch whatever URL a caller sent
+	if newsItemID, err := primitive.ObjectIDFromHex(unwrapBoostID(statusID)); err == nil {
+		if postURL, err := loadNewsItemURL(newsItemID); err == nil && model.IsWebURL(postURL) {
+			return postURL, nil
+		}
+	}
+
+	return "", derp.NotFound(location, "Status not found", statusID)
 }
 
 // reactorLimit clamps a client's page size to the range Mastodon documents.

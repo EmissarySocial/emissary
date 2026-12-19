@@ -41,6 +41,14 @@ func TestRequireGrant(t *testing.T) {
 	err = requireGrant(model.Authorization{UserID: userID}, found)
 	require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err), "a token with no grant is refused")
 
+	askedGrant = primitive.NilObjectID
+	err = requireGrant(model.Authorization{OAuthUserTokenID: grantID}, found)
+	require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err), "a grant that names no User is refused")
+	require.True(t, askedGrant.IsZero(), "the refusal costs no query")
+
+	err = requireGrant(model.Authorization{IdentityID: primitive.NewObjectID(), OAuthUserTokenID: grantID}, found)
+	require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err), "an Identity with a grant but no User is refused")
+
 	broken := func(primitive.ObjectID, primitive.ObjectID) error {
 		return derp.Internal("test", "Database is unavailable", errors.New("connection refused"))
 	}

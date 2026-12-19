@@ -74,6 +74,17 @@ func (app OAuthClient) ValidateSecret(clientSecret string) error {
 	return nil
 }
 
+// AllowsScope returns TRUE if this client may be granted the scope: one it registered, or any scope
+// when it registered none
+func (app OAuthClient) AllowsScope(scope string) bool {
+
+	if app.Scopes.IsEmpty() {
+		return true
+	}
+
+	return slices.Contains(app.Scopes, scope)
+}
+
 // AllowsRedirectURI returns TRUE if this client may send a User to the provided redirect_uri: one it lists,
 // or, for a URL client that lists none, any URL on the client's own origin (IndieAuth §4.2.2)
 func (app OAuthClient) AllowsRedirectURI(redirectURI string) bool {

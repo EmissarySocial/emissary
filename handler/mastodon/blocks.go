@@ -8,6 +8,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/asrules"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -68,12 +69,14 @@ func ruleActorsToAccounts(factory *service.Factory, session data.Session, auth m
 		actors[index] = actorRef{url: rule.Trigger, since: time.UnixMilli(rule.CreateDate)}
 	}
 
-	return actorsToAccounts(factory, session, auth, actors)
+	// RULE: These actors are blocked or muted, so the caller's own rules would refuse to load them
+	return actorsToAccounts(factory, session, auth, actors, true)
 }
 
 // actorsToAccounts turns each actor into an account, concurrently: a local User, else the actor
-// as fetched (usually from cache), else a basic account built from the URL alone.
-func actorsToAccounts(factory *service.Factory, session data.Session, auth model.Authorization, actors []actorRef) []object.Account {
+// as fetched (usually from cache), else a basic account built from the URL alone. reveal loads actors
+// the caller's own rules hide.
+func actorsToAccounts(factory *service.Factory, session data.Session, auth model.Authorization, actors []actorRef, reveal bool) []object.Account {
 
 	const maxConcurrent = 16
 
@@ -91,7 +94,7 @@ func actorsToAccounts(factory *service.Factory, session data.Session, auth model
 			defer recoverGoroutine("handler.mastodon.actorsToAccounts")
 			defer waitGroup.Done()
 			defer func() { <-slots }()
-			accounts[index] = actorToAccount(factory, session, auth, actors[index])
+			accounts[index] = actorToAccount(factory, session, auth, actors[index], reveal)
 		}(index)
 	}
 
@@ -100,7 +103,7 @@ func actorsToAccounts(factory *service.Factory, session data.Session, auth model
 }
 
 // actorToAccount converts one actor into an account (see actorsToAccounts).
-func actorToAccount(factory *service.Factory, session data.Session, auth model.Authorization, actor actorRef) object.Account {
+func actorToAccount(factory *service.Factory, session data.Session, auth model.Authorization, actor actorRef, reveal bool) object.Account {
 
 	user := model.NewUser()
 
@@ -110,7 +113,7 @@ func actorToAccount(factory *service.Factory, session data.Session, auth model.A
 
 	client := factory.ActivityStream().UserClient(auth.UserID)
 
-	if document, err := client.Load(actor.url); err == nil && document.IsActor() {
+	if document, err := client.Load(actor.url, asrules.WithReveal(reveal)); err == nil && document.IsActor() {
 		return mapDocumentToAccount(factory, session, document)
 	}
 

@@ -109,3 +109,17 @@ func TestArticleTeaser_ShortensLongText(t *testing.T) {
 	require.Equal(t, articleExcerptLength, len([]rune(teaser)))
 	require.True(t, strings.HasSuffix(teaser, "…"))
 }
+
+// TestTruncateText_NoRoom returns nothing when the limit leaves no room, instead of slicing out of range
+func TestTruncateText_NoRoom(t *testing.T) {
+
+	require.NotPanics(t, func() {
+		require.Equal(t, "", truncateText("Hello, world", 0))
+		require.Equal(t, "", truncateText("Hello, world", -3))
+	})
+
+	// The smallest real limit is just the ellipsis, and short text is untouched
+	require.Equal(t, "…", truncateText("Hello, world", 1))
+	require.Equal(t, "Hello…", truncateText("Hello, world", 6))
+	require.Equal(t, "Hi", truncateText("Hi", 6))
+}

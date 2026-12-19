@@ -6,6 +6,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/rs/zerolog/log"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -36,7 +37,15 @@ func Sync(ctx context.Context, collection *mongo.Collection, newIndexes map[stri
 	database := collection.Database().Name()
 
 	// Scan all existing indexes to Delete any that are no longer used
-	for currentIndex := range rangeFunc[mapof.Any](ctx, cursor) {
+	for rawIndex := range rangeFunc[bson.Raw](ctx, cursor) {
+
+		// The map serves the field comparison; the raw document keeps the key order a map loses
+		currentIndex := mapof.NewAny()
+
+		if err := bson.Unmarshal(rawIndex, &currentIndex); err != nil {
+			derp.Report(derp.Wrap(err, location, "Decoding index"))
+			continue
+		}
 
 		name := currentIndex.GetString("name")
 
@@ -48,7 +57,7 @@ func Sync(ctx context.Context, collection *mongo.Collection, newIndexes map[stri
 		// See if the indexes match.  If so, then there's nothing to delete
 		if newIndex, exists := newIndexes[name]; exists {
 
-			if compareModel(currentIndex, newIndex) {
+			if compareModel(currentIndex, newIndex) && sameKeyOrder(rawIndex, newIndex) {
 				log.Trace().Str("database", database).Str("index", name).Msg("index in sync.")
 				delete(newIndexes, name)
 				continue

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -178,4 +179,55 @@ func testRuleTargets(pipeline translate.Pipeline) []any {
 		result = append(result, rule["target"])
 	}
 	return result
+}
+
+// TestTemplate_Inherit_NullMaps fills maps that a child's JSON sets to null, instead of panicking
+func TestTemplate_Inherit_NullMaps(t *testing.T) {
+
+	parent := newInheritMapsParent()
+
+	child := NewTemplate("child", nil)
+	require.NoError(t, json.Unmarshal([]byte(`{"datasets":null, "search":null, "roles":null, "states":null, "actions":null}`), &child))
+	require.Nil(t, child.States, "the test needs the child's maps to really be nil")
+
+	require.NotPanics(t, func() { child.Inherit(&parent) })
+	requireInheritedMaps(t, child)
+}
+
+// TestTemplate_Inherit_ZeroValue inherits into, and from, Templates that were never initialized
+func TestTemplate_Inherit_ZeroValue(t *testing.T) {
+
+	// A zero-value child takes the parent's maps
+	parent := newInheritMapsParent()
+	child := Template{}
+
+	require.NotPanics(t, func() { child.Inherit(&parent) })
+	requireInheritedMaps(t, child)
+
+	// A zero-value parent has nothing to give, and no compiled HTML to copy
+	child = NewTemplate("child", nil)
+	require.NotPanics(t, func() { child.Inherit(&Template{}) })
+}
+
+// newInheritMapsParent returns a parent Template with one entry in each map that Inherit merges
+func newInheritMapsParent() Template {
+
+	parent := NewTemplate("parent", nil)
+	parent.Datasets["colors"] = nil
+	parent.SearchOptions["title"] = nil
+	parent.AccessRoles["editor"] = Role{}
+	parent.States["draft"] = State{}
+	parent.Actions["view"] = Action{}
+
+	return parent
+}
+
+// requireInheritedMaps confirms a child received each entry from newInheritMapsParent
+func requireInheritedMaps(t *testing.T, child Template) {
+
+	require.Contains(t, child.Datasets, "colors")
+	require.Contains(t, child.SearchOptions, "title")
+	require.Contains(t, child.AccessRoles, "editor")
+	require.Contains(t, child.States, "draft")
+	require.Contains(t, child.Actions, "view")
 }

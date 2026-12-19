@@ -40,23 +40,44 @@ func GetMarkers(serverFactory *server.Factory) func(model.Authorization, txn.Get
 
 		// Get the last message in the NewsFeed
 		newsFeedService := factory.NewsFeed()
-		message := model.NewNewsItem()
 
-		if err := newsFeedService.LoadOldestUnread(session, auth.UserID, &message); err != nil {
+		home, err := homeMarker(func(message *model.NewsItem) error {
+			return newsFeedService.LoadOldestUnread(session, auth.UserID, message)
+		})
+
+		if err != nil {
 			return nil, derp.Wrap(err, location, "Loading oldest unread message")
 		}
 
 		result := map[string]object.Marker{
 			"notifications": {},
-			"home": {
-				LastReadID: message.NewsItemID.Hex(),
-				Version:    int(message.Revision),
-				UpdatedAt:  model.MastodonDate(time.UnixMilli(message.UpdateDate)), // UpdateDate is milliseconds (journal UnixMilli)
-			},
+			"home":          home,
 		}
 
 		return result, nil
 	}
+}
+
+// homeMarker returns the home timeline's marker from the NewsItem that load finds
+func homeMarker(load func(*model.NewsItem) error) (object.Marker, error) {
+
+	message := model.NewNewsItem()
+
+	if err := load(&message); err != nil {
+
+		// RULE: An empty feed has no position yet, which is an empty marker, not an error
+		if derp.IsNotFound(err) {
+			return object.Marker{}, nil
+		}
+
+		return object.Marker{}, err
+	}
+
+	return object.Marker{
+		LastReadID: message.NewsItemID.Hex(),
+		Version:    int(message.Revision),
+		UpdatedAt:  model.MastodonDate(time.UnixMilli(message.UpdateDate)), // UpdateDate is milliseconds (journal UnixMilli)
+	}, nil
 }
 
 // https://docs.joinmastodon.org/methods/markers/#create

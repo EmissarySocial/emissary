@@ -64,6 +64,22 @@ func TestApplyFilter_Update(t *testing.T) {
 	require.Equal(t, model.RuleActionMute, rule.Action)
 }
 
+// TestApplyFilter_RenameMovesDefaultLabel renames a label that named the old hashtag, and keeps one the User wrote
+func TestApplyFilter_RenameMovesDefaultLabel(t *testing.T) {
+
+	rule := model.Rule{Type: model.RuleTypeTag}
+	require.NoError(t, applyFilter(&rule, "gardening", nil, "warn", 0, 1000))
+	require.Equal(t, "#gardening", rule.Label)
+
+	require.NoError(t, applyFilter(&rule, "cooking", nil, "", 0, 1000))
+	require.Equal(t, "#cooking", rule.Trigger)
+	require.Equal(t, "#cooking", rule.Label, "a label that named the old hashtag follows the rename")
+
+	rule.Label = "spoilers"
+	require.NoError(t, applyFilter(&rule, "baking", nil, "", 0, 1000))
+	require.Equal(t, "spoilers", rule.Label, "a label the User wrote is kept")
+}
+
 // TestApplyFilter_Rejects confirms text that isn't one hashtag, and unknown actions, are refused
 func TestApplyFilter_Rejects(t *testing.T) {
 	require.Error(t, applyFilter(&model.Rule{}, "two words", nil, "hide", 0, 0))

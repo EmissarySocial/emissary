@@ -82,7 +82,7 @@ func (token OAuthUserToken) IsAuthor(_ primitive.ObjectID) bool {
 // IsMyself returns TRUE if this object directly represents the provided UserID
 // It is part of the AccessLister interface
 func (token OAuthUserToken) IsMyself(userID primitive.ObjectID) bool {
-	return userID == token.UserID
+	return !userID.IsZero() && userID == token.UserID
 }
 
 // RolesToGroupIDs returns a slice of Group IDs that grant access to any of the requested roles.

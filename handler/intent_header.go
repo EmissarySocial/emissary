@@ -5,6 +5,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/convert"
+	"github.com/benpate/derp"
 	"github.com/benpate/html"
 	"github.com/benpate/steranko"
 	"github.com/benpate/uri"
@@ -65,4 +66,16 @@ func write_intent_header(ctx *steranko.Context, b *html.Builder, user *model.Use
 			Close()
 	}
 	b.Close()
+}
+
+// bindIntent reads an Activity Intent's form or query values into target. A body that cannot be
+// read is the caller's mistake, so it answers 400 where the wrapped Echo error would read as 500.
+func bindIntent(binder interface{ Bind(any) error }, target any) error {
+
+	if err := binder.Bind(target); err != nil {
+		return derp.Wrap(err, "handler.bindIntent", "Reading form data", derp.WithBadRequest())
+	}
+
+	// Bound and determined
+	return nil
 }

@@ -86,19 +86,37 @@ func setStatusBookmarked(serverFactory *server.Factory, auth model.Authorization
 		return object.Status{}, derp.NotFound(location, "Status not found", statusID)
 	}
 
-	status, err := statusForBookmarkURL(factory, session, auth, postURL)
-
-	if err != nil {
-		return object.Status{}, derp.Wrap(err, location, "Loading status", statusID)
+	loadStatus := func() (object.Status, error) {
+		return statusForBookmarkURL(factory, session, auth, postURL)
 	}
 
-	if bookmarked {
-		err = factory.Bookmark().Set(session, auth.UserID, postURL)
-	} else {
-		err = factory.Bookmark().Unset(session, auth.UserID, postURL)
+	saveBookmark := func() error {
+		if bookmarked {
+			return factory.Bookmark().Set(session, auth.UserID, postURL)
+		}
+		return factory.Bookmark().Unset(session, auth.UserID, postURL)
 	}
 
+	return applyBookmark(statusID, postURL, bookmarked, loadStatus, saveBookmark, location)
+}
+
+// applyBookmark saves or removes a bookmark and returns the post's Status, using the provided loader and saver
+func applyBookmark(statusID string, postURL string, bookmarked bool, loadStatus func() (object.Status, error), saveBookmark func() error, location string) (object.Status, error) {
+
+	status, err := loadStatus()
+
 	if err != nil {
+
+		// RULE: Bookmarking needs a post the caller can see
+		if bookmarked {
+			return object.Status{}, derp.Wrap(err, location, "Loading status", statusID)
+		}
+
+		// RULE: Removing your own bookmark does not, so a post that is gone can still be unbookmarked
+		status = object.Status{ID: statusID, URI: postURL, URL: postURL}
+	}
+
+	if err := saveBookmark(); err != nil {
 		return object.Status{}, derp.Wrap(err, location, "Saving bookmark", statusID)
 	}
 

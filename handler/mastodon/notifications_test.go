@@ -34,8 +34,10 @@ func TestMastodonType_RoundTrips(t *testing.T) {
 // TestUnreadCountTypes pins the type filter for the unread count
 func TestUnreadCountTypes(t *testing.T) {
 
-	// No filter at all counts every type
-	require.Nil(t, unreadCountTypes(nil, nil))
+	// No filter at all counts every type Mastodon can show, which leaves out DISLIKE
+	all := unreadCountTypes(nil, nil)
+	require.Len(t, all, 7)
+	require.NotContains(t, all, model.NotificationTypeDislike)
 
 	// types[] narrows to exactly those types
 	require.Equal(t, []string{model.NotificationTypeQuote}, unreadCountTypes([]string{"quote"}, []string{"quote"}))
@@ -47,6 +49,10 @@ func TestUnreadCountTypes(t *testing.T) {
 	)
 
 	require.Contains(t, unreadCountTypes(nil, []string{"follow"}), model.NotificationTypeQuote)
+
+	// Only types Emissary never produces, or excluding every type, match nothing at all
+	require.Empty(t, unreadCountTypes([]string{"admin.sign_up"}, nil))
+	require.Empty(t, unreadCountTypes(nil, []string{"mention", "favourite", "reblog", "quote", "follow"}))
 }
 
 // TestNotificationCarriesStatus confirms follows never carry a status while post notifications do.

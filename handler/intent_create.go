@@ -23,7 +23,7 @@ func GetIntent_Create(ctx *steranko.Context, factory *service.Factory, session d
 	// Collect values from the QueryString
 	var transaction camper.CreateIntent
 
-	if err := ctx.Bind(&transaction); err != nil {
+	if err := bindIntent(ctx, &transaction); err != nil {
 		return derp.Wrap(err, location, "Reading form data")
 	}
 
@@ -74,7 +74,7 @@ func PostIntent_Create(ctx *steranko.Context, factory *service.Factory, session 
 
 	// Collect values from the Form post
 	var transaction camper.CreateIntent
-	if err := ctx.Bind(&transaction); err != nil {
+	if err := bindIntent(ctx, &transaction); err != nil {
 		return derp.Wrap(err, location, "Reading form data")
 	}
 

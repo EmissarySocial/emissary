@@ -161,3 +161,24 @@ func TestImport_ClearOAuthToken(t *testing.T) {
 	require.NotNil(t, record.OAuthVerifier)
 	require.Empty(t, record.OAuthVerifier)
 }
+
+// TestImport_AccessToken reports a missing token instead of dereferencing it
+func TestImport_AccessToken(t *testing.T) {
+
+	// A new Import, or one whose move is done, has no token
+	record := NewImport()
+	token, ok := record.AccessToken()
+	require.False(t, ok)
+	require.Empty(t, token)
+
+	record.OAuthToken = &oauth2.Token{AccessToken: "abc123"}
+	record.ClearOAuthToken()
+	_, ok = record.AccessToken()
+	require.False(t, ok)
+
+	// A connected Import hands back its token
+	record.OAuthToken = &oauth2.Token{AccessToken: "abc123"}
+	token, ok = record.AccessToken()
+	require.True(t, ok)
+	require.Equal(t, "abc123", token)
+}

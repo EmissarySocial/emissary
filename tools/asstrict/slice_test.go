@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/benpate/rosetta/deep"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )
 
@@ -93,5 +94,32 @@ func TestSlice_DeepClone(t *testing.T) {
 		clone, err := deep.Clone(Slice[Tag](nil))
 		require.NoError(t, err)
 		require.Nil(t, clone)
+	})
+}
+
+// TestNewSlice_LoneObject keeps a single object sent where a list is expected
+func TestNewSlice_LoneObject(t *testing.T) {
+
+	hashtag := map[string]any{"type": "Hashtag", "name": "#go", "href": "https://example.com/tags/go"}
+
+	t.Run("Map", func(t *testing.T) {
+		tags := NewSlice(NewTag, hashtag)
+		require.Equal(t, 1, tags.Len())
+		require.Equal(t, "#go", tags[0].Name)
+	})
+
+	t.Run("MapOfAny", func(t *testing.T) {
+		tags := NewSlice(NewTag, mapof.Any(hashtag))
+		require.Equal(t, 1, tags.Len())
+		require.Equal(t, "Hashtag", tags[0].Type)
+	})
+
+	t.Run("List", func(t *testing.T) {
+		tags := NewSlice(NewTag, []any{hashtag, hashtag})
+		require.Equal(t, 2, tags.Len())
+	})
+
+	t.Run("Nil", func(t *testing.T) {
+		require.True(t, NewSlice(NewTag, nil).IsNil())
 	})
 }

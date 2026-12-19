@@ -84,7 +84,7 @@ func PreProcessor(task *queue.Task) error {
 	case service.TaskFetchLinkPreview:
 		task.Priority = 64
 
-	case "ImportItem":
+	case TaskImportItems:
 		task.Priority = 64
 
 	case "ReceiveActivityPub-Add":

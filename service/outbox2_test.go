@@ -924,14 +924,11 @@ func TestOutbox2_ErrorsCarryNoActivity(t *testing.T) {
 
 	t.Run("a failed delete of an actor's outbox", func(t *testing.T) {
 
-		capture := captureReports(t)
 		item := newItem()
 		session := brokenSession{records: map[string][]data.Object{"OutboxItem": {&item}}}
 
-		require.NoError(t, outbox2.DeleteByActor(session, model.ActorTypeUser, userID))
-
-		reports := capture.reported()
-		require.Len(t, reports, 1)
-		requireNoActivity(t, reports[0])
+		err := outbox2.DeleteByActor(session, model.ActorTypeUser, userID)
+		require.Error(t, err, "a failed delete must not read as success")
+		requireNoActivity(t, err)
 	})
 }

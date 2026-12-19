@@ -187,7 +187,7 @@ func newsItemsToToots(factory *service.Factory, session data.Session, auth model
 		// reblog with the same ID as one record. Actions (favourite, etc.) target
 		// the inner post, whose ID stays the NewsItemID.
 		wrapper := newsItem.Toot(factory.Host())
-		wrapper.ID = "b" + wrapper.ID
+		wrapper.ID = boostWrapperID(wrapper.ID)
 		wrapper.URI = post.URI + "#announce"
 		wrapper.URL = wrapper.URI
 		wrapper.Favourited = false
