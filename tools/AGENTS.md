@@ -49,8 +49,10 @@ Leaf libraries; see [README.md](README.md) and the repo-wide [../AGENTS.md](../A
 - **emojikey displays EmojiKeys and does not compute them** ([emojikey/README.md](emojikey/README.md)).
 - **camper's outbound fetches are SSRF surface.** A new call must use `Camper.options` so `WithAllowPrivateIPs` applies. Its known-software templates change together with `Intents.knownSoftware` in `EmissarySocial/camperjs`.
 - **cimd treats a 5xx or no answer as a refusal, not a fallback**, because a client record is written once. Compare `client_id` values in `ParseClientID` form.
-- **stripeapi calls Stripe through `benpate/remote`, using `stripe-go` only for its structs.** `AccountCreate`'s idempotency key must name the local record.
-- **Every hand-built Stripe call sends `stripeapi.APIVersion()`, inside or outside the package.** Without it Stripe answers in the account's default version, whose requests and responses differ from stripe-go's structs (BUG-006266).
+- **stripeapi calls Stripe through `benpate/remote`, using `stripe-go` only for its structs.** `AccountCreate`'s and `AccountCreateV2`'s idempotency keys must name the local record.
+- **A new stripeapi call passes an `errorBody` to `.Error()` and fails through `wrapError`, as the account calls do.** Without it the log keeps only "400 Bad Request", not Stripe's reason, and `IsAccountsV2Blocked` cannot see the code (BUG-006258). The checkout, customer, price, and subscription calls do not yet.
+- **An Accounts v2 call sends `APIVersionV2()`, not `APIVersion()`, and decodes into its own struct, not stripe-go's.** stripe-go v78's version predates Accounts v2, and v2 objects differ from v1's (for example, `created` is a string).
+- **Every hand-built Stripe v1 call sends `stripeapi.APIVersion()`, inside or outside the package.** Without it Stripe answers in the account's default version, whose requests and responses differ from stripe-go's structs (BUG-006266).
 - **A Stripe webhook event is verified with `stripeapi.ConstructEvent` and read with `stripeapi.ParseEventObject`.** An endpoint's API version is fixed when it is created, so events arrive in any version; read anything beyond the shared fields from the Stripe API, not the event (BUG-006268).
 - **honeypot's `Validate` restores the request body** so later form binding still reads it.
 - **A test of `HTTPCache.Set` or `Get` runs the embedded `Adapter`, not httpcache's code.**

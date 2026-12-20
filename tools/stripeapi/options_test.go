@@ -48,3 +48,19 @@ func TestConnectedAccount(t *testing.T) {
 	require.NoError(t, remote.Get(server.URL).AllowPrivateIPs(true).With(ConnectedAccount("")).Send())
 	require.Equal(t, []string{"acct_123", ""}, received)
 }
+
+// TestAPIVersionV2 confirms that the option asks Stripe for the pinned Accounts v2 version, not stripe-go's
+func TestAPIVersionV2(t *testing.T) {
+
+	received := ""
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		received = request.Header.Get("Stripe-Version")
+		response.WriteHeader(http.StatusNoContent)
+	}))
+
+	t.Cleanup(server.Close)
+
+	require.NoError(t, remote.Get(server.URL).AllowPrivateIPs(true).With(APIVersionV2()).Send())
+	require.Equal(t, "2026-12-16.endive", received, "a new pin changes the shape of every Accounts v2 request; review the stripeapi callers")
+}
