@@ -8,6 +8,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	querysync "github.com/EmissarySocial/emissary/queries/sync"
+	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
@@ -22,15 +23,20 @@ import (
  ******************************************/
 
 // fakeStripeConnect is a stripeConnectAPI that answers from memory.  Like Stripe, it answers a
-// repeated idempotency key with the account it created the first time.
+// repeated idempotency key with the account it created the first time, and Accounts v1 also replays a refusal.
 type fakeStripeConnect struct {
 	lock         sync.Mutex
 	accounts     map[string]string // idempotency key -> account ID
+	v1Refused    map[string]bool   // Accounts v1 idempotency keys that Stripe refused, and keeps refusing
 	ready        bool              // what Account reports for every account
-	failCreate   bool              // AccountCreate fails when TRUE
-	creates      int               // calls to AccountCreate, including repeats
+	failCreate   bool              // AccountCreateV2 fails when TRUE, for a reason other than access
+	v2Blocked    bool              // AccountCreateV2 reports that the platform cannot use Accounts v2
+	v1Disabled   bool              // AccountCreate refuses, as on a platform without Accounts v1 support
+	creates      int               // calls to AccountCreate and AccountCreateV2, including repeats
+	v1Creates    int               // calls to AccountCreate
 	reads        int               // calls to Account
 	links        []string          // the account ID of each link created, in order
+	linkAPIs     []string          // the Accounts API of each link created, in order
 	refreshURLs  []string
 	returnURLs   []string
 	usedAPIKeyOK bool // every call used the platform's key
@@ -40,6 +46,7 @@ type fakeStripeConnect struct {
 func newFakeStripeConnect() *fakeStripeConnect {
 	return &fakeStripeConnect{
 		accounts:     make(map[string]string),
+		v1Refused:    make(map[string]bool),
 		usedAPIKeyOK: true,
 	}
 }
@@ -53,35 +60,72 @@ func (fake *fakeStripeConnect) Account(restrictedKey string, accountID string) (
 	return stripe.Account{ID: accountID, DetailsSubmitted: fake.ready, ChargesEnabled: fake.ready}, nil
 }
 
-// AccountCreate creates an account, or returns the one already created with this idempotency key
+// AccountCreate creates an Accounts v1 account, or replays its first answer to this idempotency key
 func (fake *fakeStripeConnect) AccountCreate(restrictedKey string, idempotencyKey string) (stripe.Account, error) {
+	fake.lock.Lock()
+	defer fake.lock.Unlock()
+	fake.checkKey(restrictedKey)
+	fake.creates++
+	fake.v1Creates++
+
+	if fake.v1Refused[idempotencyKey] || fake.v1Disabled {
+		fake.v1Refused[idempotencyKey] = true
+		return stripe.Account{}, derp.BadGateway("fakeStripeConnect.AccountCreate", "Stripe no longer recommends Accounts v1")
+	}
+
+	return stripe.Account{ID: fake.createAccount(idempotencyKey)}, nil
+}
+
+// AccountCreateV2 creates an Accounts v2 account, or returns the one already created with this idempotency key
+func (fake *fakeStripeConnect) AccountCreateV2(restrictedKey string, idempotencyKey string) (string, error) {
 	fake.lock.Lock()
 	defer fake.lock.Unlock()
 	fake.checkKey(restrictedKey)
 	fake.creates++
 
 	if fake.failCreate {
-		return stripe.Account{}, derp.BadGateway("fakeStripeConnect.AccountCreate", "Stripe is unavailable")
+		return "", derp.BadGateway("fakeStripeConnect.AccountCreateV2", "Stripe is unavailable")
 	}
 
+	if fake.v2Blocked {
+		return "", derp.Wrap(stripeapi.APIError{Code: "accounts_v2_access_blocked", Message: "Accounts v2 is not enabled for your merchant."}, "fakeStripeConnect.AccountCreateV2", "Refused", derp.WithInternal())
+	}
+
+	return fake.createAccount(idempotencyKey), nil
+}
+
+// createAccount returns the account created with this idempotency key, creating it the first time.  The caller holds the lock.
+func (fake *fakeStripeConnect) createAccount(idempotencyKey string) string {
+
 	if accountID, exists := fake.accounts[idempotencyKey]; exists {
-		return stripe.Account{ID: accountID}, nil
+		return accountID
 	}
 
 	accountID := "acct_" + primitive.NewObjectID().Hex()
 	fake.accounts[idempotencyKey] = accountID
-	return stripe.Account{ID: accountID}, nil
+	return accountID
 }
 
-// AccountLinkCreate records the link it was asked for
+// AccountLinkCreate records the Accounts v1 link it was asked for
 func (fake *fakeStripeConnect) AccountLinkCreate(restrictedKey string, accountID string, refreshURL string, returnURL string) (stripe.AccountLink, error) {
+	return stripe.AccountLink{URL: fake.recordLink("v1", restrictedKey, accountID, refreshURL, returnURL)}, nil
+}
+
+// AccountLinkCreateV2 records the Accounts v2 link it was asked for
+func (fake *fakeStripeConnect) AccountLinkCreateV2(restrictedKey string, accountID string, refreshURL string, returnURL string) (string, error) {
+	return fake.recordLink("v2", restrictedKey, accountID, refreshURL, returnURL), nil
+}
+
+// recordLink records a link request and returns its URL
+func (fake *fakeStripeConnect) recordLink(accountsAPI string, restrictedKey string, accountID string, refreshURL string, returnURL string) string {
 	fake.lock.Lock()
 	defer fake.lock.Unlock()
 	fake.checkKey(restrictedKey)
 	fake.links = append(fake.links, accountID)
+	fake.linkAPIs = append(fake.linkAPIs, accountsAPI)
 	fake.refreshURLs = append(fake.refreshURLs, refreshURL)
 	fake.returnURLs = append(fake.returnURLs, returnURL)
-	return stripe.AccountLink{URL: "https://connect.stripe.test/setup/" + accountID}, nil
+	return "https://connect.stripe.test/setup/" + accountID
 }
 
 // checkKey records whether a call used the platform's key.  The caller holds the lock.
@@ -160,8 +204,11 @@ func TestBeginStripeConnect_FirstVisit(t *testing.T) {
 	require.True(t, merchantAccount.IsPending())
 	require.Equal(t, model.ConnectionProviderStripeConnect, merchantAccount.Type)
 	require.True(t, merchantAccount.LiveMode)
-	require.Contains(t, fake.accounts, "merchantAccount-"+id)
-	require.Equal(t, fake.accounts["merchantAccount-"+id], merchantAccount.Plaintext.GetString("accountId"))
+	require.Contains(t, fake.accounts, "merchantAccount-"+id+"-v2")
+	require.Equal(t, fake.accounts["merchantAccount-"+id+"-v2"], merchantAccount.Plaintext.GetString("accountId"))
+	require.Equal(t, "v2", merchantAccount.Plaintext.GetString("accountsApi"))
+	require.Equal(t, []string{"v2"}, fake.linkAPIs)
+	require.Zero(t, fake.v1Creates, "a platform that can use Accounts v2 never reaches Accounts v1")
 	require.Equal(t, "https://connect.stripe.test/setup/"+merchantAccount.Plaintext.GetString("accountId"), onboardingURL)
 	require.Equal(t, []string{"https://shop.example.test/.stripe-connect/connect?merchantAccountId=" + id}, fake.refreshURLs)
 	require.Equal(t, []string{"https://shop.example.test/.stripe-connect/return?merchantAccountId=" + id}, fake.returnURLs)
@@ -224,8 +271,153 @@ func TestBeginStripeConnect_FailedCreateIsResumed(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, int64(1), countMerchantAccounts(t, database, userID))
-	require.Contains(t, fake.accounts, "merchantAccount-"+merchantAccount.MerchantAccountID.Hex())
+	require.Contains(t, fake.accounts, "merchantAccount-"+merchantAccount.MerchantAccountID.Hex()+"-v2")
 	require.Equal(t, 1, fake.accountCount())
+}
+
+// TestBeginStripeConnect_FallsBackToAccountsV1 confirms that a platform Stripe keeps off Accounts v2 gets an
+// Accounts v1 account, onboarded through Accounts v1 on every visit
+func TestBeginStripeConnect_FallsBackToAccountsV1(t *testing.T) {
+
+	service, _, session := newStripeConnectTestService(t)
+	fake := newFakeStripeConnect()
+	fake.v2Blocked = true
+	userID := primitive.NewObjectID()
+
+	_, err := service.beginStripeConnect(session, fake, testStripePlatform, userID, primitive.NilObjectID)
+	require.NoError(t, err)
+
+	merchantAccount := loadOnlyMerchantAccount(t, service, session, userID)
+	id := merchantAccount.MerchantAccountID.Hex()
+
+	require.Equal(t, fake.accounts["merchantAccount-"+id+"-v1-0"], merchantAccount.Plaintext.GetString("accountId"))
+	require.Equal(t, "v1", merchantAccount.Plaintext.GetString("accountsApi"))
+
+	_, err = service.beginStripeConnect(session, fake, testStripePlatform, userID, merchantAccount.MerchantAccountID)
+	require.NoError(t, err)
+
+	require.Equal(t, []string{"v1", "v1"}, fake.linkAPIs)
+	require.Equal(t, 1, fake.v1Creates, "the second visit resumes the account")
+	require.Equal(t, 1, fake.accountCount())
+}
+
+// TestBeginStripeConnect_RefusedV1RetryReachesStripe confirms that once the cause of an Accounts v1 refusal is
+// fixed, "Continue Setup" creates the account instead of replaying the refusal (BUG-006259)
+func TestBeginStripeConnect_RefusedV1RetryReachesStripe(t *testing.T) {
+
+	service, database, session := newStripeConnectTestService(t)
+	fake := newFakeStripeConnect()
+	fake.v2Blocked = true
+	fake.v1Disabled = true
+	userID := primitive.NewObjectID()
+
+	_, err := service.beginStripeConnect(session, fake, testStripePlatform, userID, primitive.NilObjectID)
+	require.Error(t, err)
+
+	merchantAccount := loadOnlyMerchantAccount(t, service, session, userID)
+	id := merchantAccount.MerchantAccountID.Hex()
+	require.True(t, fake.v1Refused["merchantAccount-"+id+"-v1-0"])
+	require.Equal(t, "1", merchantAccount.Plaintext.GetString("accountCreateAttempt"))
+	require.Empty(t, merchantAccount.Plaintext.GetString("accountId"))
+
+	// The owner fixes the setting in Stripe.  Stripe still replays the refusal to the first key.
+	fake.v1Disabled = false
+
+	_, err = service.beginStripeConnect(session, fake, testStripePlatform, userID, merchantAccount.MerchantAccountID)
+	require.NoError(t, err)
+
+	merchantAccount = loadOnlyMerchantAccount(t, service, session, userID)
+	require.Equal(t, fake.accounts["merchantAccount-"+id+"-v1-1"], merchantAccount.Plaintext.GetString("accountId"))
+	require.NotEmpty(t, merchantAccount.Plaintext.GetString("accountId"))
+	require.Equal(t, int64(1), countMerchantAccounts(t, database, userID))
+	require.Equal(t, 1, fake.accountCount())
+}
+
+// TestBeginStripeConnect_FailedV2DoesNotFallBack confirms that only a platform Stripe keeps off Accounts v2
+// reaches Accounts v1, so another refusal cannot create a second account
+func TestBeginStripeConnect_FailedV2DoesNotFallBack(t *testing.T) {
+
+	service, _, session := newStripeConnectTestService(t)
+	fake := newFakeStripeConnect()
+	fake.failCreate = true
+	userID := primitive.NewObjectID()
+
+	_, err := service.beginStripeConnect(session, fake, testStripePlatform, userID, primitive.NilObjectID)
+	require.Error(t, err)
+	require.Zero(t, fake.v1Creates)
+	require.Empty(t, loadOnlyMerchantAccount(t, service, session, userID).Plaintext.GetString("accountCreateAttempt"))
+}
+
+// TestBeginStripeConnect_RecordFromBeforeAccountsV2 confirms that an account created before this change,
+// which names no Accounts API, is still onboarded through Accounts v1
+func TestBeginStripeConnect_RecordFromBeforeAccountsV2(t *testing.T) {
+
+	service, _, session := newStripeConnectTestService(t)
+	fake := newFakeStripeConnect()
+	userID := primitive.NewObjectID()
+
+	merchantAccount := model.NewMerchantAccount()
+	merchantAccount.UserID = userID
+	merchantAccount.Type = model.ConnectionProviderStripeConnect
+	merchantAccount.StateID.Set(model.MerchantAccountStatePending)
+	merchantAccount.Plaintext.SetString("accountId", "acct_old")
+	require.NoError(t, service.Save(session, &merchantAccount, "Stored for test"))
+
+	_, err := service.beginStripeConnect(session, fake, testStripePlatform, userID, merchantAccount.MerchantAccountID)
+	require.NoError(t, err)
+
+	require.Zero(t, fake.creates)
+	require.Equal(t, []string{"acct_old"}, fake.links)
+	require.Equal(t, []string{"v1"}, fake.linkAPIs)
+}
+
+// TestBeginStripeConnect_ServersRaceARefusedV1Create races eight servers into one Accounts v1 refusal, then
+// confirms that once the cause is fixed a visit still creates exactly one Stripe account
+func TestBeginStripeConnect_ServersRaceARefusedV1Create(t *testing.T) {
+
+	const servers = 8
+
+	_, database, _ := newStripeConnectTestService(t)
+
+	fake := newFakeStripeConnect()
+	fake.v2Blocked = true
+	fake.v1Disabled = true
+	userID := primitive.NewObjectID()
+	start := make(chan struct{})
+
+	var wait sync.WaitGroup
+
+	for range servers {
+		wait.Add(1)
+		session := newOAuthClientSession(t, database)
+		server := newStripeConnectServer()
+		go func() {
+			defer wait.Done()
+			<-start
+			_, _ = server.beginStripeConnect(session, fake, testStripePlatform, userID, primitive.NilObjectID) // Every server is refused
+		}()
+	}
+
+	close(start)
+	wait.Wait()
+
+	// The owner fixes the setting.  A stale count can repeat a refused key, but never strands the account.
+	fake.v1Disabled = false
+	server := newStripeConnectServer()
+	session := newOAuthClientSession(t, database)
+
+	var err error
+
+	for range servers + 1 {
+		if _, err = server.beginStripeConnect(session, fake, testStripePlatform, userID, primitive.NilObjectID); err == nil {
+			break
+		}
+	}
+
+	require.NoError(t, err)
+	require.Equal(t, int64(1), countMerchantAccounts(t, database, userID))
+	require.Equal(t, 1, fake.accountCount())
+	require.NotEmpty(t, loadOnlyMerchantAccount(t, server, session, userID).Plaintext.GetString("accountId"))
 }
 
 // TestBeginStripeConnect_FinishedAccountGoesToSettings confirms that a link to an account that has
@@ -274,16 +466,17 @@ func TestBeginStripeConnect_OtherUsersAccount(t *testing.T) {
 
 // TestBeginStripeConnect_TwoServersCreateOne races eight servers that share nothing but the database,
 // each starting onboarding for one User, and confirms that idx_MerchantAccount_OnePending leaves one
-// account, and that Stripe's idempotency key leaves one Stripe account
+// account, and that Stripe's idempotency key leaves one Stripe account, through either Accounts API
 func TestBeginStripeConnect_TwoServersCreateOne(t *testing.T) {
 
 	const servers = 8
 
 	_, database, _ := newStripeConnectTestService(t)
 
-	for round := range 5 {
+	for round := range 6 {
 
 		fake := newFakeStripeConnect()
+		fake.v2Blocked = (round%2 == 1) // Odd rounds race through the Accounts v1 fallback
 		userID := primitive.NewObjectID()
 		sessions := make([]data.Session, servers)
 		services := make([]*MerchantAccount, servers)

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"strconv"
+
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/data"
@@ -15,7 +17,9 @@ import (
 type stripeConnectAPI interface {
 	Account(restrictedKey string, accountID string) (stripe.Account, error)
 	AccountCreate(restrictedKey string, idempotencyKey string) (stripe.Account, error)
+	AccountCreateV2(restrictedKey string, idempotencyKey string) (string, error)
 	AccountLinkCreate(restrictedKey string, accountID string, refreshURL string, returnURL string) (stripe.AccountLink, error)
+	AccountLinkCreateV2(restrictedKey string, accountID string, refreshURL string, returnURL string) (string, error)
 }
 
 // stripeConnectRemote calls the real Stripe API through tools/stripeapi
@@ -31,10 +35,33 @@ func (stripeConnectRemote) AccountCreate(restrictedKey string, idempotencyKey st
 	return stripeapi.AccountCreate(restrictedKey, idempotencyKey)
 }
 
+// AccountCreateV2 creates a connected Account on Stripe through Accounts v2
+func (stripeConnectRemote) AccountCreateV2(restrictedKey string, idempotencyKey string) (string, error) {
+	return stripeapi.AccountCreateV2(restrictedKey, idempotencyKey)
+}
+
 // AccountLinkCreate creates a link to Stripe's onboarding pages
 func (stripeConnectRemote) AccountLinkCreate(restrictedKey string, accountID string, refreshURL string, returnURL string) (stripe.AccountLink, error) {
 	return stripeapi.AccountLinkCreate(restrictedKey, accountID, refreshURL, returnURL)
 }
+
+// AccountLinkCreateV2 creates a link to Stripe's onboarding pages for an Accounts v2 account
+func (stripeConnectRemote) AccountLinkCreateV2(restrictedKey string, accountID string, refreshURL string, returnURL string) (string, error) {
+	return stripeapi.AccountLinkCreateV2(restrictedKey, accountID, refreshURL, returnURL)
+}
+
+// Plaintext keys of a Stripe Connect MerchantAccount
+const (
+	stripeConnectAccountID    = "accountId"            // The connected account's Stripe ID
+	stripeConnectAccountsAPI  = "accountsApi"          // Which Accounts API created it; empty means v1
+	stripeConnectV1AttemptKey = "accountCreateAttempt" // Accounts v1 creations that Stripe refused
+)
+
+// Values of stripeConnectAccountsAPI
+const (
+	stripeConnectAccountsV1 = "v1"
+	stripeConnectAccountsV2 = "v2"
+)
 
 // stripeConnectPlatform is the domain's own Stripe Connect configuration, read from its Connection
 type stripeConnectPlatform struct {
@@ -83,38 +110,135 @@ func (service *MerchantAccount) beginStripeConnect(session data.Session, api str
 	}
 
 	// RULE: The Stripe account is created after the record, so a failure here leaves a record to resume
-	accountID := merchantAccount.Plaintext.GetString("accountId")
+	accountID := merchantAccount.Plaintext.GetString(stripeConnectAccountID)
 
 	if accountID == "" {
 
-		// RULE: The record's ID is the idempotency key, so a retry from any server reaches the same Stripe account
-		account, err := api.AccountCreate(platform.restrictedKey, "merchantAccount-"+merchantAccount.MerchantAccountID.Hex())
+		createdID, err := service.createStripeConnectAccount(session, api, platform, &merchantAccount)
 
 		if err != nil {
 			return "", derp.Wrap(err, location, "Creating Stripe account", merchantAccount.MerchantAccountID)
 		}
 
-		accountID = account.ID
-		merchantAccount.Plaintext.SetString("accountId", accountID)
-
-		if err := service.Save(session, &merchantAccount, "Stripe account created"); err != nil {
-			return "", derp.Wrap(err, location, "Saving Stripe account ID", merchantAccount.MerchantAccountID)
-		}
+		accountID = createdID
 	}
 
 	// Stripe's links are single-use, so each visit gets a new one
-	accountLink, err := api.AccountLinkCreate(
-		platform.restrictedKey,
-		accountID,
-		service.host+"/.stripe-connect/connect?merchantAccountId="+merchantAccount.MerchantAccountID.Hex(),
-		service.host+"/.stripe-connect/return?merchantAccountId="+merchantAccount.MerchantAccountID.Hex(),
-	)
+	onboardingURL, err := service.stripeConnectLink(api, platform, &merchantAccount, accountID)
 
 	if err != nil {
 		return "", derp.Wrap(err, location, "Creating Stripe account link", merchantAccount.MerchantAccountID)
 	}
 
+	return onboardingURL, nil
+}
+
+// createStripeConnectAccount creates the Stripe account for a pending MerchantAccount through Accounts v2,
+// or through Accounts v1 on a platform that Stripe keeps off v2, and saves its ID
+func (service *MerchantAccount) createStripeConnectAccount(session data.Session, api stripeConnectAPI, platform stripeConnectPlatform, merchantAccount *model.MerchantAccount) (string, error) {
+
+	const location = "service.MerchantAccount.createStripeConnectAccount"
+
+	// RULE: The record's ID is the idempotency key, so a retry from any server reaches the same Stripe account.
+	// Accounts v2 runs a refused request again, so its key never needs to change.
+	accountID, err := api.AccountCreateV2(platform.restrictedKey, "merchantAccount-"+merchantAccount.MerchantAccountID.Hex()+"-v2")
+
+	if err == nil {
+		return accountID, service.saveStripeConnectAccountID(session, merchantAccount, accountID, stripeConnectAccountsV2)
+	}
+
+	if !stripeapi.IsAccountsV2Blocked(err) {
+		return "", derp.Wrap(err, location, "Creating Stripe account through Accounts v2")
+	}
+
+	// Older platforms can only use Accounts v1
+	account, err := api.AccountCreate(platform.restrictedKey, stripeConnectV1IdempotencyKey(merchantAccount))
+
+	if err != nil {
+		return "", service.countRefusedStripeConnectAttempt(session, merchantAccount, derp.Wrap(err, location, "Creating Stripe account through Accounts v1"))
+	}
+
+	return account.ID, service.saveStripeConnectAccountID(session, merchantAccount, account.ID, stripeConnectAccountsV1)
+}
+
+// saveStripeConnectAccountID records the Stripe account created for a MerchantAccount, and which API created it
+func (service *MerchantAccount) saveStripeConnectAccountID(session data.Session, merchantAccount *model.MerchantAccount, accountID string, accountsAPI string) error {
+
+	const location = "service.MerchantAccount.saveStripeConnectAccountID"
+
+	merchantAccount.Plaintext.SetString(stripeConnectAccountID, accountID)
+	merchantAccount.Plaintext.SetString(stripeConnectAccountsAPI, accountsAPI)
+
+	if err := service.Save(session, merchantAccount, "Stripe account created"); err != nil {
+		return derp.Wrap(err, location, "Saving Stripe account ID", merchantAccount.MerchantAccountID)
+	}
+
+	return nil
+}
+
+// countRefusedStripeConnectAttempt moves a MerchantAccount to its next Accounts v1 idempotency key after
+// Stripe refused the current one, and returns the refusal
+func (service *MerchantAccount) countRefusedStripeConnectAttempt(session data.Session, merchantAccount *model.MerchantAccount, refusal error) error {
+
+	const location = "service.MerchantAccount.countRefusedStripeConnectAttempt"
+
+	// RULE: Stripe replays a v1 refusal for a day under the same key, so the next attempt needs a new one (BUG-006259).
+	// A server that saves a stale count only repeats a key, which Stripe answers as it did before.
+	attempt := stripeConnectV1Attempt(merchantAccount)
+	merchantAccount.Plaintext.SetString(stripeConnectV1AttemptKey, strconv.Itoa(attempt+1))
+
+	if err := service.Save(session, merchantAccount, "Stripe refused account creation"); err != nil {
+		derp.Report(derp.Wrap(err, location, "Saving the next Accounts v1 attempt", merchantAccount.MerchantAccountID))
+	}
+
+	return refusal
+}
+
+// stripeConnectLink returns a new single-use link to Stripe's onboarding for a MerchantAccount's Stripe account
+func (service *MerchantAccount) stripeConnectLink(api stripeConnectAPI, platform stripeConnectPlatform, merchantAccount *model.MerchantAccount, accountID string) (string, error) {
+
+	const location = "service.MerchantAccount.stripeConnectLink"
+
+	refreshURL := service.host + "/.stripe-connect/connect?merchantAccountId=" + merchantAccount.MerchantAccountID.Hex()
+	returnURL := service.host + "/.stripe-connect/return?merchantAccountId=" + merchantAccount.MerchantAccountID.Hex()
+
+	// RULE: An account created through Accounts v2 is onboarded through Accounts v2
+	if merchantAccount.Plaintext.GetString(stripeConnectAccountsAPI) == stripeConnectAccountsV2 {
+
+		onboardingURL, err := api.AccountLinkCreateV2(platform.restrictedKey, accountID, refreshURL, returnURL)
+
+		if err != nil {
+			return "", derp.Wrap(err, location, "Creating Accounts v2 account link")
+		}
+
+		return onboardingURL, nil
+	}
+
+	// Otherwise, Accounts v1, which includes every record saved before Accounts v2
+	accountLink, err := api.AccountLinkCreate(platform.restrictedKey, accountID, refreshURL, returnURL)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Creating Accounts v1 account link")
+	}
+
 	return accountLink.URL, nil
+}
+
+// stripeConnectV1IdempotencyKey returns the idempotency key for a MerchantAccount's next Accounts v1 attempt
+func stripeConnectV1IdempotencyKey(merchantAccount *model.MerchantAccount) string {
+	return "merchantAccount-" + merchantAccount.MerchantAccountID.Hex() + "-v1-" + strconv.Itoa(stripeConnectV1Attempt(merchantAccount))
+}
+
+// stripeConnectV1Attempt returns how many Accounts v1 attempts Stripe has refused for a MerchantAccount
+func stripeConnectV1Attempt(merchantAccount *model.MerchantAccount) int {
+
+	attempt, err := strconv.Atoi(merchantAccount.Plaintext.GetString(stripeConnectV1AttemptKey))
+
+	if (err != nil) || (attempt < 0) {
+		return 0
+	}
+
+	return attempt
 }
 
 // loadOrCreatePendingStripeConnect loads the User's unfinished Stripe Connect account, or creates one when they have none
@@ -216,7 +340,7 @@ func (service *MerchantAccount) refreshStripeConnectState(session data.Session, 
 	}
 
 	// RULE: An account that Stripe never created has nothing to ask about
-	accountID := merchantAccount.Plaintext.GetString("accountId")
+	accountID := merchantAccount.Plaintext.GetString(stripeConnectAccountID)
 
 	if accountID == "" {
 		return nil

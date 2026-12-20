@@ -34,6 +34,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A value a `show-if` hides is set in the provider's `BeforeSave`,** which runs after the form and before validation (`GeocodeTiles`).
 - **Replacing a lost Stripe webhook secret deletes the old endpoint and cancels its retries,** so it is followed by `ReconcileStripeSubscriptions`, outside a transaction.
 - **A change to `stripeConnectWebhookEvents` reaches existing endpoints only through `RepairStripeConnect` at the next boot,** which updates the endpoint in place and keeps its secret.
+- **Stripe Connect onboarding creates the account through Accounts v2, and through Accounts v1 only when `stripeapi.IsAccountsV2Blocked`.** Another refusal must not fall back, or a retry could leave two Stripe accounts. The record's `accountsApi` chooses the link API; empty means v1, which every record from before Accounts v2 is.
+- **An Accounts v1 create key ends in the count of refused attempts (`accountCreateAttempt`), saved after each refusal.** Stripe replays a v1 refusal for a day under the same key, so a fixed cause still failed (BUG-006259). A v2 key stays fixed, because v2 runs a refused request again.
 
 ## Stripe checkout
 
