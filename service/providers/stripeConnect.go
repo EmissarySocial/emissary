@@ -100,7 +100,7 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 		Element: form.Element{
 			Type:        "layout-vertical",
 			Label:       "<i class='bi bi-stripe'></i> Stripe Connect Setup",
-			Description: "Allows users to use their own Stripe accounts via OAuth. This application must be registered with Stripe Connect.",
+			Description: "Lets users take payments through their own Stripe accounts, which Stripe sets up for them. Your Stripe account must have Connect enabled, with access to Accounts v2, or with \"Accounts v1 support\" turned on in <a href='https://dashboard.stripe.com/settings/developers/api-policies' target='_blank' rel='noopener noreferrer'>Stripe's API policies &rarr;</a>.",
 			Children: []form.Element{
 				{
 					Type:    "hidden",

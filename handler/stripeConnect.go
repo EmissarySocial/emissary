@@ -25,7 +25,16 @@ func GetStripeConnect(ctx *steranko.Context, factory *service.Factory, session d
 	onboardingURL, err := factory.MerchantAccount().BeginStripeConnect(session, user.UserID, merchantAccountID)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Starting Stripe onboarding")
+
+		// RULE: A request the visitor got wrong, such as another User's account, is still answered as their error
+		if derp.IsClientError(err) {
+			return derp.Wrap(err, location, "Starting Stripe onboarding")
+		}
+
+		// RULE: Payments that cannot be set up are the site's failure, not the seller's.  Log it, and
+		// show the seller a page that explains it instead of an error message (BUG-006258).
+		derp.Report(derp.Wrap(err, location, "Starting Stripe onboarding", user.UserID, merchantAccountID))
+		return executeDomainTemplate(ctx, factory, session, "stripe-connect-failed")
 	}
 
 	return ctx.Redirect(http.StatusFound, onboardingURL)
