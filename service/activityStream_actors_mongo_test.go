@@ -36,7 +36,7 @@ func TestSearchActors(t *testing.T) {
 	require.NoError(t, service.SaveForUser(primitive.NewObjectID(), private))
 
 	search := func(text string) []model.PersonLink {
-		result, err := service.SearchActors(text, text, 10)
+		result, err := service.SearchActors(text, text, false, 10)
 		require.NoError(t, err)
 		return result
 	}
@@ -51,6 +51,13 @@ func TestSearchActors(t *testing.T) {
 	// So does the start of a username, but not the middle of one
 	require.Len(t, search("newsb"), 1)
 	require.Empty(t, search("sbot"))
+
+	// An exact search finds only a whole name or username, in any case
+	for text, expected := range map[string]int{"JSMITH": 1, "joanne smith": 1, "joanne": 0, "jsm": 0} {
+		exact, err := service.SearchActors(text, text, true, 10)
+		require.NoError(t, err)
+		require.Len(t, exact, expected, text)
+	}
 
 	// Text is matched as it is typed, never as a pattern
 	require.Empty(t, search(".*"))

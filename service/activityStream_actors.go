@@ -11,13 +11,26 @@ import (
 )
 
 // SearchActors finds cached profiles whose name contains the text, or whose username starts with
-// the username given.  It reads only the cache, and never fetches.
-func (service *ActivityStream) SearchActors(text string, username string, limit int64) ([]model.PersonLink, error) {
+// the username given.  With exact, only a whole name or username matches.
+func (service *ActivityStream) SearchActors(text string, username string, exact bool, limit int64) ([]model.PersonLink, error) {
 
 	const location = "service.ActivityStream.SearchActors"
 
 	ctx, cancel := timeoutContext(2)
 	defer cancel()
+
+	matches := exp.Or(
+		exp.BeginsWith("object.preferredUsername", username),
+		exp.Contains("object.name", text),
+	)
+
+	// Equal would miss a difference in case, so a whole value is one that starts and ends with the text
+	if exact {
+		matches = exp.Or(
+			exp.And(exp.BeginsWith("object.preferredUsername", username), exp.EndsWith("object.preferredUsername", username)),
+			exp.And(exp.BeginsWith("object.name", text), exp.EndsWith("object.name", text)),
+		)
+	}
 
 	// The profile's own type is matched, because a cached profile may have no metadata.documentCategory,
 	// and its username is compared to "" so that the partial index idx_Document_Actor is used.
@@ -25,10 +38,7 @@ func (service *ActivityStream) SearchActors(text string, username string, limit 
 	criteria := exp.And(
 		exp.GreaterThan("object.preferredUsername", ""),
 		exp.In("object.type", []string{vocab.ActorTypePerson, vocab.ActorTypeService, vocab.ActorTypeGroup, vocab.ActorTypeOrganization}),
-		exp.Or(
-			exp.BeginsWith("object.preferredUsername", username),
-			exp.Contains("object.name", text),
-		),
+		matches,
 	)
 
 	// RULE: The zero UserID reads only the documents stored for everyone

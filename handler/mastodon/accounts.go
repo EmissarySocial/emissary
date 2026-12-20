@@ -1,6 +1,7 @@
 package mastodon
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"strconv"
@@ -1450,7 +1451,10 @@ func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, 
 
 		defer cancel()
 
-		accounts, err := searchAccounts(factory, session, auth, t.Host, t.Q, t.Following, int64(t.Limit), t.Offset)
+		ctx, cancelResolve := context.WithTimeout(context.Background(), searchResolveTimeout)
+		defer cancelResolve()
+
+		accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, t.Q, t.Following, t.Resolve, int64(t.Limit), t.Offset)
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Searching accounts", t.Q)
@@ -1469,7 +1473,7 @@ func accountSearchQuery(q string) string {
 
 // searchAccounts is the shared implementation behind GetAccount_Search and GetSearch: people found
 // by name first, then the exact-handle/URL fallback (resolveOneAccount) fills any remaining room.
-func searchAccounts(factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, limit int64, offset int) ([]object.Account, error) {
+func searchAccounts(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, resolve bool, limit int64, offset int) ([]object.Account, error) {
 
 	query := accountSearchQuery(q)
 
@@ -1504,7 +1508,7 @@ func searchAccounts(factory *service.Factory, session data.Session, auth model.A
 	}
 
 	if int64(len(accounts)) < limit+int64(offset) {
-		if account, found := resolveOneAccount(factory, session, auth, host, query); found && !accountsContainID(accounts, account.ID) {
+		if account, found := resolveOneAccount(ctx, factory, session, auth, host, query, resolve); found && !accountsContainID(accounts, account.ID) {
 			accounts = append(accounts, account)
 		}
 	}

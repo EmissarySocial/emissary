@@ -1,6 +1,7 @@
 package mastodon
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"time"
@@ -12,7 +13,6 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
@@ -49,9 +49,13 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 		defer cancel()
 
+		// RULE: Everything this search asks of other servers shares one time limit
+		ctx, cancelResolve := context.WithTimeout(context.Background(), searchResolveTimeout)
+		defer cancelResolve()
+
 		if t.Type == "" || t.Type == "accounts" {
 
-			accounts, err := searchAccounts(factory, session, auth, t.Host, query, t.Following, t.Limit, t.Offset)
+			accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, query, t.Following, t.Resolve, t.Limit, t.Offset)
 
 			if err != nil {
 				return result, derp.Wrap(err, location, "Searching accounts", query)
@@ -70,7 +74,7 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 			// A pasted link finds the post it names
 			if t.Resolve && t.Offset <= 0 {
-				if status, found := resolveOneStatus(factory, session, auth, query); found {
+				if status, found := resolveOneStatus(ctx, factory, auth, query); found {
 
 					// The text search may have found the same post
 					statuses = slices.DeleteFunc(statuses, func(other object.Status) bool { return other.URI == status.URI })
@@ -165,40 +169,6 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 	return statuses[offset:], nil
 }
 
-// resolveOneStatus looks up the post that a link names, fetching it when it is on another server.
-// found is FALSE for anything that is not a link to a post the caller may read.
-func resolveOneStatus(factory *service.Factory, session data.Session, auth model.Authorization, query string) (object.Status, bool) {
-
-	// RULE: An anonymous caller must never make this server fetch an address they choose
-	if auth.NotAuthenticated() || !webURL(query) {
-		return object.Status{}, false
-	}
-
-	postURL := query
-
-	// A link to another server is loaded first, because the address people copy is often not the post's ID
-	if !isLocalProfile(factory, query) {
-
-		document, err := factory.ActivityStream().UserClient(auth.UserID).Load(query)
-
-		// A broken link, a profile, or a deleted post finds nothing, and is not an error
-		if err != nil || !document.IsObject() || document.Type() == vocab.ObjectTypeTombstone || document.ID() == "" {
-			return object.Status{}, false
-		}
-
-		postURL = document.ID()
-	}
-
-	status, err := statusForBookmarkURL(factory, session, auth, postURL)
-
-	if err != nil {
-		return object.Status{}, false
-	}
-
-	// Return to sender
-	return status, true
-}
-
 // searchHashtags prefix-matches approved tags against the query, with each tag's recent local usage.
 // Tags still awaiting review are not returned.
 func searchHashtags(factory *service.Factory, session data.Session, auth model.Authorization, host string, query string, limit int64, offset int) ([]object.Tag, error) {
@@ -253,47 +223,4 @@ func localTagHistory(factory *service.Factory, session data.Session, auth model.
 
 	// Seven days, one tally
 	return hashtagHistory(posts, now, hashtagHistoryDays)
-}
-
-// resolveOneAccount looks up a single account by exact webfinger handle (user@domain) or actor
-// URL -- a local User first, then a remote actor dereferenced live. found is false for anything
-// else, including a partial/type-ahead string.
-func resolveOneAccount(factory *service.Factory, session data.Session, auth model.Authorization, host string, query string) (object.Account, bool) {
-
-	query = strings.TrimPrefix(query, "@")
-
-	isHandle := strings.Count(query, "@") == 1 && !strings.ContainsAny(query, " \t")
-	isURL := strings.HasPrefix(query, "https://") || strings.HasPrefix(query, "http://")
-
-	if !isHandle && !isURL {
-		return object.Account{}, false
-	}
-
-	// A local user -- only when the query is a URL, or an explicit
-	// "username@<this domain>", so a remote "name@elsewhere" can never collide
-	// with a local account that happens to share the username.
-	localName := ""
-
-	if name, domain, found := strings.Cut(query, "@"); !found {
-		localName = query
-	} else if domain == host {
-		localName = name
-	}
-
-	if localName != "" {
-		user := model.NewUser()
-		if err := factory.User().LoadByUsername(session, localName, &user); err == nil {
-			return tootUser(factory, session, auth, &user), true
-		}
-	}
-
-	// A remote actor: dereference it. A miss is "no results", not an error.
-	client := factory.ActivityStream().UserClient(auth.UserID)
-	document, err := client.Load(query)
-
-	if err != nil || !document.IsActor() {
-		return object.Account{}, false
-	}
-
-	return mapDocumentToAccount(factory, session, document), true
 }

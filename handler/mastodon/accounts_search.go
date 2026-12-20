@@ -72,89 +72,86 @@ func searchPeople(factory *service.Factory, session data.Session, auth model.Aut
 // searchFollowing finds people the caller follows
 func searchFollowing(factory *service.Factory, session data.Session, auth model.Authorization, query string) ([]model.PersonLink, error) {
 
-	// RULE: A username is stored with or without its leading "@", so look for both
-	criteria := exp.Equal("userId", auth.UserID).And(exp.Or(
-		exp.BeginsWith("username", query),
-		exp.BeginsWith("username", "@"+query),
-		exp.Contains("label", query),
-	))
+	return scanPeople(func(exact bool) ([]model.PersonLink, error) {
 
-	records, err := factory.Following().Query(session, criteria, option.MaxRows(accountSearchScan))
+		criteria := exp.Equal("userId", auth.UserID).And(personCriteria("username", "label", query, exact))
+		records, err := factory.Following().Query(session, criteria, option.MaxRows(accountSearchScan))
 
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchFollowing", "Querying followings", query)
-	}
+		if err != nil {
+			return nil, derp.Wrap(err, "handler.mastodon.searchFollowing", "Querying followings", query)
+		}
 
-	result := make([]model.PersonLink, 0, len(records))
+		result := make([]model.PersonLink, 0, len(records))
 
-	for _, following := range records {
-		result = append(result, model.PersonLink{
-			Name:       following.Label,
-			Username:   following.Username,
-			ProfileURL: following.ProfileURL,
-			IconURL:    following.IconURL,
-		})
-	}
+		for _, following := range records {
+			result = append(result, model.PersonLink{
+				Name:       following.Label,
+				Username:   following.Username,
+				ProfileURL: following.ProfileURL,
+				IconURL:    following.IconURL,
+			})
+		}
 
-	return result, nil
+		return result, nil
+	})
 }
 
 // searchFollowers finds people who follow the caller
 func searchFollowers(factory *service.Factory, session data.Session, auth model.Authorization, query string) ([]model.PersonLink, error) {
 
-	criteria := exp.And(exp.Or(
-		exp.BeginsWith("actor.username", query),
-		exp.BeginsWith("actor.username", "@"+query),
-		exp.Contains("actor.name", query),
-	))
+	return scanPeople(func(exact bool) ([]model.PersonLink, error) {
 
-	records, err := factory.Follower().QueryProfilesByUser(session, auth.UserID, criteria, accountSearchScan)
+		criteria := exp.And(personCriteria("actor.username", "actor.name", query, exact))
+		records, err := factory.Follower().QueryProfilesByUser(session, auth.UserID, criteria, accountSearchScan)
 
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchFollowers", "Querying followers", query)
-	}
+		if err != nil {
+			return nil, derp.Wrap(err, "handler.mastodon.searchFollowers", "Querying followers", query)
+		}
 
-	result := make([]model.PersonLink, 0, len(records))
+		result := make([]model.PersonLink, 0, len(records))
 
-	for _, follower := range records {
-		result = append(result, follower.Actor)
-	}
+		for _, follower := range records {
+			result = append(result, follower.Actor)
+		}
 
-	return result, nil
+		return result, nil
+	})
 }
 
 // searchUsers finds people on this server whose profile is public
 func searchUsers(factory *service.Factory, session data.Session, _ model.Authorization, query string) ([]model.PersonLink, error) {
 
-	criteria := exp.Equal("isPublic", true).And(exp.Or(
-		exp.BeginsWith("username", query),
-		exp.Contains("displayName", query),
-	))
+	return scanPeople(func(exact bool) ([]model.PersonLink, error) {
 
-	users, err := factory.User().Query(session, criteria, option.MaxRows(accountSearchScan))
+		criteria := exp.Equal("isPublic", true).And(personCriteria("username", "displayName", query, exact))
+		users, err := factory.User().Query(session, criteria, option.MaxRows(accountSearchScan))
 
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchUsers", "Querying users", query)
-	}
+		if err != nil {
+			return nil, derp.Wrap(err, "handler.mastodon.searchUsers", "Querying users", query)
+		}
 
-	result := make([]model.PersonLink, 0, len(users))
+		result := make([]model.PersonLink, 0, len(users))
 
-	for index := range users {
-		result = append(result, model.PersonLink{
-			Name:       users[index].DisplayName,
-			Username:   users[index].Username,
-			ProfileURL: users[index].ActivityPubURL(),
-		})
-	}
+		for index := range users {
+			result = append(result, model.PersonLink{
+				Name:       users[index].DisplayName,
+				Username:   users[index].Username,
+				ProfileURL: users[index].ActivityPubURL(),
+			})
+		}
 
-	return result, nil
+		return result, nil
+	})
 }
 
 // searchSavedProfiles finds people on other servers whose profiles are in the cache
 func searchSavedProfiles(factory *service.Factory, _ data.Session, _ model.Authorization, query string) ([]model.PersonLink, error) {
 
 	username, _, _ := strings.Cut(query, "@")
-	people, err := factory.ActivityStream().SearchActors(query, username, accountSearchScan)
+
+	people, err := scanPeople(func(exact bool) ([]model.PersonLink, error) {
+		return factory.ActivityStream().SearchActors(query, username, exact, accountSearchScan)
+	})
 
 	// Without the cache, the people found elsewhere are still worth showing
 	if err != nil {
@@ -166,6 +163,49 @@ func searchSavedProfiles(factory *service.Factory, _ data.Session, _ model.Autho
 	return slices.DeleteFunc(people, func(person model.PersonLink) bool {
 		return isLocalProfile(factory, person.ProfileURL)
 	}), nil
+}
+
+// scanPeople reads one place that people are searched for. When there are more matches than it may read,
+// the exact ones are read again on their own, so that none is cut off.
+func scanPeople(read func(exact bool) ([]model.PersonLink, error)) ([]model.PersonLink, error) {
+
+	people, err := read(false)
+
+	if err != nil || len(people) < accountSearchScan {
+		return people, err
+	}
+
+	// There can be only one (hundred)
+	exact, err := read(true)
+	return append(exact, people...), err
+}
+
+// personCriteria matches people whose username starts with the query, or whose name contains it. With
+// exact, only a whole username, handle or name matches.
+func personCriteria(usernameField string, nameField string, query string, exact bool) exp.Expression {
+
+	// RULE: A username is stored with or without its leading "@", so look for both
+	if !exact {
+		return exp.Or(
+			exp.BeginsWith(usernameField, query),
+			exp.BeginsWith(usernameField, "@"+query),
+			exp.Contains(nameField, query),
+		)
+	}
+
+	// Equal would miss a difference in case.  Text that both starts and ends with the query is close
+	// enough to whole, because rankPeople makes the final decision.
+	whole := func(field string, value string) exp.Expression {
+		return exp.And(exp.BeginsWith(field, value), exp.EndsWith(field, value))
+	}
+
+	return exp.Or(
+		whole(usernameField, query),
+		whole(usernameField, "@"+query),
+		exp.BeginsWith(usernameField, query+"@"),
+		exp.BeginsWith(usernameField, "@"+query+"@"),
+		whole(nameField, query),
+	)
 }
 
 // rankPeople keeps the people who match the query, exact matches first and otherwise in the order
