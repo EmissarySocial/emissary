@@ -242,9 +242,7 @@ func matchPerson(query string, person model.PersonLink) (bool, bool) {
 	query = strings.ToLower(query)
 	name := strings.ToLower(strings.TrimSpace(person.Name))
 	handle := strings.ToLower(strings.TrimPrefix(person.Username, "@"))
-	username, _, _ := strings.Cut(handle, "@")
-
-	if query == handle || query == username || query == name {
+	if username, _, _ := strings.Cut(handle, "@"); query == handle || query == username || query == name {
 		return true, true
 	}
 
@@ -273,9 +271,7 @@ func startsWord(text string, query string) bool {
 
 		// A letter or digit just before it means that this is the middle of a word
 		position := offset + index
-		before, _ := utf8.DecodeLastRuneInString(text[:position])
-
-		if position == 0 || (!unicode.IsLetter(before) && !unicode.IsDigit(before)) {
+		if before, _ := utf8.DecodeLastRuneInString(text[:position]); position == 0 || (!unicode.IsLetter(before) && !unicode.IsDigit(before)) {
 			return true
 		}
 

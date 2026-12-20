@@ -134,7 +134,7 @@ func saveSearchBlock(t *testing.T, session data.Session, userID primitive.Object
 	rule.Type = model.RuleTypeActor
 	rule.Action = model.RuleActionBlock
 	rule.Trigger = profileURL
-	rule.MatchKey = model.ActorMatchKeys(profileURL)[0]
+	rule.MatchKey = model.RuleTypeActor + ":" + profileURL
 
 	require.NoError(t, session.Collection("Rule").Save(&rule, "test"))
 }

@@ -43,8 +43,6 @@ func resolveWithin[T any](ctx context.Context, factory *service.Factory, lookup 
 // answerWithin returns the work's answer, or FALSE if the context ends first
 func answerWithin[T any](ctx context.Context, work func() (T, bool)) (T, bool) {
 
-	var nothing T
-
 	// The channel holds one answer, so late work finishes instead of waiting forever to be heard
 	answers := make(chan T, 1)
 
@@ -65,6 +63,7 @@ func answerWithin[T any](ctx context.Context, work func() (T, bool)) (T, bool) {
 
 	// Ain't nobody got time for that
 	case <-ctx.Done():
+		var nothing T
 		return nothing, false
 	}
 }
@@ -153,9 +152,7 @@ func resolveOneStatus(ctx context.Context, factory *service.Factory, auth model.
 		}
 
 		// RULE: A link does not get around a block on the post's author
-		authorURL, err := resolveAccountURL(factory, session, status.Account.ID)
-
-		if err != nil || isBlockedPerson(factory, session, auth, authorURL) {
+		if authorURL, err := resolveAccountURL(factory, session, status.Account.ID); err != nil || isBlockedPerson(factory, session, auth, authorURL) {
 			return object.Status{}, false
 		}
 
