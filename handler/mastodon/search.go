@@ -1,6 +1,7 @@
 package mastodon
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
@@ -64,6 +66,16 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 			if err != nil {
 				return result, derp.Wrap(err, location, "Searching statuses", query)
+			}
+
+			// A pasted link finds the post it names
+			if t.Resolve && t.Offset <= 0 {
+				if status, found := resolveOneStatus(factory, session, auth, query); found {
+
+					// The text search may have found the same post
+					statuses = slices.DeleteFunc(statuses, func(other object.Status) bool { return other.URI == status.URI })
+					statuses = append([]object.Status{status}, statuses...)
+				}
 			}
 
 			result.Statuses = statuses
@@ -151,6 +163,40 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 	}
 
 	return statuses[offset:], nil
+}
+
+// resolveOneStatus looks up the post that a link names, fetching it when it is on another server.
+// found is FALSE for anything that is not a link to a post the caller may read.
+func resolveOneStatus(factory *service.Factory, session data.Session, auth model.Authorization, query string) (object.Status, bool) {
+
+	// RULE: An anonymous caller must never make this server fetch an address they choose
+	if auth.NotAuthenticated() || !webURL(query) {
+		return object.Status{}, false
+	}
+
+	postURL := query
+
+	// A link to another server is loaded first, because the address people copy is often not the post's ID
+	if !isLocalProfile(factory, query) {
+
+		document, err := factory.ActivityStream().UserClient(auth.UserID).Load(query)
+
+		// A broken link, a profile, or a deleted post finds nothing, and is not an error
+		if err != nil || !document.IsObject() || document.Type() == vocab.ObjectTypeTombstone || document.ID() == "" {
+			return object.Status{}, false
+		}
+
+		postURL = document.ID()
+	}
+
+	status, err := statusForBookmarkURL(factory, session, auth, postURL)
+
+	if err != nil {
+		return object.Status{}, false
+	}
+
+	// Return to sender
+	return status, true
 }
 
 // searchHashtags prefix-matches approved tags against the query, with each tag's recent local usage.

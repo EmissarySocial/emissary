@@ -77,6 +77,17 @@ func Document(ctx context.Context, database *mongo.Database) error {
 			}),
 		},
 
+		// idx_Document_Actor serves the Mastodon people search (service.ActivityStream.SearchActors).
+		// Only actors have a preferredUsername, so posts are left out of it.
+		"idx_Document_Actor": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "object.preferredUsername", Value: 1},
+			},
+			Options: options.Index().SetPartialFilterExpression(bson.M{
+				"object.preferredUsername": bson.M{"$exists": true},
+			}),
+		},
+
 		// idx_Document_URLs_Actor serves every load by URL, and allows one copy of a URL for everyone
 		// (a zero actorId) plus one private copy for each local actor. It replaces idx_Document_URLs.
 		"idx_Document_URLs_Actor": mongo.IndexModel{
