@@ -1454,7 +1454,7 @@ func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, 
 		ctx, cancelResolve := context.WithTimeout(context.Background(), searchResolveTimeout)
 		defer cancelResolve()
 
-		accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, t.Q, t.Following, t.Resolve, int64(t.Limit), t.Offset)
+		accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, t.Q, t.Following, t.Resolve, false, int64(t.Limit), t.Offset)
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Searching accounts", t.Q)
@@ -1472,8 +1472,8 @@ func accountSearchQuery(q string) string {
 }
 
 // searchAccounts is the shared implementation behind GetAccount_Search and GetSearch: people found
-// by name first, then the exact-handle/URL fallback (resolveOneAccount) fills any remaining room.
-func searchAccounts(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, resolve bool, limit int64, offset int) ([]object.Account, error) {
+// by name first, then by bio if bios is set, then by exact handle or URL (resolveOneAccount).
+func searchAccounts(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, resolve bool, bios bool, limit int64, offset int) ([]object.Account, error) {
 
 	query := accountSearchQuery(q)
 
@@ -1498,6 +1498,18 @@ func searchAccounts(ctx context.Context, factory *service.Factory, session data.
 
 	if err != nil {
 		return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Querying accounts", query)
+	}
+
+	// RULE: A search of only the people the caller follows goes by name alone
+	if bios && !following && len(people) < int(limit)+offset {
+
+		described, err := searchBios(factory, session, auth, q, people)
+
+		if err != nil {
+			return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Searching bios", query)
+		}
+
+		people = append(people, described...)
 	}
 
 	people = people[:min(len(people), int(limit)+offset)]

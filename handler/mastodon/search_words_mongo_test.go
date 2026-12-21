@@ -1,0 +1,144 @@
+package mastodon
+
+import (
+	"testing"
+	"time"
+
+	"github.com/EmissarySocial/emissary/model"
+	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/hannibal/vocab"
+	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+)
+
+// TestSearchStatuses_Filters confirms that phrases, excluded words, and words that the index cannot hold
+// are checked against each local post
+func TestSearchStatuses_Filters(t *testing.T) {
+
+	factory, session, authorization := newSearchTestFactory(t)
+
+	save := func(id string, content string) {
+
+		stream := model.NewStream()
+		stream.URL = "http://localhost/" + id
+		stream.Token.Set(id)
+		stream.TemplateID = "test-note"
+		stream.Content.HTML = content
+		stream.PublishDate = time.Now().Unix()
+		require.NoError(t, session.Collection("Stream").Save(&stream, "test"))
+
+		result := model.NewSearchResult()
+		result.Type = "Note"
+		result.URL = stream.URL
+		result.ObjectID = stream.StreamID
+		result.Text = content
+		require.NoError(t, factory.SearchResult().Save(session, &result, "test"))
+	}
+
+	save("1", "fresh bread")
+	save("2", "bread that is fresh")
+	save("3", "fresh bread with garlic")
+	save("4", "New Year 2026")
+
+	search := func(query string) []string {
+		statuses, err := searchStatuses(factory, session, authorization, query, 20, 0)
+		require.NoError(t, err)
+
+		result := make([]string, 0, len(statuses))
+		for _, status := range statuses {
+			result = append(result, status.URI[len("http://localhost/"):])
+		}
+		return result
+	}
+
+	require.ElementsMatch(t, []string{"1", "2", "3"}, search("fresh bread"))
+	require.ElementsMatch(t, []string{"1", "3"}, search(`"fresh bread"`))
+	require.ElementsMatch(t, []string{"1", "2"}, search("bread -garlic"))
+	require.ElementsMatch(t, []string{"1"}, search(`“fresh bread” -garlic`))
+	require.ElementsMatch(t, []string{"4"}, search("2026"))
+	require.Empty(t, search("写真"))
+	require.Empty(t, search("-garlic"))
+	require.Empty(t, search("!!!"))
+}
+
+// TestSearchBios confirms that people are found by their bio only when they asked to be found
+func TestSearchBios(t *testing.T) {
+
+	factory, session, authorization := newSearchTestFactory(t)
+
+	// People on other servers
+	remote := func(username string, discoverable any, bio string) string {
+		url := "https://remote.example/" + username
+		require.NoError(t, factory.ActivityStream().Save(streams.NewDocument(map[string]any{
+			vocab.PropertyID:                url,
+			vocab.PropertyType:              vocab.ActorTypePerson,
+			vocab.PropertyPreferredUsername: username,
+			vocab.PropertyName:              username,
+			vocab.PropertySummary:           bio,
+			vocab.PropertyTootDiscoverable:  discoverable,
+		})))
+		return url
+	}
+
+	ann := remote("ann", true, "<p>Wedding <b>photographer</b></p>")
+	ben := remote("ben", true, `<a href="https://photographer.example">Baker</a>`)
+	remote("cat", false, "<p>Private photographer</p>")
+	mallory := remote("mallory", true, "<p>Bad photographer</p>")
+	saveSearchBlock(t, session, authorization.UserID, mallory)
+
+	// People on this server
+	local := func(username string, isPublic bool, isIndexable bool) string {
+		user := model.NewUser()
+		user.Username = username
+		user.DisplayName = username
+		user.IsPublic = isPublic
+		user.IsIndexable.Set(isIndexable)
+		user.StatusMessage = "Landscape photographer"
+		user.ProfileURL = "http://localhost/@" + user.UserID.Hex()
+		require.NoError(t, session.Collection("User").Save(&user, "test"))
+		return user.ActivityPubURL()
+	}
+
+	dan := local("dan", true, true)
+	local("eve", true, false)
+	local("fay", false, true)
+
+	search := func(authorization model.Authorization, query string, found ...model.PersonLink) []string {
+		people, err := searchBios(factory, session, authorization, query, found)
+		require.NoError(t, err)
+
+		result := make([]string, 0, len(people))
+		for _, person := range people {
+			result = append(result, person.ProfileURL)
+		}
+		return result
+	}
+
+	require.Equal(t, []string{dan, ann}, search(authorization, "Photographer"))
+	require.Equal(t, []string{ann}, search(authorization, "photo wedding"))
+	require.Equal(t, []string{dan}, search(authorization, "photographer -wedding"))
+	require.Equal(t, []string{ben}, search(authorization, "baker"))
+	require.Empty(t, search(authorization, "@photographer"), "a handle")
+	require.Empty(t, search(authorization, "-photographer"), "nothing to look for")
+
+	// Somebody already found by name is not repeated
+	require.Equal(t, []string{ann}, search(authorization, "photographer", model.PersonLink{ProfileURL: dan}))
+
+	// Another User has not blocked Mallory
+	bob := model.NewAuthorization()
+	bob.UserID = primitive.NewObjectID()
+	require.ElementsMatch(t, []string{dan, ann, mallory}, search(bob, "photographer"))
+
+	// A signed-out visitor sees only people on this server
+	require.Equal(t, []string{dan}, search(model.NewAuthorization(), "photographer"))
+
+	// The search for names to mention leaves bios out
+	accounts := func(bios bool) int {
+		result, err := searchAccounts(t.Context(), factory, session, authorization, "localhost", "photographer", false, false, bios, 20, 0)
+		require.NoError(t, err)
+		return len(result)
+	}
+
+	require.Equal(t, 2, accounts(true))
+	require.Equal(t, 0, accounts(false))
+}

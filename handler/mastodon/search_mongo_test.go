@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/benpate/hannibal/clients"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
@@ -104,7 +107,7 @@ func newSearchTestFactory(t *testing.T) (*service.Factory, data.Session, model.A
 	}
 	files := afero.NewMemMapFs()
 
-	factory, err := service.NewFactory(server, domain, "", nil, nil, nil, nil, nil, files, files, files, nil, nil)
+	factory, err := service.NewFactory(server, domain, "", nil, nil, newSearchTemplates(t), nil, nil, files, files, files, nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(factory.Close)
 
@@ -122,6 +125,32 @@ func newSearchTestFactory(t *testing.T) (*service.Factory, data.Session, model.A
 
 	// Open for business
 	return factory, session, authorization
+}
+
+// newSearchTemplates loads one Template, "test-note", whose posts everyone may view
+func newSearchTemplates(t *testing.T) *service.Template {
+
+	t.Helper()
+
+	// Write its definition where the service can load it
+	folder := t.TempDir()
+	definition := `{
+		templateId: "test-note", templateRole: "test-note", socialRole: "Note", model: "Stream", label: "Note", category: "Special"
+		containedBy: ["outbox"], schema: {type: "object", properties: {}}
+		states: {default: {label: "Default"}}
+		actions: {view: {roles: ["anonymous"], steps: [{do: "view-html"}]}}
+	}`
+
+	require.NoError(t, os.Mkdir(filepath.Join(folder, "test-note"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "test-note", "template.hjson"), []byte(definition), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "test-note", "view.html"), []byte("<p>view</p>"), 0o600))
+
+	filesystem := service.NewFilesystem(nil)
+	location := mapof.String{"adapter": config.FolderAdapterFile, "location": folder}
+
+	// Themes are loaded along with Templates, even when there are none
+	themes := service.NewTheme(nil, nil, nil)
+	return service.NewTemplate(filesystem, nil, nil, &themes, nil, nil, []mapof.String{location})
 }
 
 // saveSearchBlock saves a User's block on one person

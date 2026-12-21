@@ -55,7 +55,7 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 		if t.Type == "" || t.Type == "accounts" {
 
-			accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, query, t.Following, t.Resolve, t.Limit, t.Offset)
+			accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, query, t.Following, t.Resolve, true, t.Limit, t.Offset)
 
 			if err != nil {
 				return result, derp.Wrap(err, location, "Searching accounts", query)
@@ -127,11 +127,24 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 		return []object.Status{}, nil
 	}
 
+	parsed := parseSearchQuery(query)
+
+	// RULE: Without a word to look for, the index would return everything
+	if parsed.index == "" {
+		return []object.Status{}, nil
+	}
+
 	wanted := int(limit) + offset
 
 	// Accounts are indexed alongside posts, so leave them out here
-	search := build.NewSearchBuilder(factory.SearchTag(), factory.SearchResult(), factory.Rule(), auth.UserID, session, exp.NotEqual("type", "Person"), query)
-	rows, err := search.Top120().ByCreateDate().Reverse().Slice()
+	search := build.NewSearchBuilder(factory.SearchTag(), factory.SearchResult(), factory.Rule(), auth.UserID, session, exp.NotEqual("type", "Person"), parsed.index)
+
+	// What the index cannot check is checked below, and may turn away many of these
+	if search = search.Top120(); parsed.isFiltered() {
+		search = search.Top600()
+	}
+
+	rows, err := search.ByCreateDate().Reverse().Slice()
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Querying search index", query)
@@ -156,6 +169,10 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 			continue
 		}
 
+		if !parsed.allows(streamText(&stream)) {
+			continue
+		}
+
 		statuses = append(statuses, tootStream(factory, session, &stream))
 	}
 
@@ -167,6 +184,11 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 	}
 
 	return statuses[offset:], nil
+}
+
+// streamText returns the words of a local post: its title, summary and body
+func streamText(stream *model.Stream) string {
+	return plainText(stream.Label + " <p>" + stream.Summary + " <p>" + stream.Content.HTML)
 }
 
 // searchHashtags prefix-matches approved tags against the query, with each tag's recent local usage.
