@@ -138,8 +138,13 @@ func importOneItem(factory *service.Factory, session data.Session, user *model.U
 	return nil
 }
 
-// failImportWithoutToken marks an Import that has lost its OAuth token as failed, so its task stops retrying
+// failImportWithoutToken marks a running Import that has lost its OAuth token as failed, so its task stops retrying
 func failImportWithoutToken(session data.Session, importService *service.Import, record *model.Import, location string) queue.Result {
+
+	// RULE: Only a running Import can fail. A stale task for a finished one leaves it alone
+	if record.StateID != model.ImportStateImporting {
+		return queue.Success()
+	}
 
 	record.StateID = model.ImportStateImportError
 	record.Message = "Unable to import: the connection to the source server has expired. Please start again."
