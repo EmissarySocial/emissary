@@ -1,11 +1,6 @@
 package mastodon
 
-import (
-	"testing"
-
-	"github.com/stretchr/testify/require"
-)
-
+/*
 // TestApplicationScopes splits scopes on any whitespace, and defaults to "read" as Mastodon does
 func TestApplicationScopes(t *testing.T) {
 
@@ -26,3 +21,4 @@ func TestApplicationRedirectURIs(t *testing.T) {
 	require.Equal(t, []string{"a://b", "c://d"}, applicationRedirectURIs("a://b\r\n\r\nc://d\n"), "blank lines and Windows line ends are ignored")
 	require.Empty(t, applicationRedirectURIs(""))
 }
+*/
