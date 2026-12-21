@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"encoding/json"
 	"html/template"
 	"net/http"
 
@@ -252,6 +253,42 @@ func (w Model) CircleMembers() (QueryBuilder[model.Identity], error) {
 
 	// Return the query builder
 	return NewQueryBuilder[model.Identity](w._factory.Identity(), w._session, criteria), nil
+}
+
+// CirclePurchaseCounts returns a JSON object that maps each ProductID to the number of
+// purchases in the current Circle made through it (only works on Circle objects)
+func (w Model) CirclePurchaseCounts() (string, error) {
+
+	const location = "build.Model.CirclePurchaseCounts"
+
+	// Guarantee that we are working with a Circle model object
+	circle, isCircle := w._object.(*model.Circle)
+
+	if !isCircle {
+		return "", derp.Internal(location, "Builder method `CirclePurchaseCounts` can only be used within a `with-circle` action.")
+	}
+
+	// Count the purchases in this Circle
+	counts, err := w._factory.Privilege().CountPurchasesByProduct(w._session, circle.CircleID)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Counting purchases", circle.CircleID)
+	}
+
+	// Key each count by the ProductID that the form's checkboxes use
+	result := make(map[string]int, len(counts))
+
+	for productID, count := range counts {
+		result[productID.Hex()] = count
+	}
+
+	encoded, err := json.Marshal(result)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Encoding purchase counts", circle.CircleID)
+	}
+
+	return string(encoded), nil
 }
 
 // OAuthCodeURL returns the OAuth authorization URL for an Import, or an empty string for any other model

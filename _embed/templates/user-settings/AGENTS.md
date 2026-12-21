@@ -24,6 +24,13 @@ A User whose profile is hidden cannot follow people (BUG-159). Every Follow butt
 - **The connections page redraws itself every two seconds while `IsConnecting`,** so the row turns green without a reload. The row itself stays two-state (D44). A task that never answers, because the queue keeps failing, keeps the page polling while it is open.
 - **The row opens the form with an editable Audience ID until one is stored,** not only for a new record (D43). The task clears an Audience ID that Mailchimp does not know, so the User can paste another without deleting the connection.
 
+## Removing a product from a Circle asks first
+
+Saving a Circle without one of its products takes the Circle away from everyone who bought that product, but Stripe keeps billing their subscriptions (BUG-006354). [circle-edit.html](circle-edit.html) asks before that save.
+
+- **The counts come from `CirclePurchaseCounts`, keyed by the same ProductIDs as the `productIds` checkboxes.** A product the form no longer lists counts as removed, because the save writes the list as posted.
+- **The question is asked on `htmx:confirm` from `#modal-window`, and only for the form.** The name validator and the Delete link raise the same event. Cancelling the event stops the save; OK sends it with `issueRequest(true)`.
+
 ## Server-wide rules are read-only here
 
 - **A server-wide rule opens through `rule-view-server`, never `rule-edit`.** `with-rule` loads only the User's own rules, so a server-wide `ruleId` reaches it as a blank new rule and draws an empty editor.

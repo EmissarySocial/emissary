@@ -1,6 +1,40 @@
+{{- $purchases := .CirclePurchaseCounts -}}
 <div class="flex-row flex-align-center margin-bottom-lg">
 	<h1 class="flex-grow margin-none">Edit Circle</h1>
 	<div class="align-right">
 		<a href="https://emissary.dev/circles" target="_blank" rel="noopener noreferrer" class="link">{{icon "help"}} Help</a>
 	</div>
 </div>
+
+<!-- Asks before a save that removes products people paid for (see AGENTS.md) -->
+<div hidden data-purchases="{{$purchases}}" script="
+	on htmx:confirm from #modal-window
+		if event.target.tagName is not 'FORM' then exit end
+
+		set purchases to JSON.parse(my @data-purchases)
+		set kept to []
+
+		for box in event.target.querySelectorAll('input[name=productIds]:checked')
+			call kept.push(box.value)
+		end
+
+		set total to 0
+
+		for productID in Object.keys(purchases)
+			if not kept.includes(productID) then
+				increment total by purchases[productID]
+			end
+		end
+
+		if total is 0 then exit end
+
+		call event.preventDefault()
+
+		set who to total + ' people'
+		if total is 1 then set who to 'One person' end
+
+		if confirm(who + ' paid for membership in this Circle through the products you removed. They will lose access to this Circle, and any subscriptions keep billing in Stripe until you cancel them there. Adding the product back restores their access. Save anyway?') then
+			call event.detail.issueRequest(true)
+		end
+	end
+"></div>
