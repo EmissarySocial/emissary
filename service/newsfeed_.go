@@ -363,6 +363,18 @@ func (service *NewsFeed) LoadByID(session data.Session, userID primitive.ObjectI
 	return service.Load(session, criteria, result)
 }
 
+// LoadByIDIncludingDeleted returns the User's NewsItem with the provided ID, even one that has been deleted
+func (service *NewsFeed) LoadByIDIncludingDeleted(session data.Session, userID primitive.ObjectID, newsItemID primitive.ObjectID, result *model.NewsItem) error {
+
+	const location = "service.NewsFeed.LoadByIDIncludingDeleted"
+
+	if err := service.collection(session).Load(exp.Equal("userId", userID).AndEqual("_id", newsItemID), result); err != nil {
+		return derp.Wrap(err, location, "Loading NewsItem", newsItemID)
+	}
+
+	return nil
+}
+
 // LoadByURL returns the first NewsItem that matches the provided UserID and URL
 func (service *NewsFeed) LoadByURL(session data.Session, userID primitive.ObjectID, url string, result *model.NewsItem) error {
 	criteria := exp.Equal("userId", userID).

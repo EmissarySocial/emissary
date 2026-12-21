@@ -1210,6 +1210,18 @@ func (service *Stream) LoadByID(session data.Session, streamID primitive.ObjectI
 	return service.Load(session, exp.Equal("_id", streamID), result)
 }
 
+// LoadByIDIncludingDeleted returns the Stream with the provided ID, even one that has been deleted
+func (service *Stream) LoadByIDIncludingDeleted(session data.Session, streamID primitive.ObjectID, result *model.Stream) error {
+
+	const location = "service.Stream.LoadByIDIncludingDeleted"
+
+	if err := service.collection(session).Load(exp.Equal("_id", streamID), result); err != nil {
+		return derp.Wrap(err, location, "Loading Stream", streamID)
+	}
+
+	return nil
+}
+
 // LoadByURL returns a single `Stream` that matches the provided URL
 func (service *Stream) LoadByURL(session data.Session, streamURL string, result *model.Stream) error {
 
