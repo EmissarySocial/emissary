@@ -222,3 +222,72 @@ func TestSearchBios(t *testing.T) {
 	require.Equal(t, 2, accounts(true))
 	require.Equal(t, 0, accounts(false))
 }
+
+// TestSearchStatuses_OwnPosts confirms that a User finds every one of their own posts, including those that
+// are not public, and nobody else's that are not public
+func TestSearchStatuses_OwnPosts(t *testing.T) {
+
+	factory, session, authorization := newSearchTestFactory(t)
+	me := model.PersonLink{UserID: authorization.UserID, Username: "me", ProfileURL: "http://localhost/@me"}
+	ann := model.PersonLink{UserID: primitive.NewObjectID(), Username: "ann", ProfileURL: "http://localhost/@ann"}
+
+	// from:me looks up the caller's profile
+	user := model.NewUser()
+	user.UserID = me.UserID
+	user.Username = me.Username
+	user.ProfileURL = me.ProfileURL
+	require.NoError(t, session.Collection("User").Save(&user, "test"))
+
+	save := func(id string, author model.PersonLink, isOutbox bool, indexed bool, day int) {
+
+		stream := model.NewStream()
+		stream.URL = "http://localhost/" + id
+		stream.Token.Set(id)
+		stream.TemplateID = "test-note"
+		stream.AttributedTo = author
+		stream.IsOutbox.Set(isOutbox)
+		stream.Content.HTML = "<p>Secret soup recipe</p>"
+		stream.PublishDate = time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC).Unix()
+		require.NoError(t, session.Collection("Stream").Save(&stream, "test"))
+
+		if indexed {
+			result := model.NewSearchResult()
+			result.Type = "Note"
+			result.URL = stream.URL
+			result.ObjectID = stream.StreamID
+			result.Text = "Secret soup recipe"
+			require.NoError(t, factory.SearchResult().Save(session, &result, "test"))
+		}
+	}
+
+	save("my-public", me, true, true, 1)
+	save("my-private", me, true, false, 3)
+	save("my-draft", me, false, false, 4)
+	save("anns-public", ann, true, true, 2)
+	save("anns-private", ann, true, false, 5)
+
+	search := func(authorization model.Authorization, query string) []string {
+		statuses, err := searchStatuses(factory, session, authorization, query, 20, 0)
+		require.NoError(t, err)
+
+		result := make([]string, 0, len(statuses))
+		for _, status := range statuses {
+			result = append(result, status.URI[len("http://localhost/"):])
+		}
+		return result
+	}
+
+	// Newest first, and each post once
+	require.Equal(t, []string{"my-private", "anns-public", "my-public"}, search(authorization, "soup"))
+	require.Equal(t, []string{"my-private", "my-public"}, search(authorization, "from:me"))
+	require.Equal(t, []string{"my-private"}, search(authorization, `"secret soup" during:2026-12-03`))
+	require.Empty(t, search(authorization, "zebra"))
+
+	// Ann sees her own private post, and only the public one of mine
+	annAuthorization := model.NewAuthorization()
+	annAuthorization.UserID = ann.UserID
+	require.Equal(t, []string{"anns-private", "anns-public", "my-public"}, search(annAuthorization, "soup"))
+
+	// A signed-out visitor sees the public posts alone
+	require.Equal(t, []string{"anns-public", "my-public"}, search(model.NewAuthorization(), "soup"))
+}

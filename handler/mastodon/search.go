@@ -1,6 +1,7 @@
 package mastodon
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -11,12 +12,14 @@ import (
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
+	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
 	"github.com/benpate/uri"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 const (
@@ -119,7 +122,10 @@ func searchWindow(limit int64, offset int) (int64, int, bool) {
 	return min(limit, searchMaxLimit), max(offset, 0), true
 }
 
-// searchStatuses finds indexed local posts matching the query, newest first, that the caller may view.
+// ownSearchScan is the most of the caller's own posts that one search reads, newest first
+const ownSearchScan = 2000
+
+// searchStatuses finds local posts matching the query, newest first, that the caller may view.
 func searchStatuses(factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int64, offset int) ([]object.Status, error) {
 
 	const location = "handler.mastodon.searchStatuses"
@@ -131,15 +137,83 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 	}
 
 	parsed := parseSearchQuery(query)
+	resolveSearchAuthors(factory, session, auth, &parsed)
 
-	// RULE: Without a word or filter to look for, the index would return everything
-	if parsed.index == "" && len(parsed.filters) == 0 {
+	streams, err := searchLocalStreams(factory, session, auth, parsed)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Searching local posts", query)
+	}
+
+	// Build each post up to the end of this page, checking the filters as it goes
+	wanted := int(limit) + offset
+	statuses := make([]object.Status, 0, min(wanted, len(streams)))
+
+	for index := range streams {
+
+		if len(statuses) >= wanted {
+			break
+		}
+
+		if status := tootStream(factory, session, &streams[index]); parsed.fits(statusFacts(status)) {
+			statuses = append(statuses, status)
+		}
+	}
+
+	markReacted(factory, session, auth.UserID, statuses)
+	markBookmarked(factory, session, auth.UserID, statuses)
+
+	if offset >= len(statuses) {
 		return []object.Status{}, nil
 	}
 
-	resolveSearchAuthors(factory, session, auth, &parsed)
+	return statuses[offset:], nil
+}
 
-	wanted := int(limit) + offset
+// searchLocalStreams finds local posts whose words match the query, newest first: those in the search
+// index that the caller may view, and the caller's own, which need not be public.
+func searchLocalStreams(factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery) ([]model.Stream, error) {
+
+	const location = "handler.mastodon.searchLocalStreams"
+
+	indexed, err := searchIndexedStreams(factory, session, auth, parsed)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Searching the index")
+	}
+
+	own, err := searchOwnStreams(factory, session, auth, parsed)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Searching the caller's own posts")
+	}
+
+	// RULE: A post found both ways is listed once
+	seen := make(map[primitive.ObjectID]bool, len(indexed)+len(own))
+	result := make([]model.Stream, 0, len(indexed)+len(own))
+
+	for _, stream := range append(own, indexed...) {
+		if !seen[stream.StreamID] {
+			seen[stream.StreamID] = true
+			result = append(result, stream)
+		}
+	}
+
+	slices.SortStableFunc(result, func(a, b model.Stream) int {
+		return cmp.Compare(b.DisplayDate(), a.DisplayDate())
+	})
+
+	// Fresh from the oven
+	return result, nil
+}
+
+// searchIndexedStreams finds the posts in the search index that match the query and that the caller may view
+func searchIndexedStreams(factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery) ([]model.Stream, error) {
+
+	// RULE: Without a word or filter to look for, the index would return everything
+	if parsed.index == "" && len(parsed.filters) == 0 {
+		return []model.Stream{}, nil
+	}
 
 	// Accounts are indexed alongside posts, so leave them out here
 	search := build.NewSearchBuilder(factory.SearchTag(), factory.SearchResult(), factory.Rule(), auth.UserID, session, exp.NotEqual("type", "Person"), parsed.index)
@@ -152,16 +226,12 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 	rows, err := search.ByCreateDate().Reverse().Slice()
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Querying search index", query)
+		return nil, derp.Wrap(err, "handler.mastodon.searchIndexedStreams", "Querying search index", parsed.index)
 	}
 
-	statuses := make([]object.Status, 0, min(wanted, len(rows)))
+	result := make([]model.Stream, 0, len(rows))
 
 	for _, row := range rows {
-
-		if len(statuses) >= wanted {
-			break
-		}
 
 		// An index row can outlive the visibility it was created under, so check the Stream itself
 		stream := model.NewStream()
@@ -174,27 +244,33 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 			continue
 		}
 
-		if !parsed.allows(streamText(&stream)) {
-			continue
+		if parsed.allows(streamText(&stream)) {
+			result = append(result, stream)
 		}
-
-		status := tootStream(factory, session, &stream)
-
-		if !parsed.fits(statusFacts(status)) {
-			continue
-		}
-
-		statuses = append(statuses, status)
 	}
 
-	markReacted(factory, session, auth.UserID, statuses)
-	markBookmarked(factory, session, auth.UserID, statuses)
+	return result, nil
+}
 
-	if offset >= len(statuses) {
-		return []object.Status{}, nil
+// searchOwnStreams finds the caller's own posts that match the query, including those that are not
+// public and so are not in the search index
+func searchOwnStreams(factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery) ([]model.Stream, error) {
+
+	// RULE: An anonymous caller has no posts of their own
+	if auth.NotAuthenticated() || parsed.isEmpty() {
+		return []model.Stream{}, nil
 	}
 
-	return statuses[offset:], nil
+	streams, err := factory.Stream().QueryByUser(session, auth, auth.UserID, exp.All(), option.MaxRows(ownSearchScan))
+
+	if err != nil {
+		return nil, derp.Wrap(err, "handler.mastodon.searchOwnStreams", "Querying posts")
+	}
+
+	// It's all about me
+	return slices.DeleteFunc(streams, func(stream model.Stream) bool {
+		return !parsed.matches(streamText(&stream))
+	}), nil
 }
 
 // streamText returns the words of a local post: its title, summary and body
