@@ -136,16 +136,18 @@ func searchStatuses(ctx context.Context, factory *service.Factory, session data.
 
 	const location = "handler.mastodon.searchStatuses"
 
+	// RULE: A page past the deepest one allowed is empty
 	limit, offset, ok := searchWindow(limit, offset)
 
 	if !ok {
 		return []object.Status{}, nil
 	}
 
-	// Filters name people by handle, so find who they are once, for both kinds of post
+	// Filters name people by handle, so find who they are once, for every kind of post
 	parsed := parseSearchQuery(query)
 	resolveSearchAuthors(factory, session, auth, &parsed)
 
+	// Search the posts on this server
 	found, err := searchLocalStatuses(factory, session, auth, parsed, int(limit)+offset)
 
 	if err != nil {
@@ -176,6 +178,7 @@ func searchStatuses(ctx context.Context, factory *service.Factory, session data.
 	// Only the requested page is built, because a post from another server may need its author fetched
 	statuses := buildStatuses(ctx, factory, statusPage(append(found, library...), int(limit), offset))
 
+	// Mark what the caller has already done with each post
 	markReacted(factory, session, auth.UserID, statuses)
 	markBookmarked(factory, session, auth.UserID, statuses)
 

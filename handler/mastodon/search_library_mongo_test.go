@@ -32,7 +32,7 @@ func TestSearchLibrary(t *testing.T) {
 		}
 	}
 
-	// Posts in the cache
+	// Step 1: Cache posts about soup
 	for url, author := range map[string]string{
 		ann + "/bookmarked": ann,
 		ann + "/liked":      ann,
@@ -42,7 +42,7 @@ func TestSearchLibrary(t *testing.T) {
 		require.NoError(t, factory.ActivityStream().Save(streams.NewDocument(note(url, author))))
 	}
 
-	// Bookmarks and likes, including one whose post is no longer cached
+	// Step 2: Save bookmarks and likes, including one whose post is no longer cached
 	bookmark := func(userID primitive.ObjectID, url string) {
 		record := model.NewBookmark()
 		record.UserID = userID
@@ -58,7 +58,7 @@ func TestSearchLibrary(t *testing.T) {
 		require.NoError(t, session.Collection("Response").Save(&record, "test"))
 	}
 
-	// A post on this server, by someone else
+	// Step 3: Add a post on this server, by someone else
 	local := model.NewStream()
 	local.URL = factory.Host() + "/liked-here"
 	local.Token.Set("liked-here")
@@ -77,7 +77,8 @@ func TestSearchLibrary(t *testing.T) {
 	bookmark(bob, ann+"/bobs")
 	saveSearchBlock(t, session, authorization.UserID, mallory)
 
-	// Mentions, kept only in the inbox, each with a notification for the User. Mallory's claims to be written by Ann.
+	// Step 4: Add mentions, kept only in the inbox, each with a notification.
+	// Mallory's claims to be written by Ann.
 	mention := func(owner primitive.ObjectID, actor string, url string, author string) {
 		activityID := url + "/activity"
 
@@ -120,13 +121,14 @@ func TestSearchLibrary(t *testing.T) {
 		return urls
 	}
 
+	// Step 5: Only the User's own saved posts and real mentions are found
 	require.ElementsMatch(t, []string{ann + "/bookmarked", ann + "/liked", ann + "/mention", local.URL}, search(authorization, "soup"))
 	require.ElementsMatch(t, []string{ann + "/bookmarked", ann + "/liked", ann + "/mention", local.URL}, search(authorization, "during:2026-12-01"))
 	require.Empty(t, search(authorization, "soup after:2026-12-01"))
 	require.Empty(t, search(authorization, "zebra"))
 	require.Empty(t, search(model.NewAuthorization(), "soup"), "signed out")
 
-	// Each one is built in full, including the mention that only the inbox has
+	// Step 6: Each one is built in full, including the mention that only the inbox has
 	statuses, err := searchStatuses(t.Context(), factory, session, authorization, "soup", 20, 0)
 	require.NoError(t, err)
 
@@ -138,7 +140,7 @@ func TestSearchLibrary(t *testing.T) {
 
 	require.ElementsMatch(t, []string{ann + "/bookmarked", ann + "/liked", ann + "/mention", local.URL}, built)
 
-	// Bob finds his own bookmark, and none of the other User's
+	// Step 7: Bob finds his own bookmark, and none of the other User's
 	bobAuthorization := model.NewAuthorization()
 	bobAuthorization.UserID = bob
 	require.Equal(t, []string{ann + "/bobs"}, search(bobAuthorization, "soup"))

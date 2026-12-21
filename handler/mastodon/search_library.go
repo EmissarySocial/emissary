@@ -33,6 +33,7 @@ func searchLibrary(ctx context.Context, factory *service.Factory, session data.S
 		return []foundStatus{}, nil
 	}
 
+	// Gather the posts that the User saved, and the ones that mention them
 	saved, err := savedPostURLs(factory, session, auth)
 
 	if err != nil {
@@ -68,6 +69,7 @@ func searchLibrary(ctx context.Context, factory *service.Factory, session data.S
 		}
 	}
 
+	// Read the others from the cache, where a post stays for only a few days
 	cached, err := factory.ActivityStream().QueryByURLs(ctx, auth.UserID, remote)
 
 	if err != nil {
@@ -155,11 +157,12 @@ func inboxDocumentStatus(factory *service.Factory, session data.Session, auth mo
 	return status
 }
 
-// savedPostURLs lists the posts that the User bookmarked or liked, newest first, each once
+// savedPostURLs lists the URLs of the User's newest bookmarked and liked posts, each once
 func savedPostURLs(factory *service.Factory, session data.Session, auth model.Authorization) ([]string, error) {
 
 	const location = "handler.mastodon.savedPostURLs"
 
+	// Read the newest bookmarks and likes
 	bookmarks, err := factory.Bookmark().QueryByUser(session, auth.UserID, exp.All(), option.SortDesc("createDate"), option.MaxRows(librarySearchScan))
 
 	if err != nil {
@@ -172,6 +175,7 @@ func savedPostURLs(factory *service.Factory, session data.Session, auth model.Au
 		return nil, derp.Wrap(err, location, "Querying likes")
 	}
 
+	// Combine them, listing a post that is both bookmarked and liked once
 	result := make([]string, 0, len(bookmarks)+len(likes))
 
 	for _, bookmark := range bookmarks {
@@ -192,12 +196,14 @@ func mentionDocuments(factory *service.Factory, session data.Session, auth model
 
 	const location = "handler.mastodon.mentionDocuments"
 
+	// Read the newest notifications about mentions
 	notifications, err := factory.Notification().QueryByUserID(session, auth.UserID, exp.In("type", mentionTypes), option.SortDesc("createDate"), option.MaxRows(librarySearchScan))
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Querying notifications")
 	}
 
+	// Collect the activity behind each one
 	activityIDs := make([]string, 0, len(notifications))
 
 	for _, notification := range notifications {

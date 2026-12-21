@@ -47,6 +47,7 @@ func searchFeed(ctx context.Context, factory *service.Factory, session data.Sess
 
 	for batch := range slices.Chunk(newsItems, feedSearchBatch) {
 
+		// Read this batch of posts from the cache
 		urls := make([]string, len(batch))
 
 		for index := range batch {
@@ -125,6 +126,7 @@ func buildStatuses(ctx context.Context, factory *service.Factory, found []foundS
 		}()
 	}
 
+	// Wait for them all, then keep the ones that were ready, in order
 	waitGroup.Wait()
 
 	result := make([]object.Status, 0, len(statuses))
@@ -135,6 +137,7 @@ func buildStatuses(ctx context.Context, factory *service.Factory, found []foundS
 		}
 	}
 
+	// Some assembly required
 	return result
 }
 
