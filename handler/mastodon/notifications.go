@@ -91,17 +91,12 @@ func GetNotification(serverFactory *server.Factory) func(model.Authorization, tx
 		}
 
 		// RULE: A DISLIKE has no Mastodon type, so it is hidden here exactly as the list hides it
-		if !isMastodonNotification(notification) {
+		if !notification.HasMastodonType() {
 			return object.Notification{}, derp.NotFound(location, "Notification not found", t.ID)
 		}
 
 		return notificationToToot(factory, session, auth, notification), nil
 	}
-}
-
-// isMastodonNotification returns TRUE for a Notification that the Mastodon API can show
-func isMastodonNotification(notification model.Notification) bool {
-	return notification.Type != model.NotificationTypeDislike
 }
 
 // PostNotifications_Clear implements the Mastodon "clear all notifications" endpoint
