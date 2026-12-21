@@ -10,7 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// TestHomeMarker answers an empty marker for an empty feed, and the oldest unread item otherwise
+// TestHomeMarker answers an empty marker when nothing is read, and the loaded item otherwise
 func TestHomeMarker(t *testing.T) {
 
 	t.Run("EmptyFeed", func(t *testing.T) {
@@ -24,7 +24,7 @@ func TestHomeMarker(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	t.Run("OldestUnread", func(t *testing.T) {
+	t.Run("ReadPosition", func(t *testing.T) {
 		newsItemID := primitive.NewObjectID()
 
 		marker, err := homeMarker(func(message *model.NewsItem) error {

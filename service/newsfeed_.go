@@ -363,6 +363,18 @@ func (service *NewsFeed) LoadByID(session data.Session, userID primitive.ObjectI
 	return service.Load(session, criteria, result)
 }
 
+// LoadByIDIncludingDeleted returns the User's NewsItem with the provided ID, even one that has been deleted
+func (service *NewsFeed) LoadByIDIncludingDeleted(session data.Session, userID primitive.ObjectID, newsItemID primitive.ObjectID, result *model.NewsItem) error {
+
+	const location = "service.NewsFeed.LoadByIDIncludingDeleted"
+
+	if err := service.collection(session).Load(exp.Equal("userId", userID).AndEqual("_id", newsItemID), result); err != nil {
+		return derp.Wrap(err, location, "Loading NewsItem", newsItemID)
+	}
+
+	return nil
+}
+
 // LoadByURL returns the first NewsItem that matches the provided UserID and URL
 func (service *NewsFeed) LoadByURL(session data.Session, userID primitive.ObjectID, url string, result *model.NewsItem) error {
 	criteria := exp.Equal("userId", userID).
@@ -440,6 +452,42 @@ func (service *NewsFeed) LoadOldestUnread(session data.Session, userID primitive
 	}
 
 	return derp.NotFound(location, "No unread messages")
+}
+
+// LoadReadPosition retrieves the newest NewsItem that the User has read up to, in rank order
+func (service *NewsFeed) LoadReadPosition(session data.Session, userID primitive.ObjectID, message *model.NewsItem) error {
+
+	const location = "service.NewsFeed.LoadReadPosition"
+
+	// Find where the unread messages begin, if anywhere
+	unreadCriteria := exp.Equal("userId", userID).AndEqual("readDate", math.MaxInt64)
+	unread, err := service.List(session, unreadCriteria, option.FirstRow(), option.SortAsc("rank"))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Listing unread messages")
+	}
+
+	// RULE: A read message past the first unread one was read out of order, so it is not the position
+	criteria := exp.Equal("userId", userID).AndNotEqual("readDate", math.MaxInt64)
+	oldestUnread := model.NewNewsItem()
+
+	if unread.Next(&oldestUnread) {
+		criteria = criteria.AndLessThan("rank", oldestUnread.Rank)
+	}
+
+	// The newest read message before that is the position
+	read, err := service.List(session, criteria, option.FirstRow(), option.SortDesc("rank"))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Listing read messages")
+	}
+
+	if read.Next(message) {
+		return nil
+	}
+
+	// Nothing read yet. A blank slate
+	return derp.NotFound(location, "No read messages")
 }
 
 // MarkAllReadByFolder marks every unread NewsItem in a folder as read.  Used when the

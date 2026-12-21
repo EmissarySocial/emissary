@@ -26,7 +26,7 @@ func newPushPayloads(host string, notification *model.Notification) (pushPayload
 	}
 
 	// RULE: A kind Mastodon has no type for (a DISLIKE) is never pushed to a mobile app, which could not show it
-	if notification.MastodonType() == "" {
+	if !notification.HasMastodonType() {
 		return pushPayloads{web: web}, nil
 	}
 

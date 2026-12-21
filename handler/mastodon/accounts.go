@@ -1582,17 +1582,12 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 
 		// Load the Account as an ActivityStream
 		client := factory.ActivityStream().UserClient(auth.UserID)
-		document, err := client.Load(t.Acct)
+		document, err := lookupRemoteActor(t.Acct, func(acct string) (streams.Document, error) {
+			return client.Load(acct)
+		})
 
 		if err != nil {
-			// See the matching comment in GetAccount: don't let a remote origin's own
-			// status code read to the client as its own bearer token being invalid.
-			return object.Account{}, derp.Wrap(err, location, "Loading document", derp.WithBadGateway())
-		}
-
-		// RULE: Only an actor is an account; a post or a collection at that address is not
-		if !document.IsActor() {
-			return object.Account{}, derp.NotFound(location, "Account not found", t.Acct)
+			return object.Account{}, err
 		}
 
 		// Map the ActivityStream to a Mastodon Account. The caller already told us
@@ -1600,7 +1595,7 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 		// "username@host" mapDocumentToAccount would otherwise derive from the
 		// document -- so it wins here.
 		result := mapDocumentToAccount(factory, session, document)
-		result.Acct = t.Acct
+		result.Acct = lookupAcct(t.Acct)
 
 		// Success.
 		return result, nil
@@ -1610,13 +1605,41 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 // localLookupUsername returns the username in a lookup that names a local User, with no domain and no URL
 func localLookupUsername(acct string) (string, bool) {
 
-	username := strings.TrimPrefix(strings.TrimSpace(acct), "@")
+	username := lookupAcct(acct)
 
 	if username == "" || strings.ContainsAny(username, "@:/") {
 		return "", false
 	}
 
 	return username, true
+}
+
+// lookupAcct returns the handle that an account lookup names, without the leading "@" that Mastodon leaves off
+func lookupAcct(acct string) string {
+	return strings.TrimPrefix(strings.TrimSpace(acct), "@")
+}
+
+// lookupRemoteActor loads the actor at a remote handle, and reports one that cannot be loaded, or
+// that is not an actor, as not found
+func lookupRemoteActor(acct string, load func(string) (streams.Document, error)) (streams.Document, error) {
+
+	const location = "handler.mastodon.lookupRemoteActor"
+
+	// RULE: An account that cannot be loaded is a 404, as in Mastodon. The remote server's own status
+	// (a 401, say) never reaches the app, where it would read as the app's own token failing
+	document, err := load(acct)
+
+	if err != nil {
+		return streams.Document{}, derp.Wrap(err, location, "Loading account", acct, derp.WithNotFound())
+	}
+
+	// RULE: Only an actor is an account; a post or a collection at that address is not
+	if !document.IsActor() {
+		return streams.Document{}, derp.NotFound(location, "Account not found", acct)
+	}
+
+	// Found it
+	return document, nil
 }
 
 // removeFollower sends an ActivityPub follower its Reject, then deletes the Follower record
