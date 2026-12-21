@@ -41,7 +41,7 @@ func TestSearchStatuses_Filters(t *testing.T) {
 	save("4", "New Year 2026")
 
 	search := func(query string) []string {
-		statuses, err := searchStatuses(factory, session, authorization, query, 20, 0)
+		statuses, err := searchStatuses(t.Context(), factory, session, authorization, query, 20, 0)
 		require.NoError(t, err)
 
 		result := make([]string, 0, len(statuses))
@@ -114,7 +114,7 @@ func TestSearchStatuses_PostFilters(t *testing.T) {
 	save("anns", ann, "2026-12-05", true, false)
 
 	search := func(authorization model.Authorization, query string) []string {
-		statuses, err := searchStatuses(factory, session, authorization, query, 20, 0)
+		statuses, err := searchStatuses(t.Context(), factory, session, authorization, query, 20, 0)
 		require.NoError(t, err)
 
 		result := make([]string, 0, len(statuses))
@@ -267,7 +267,7 @@ func TestSearchStatuses_OwnPosts(t *testing.T) {
 	save("anns-private", ann, true, false, 5)
 
 	search := func(authorization model.Authorization, query string) []string {
-		statuses, err := searchStatuses(factory, session, authorization, query, 20, 0)
+		statuses, err := searchStatuses(t.Context(), factory, session, authorization, query, 20, 0)
 		require.NoError(t, err)
 
 		result := make([]string, 0, len(statuses))
