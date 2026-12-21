@@ -21,7 +21,7 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 	parsed := parseSearchQuery(query)
 
 	// RULE: A handle or a link names one person, so it is not looked for in bios
-	if parsed.isEmpty() || strings.Contains(query, "@") {
+	if !parsed.hasText() || strings.Contains(query, "@") {
 		return []model.PersonLink{}, nil
 	}
 

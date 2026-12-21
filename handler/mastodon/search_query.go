@@ -11,11 +11,12 @@ import (
 
 // searchQuery is what a person typed into a search box, split into what to look for and what to avoid
 type searchQuery struct {
-	index     string   // Every wanted word as it was typed, including those in phrases, to look up in an index
-	words     []string // Words that must each start a word in the text
-	unindexed []string // Those of the words that the index cannot hold, such as numbers
-	phrases   []string // Phrases that must appear whole, with their words in order
-	excluded  []string // Words and phrases that must not appear
+	index     string         // Every wanted word as it was typed, including those in phrases, to look up in an index
+	words     []string       // Words that must each start a word in the text
+	unindexed []string       // Those of the words that the index cannot hold, such as numbers
+	phrases   []string       // Phrases that must appear whole, with their words in order
+	excluded  []string       // Words and phrases that must not appear
+	filters   []searchFilter // Filters such as has:media, which each post is checked against
 }
 
 // plainQuotes turns the curly quotes and long dashes that phones type into the plain ones
@@ -42,6 +43,14 @@ func parseSearchQuery(query string) searchQuery {
 		// A quote that is never closed is ignored, because the phrase is still being typed
 		var isPhrase bool
 		term, rest, isPhrase = cutTerm(term)
+
+		// Filters such as has:media say what kind of post to find
+		if !isPhrase {
+			if filter, isFilter := parseSearchFilter(term, isExcluded); isFilter {
+				result.filters = append(result.filters, filter)
+				continue
+			}
+		}
 
 		switch phrase := joinWords(foldText(term)); {
 
@@ -89,12 +98,17 @@ func cutTerm(text string) (string, string, bool) {
 
 // isEmpty returns TRUE if the query names nothing to look for. Leaving words out is not enough.
 func (query searchQuery) isEmpty() bool {
-	return len(query.words) == 0 && len(query.phrases) == 0
+	return !query.hasText() && len(query.filters) == 0
+}
+
+// hasText returns TRUE if the query names words or phrases to look for
+func (query searchQuery) hasText() bool {
+	return len(query.words) > 0 || len(query.phrases) > 0
 }
 
 // isFiltered returns TRUE if the query has any part that an index of words cannot check
 func (query searchQuery) isFiltered() bool {
-	return len(query.unindexed) > 0 || len(query.phrases) > 0 || len(query.excluded) > 0
+	return len(query.unindexed) > 0 || len(query.phrases) > 0 || len(query.excluded) > 0 || len(query.filters) > 0
 }
 
 // allows returns TRUE if the text passes every part of the query that an index of words cannot check

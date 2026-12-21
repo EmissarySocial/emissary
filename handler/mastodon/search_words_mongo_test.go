@@ -61,6 +61,86 @@ func TestSearchStatuses_Filters(t *testing.T) {
 	require.Empty(t, search("!!!"))
 }
 
+// TestSearchStatuses_PostFilters confirms that filters such as from: and has:media find the right local posts
+func TestSearchStatuses_PostFilters(t *testing.T) {
+
+	factory, session, authorization := newSearchTestFactory(t)
+
+	// The caller, and somebody else on this server
+	saveUser := func(userID primitive.ObjectID, username string) model.PersonLink {
+		user := model.NewUser()
+		user.UserID = userID
+		user.Username = username
+		user.DisplayName = username
+		user.IsPublic = true
+		user.ProfileURL = "http://localhost/@" + username
+		require.NoError(t, session.Collection("User").Save(&user, "test"))
+		return model.PersonLink{UserID: user.UserID, Username: username, ProfileURL: user.ProfileURL}
+	}
+
+	me := saveUser(authorization.UserID, "me_myself")
+	ann := saveUser(primitive.NewObjectID(), "ann")
+
+	save := func(id string, author model.PersonLink, published string, sensitive bool, media bool) {
+
+		date, err := time.Parse(time.DateOnly, published)
+		require.NoError(t, err)
+
+		stream := model.NewStream()
+		stream.URL = "http://localhost/" + id
+		stream.Token.Set(id)
+		stream.TemplateID = "test-note"
+		stream.AttributedTo = author
+		stream.Content.HTML = "soup"
+		stream.Sensitive = sensitive
+		stream.PublishDate = date.Unix()
+		require.NoError(t, session.Collection("Stream").Save(&stream, "test"))
+
+		if media {
+			attachment := model.NewAttachment(model.AttachmentObjectTypeStream, stream.StreamID)
+			attachment.ContentType = "image/png"
+			require.NoError(t, session.Collection("Attachment").Save(&attachment, "test"))
+		}
+
+		result := model.NewSearchResult()
+		result.Type = "Note"
+		result.URL = stream.URL
+		result.ObjectID = stream.StreamID
+		result.Text = "soup"
+		require.NoError(t, factory.SearchResult().Save(session, &result, "test"))
+	}
+
+	save("mine", me, "2026-11-01", false, true)
+	save("anns", ann, "2026-12-05", true, false)
+
+	search := func(authorization model.Authorization, query string) []string {
+		statuses, err := searchStatuses(factory, session, authorization, query, 20, 0)
+		require.NoError(t, err)
+
+		result := make([]string, 0, len(statuses))
+		for _, status := range statuses {
+			result = append(result, status.URI[len("http://localhost/"):])
+		}
+		return result
+	}
+
+	require.ElementsMatch(t, []string{"mine", "anns"}, search(authorization, "soup"))
+	require.Equal(t, []string{"mine"}, search(authorization, "from:me"))
+	require.Equal(t, []string{"anns"}, search(authorization, "soup -from:me"))
+	require.Equal(t, []string{"anns"}, search(authorization, "from:ann"))
+	require.Equal(t, []string{"anns"}, search(authorization, "from:@ann@localhost"))
+	require.Empty(t, search(authorization, "from:nobody"))
+	require.Equal(t, []string{"mine"}, search(authorization, "soup has:media"))
+	require.Equal(t, []string{"mine"}, search(authorization, "has:image"))
+	require.Equal(t, []string{"anns"}, search(authorization, "is:sensitive"))
+	require.Equal(t, []string{"mine"}, search(authorization, "before:2026-12-01"))
+	require.Equal(t, []string{"anns"}, search(authorization, "soup after:2026-12-01"))
+	require.Equal(t, []string{"anns"}, search(authorization, "during:2026-12-05"))
+
+	// A signed-out visitor has no "me"
+	require.Empty(t, search(model.NewAuthorization(), "from:me"))
+}
+
 // TestSearchBios confirms that people are found by their bio only when they asked to be found
 func TestSearchBios(t *testing.T) {
 

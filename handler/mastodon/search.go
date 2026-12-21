@@ -53,7 +53,10 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 		ctx, cancelResolve := context.WithTimeout(context.Background(), searchResolveTimeout)
 		defer cancelResolve()
 
-		if t.Type == "" || t.Type == "accounts" {
+		// RULE: Filters such as has:media describe posts, so they find no people or hashtags
+		filtered := len(parseSearchQuery(query).filters) > 0
+
+		if (t.Type == "" || t.Type == "accounts") && !filtered {
 
 			accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, query, t.Following, t.Resolve, true, t.Limit, t.Offset)
 
@@ -85,7 +88,7 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 			result.Statuses = statuses
 		}
 
-		if t.Type == "" || t.Type == "hashtags" {
+		if (t.Type == "" || t.Type == "hashtags") && !filtered {
 
 			hashtags, err := searchHashtags(factory, session, auth, t.Host, query, t.Limit, t.Offset)
 
@@ -129,10 +132,12 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 
 	parsed := parseSearchQuery(query)
 
-	// RULE: Without a word to look for, the index would return everything
-	if parsed.index == "" {
+	// RULE: Without a word or filter to look for, the index would return everything
+	if parsed.index == "" && len(parsed.filters) == 0 {
 		return []object.Status{}, nil
 	}
+
+	resolveSearchAuthors(factory, session, auth, &parsed)
 
 	wanted := int(limit) + offset
 
@@ -173,7 +178,13 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 			continue
 		}
 
-		statuses = append(statuses, tootStream(factory, session, &stream))
+		status := tootStream(factory, session, &stream)
+
+		if !parsed.fits(statusFacts(status)) {
+			continue
+		}
+
+		statuses = append(statuses, status)
 	}
 
 	markReacted(factory, session, auth.UserID, statuses)
