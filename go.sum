@@ -105,8 +105,8 @@ github.com/benpate/steranko v0.38.0 h1:2m/SvgYtnPXzkAlZ5MY0oWUznRXuTUWRsK+a6Uric
 github.com/benpate/steranko v0.38.0/go.mod h1:QUMzdF3/4M2fCXSJ9gwo/6MgN0IyyVtE+Vy7GmAR5xk=
 github.com/benpate/table v0.13.0 h1:WOxfropAeaTdD8jHWK2aiFOVK3zvu6iONdPtSKgghqc=
 github.com/benpate/table v0.13.0/go.mod h1:5jadgcctVXjXbVH6Pk9mtDybnDmTpHdmHqgQMnplKog=
-github.com/benpate/toot v0.14.0 h1:k+XsmtSyWwfisN0RmYCloiJofGvW3/dMljGsaeryD4g=
-github.com/benpate/toot v0.14.0/go.mod h1:rdKOWK+zrJKD3PtZb0+dv+kYayQqE0EuEDRJ6KL7bMw=
+github.com/benpate/toot v0.14.1 h1:q2XEDLBStUh6u1RrGLOVqRHfmNqR1WC+BEjzl5eHaDk=
+github.com/benpate/toot v0.14.1/go.mod h1:rdKOWK+zrJKD3PtZb0+dv+kYayQqE0EuEDRJ6KL7bMw=
 github.com/benpate/toot-echo v0.10.0 h1:GIUwFC8l8cHv4jNaRI/rmiquk/o+cdqa4tP0PRyY0jE=
 github.com/benpate/toot-echo v0.10.0/go.mod h1:Y28sgPUjVODZ0NizCMIPFTO91TmjCUHyl8ao5E7Eh6E=
 github.com/benpate/turbine v0.16.0 h1:0qb9TeaCI/zNfYmmdxXirma0qqB7AUXTrAwgE6i3DR8=
