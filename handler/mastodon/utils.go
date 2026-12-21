@@ -165,7 +165,8 @@ func cursorValue(cursor string, resolve cursorResolver) (int64, bool) {
 		return 0, false
 	}
 
-	id, err := primitive.ObjectIDFromHex(cursor)
+	// A boost's "b" ID pages from the NewsItem inside it
+	id, err := primitive.ObjectIDFromHex(unwrapBoostID(cursor))
 
 	if err != nil {
 		return 0, false
