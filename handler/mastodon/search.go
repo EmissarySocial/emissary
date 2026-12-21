@@ -72,7 +72,7 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 		if t.Type == "" || t.Type == "statuses" {
 
-			statuses, err := searchStatuses(factory, session, auth, query, t.Limit, t.Offset)
+			statuses, err := searchStatuses(ctx, factory, session, auth, query, t.Limit, t.Offset)
 
 			if err != nil {
 				return result, derp.Wrap(err, location, "Searching statuses", query)
@@ -122,58 +122,135 @@ func searchWindow(limit int64, offset int) (int64, int, bool) {
 	return min(limit, searchMaxLimit), max(offset, 0), true
 }
 
-// ownSearchScan is the most of the caller's own posts that one search reads, newest first
-const ownSearchScan = 2000
+// foundStatus is a post found by a search: a local post that is already built, or a NewsItem still to build
+type foundStatus struct {
+	url      string
+	date     int64
+	status   object.Status
+	newsItem model.NewsItem
+	isFeed   bool
+}
 
-// searchStatuses finds local posts matching the query, newest first, that the caller may view.
-func searchStatuses(factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int64, offset int) ([]object.Status, error) {
+// searchStatuses finds posts matching the query, newest first: indexed local posts that the caller may
+// view, and posts in the caller's own feed.
+func searchStatuses(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int64, offset int) ([]object.Status, error) {
 
 	const location = "handler.mastodon.searchStatuses"
 
-	// RULE: A page past the deepest one allowed is empty
 	limit, offset, ok := searchWindow(limit, offset)
 
 	if !ok {
 		return []object.Status{}, nil
 	}
 
-	// Filters name people by handle, so find who they are before searching
+	// Filters name people by handle, so find who they are once, for both kinds of post
 	parsed := parseSearchQuery(query)
 	resolveSearchAuthors(factory, session, auth, &parsed)
 
-	// Search the posts on this server
-	streams, err := searchLocalStreams(factory, session, auth, parsed)
+	found, err := searchLocalStatuses(factory, session, auth, parsed, int(limit)+offset)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Searching local posts", query)
 	}
 
-	// Build each post up to the end of this page, checking the filters as it goes
-	wanted := int(limit) + offset
-	statuses := make([]object.Status, 0, min(wanted, len(streams)))
+	// Without the feed, the posts on this server are still worth showing
+	newsItems, err := searchFeed(ctx, factory, session, auth, parsed)
 
-	for index := range streams {
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Searching feed"))
+	}
 
-		if len(statuses) >= wanted {
-			break
+	for _, newsItem := range newsItems {
+		found = append(found, foundStatus{url: newsItem.URL, date: newsItem.PublishDate, newsItem: newsItem, isFeed: true})
+	}
+
+	// Only the requested page is built, because a post in the feed may need its author fetched
+	page := statusPage(found, int(limit), offset)
+	feed := make([]model.NewsItem, 0, len(page))
+
+	for _, item := range page {
+		if item.isFeed {
+			feed = append(feed, item.newsItem)
+		}
+	}
+
+	built := map[string]object.Status{}
+
+	for _, status := range feedStatuses(ctx, factory, auth, feed) {
+		built[status.URI] = status
+	}
+
+	// Put the page together, leaving out anything that was not ready in time
+	statuses := make([]object.Status, 0, len(page))
+
+	for _, item := range page {
+
+		if !item.isFeed {
+			statuses = append(statuses, item.status)
+			continue
 		}
 
-		if status := tootStream(factory, session, &streams[index]); parsed.fits(statusFacts(status)) {
+		if status, ready := built[item.url]; ready {
 			statuses = append(statuses, status)
 		}
 	}
 
-	// Mark what the caller has already done with each post
 	markReacted(factory, session, auth.UserID, statuses)
 	markBookmarked(factory, session, auth.UserID, statuses)
 
-	// Return the requested page
-	if offset >= len(statuses) {
-		return []object.Status{}, nil
+	// Read all about it
+	return statuses, nil
+}
+
+// statusPage sorts posts newest first, drops repeats, and returns one page of them. The first copy of a
+// repeated post is the one kept.
+func statusPage(found []foundStatus, limit int, offset int) []foundStatus {
+
+	seen := make(map[string]bool, len(found))
+	unique := make([]foundStatus, 0, len(found))
+
+	for _, item := range found {
+		if !seen[item.url] {
+			seen[item.url] = true
+			unique = append(unique, item)
+		}
 	}
 
-	// Read all about it
-	return statuses[offset:], nil
+	slices.SortStableFunc(unique, func(a, b foundStatus) int {
+		return cmp.Compare(b.date, a.date)
+	})
+
+	start := min(offset, len(unique))
+	return unique[start:min(start+limit, len(unique))]
+}
+
+// ownSearchScan is the most of the caller's own posts that one search reads, newest first
+const ownSearchScan = 2000
+
+// searchLocalStatuses finds local posts matching the query, newest first, building at most wanted of them
+func searchLocalStatuses(factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery, wanted int) ([]foundStatus, error) {
+
+	streams, err := searchLocalStreams(factory, session, auth, parsed)
+
+	if err != nil {
+		return nil, derp.Wrap(err, "handler.mastodon.searchLocalStatuses", "Searching local posts")
+	}
+
+	// Only the newest are needed, because these are listed with the feed's posts by date
+	result := make([]foundStatus, 0, min(wanted, len(streams)))
+
+	for index := range streams {
+
+		if len(result) >= wanted {
+			break
+		}
+
+		if status := tootStream(factory, session, &streams[index]); parsed.fits(statusFacts(status)) {
+			result = append(result, foundStatus{url: streams[index].URL, date: streams[index].DisplayDate(), status: status})
+		}
+	}
+
+	return result, nil
 }
 
 // searchLocalStreams finds local posts whose words match the query, newest first: those in the search
