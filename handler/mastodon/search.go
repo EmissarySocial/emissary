@@ -130,8 +130,8 @@ type foundStatus struct {
 	build  func(data.Session) (object.Status, bool) // Builds the post, when it is not already built
 }
 
-// searchStatuses finds posts matching the query, newest first: local posts that the caller may view,
-// posts in the caller's own feed, and posts the caller bookmarked, liked, or was mentioned in.
+// searchStatuses finds posts matching the query, newest first: local posts the caller may view, and the
+// caller's feed, bookmarks, likes, and mentions, plus cached posts by people who allow search indexing.
 func searchStatuses(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int64, offset int) ([]object.Status, error) {
 
 	const location = "handler.mastodon.searchStatuses"
@@ -175,8 +175,17 @@ func searchStatuses(ctx context.Context, factory *service.Factory, session data.
 		derp.Report(derp.Wrap(err, location, "Searching bookmarks, likes, and mentions"))
 	}
 
+	found = append(found, library...)
+
+	// Without other servers' posts, this server's are still worth showing
+	fediverse, err := searchFediverse(ctx, factory, session, auth, parsed)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Searching cached posts"))
+	}
+
 	// Only the requested page is built, because a post from another server may need its author fetched
-	statuses := buildStatuses(ctx, factory, statusPage(append(found, library...), int(limit), offset))
+	statuses := buildStatuses(ctx, factory, statusPage(append(found, fediverse...), int(limit), offset))
 
 	// Mark what the caller has already done with each post
 	markReacted(factory, session, auth.UserID, statuses)
