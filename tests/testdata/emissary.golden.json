@@ -560,6 +560,40 @@
 				}
 			}
 		},
+		"template:admin-onboarding/index@theme=default/0:edit": {
+			"fields": [
+				"starterPacks (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": starterPacks: Value must be a boolean",
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": starterPacks: Value must be a boolean",
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"typical": {
+					"changes": {
+						"starterPacks": "bool true"
+					},
+					"types": {
+						"starterPacks": "bool"
+					}
+				}
+			}
+		},
 		"template:admin-relays/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"inboxUrl (text, schema.String)",
@@ -916,6 +950,104 @@
 					"types": {
 						"data.sso_active": "string",
 						"data.sso_secret": "string"
+					}
+				}
+			}
+		},
+		"template:admin-starterPacks/add/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"interests (text, schema.String)",
+				"rank (text, schema.Integer)",
+				"url (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value is required",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string sample",
+						"interestValues[1]": "string interests",
+						"interests": "string Sample interests",
+						"rank": "int32 7",
+						"url": "string https://example.com/url"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				}
+			}
+		},
+		"template:admin-starterPacks/edit/0:as-modal.SubSteps/1:edit": {
+			"fields": [
+				"interests (text, schema.String)",
+				"rank (text, schema.Integer)",
+				"url (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value is required",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string sample",
+						"interestValues[1]": "string interests",
+						"interests": "string Sample interests",
+						"rank": "int32 7",
+						"url": "string https://example.com/url"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
 					}
 				}
 			}
@@ -2650,6 +2782,42 @@
 				},
 				"typical": {
 					"error": "build.StepTableEditor.Post: Failed to convert edit index"
+				}
+			}
+		},
+		"template:admin-tagRelays/index@theme=default/0:edit": {
+			"fields": [
+				"tagRelayBuzz (toggle, schema.Boolean)",
+				"tagRelayTagsPub (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"typical": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
 				}
 			}
 		},

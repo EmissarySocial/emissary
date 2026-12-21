@@ -217,6 +217,18 @@ func SyncDomainIndexes(ctx context.Context, session *mongo.Database) { // NOSONA
 		derp.Report(err)
 	}
 
+	if err := sync.TagFollow(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
+	if err := sync.StarterPack(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
+	if err := sync.TagRelay(ctx, session); err != nil {
+		derp.Report(err)
+	}
+
 	if err := sync.SigninAttempt(ctx, session); err != nil {
 		derp.Report(err)
 	}

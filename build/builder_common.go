@@ -592,6 +592,11 @@ func (w Common) DomainHasRegistrationForm() bool {
 	return w._factory.Domain().Cached().HasRegistrationForm()
 }
 
+// DomainStarterPacks returns TRUE if the admin offers Starter Packs to new Users
+func (w Common) DomainStarterPacks() bool {
+	return w._factory.Domain().Cached().StarterPacks
+}
+
 // IsDomainStartup returns TRUE if this Domain has not finished its first-run setup
 func (w Common) IsDomainStartup() bool {
 	return (w._factory.Domain().Cached().StateID == model.DomainStateStartup)

@@ -76,6 +76,12 @@ func (writableDomain *WritableDomain) GetPointer(name string) (any, bool) {
 	case "mlsMode":
 		return &writableDomain.MLSMode, true
 
+	case "tagRelayTagsPub":
+		return &writableDomain.TagRelayTagsPub, true
+
+	case "tagRelayBuzz":
+		return &writableDomain.TagRelayBuzz, true
+
 	case "data":
 		return &writableDomain.Data, true
 
@@ -93,6 +99,9 @@ func (writableDomain *WritableDomain) GetPointer(name string) (any, bool) {
 
 	case "defaultOwner":
 		return &writableDomain.DefaultOwner, true
+
+	case "starterPacks":
+		return &writableDomain.StarterPacks, true
 
 	case "startupTasks":
 		return &writableDomain.StartupTasks, true

@@ -28,9 +28,9 @@ func init() {
 
 		if err := relayService.LoadByFollowActivityID(context.session, followID, &relay); err != nil {
 
-			// An answer to a Follow this domain no longer has on record changes nothing
+			// A Follow that is not a Relay's may be a hashtag subscription at tags.pub
 			if derp.IsNotFound(err) {
-				return nil
+				return answerTagRelay(context, followID, false)
 			}
 
 			return derp.Wrap(err, location, "Loading Relay", context.senderID)

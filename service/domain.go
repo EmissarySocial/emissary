@@ -45,6 +45,7 @@ type Domain struct {
 	providerService     *Provider
 	registrationService *Registration
 	relayService        *Relay
+	tagRelayService     *TagRelay
 	steranko            func(data.Session) *steranko.Steranko
 	themeService        *Theme
 	userService         *User
@@ -83,6 +84,7 @@ func (service *Domain) Refresh(factory *Factory) {
 	service.providerService = factory.Provider()
 	service.registrationService = factory.Registration()
 	service.relayService = factory.Relay()
+	service.tagRelayService = factory.TagRelay()
 	service.steranko = factory.Steranko
 	service.themeService = factory.Theme()
 	service.userService = factory.User()
@@ -625,11 +627,32 @@ func (service *Domain) ObjectLoad(session data.Session, _ exp.Expression) (data.
 
 // ObjectSave adds or updates a Domain in the database. Implements the ModelService interface.
 func (service *Domain) ObjectSave(session data.Session, object data.Object, note string) error {
-	if writableDomain, ok := object.(*model.WritableDomain); ok {
-		return service.Save(session, writableDomain, note)
+
+	const location = "service.Domain.ObjectSave"
+
+	// RULE: Only a WritableDomain can be saved here
+	writableDomain, ok := object.(*model.WritableDomain)
+
+	if !ok {
+		return derp.Internal(location, "Invalid Object Type", object)
 	}
 
-	return derp.Internal("service.Domain.ObjectSave", "Invalid Object Type", object)
+	// Remember which #hashtag relays were on, before the form changes them
+	previous := service.Cached()
+	tagRelaysChanged := (previous.TagRelayTagsPub != writableDomain.TagRelayTagsPub) || (previous.TagRelayBuzz != writableDomain.TagRelayBuzz)
+
+	// Save the Domain
+	if err := service.Save(session, writableDomain, note); err != nil {
+		return derp.Wrap(err, location, "Saving Domain")
+	}
+
+	// Follow and unfollow relays to match, once this save commits
+	if tagRelaysChanged {
+		service.tagRelayService.QueueSync(session)
+	}
+
+	// Saved by the bell
+	return nil
 }
 
 // ObjectDelete refuses to delete the Domain. Implements the ModelService interface.
