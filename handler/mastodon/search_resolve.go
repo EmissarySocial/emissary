@@ -72,6 +72,7 @@ func answerWithin[T any](ctx context.Context, work func() (T, bool)) (T, bool) {
 // fetched from another server only when resolve is set.
 func resolveOneAccount(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, host string, query string, resolve bool) (object.Account, bool) {
 
+	// RULE: Only a link or a whole handle names one account
 	query = strings.TrimPrefix(query, "@")
 
 	if !webURL(query) && !isWholeHandle(query, factory.ActivityStream().AllowPrivateIPs()) {

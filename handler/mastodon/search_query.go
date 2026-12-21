@@ -28,10 +28,12 @@ func parseSearchQuery(query string) searchQuery {
 
 	result := searchQuery{index: query}
 
+	// RULE: A link is looked up as it is, never taken apart
 	if webURL(query) {
 		return result
 	}
 
+	// Read the query one term at a time
 	wanted := make([]string, 0)
 	encoder := metaphone3.Encoder{}
 
@@ -75,6 +77,7 @@ func parseSearchQuery(query string) searchQuery {
 		}
 	}
 
+	// The index looks for every word and phrase that is wanted
 	result.index = strings.Join(wanted, " ")
 	return result
 }
@@ -111,13 +114,15 @@ func (query searchQuery) isFiltered() bool {
 	return len(query.unindexed) > 0 || len(query.phrases) > 0 || len(query.excluded) > 0 || len(query.filters) > 0
 }
 
-// allows returns TRUE if the text passes every part of the query that an index of words cannot check
+// allows returns TRUE if the text passes the words, phrases, and excluded words that an index of words cannot
+// check. Filters are checked by fits.
 func (query searchQuery) allows(text string) bool {
 
 	if !query.isFiltered() {
 		return true
 	}
 
+	// Words with no sound in the index must each start a word in the text
 	text = foldText(text)
 
 	for _, word := range query.unindexed {
@@ -126,6 +131,7 @@ func (query searchQuery) allows(text string) bool {
 		}
 	}
 
+	// Every phrase must be there, and no excluded one
 	text = joinWords(text)
 
 	for _, phrase := range query.phrases {
@@ -140,6 +146,7 @@ func (query searchQuery) allows(text string) bool {
 		}
 	}
 
+	// You shall pass
 	return true
 }
 

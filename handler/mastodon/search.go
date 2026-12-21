@@ -130,15 +130,18 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 
 	const location = "handler.mastodon.searchStatuses"
 
+	// RULE: A page past the deepest one allowed is empty
 	limit, offset, ok := searchWindow(limit, offset)
 
 	if !ok {
 		return []object.Status{}, nil
 	}
 
+	// Filters name people by handle, so find who they are before searching
 	parsed := parseSearchQuery(query)
 	resolveSearchAuthors(factory, session, auth, &parsed)
 
+	// Search the posts on this server
 	streams, err := searchLocalStreams(factory, session, auth, parsed)
 
 	if err != nil {
@@ -160,13 +163,16 @@ func searchStatuses(factory *service.Factory, session data.Session, auth model.A
 		}
 	}
 
+	// Mark what the caller has already done with each post
 	markReacted(factory, session, auth.UserID, statuses)
 	markBookmarked(factory, session, auth.UserID, statuses)
 
+	// Return the requested page
 	if offset >= len(statuses) {
 		return []object.Status{}, nil
 	}
 
+	// Read all about it
 	return statuses[offset:], nil
 }
 
@@ -176,6 +182,7 @@ func searchLocalStreams(factory *service.Factory, session data.Session, auth mod
 
 	const location = "handler.mastodon.searchLocalStreams"
 
+	// Search the index, then the caller's own posts
 	indexed, err := searchIndexedStreams(factory, session, auth, parsed)
 
 	if err != nil {
@@ -199,6 +206,7 @@ func searchLocalStreams(factory *service.Factory, session data.Session, auth mod
 		}
 	}
 
+	// Put the newest first
 	slices.SortStableFunc(result, func(a, b model.Stream) int {
 		return cmp.Compare(b.DisplayDate(), a.DisplayDate())
 	})
@@ -223,12 +231,14 @@ func searchIndexedStreams(factory *service.Factory, session data.Session, auth m
 		search = search.Top600()
 	}
 
+	// Read the matching rows, newest first
 	rows, err := search.ByCreateDate().Reverse().Slice()
 
 	if err != nil {
 		return nil, derp.Wrap(err, "handler.mastodon.searchIndexedStreams", "Querying search index", parsed.index)
 	}
 
+	// Keep each post that the caller may still view, and whose text matches
 	result := make([]model.Stream, 0, len(rows))
 
 	for _, row := range rows {
@@ -249,6 +259,7 @@ func searchIndexedStreams(factory *service.Factory, session data.Session, auth m
 		}
 	}
 
+	// Indexed and accounted for
 	return result, nil
 }
 
@@ -261,6 +272,7 @@ func searchOwnStreams(factory *service.Factory, session data.Session, auth model
 		return []model.Stream{}, nil
 	}
 
+	// Read the caller's newest posts
 	streams, err := factory.Stream().QueryByUser(session, auth, auth.UserID, exp.All(), option.MaxRows(ownSearchScan))
 
 	if err != nil {

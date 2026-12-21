@@ -29,6 +29,7 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 	typed := strings.FieldsFunc(parsed.index, isPunctuation)
 	matches := func(bio string) bool { return parsed.matches(plainText(bio)) }
 
+	// Search the people on this server first
 	people, err := searchUserBios(factory, session, typed, matches)
 
 	if err != nil {
@@ -80,6 +81,7 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 // searchUserBios finds people on this server by their bio, if their profile is public and searchable
 func searchUserBios(factory *service.Factory, session data.Session, words []string, matches func(string) bool) ([]model.PersonLink, error) {
 
+	// Look for every typed word in public bios
 	criteria := exp.And(exp.Equal("isPublic", true))
 
 	for _, word := range words {
@@ -92,6 +94,7 @@ func searchUserBios(factory *service.Factory, session data.Session, words []stri
 		return nil, derp.Wrap(err, "handler.mastodon.searchUserBios", "Querying users")
 	}
 
+	// List the ones whose bio matches word for word
 	result := make([]model.PersonLink, 0, len(users))
 
 	for index := range users {
@@ -108,5 +111,6 @@ func searchUserBios(factory *service.Factory, session data.Session, words []stri
 		})
 	}
 
+	// Tell me about yourself
 	return result, nil
 }

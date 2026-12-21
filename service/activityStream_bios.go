@@ -27,6 +27,7 @@ func (service *ActivityStream) SearchActorBios(words []string, matches func(bio 
 		exp.Equal("object."+vocab.PropertyTootDiscoverable, true),
 	)
 
+	// Every typed word must be in the bio
 	for _, word := range words {
 		criteria = exp.And(criteria, exp.Contains("object.summary", word))
 	}
