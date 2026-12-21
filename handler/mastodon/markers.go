@@ -38,15 +38,15 @@ func GetMarkers(serverFactory *server.Factory) func(model.Authorization, txn.Get
 
 		defer cancel()
 
-		// Get the last message in the NewsFeed
+		// Get the newest message the User has read up to, which is what PostMarker saves
 		newsFeedService := factory.NewsFeed()
 
 		home, err := homeMarker(func(message *model.NewsItem) error {
-			return newsFeedService.LoadOldestUnread(session, auth.UserID, message)
+			return newsFeedService.LoadReadPosition(session, auth.UserID, message)
 		})
 
 		if err != nil {
-			return nil, derp.Wrap(err, location, "Loading oldest unread message")
+			return nil, derp.Wrap(err, location, "Loading read position")
 		}
 
 		result := map[string]object.Marker{
@@ -65,7 +65,7 @@ func homeMarker(load func(*model.NewsItem) error) (object.Marker, error) {
 
 	if err := load(&message); err != nil {
 
-		// RULE: An empty feed has no position yet, which is an empty marker, not an error
+		// RULE: A feed with nothing read has no position yet, which is an empty marker, not an error
 		if derp.IsNotFound(err) {
 			return object.Marker{}, nil
 		}
