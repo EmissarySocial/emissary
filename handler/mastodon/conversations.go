@@ -162,6 +162,25 @@ func newestConversations(messages []model.Notification, sent []sentMessage, limi
 	return groups[:min(len(groups), limit)]
 }
 
+// conversationRecipients lists the people a message was sent to, leaving out its author
+func conversationRecipients(message model.Object, authorURL string) []string {
+
+	result := make([]string, 0, len(message.Permissions))
+
+	for _, recipient := range message.Permissions {
+		if recipient != "" && recipient != authorURL {
+			result = append(result, recipient)
+		}
+	}
+
+	// A note to yourself is still a conversation
+	if len(result) == 0 && message.Permissions.Contains(authorURL) {
+		return []string{authorURL}
+	}
+
+	return result
+}
+
 // sentDirectMessages returns the direct messages a User has sent, newest first, once per recipient.
 func sentDirectMessages(factory *service.Factory, session data.Session, userID primitive.ObjectID) ([]sentMessage, error) {
 
@@ -175,13 +194,7 @@ func sentDirectMessages(factory *service.Factory, session data.Session, userID p
 	result := make([]sentMessage, 0)
 
 	for object := range objects {
-		for _, recipient := range object.Permissions {
-
-			// An empty recipient names no one, so it cannot start a conversation
-			if recipient == "" {
-				continue
-			}
-
+		for _, recipient := range conversationRecipients(object, factory.Locator().UserURL(userID)) {
 			result = append(result, sentMessage{RecipientURL: recipient, Date: object.CreateDate, Note: object.Value})
 		}
 	}

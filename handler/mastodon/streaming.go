@@ -291,7 +291,7 @@ func streamingEventsForMessage(factory *service.Factory, session data.Session, a
 		// One conversation per recipient
 		var events []streamingEvent
 
-		for _, recipient := range sent.Permissions {
+		for _, recipient := range conversationRecipients(sent, factory.Locator().UserURL(auth.UserID)) {
 			events = appendConversationEvent(events, factory, session, auth, recipient)
 		}
 

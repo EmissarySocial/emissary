@@ -1,6 +1,7 @@
 package mastodon
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"strconv"
@@ -1435,7 +1436,7 @@ const (
 
 // https://docs.joinmastodon.org/methods/accounts/#search
 //
-// A type-ahead: prefix-matches local usernames, or the caller's own Following with following=true.
+// A type-ahead: matches names and usernames, or only the people the caller follows with following=true.
 func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, txn.GetAccount_Search) ([]object.Account, toot.PageInfo, error) {
 
 	const location = "handler.mastodon_GetAccount_Search"
@@ -1450,7 +1451,10 @@ func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, 
 
 		defer cancel()
 
-		accounts, err := searchAccounts(factory, session, auth, t.Host, t.Q, t.Following, int64(t.Limit), t.Offset)
+		ctx, cancelResolve := context.WithTimeout(context.Background(), searchResolveTimeout)
+		defer cancelResolve()
+
+		accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, t.Q, t.Following, t.Resolve, false, int64(t.Limit), t.Offset)
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Searching accounts", t.Q)
@@ -1467,9 +1471,9 @@ func accountSearchQuery(q string) string {
 	return strings.TrimPrefix(strings.TrimSpace(q), "@")
 }
 
-// searchAccounts is the shared implementation behind GetAccount_Search and GetSearch: prefix
-// matches first, then the exact-handle/URL fallback (resolveOneAccount) fills any remaining room.
-func searchAccounts(factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, limit int64, offset int) ([]object.Account, error) {
+// searchAccounts is the shared implementation behind GetAccount_Search and GetSearch: people found
+// by name first, then by bio if bios is set, then by exact handle or URL (resolveOneAccount).
+func searchAccounts(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, resolve bool, bios bool, limit int64, offset int) ([]object.Account, error) {
 
 	query := accountSearchQuery(q)
 
@@ -1489,21 +1493,34 @@ func searchAccounts(factory *service.Factory, session data.Session, auth model.A
 		return []object.Account{}, nil
 	}
 
-	var accounts []object.Account
-	var err error
-
-	if following {
-		accounts, err = searchFollowedAccounts(factory, session, auth, query)
-	} else {
-		accounts, err = searchLocalAccounts(factory, session, auth, query, int(limit)+offset)
-	}
+	// Find people by name, and build an account for each one up to the end of this page
+	people, err := searchPeople(factory, session, auth, query, following)
 
 	if err != nil {
 		return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Querying accounts", query)
 	}
 
+	// RULE: A search of only the people the caller follows goes by name alone
+	if bios && !following && len(people) < int(limit)+offset {
+
+		described, err := searchBios(factory, session, auth, q, people)
+
+		if err != nil {
+			return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Searching bios", query)
+		}
+
+		people = append(people, described...)
+	}
+
+	people = people[:min(len(people), int(limit)+offset)]
+	accounts := make([]object.Account, 0, len(people)+1)
+
+	for _, person := range people {
+		accounts = append(accounts, personAccount(factory, session, auth, person))
+	}
+
 	if int64(len(accounts)) < limit+int64(offset) {
-		if account, found := resolveOneAccount(factory, session, auth, host, query); found && !accountsContainID(accounts, account.ID) {
+		if account, found := resolveOneAccount(ctx, factory, session, auth, host, query, resolve); found && !accountsContainID(accounts, account.ID) {
 			accounts = append(accounts, account)
 		}
 	}
@@ -1516,61 +1533,6 @@ func searchAccounts(factory *service.Factory, session data.Session, auth model.A
 
 	if int64(len(accounts)) > limit {
 		accounts = accounts[:limit]
-	}
-
-	return accounts, nil
-}
-
-// searchLocalAccounts prefix-matches public local usernames against the query, newest first.
-func searchLocalAccounts(factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int) ([]object.Account, error) {
-
-	criteria := exp.BeginsWith("username", query).AndEqual("isPublic", true)
-	users, err := factory.User().Query(session, criteria, option.MaxRows(int64(limit)), option.CaseSensitive(false))
-
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchLocalAccounts", "Querying users", query)
-	}
-
-	accounts := make([]object.Account, len(users))
-
-	for index := range users {
-		accounts[index] = tootUser(factory, session, auth, &users[index])
-	}
-
-	return accounts, nil
-}
-
-// searchFollowedAccounts prefix-matches the caller's own Following records by username or label
-// -- the accounts Mastodon's `following=true` scopes this search to.
-func searchFollowedAccounts(factory *service.Factory, session data.Session, auth model.Authorization, query string) ([]object.Account, error) {
-
-	// RULE: Following.Username is stored WITH a leading "@" (per PersonLink's own convention --
-	// see model/personLink.go), so a bare-query prefix match must also try "@"+query, or every
-	// followed account misses (BeginsWith("@gargron", "gargron") is false).
-	criteria := exp.Or(
-		exp.BeginsWith("username", query),
-		exp.BeginsWith("username", "@"+query),
-		exp.BeginsWith("label", query),
-	)
-
-	followings, err := factory.Following().Query(session, exp.Equal("userId", auth.UserID).And(criteria), option.CaseSensitive(false))
-
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchFollowedAccounts", "Querying followings", query)
-	}
-
-	accounts := make([]object.Account, len(followings))
-
-	for index, following := range followings {
-
-		person := model.PersonLink{
-			Name:       following.Label,
-			Username:   following.Username,
-			ProfileURL: following.ProfileURL,
-			IconURL:    following.IconURL,
-		}
-
-		accounts[index] = person.Toot(factory.Host())
 	}
 
 	return accounts, nil
