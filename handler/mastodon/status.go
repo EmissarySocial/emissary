@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
@@ -18,6 +17,7 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
+	"github.com/rivo/uniseg"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -977,7 +977,8 @@ func statusLength(text string, spoilerText string) int {
 	text = statusURLPattern.ReplaceAllString(text, strings.Repeat("x", instanceCharactersPerURL))
 	text = statusMentionPattern.ReplaceAllString(text, "$1")
 
-	return utf8.RuneCountInString(text) + utf8.RuneCountInString(spoilerText)
+	// Count what the reader sees as one character (an emoji, a flag, an accented letter) as one
+	return uniseg.GraphemeClusterCount(text) + uniseg.GraphemeClusterCount(spoilerText)
 }
 
 // checkStatusLength refuses a post longer than the limit this server advertises

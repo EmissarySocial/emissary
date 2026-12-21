@@ -18,6 +18,23 @@ func TestStatusLength(t *testing.T) {
 	require.Equal(t, 3, statusLength("héé", ""), "characters, not bytes")
 }
 
+// TestStatusLength_Graphemes counts what the reader sees as one character as one, as Mastodon does
+func TestStatusLength_Graphemes(t *testing.T) {
+
+	// Step 1: Each of these shows as one character on screen
+	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466" // 👨‍👩‍👧‍👦, seven code points
+
+	require.Equal(t, 1, statusLength(family, ""), "a family emoji")
+	require.Equal(t, 1, statusLength("\U0001F1F3\U0001F1EC", ""), "a flag")
+	require.Equal(t, 1, statusLength("\U0001F44D\U0001F3FD", ""), "a skin-tone emoji")
+	require.Equal(t, 1, statusLength("e\u0301", ""), "a letter with a combining accent")
+	require.Equal(t, 1, statusLength("", family), "the content warning is counted the same way")
+
+	// Step 2: A post the app's own counter allows is accepted, and one more is still refused
+	require.NoError(t, checkStatusLength(strings.Repeat(family, instanceMaxCharacters), "", "test"))
+	require.Error(t, checkStatusLength(strings.Repeat(family, instanceMaxCharacters+1), "", "test"))
+}
+
 // TestCheckStatusLength refuses a post over the advertised limit with a 422
 func TestCheckStatusLength(t *testing.T) {
 
