@@ -3,8 +3,10 @@ package mastodon
 import (
 	"testing"
 
+	"github.com/benpate/data"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/toot/object"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,12 +25,14 @@ func TestPostText(t *testing.T) {
 // TestStatusPage confirms that posts are sorted newest first, listed once, and cut into pages
 func TestStatusPage(t *testing.T) {
 
+	later := func(data.Session) (object.Status, bool) { return object.Status{}, true }
+
 	found := []foundStatus{
 		{url: "b", date: 2},
 		{url: "d", date: 4},
-		{url: "c", date: 3, isFeed: true},
-		{url: "a", date: 1, isFeed: true},
-		{url: "b", date: 9, isFeed: true},
+		{url: "c", date: 3, build: later},
+		{url: "a", date: 1, build: later},
+		{url: "b", date: 9, build: later},
 	}
 
 	urls := func(limit int, offset int) string {
@@ -46,5 +50,5 @@ func TestStatusPage(t *testing.T) {
 	require.Equal(t, "", urls(2, 1000))
 
 	// The first copy of a repeated post is the one kept
-	require.False(t, statusPage(found, 1, 2)[0].isFeed)
+	require.Nil(t, statusPage(found, 1, 2)[0].build)
 }

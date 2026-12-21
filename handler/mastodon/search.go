@@ -122,17 +122,16 @@ func searchWindow(limit int64, offset int) (int64, int, bool) {
 	return min(limit, searchMaxLimit), max(offset, 0), true
 }
 
-// foundStatus is a post found by a search: a local post that is already built, or a NewsItem still to build
+// foundStatus is a post found by a search: a local post that is already built, or one still to build
 type foundStatus struct {
-	url      string
-	date     int64
-	status   object.Status
-	newsItem model.NewsItem
-	isFeed   bool
+	url    string
+	date   int64
+	status object.Status
+	build  func(data.Session) (object.Status, bool) // Builds the post, when it is not already built
 }
 
-// searchStatuses finds posts matching the query, newest first: indexed local posts that the caller may
-// view, and posts in the caller's own feed.
+// searchStatuses finds posts matching the query, newest first: local posts that the caller may view,
+// posts in the caller's own feed, and posts the caller bookmarked, liked, or was mentioned in.
 func searchStatuses(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int64, offset int) ([]object.Status, error) {
 
 	const location = "handler.mastodon.searchStatuses"
@@ -161,39 +160,21 @@ func searchStatuses(ctx context.Context, factory *service.Factory, session data.
 	}
 
 	for _, newsItem := range newsItems {
-		found = append(found, foundStatus{url: newsItem.URL, date: newsItem.PublishDate, newsItem: newsItem, isFeed: true})
+		found = append(found, foundStatus{url: newsItem.URL, date: newsItem.PublishDate, build: func(session data.Session) (object.Status, bool) {
+			posts := newsItemsToPosts(factory, session, auth, []model.NewsItem{newsItem})
+			return posts[0], posts[0].URI != ""
+		}})
 	}
 
-	// Only the requested page is built, because a post in the feed may need its author fetched
-	page := statusPage(found, int(limit), offset)
-	feed := make([]model.NewsItem, 0, len(page))
+	// Without the library, the other posts are still worth showing
+	library, err := searchLibrary(ctx, factory, session, auth, parsed)
 
-	for _, item := range page {
-		if item.isFeed {
-			feed = append(feed, item.newsItem)
-		}
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Searching bookmarks, likes, and mentions"))
 	}
 
-	built := map[string]object.Status{}
-
-	for _, status := range feedStatuses(ctx, factory, auth, feed) {
-		built[status.URI] = status
-	}
-
-	// Put the page together, leaving out anything that was not ready in time
-	statuses := make([]object.Status, 0, len(page))
-
-	for _, item := range page {
-
-		if !item.isFeed {
-			statuses = append(statuses, item.status)
-			continue
-		}
-
-		if status, ready := built[item.url]; ready {
-			statuses = append(statuses, status)
-		}
-	}
+	// Only the requested page is built, because a post from another server may need its author fetched
+	statuses := buildStatuses(ctx, factory, statusPage(append(found, library...), int(limit), offset))
 
 	markReacted(factory, session, auth.UserID, statuses)
 	markBookmarked(factory, session, auth.UserID, statuses)

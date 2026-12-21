@@ -60,7 +60,7 @@ func searchFeed(ctx context.Context, factory *service.Factory, session data.Sess
 		}
 
 		for index := range batch {
-			if document, found := documents[batch[index].URL]; found && parsed.matches(postText(document)) && parsed.fits(documentFacts(document, batch[index])) {
+			if document, found := documents[batch[index].URL]; found && parsed.matches(postText(document)) && parsed.fits(documentFacts(document, newsItemDate(batch[index]))) {
 				result = append(result, batch[index])
 				authors = append(authors, model.PersonLink{ProfileURL: documentAuthorURL(document)})
 			}
@@ -71,8 +71,8 @@ func searchFeed(ctx context.Context, factory *service.Factory, session data.Sess
 	return withoutBlockedAuthors(factory, session, auth, result, authors)
 }
 
-// withoutBlockedAuthors removes each NewsItem whose author, at the same position in authors, is blocked
-func withoutBlockedAuthors(factory *service.Factory, session data.Session, auth model.Authorization, newsItems []model.NewsItem, authors []model.PersonLink) ([]model.NewsItem, error) {
+// withoutBlockedAuthors removes each item whose author, at the same position in authors, is blocked
+func withoutBlockedAuthors[T any](factory *service.Factory, session data.Session, auth model.Authorization, items []T, authors []model.PersonLink) ([]T, error) {
 
 	// RULE: withoutBlocked edits the list it is given, so it gets a copy
 	allowed, err := withoutBlocked(factory, session, auth, slices.Clone(authors))
@@ -87,38 +87,39 @@ func withoutBlockedAuthors(factory *service.Factory, session data.Session, auth 
 		visible[author.ProfileURL] = true
 	}
 
-	result := make([]model.NewsItem, 0, len(newsItems))
+	result := make([]T, 0, len(items))
 
-	for index := range newsItems {
+	for index := range items {
 		if visible[authors[index].ProfileURL] {
-			result = append(result, newsItems[index])
+			result = append(result, items[index])
 		}
 	}
 
 	return result, nil
 }
 
-// feedStatuses builds the Status for each NewsItem, in order, leaving out any that is not ready when the
-// context ends
-func feedStatuses(ctx context.Context, factory *service.Factory, auth model.Authorization, newsItems []model.NewsItem) []object.Status {
+// buildStatuses builds each post in order, leaving out any that is not ready when the context ends
+func buildStatuses(ctx context.Context, factory *service.Factory, found []foundStatus) []object.Status {
 
-	statuses := make([]*object.Status, len(newsItems))
+	statuses := make([]*object.Status, len(found))
 
 	var waitGroup sync.WaitGroup
 
 	// Each one is built alone, so that one slow server costs only its own post
-	for index := range newsItems {
+	for index := range found {
+
+		if found[index].build == nil {
+			statuses[index] = &found[index].status
+			continue
+		}
 
 		waitGroup.Add(1)
 
 		go func() {
-			defer recoverGoroutine("handler.mastodon.feedStatuses")
+			defer recoverGoroutine("handler.mastodon.buildStatuses")
 			defer waitGroup.Done()
 
-			if status, found := resolveWithin(ctx, factory, func(session data.Session) (object.Status, bool) {
-				posts := newsItemsToPosts(factory, session, auth, newsItems[index:index+1])
-				return posts[0], posts[0].URI != ""
-			}); found {
+			if status, ready := resolveWithin(ctx, factory, found[index].build); ready {
 				statuses[index] = &status
 			}
 		}()
@@ -137,12 +138,12 @@ func feedStatuses(ctx context.Context, factory *service.Factory, auth model.Auth
 	return result
 }
 
-// documentFacts returns what filters check about a post in the feed
-func documentFacts(document streams.Document, newsItem model.NewsItem) postFacts {
+// documentFacts returns what filters check about a post from another server, published on the date given
+func documentFacts(document streams.Document, date time.Time) postFacts {
 
 	facts := postFacts{
 		author:   documentAuthorURL(document),
-		date:     newsItemDate(newsItem),
+		date:     date,
 		language: documentLanguage(document),
 		poll:     document.Type() == vocab.ActivityTypeQuestion,
 		link:     hasWebLink(document.Content()),
