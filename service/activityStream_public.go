@@ -59,6 +59,7 @@ func (service *ActivityStream) QueryIndexable(ctx context.Context, actorURLs []s
 		return result, nil
 	}
 
+	// Read the cached profiles at these URLs
 	criteria := exp.In("urls", actorURLs).AndIn("object.type", actorTypes)
 	iterator, err := service.documentIterator(ctx, primitive.NilObjectID, criteria)
 

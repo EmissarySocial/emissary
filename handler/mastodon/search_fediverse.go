@@ -33,6 +33,7 @@ func searchFediverse(ctx context.Context, factory *service.Factory, session data
 		return []foundStatus{}, nil
 	}
 
+	// Read the newest posts in the cache
 	posts, err := factory.ActivityStream().QueryCachedPosts(ctx, fediverseSearchScan)
 
 	if err != nil {
@@ -58,6 +59,7 @@ func searchFediverse(ctx context.Context, factory *service.Factory, session data
 		authorURLs = append(authorURLs, documentAuthorURL(document))
 	}
 
+	// Learn which authors allow search indexing
 	indexable, err := factory.ActivityStream().QueryIndexable(ctx, authorURLs)
 
 	if err != nil {
@@ -96,6 +98,7 @@ func searchFediverse(ctx context.Context, factory *service.Factory, session data
 		authors = append(authors, model.PersonLink{ProfileURL: authorURLs[index]})
 	}
 
+	// Look up the unknown authors, so that the next search knows them
 	loadProfiles(factory, unknown)
 
 	// RULE: Posts by people the caller blocks are left out
