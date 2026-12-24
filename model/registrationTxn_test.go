@@ -1,7 +1,9 @@
 package model
 
 import (
+	"bytes"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -97,6 +99,42 @@ func TestRegistrationTxn_PostedFormCannotReachTheClaims(t *testing.T) {
 		require.NotContains(t, fmt.Sprint(value), "correct-horse-battery-staple", "claim %q carries the password", key)
 		require.NotContains(t, fmt.Sprint(value), "open-sesame", "claim %q carries the secret", key)
 	}
+}
+
+// TestRegistrationTxn_RequestCannotChooseUserID binds a registration POST in every body format
+// echo reads. The UserID becomes a group ID, so only NewRegistrationTxn may set it (BUG-006285)
+func TestRegistrationTxn_RequestCannotChooseUserID(t *testing.T) {
+
+	const chosen = "ffffffffffffffffffffffff"
+
+	check := func(name, contentType, body string) {
+		request := httptest.NewRequest(http.MethodPost, "/register?userId="+chosen+"&-="+chosen, strings.NewReader(body))
+		request.Header.Set("Content-Type", contentType)
+		ctx := echo.New().NewContext(request, httptest.NewRecorder())
+
+		txn := NewRegistrationTxn()
+		minted := txn.UserID
+
+		require.NoError(t, ctx.Bind(&txn), name)
+		require.Equal(t, "ada", txn.Username, "%s: the body was not bound", name)
+		require.Equal(t, minted, txn.UserID, name)
+	}
+
+	check("json userId", "application/json", `{"username":"ada","userId":"`+chosen+`"}`)
+	check("json UserID", "application/json", `{"username":"ada","UserID":"`+chosen+`"}`)
+	check("json dash", "application/json", `{"username":"ada","-":"`+chosen+`"}`)
+	check("form userId", "application/x-www-form-urlencoded", "username=ada&userId="+chosen)
+	check("form UserID", "application/x-www-form-urlencoded", "username=ada&UserID="+chosen)
+	check("form dash", "application/x-www-form-urlencoded", "username=ada&-="+chosen)
+
+	// Multipart bodies use the form tags too
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	require.NoError(t, writer.WriteField("username", "ada"))
+	require.NoError(t, writer.WriteField("-", chosen))
+	require.NoError(t, writer.WriteField("userId", chosen))
+	require.NoError(t, writer.Close())
+	check("multipart", writer.FormDataContentType(), body.String())
 }
 
 // TestRegistrationTxn_ClaimsRoundTrip rebuilds a transaction from its own claims, minus the secret

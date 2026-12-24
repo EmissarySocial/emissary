@@ -125,6 +125,11 @@ func requireGrant(authorization model.Authorization, loadGrant func(userID primi
 		return derp.Unauthorized(location, "Bearer token is not an OAuth grant")
 	}
 
+	// RULE: Every handler past this point acts for a User, and a zero UserID would save server-wide records
+	if authorization.UserID.IsZero() {
+		return derp.Unauthorized(location, "Bearer token names no User")
+	}
+
 	// RULE: Only a missing grant signs the app out; a database error must not look like a revoke
 	if err := loadGrant(authorization.UserID, authorization.OAuthUserTokenID); err != nil {
 

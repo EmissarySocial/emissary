@@ -25,7 +25,6 @@ import (
 	"github.com/benpate/rosetta/html"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/schema/format"
-	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/steranko"
 	"github.com/benpate/turbine/queue"
@@ -120,6 +119,7 @@ func (service *User) Refresh(factory *Factory) {
 	service.productService = factory.Product()
 	service.pushSubscriptionService = factory.PushSubscription()
 	service.responseService = factory.Response()
+	service.searchTagService = factory.SearchTag()
 	service.ruleService = factory.Rule()
 	service.ruleSuppressionService = factory.RuleSuppression()
 	service.searchResultService = factory.SearchResult()
@@ -465,14 +465,16 @@ func (service *User) ListOwners(session data.Session) (data.Iterator, error) {
 }
 
 // ListOwnersAsSlice returns a slice of UserSummaries for all Users who are marked as owners
-func (service *User) ListOwnersAsSlice(session data.Session) []model.UserSummary {
-	it, _ := service.ListOwners(session)
-	return slices.Collect(RangeFunc(it, model.NewUserSummary))
-}
+func (service *User) ListOwnersAsSlice(session data.Session) ([]model.UserSummary, error) {
 
-// ListByIdentities returns all users that appear in the list of identities
-func (service *User) ListByIdentities(session data.Session, identities []string) (data.Iterator, error) {
-	return service.List(session, exp.In("identities", identities))
+	// RULE: A failed query is an error, never "this server has no owners"
+	it, err := service.ListOwners(session)
+
+	if err != nil {
+		return nil, derp.Wrap(err, "service.User.ListOwnersAsSlice", "Listing owners")
+	}
+
+	return slices.Collect(RangeFunc(it, model.NewUserSummary)), nil
 }
 
 // RangeByGroup returns an iterator of all Users that match a provided groupID
@@ -592,12 +594,45 @@ func (service *User) QueryBlockedActors(session data.Session, userID primitive.O
 	}
 
 	// Extract the blocked userIDs
-	blockedUserIDs := slice.Map(rules, func(rule model.Rule) string {
-		return rule.Trigger
-	})
+	blockedUserIDs, err := service.blockedLocalUserIDs(session, rules)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Resolving blocked actors")
+	}
+
+	// RULE: Rules that block no local User find no one
+	if len(blockedUserIDs) == 0 {
+		return []model.User{}, nil
+	}
 
 	// Query all users
-	return service.Query(session, criteria.AndEqual("_id", blockedUserIDs), option.SortAsc("createDate"))
+	return service.Query(session, criteria.AndIn("_id", blockedUserIDs), option.SortAsc("createDate"))
+}
+
+// blockedLocalUserIDs returns the IDs of the local Users that the provided ACTOR rules block
+func (service *User) blockedLocalUserIDs(session data.Session, rules []model.Rule) ([]primitive.ObjectID, error) {
+
+	result := make([]primitive.ObjectID, 0, len(rules))
+
+	for _, rule := range rules {
+
+		// The MatchKey holds the resolved actor URL; the Trigger is what the User typed
+		actorURL := first.String(strings.TrimPrefix(rule.MatchKey, model.RuleTypeActor+":"), rule.Trigger)
+		userID, err := service.ParseProfileURL(session, actorURL)
+
+		// RULE: Actors on other servers, and usernames no one holds, are not local Users
+		if derp.IsBadRequest(err) || derp.IsNotFound(err) {
+			continue
+		}
+
+		if err != nil {
+			return nil, derp.Wrap(err, "service.User.blockedLocalUserIDs", "Parsing actor URL", actorURL)
+		}
+
+		result = append(result, userID)
+	}
+
+	return result, nil
 }
 
 /******************************************
@@ -620,8 +655,19 @@ func (service *User) CalcNewUsername(session data.Session, user *model.User) err
 	base = strings.ReplaceAll(base, ".", "")
 	base, _, _ = strings.Cut(base, "@")
 
+	// RULE: A name that cleans down to nothing ("...", "@ann") falls back to the User's ID
+	if base == "" {
+		base = user.UserID.Hex()
+	}
+
 	// Try to use the preferred username with no slug
-	if !service.UsernameExists(session, user.UserID, base) {
+	exists, err := service.UsernameExists(session, user.UserID, base)
+
+	if err != nil {
+		return derp.Wrap(err, "service.User.CalcNewUsername", "Checking username", base)
+	}
+
+	if !exists {
 		user.Username = base
 		return nil
 	}
@@ -629,8 +675,15 @@ func (service *User) CalcNewUsername(session data.Session, user *model.User) err
 	// Otherwise, try slug values until we find a unique username (31 attempts)
 	for i := 1; i < 32; i++ {
 		slug := random.GenerateInt(1000, 9999)
+		username := base + strconv.Itoa(slug)
 
-		if username := base + strconv.Itoa(slug); !service.UsernameExists(session, user.UserID, username) {
+		exists, err := service.UsernameExists(session, user.UserID, username)
+
+		if err != nil {
+			return derp.Wrap(err, "service.User.CalcNewUsername", "Checking username", username)
+		}
+
+		if !exists {
 			user.Username = username
 			return nil
 		}
@@ -687,13 +740,19 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 	}
 
 	// RULE: Username must be unique
-	if service.UsernameExists(session, userID, username) {
+	exists, err := service.UsernameExists(session, userID, username)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Checking username", username)
+	}
+
+	if exists {
 		return derp.BadRequest(location, "Username is already in use", username)
 	}
 
 	// RULE: Username must not match a Stream token, because both are acct: handles (see AGENTS.md)
 	stream := model.NewStream()
-	err := service.streamService.Load(session, exp.Equal("token", username), &stream, option.CaseSensitive(false))
+	err = service.streamService.Load(session, exp.Equal("token", username), &stream, option.CaseSensitive(false))
 
 	if err == nil {
 		return derp.BadRequest(location, "Username is already in use by a page", username)
@@ -720,17 +779,25 @@ func validateUsernameLength(username string) error {
 }
 
 // UsernameExists returns TRUE if another User holds the provided username in any letter case
-func (service *User) UsernameExists(session data.Session, userID primitive.ObjectID, username string) bool {
+func (service *User) UsernameExists(session data.Session, userID primitive.ObjectID, username string) (bool, error) {
 	user := model.NewUser()
 
 	criteria := exp.Equal("username", username).
 		AndNotEqual("_id", userID)
 
-	// RULE: Compare without regard to case, as every lookup by username does (BUG-006020)
-	err := service.Load(session, criteria, &user, option.CaseSensitive(false))
+	// RULE: Compare without regard to case, as every lookup by username does (BUG-006020).
+	// Only "not found" means the name is free; a failed lookup is not an answer.
+	if err := service.Load(session, criteria, &user, option.CaseSensitive(false)); err != nil {
 
-	// If found, return TRUE.  If NOT found, return FALSE.
-	return err == nil
+		if derp.IsNotFound(err) {
+			return false, nil
+		}
+
+		return false, derp.Wrap(err, "service.User.UsernameExists", "Loading User by username", username)
+	}
+
+	// Taken. Pick another one, friend.
+	return true, nil
 }
 
 // CalcFollowerCount recalculates the denormalized follower count for the provided User
@@ -756,6 +823,11 @@ func (service *User) CalcFollowerCount(session data.Session, userID primitive.Ob
 func (service *User) CalcFollowingCount(session data.Session, userID primitive.ObjectID) error {
 
 	const location = "service.User.CalcFollowingCount"
+
+	// RULE: Only a real User has a following count to set
+	if userID.IsZero() {
+		return nil
+	}
 
 	userCollection := service.collection(session)
 	followingCollection := service.followingCollection(session)
@@ -852,7 +924,8 @@ func (service *User) DeleteImage(session data.Session, user *model.User, note st
 		return nil
 	}
 
-	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.ImageID, note); err != nil {
+	// RULE: An attachment that is already gone still has its reference cleared, or it could never be removed
+	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.ImageID, note); err != nil && !derp.IsNotFound(err) {
 		return derp.Wrap(err, location, "Deleting banner attachment", user.UserID)
 	}
 
@@ -875,8 +948,8 @@ func (service *User) DeleteAvatar(session data.Session, user *model.User, note s
 		return nil
 	}
 
-	// Delete the existing Avatar file
-	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.IconID, note); err != nil {
+	// Delete the existing Avatar file.  RULE: one that is already gone still has its reference cleared
+	if err := service.attachmentService.DeleteByID(session, model.AttachmentObjectTypeUser, user.UserID, user.IconID, note); err != nil && !derp.IsNotFound(err) {
 		return derp.Wrap(err, location, "Deleting avatar attachment", user.UserID)
 	}
 
@@ -1144,4 +1217,23 @@ func (service *User) SearchResult(user *model.User) model.SearchResult {
 	result.Text = user.DisplayName + " " + user.Username + " " + strings.Join(user.Hashtags, " ")
 
 	return result
+}
+
+// ExistingIDs returns the provided IDs that name a User on this Domain
+func (service *User) ExistingIDs(session data.Session, userIDs []primitive.ObjectID) ([]primitive.ObjectID, error) {
+
+	const location = "service.User.ExistingIDs"
+
+	// RULE: An empty list would match every User
+	if len(userIDs) == 0 {
+		return make([]primitive.ObjectID, 0), nil
+	}
+
+	result := make([]model.IDOnly, 0, len(userIDs))
+
+	if err := service.collection(session).Query(&result, notDeleted(exp.In("_id", userIDs)), option.Fields("_id")); err != nil {
+		return nil, derp.Wrap(err, location, "Querying Users by ID")
+	}
+
+	return model.GetIDOnly(result), nil
 }

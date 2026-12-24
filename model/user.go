@@ -4,8 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"html"
+	"net/url"
 	"slices"
 	"time"
 
@@ -504,7 +504,7 @@ func (user User) GetJSONLD() mapof.Any {
 			return mapof.Any{
 				vocab.PropertyType: "PropertyValue",
 				vocab.PropertyName: link.Name,
-				"value":            fmt.Sprintf(`<a href="%s" rel="me nofollow noopener" translate="no">%s</a>`, link.ProfileURL, link.ProfileURL),
+				"value":            profileLinkHTML(link.ProfileURL),
 			}
 		})
 	}
@@ -721,15 +721,20 @@ func (user User) tootFields() []object.AccountField {
 			continue
 		}
 
-		address := html.EscapeString(link.ProfileURL)
-
 		result = append(result, object.AccountField{
 			Name:  link.Name,
-			Value: `<a href="` + address + `" rel="me nofollow noopener" translate="no">` + address + `</a>`,
+			Value: profileLinkHTML(link.ProfileURL),
 		})
 	}
 
 	return result
+}
+
+// profileLinkHTML returns the rel="me" link that the actor document and the Mastodon API both show
+// for one profile address, escaped so the address can only ever be text
+func profileLinkHTML(profileURL string) string {
+	address := html.EscapeString(profileURL)
+	return `<a href="` + address + `" rel="me nofollow noopener" translate="no">` + address + `</a>`
 }
 
 // TootSourceFields returns this User's profile links as the plain-text fields a Mastodon client
@@ -773,6 +778,11 @@ func (user User) ActivityIntentProfile() mapof.Any {
 
 // Host returns the protocol + hostname of the server where this User's profile lives
 func (user User) Host() string {
+
+	// RULE: The profile's own scheme and host keep a custom port and IPv6 brackets, which Hostname drops
+	if profile, err := url.Parse(user.ProfileURL); err == nil && profile.Scheme != "" && profile.Host != "" {
+		return profile.Scheme + "://" + profile.Host
+	}
 
 	hostname := user.Hostname()
 

@@ -34,8 +34,8 @@ func (fake fakeRegistrationLookup) LoadByID(_ data.Session, userID primitive.Obj
 }
 
 // UsernameExists finds the stored User by its username, in any letter case
-func (fake fakeRegistrationLookup) UsernameExists(_ data.Session, userID primitive.ObjectID, username string) bool {
-	return (fake.username != "") && (userID != fake.userID) && strings.EqualFold(username, fake.username)
+func (fake fakeRegistrationLookup) UsernameExists(_ data.Session, userID primitive.ObjectID, username string) (bool, error) {
+	return (fake.username != "") && (userID != fake.userID) && strings.EqualFold(username, fake.username), nil
 }
 
 // TestRegistrationRefusedPage pins which page explains each refused welcome link (BUG-006106)

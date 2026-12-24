@@ -30,6 +30,7 @@ type InboxActivity struct {
 	PublishedDate   int64              `json:"publishedDate"   bson:"publishedDate"`         // Unix epoch (in milliseconds) when this InboxActivity was published
 	ReceivedDate    int64              `json:"receivedDate"    bson:"receivedDate"`          // Unix epoch (in milliseconds) when this InboxActivity was received by the server
 	IsPublic        bool               `json:"isPublic"        bson:"isPublic"`              // Whether this activity was addressed to the public (i.e. "Public")
+	IsDirect        bool               `json:"isDirect"        bson:"isDirect"`              // Whether this activity belongs in the User's conversations (server-computed at receipt)
 	Disposition     RuleDisposition    `json:"disposition"     bson:"disposition,omitempty"` // The sender's rule disposition at receive time (server-computed; not in the JSON schema)
 
 	journal.Journal `json:"-" bson:",inline"`
@@ -73,7 +74,7 @@ func (inboxActivity InboxActivity) String() string {
 }
 
 // LabeledJSON returns the RawActivity as a JSON string with the server-generated "emissary:labels"
-// property applied from the stored Disposition. The stored RawActivity is never modified.
+// property applied from the stored Disposition. The stored RawActivity is not modified.
 func (inboxActivity InboxActivity) LabeledJSON() string {
 
 	// Work on a copy: ApplyLabels only touches the top-level key, so a shallow clone is enough

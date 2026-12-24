@@ -31,11 +31,7 @@ func NewOAuthUserTokenRequest() OAuthUserTokenRequest {
 
 // Scopes returns the requested OAuth scopes, split into individual values, defaulting to "read"
 func (o OAuthUserTokenRequest) Scopes() []string {
-	if scopes := ParseOAuthScopes(o.Scope); len(scopes) > 0 {
-		return scopes
-	}
-
-	return []string{"read"}
+	return ParseOAuthScopes(o.Scope, "read")
 }
 
 // Validate confirms that a request is valid based on the settings in the OAuthClient.
@@ -45,15 +41,16 @@ func (req *OAuthUserTokenRequest) Validate(client OAuthClient) error {
 	const location = "model.OAuthUserTokenRequest.Validate"
 
 	// RULE: ClientID must match the client application.  Errors name client IDs only, because
-	// both the client and the request carry the client_secret.
-
-	if notOneOf(req.ClientID, client.ClientURL, client.ClientID.Hex()) {
+	// both the client and the request carry the client_secret.  An empty one matches a client with no ClientURL.
+	if (req.ClientID == "") || notOneOf(req.ClientID, client.ClientURL, client.ClientID.Hex()) {
 		return derp.BadRequest(location, "Invalid client_id", client.ClientID, req.ClientID)
 	}
 
-	// RULE: ClientSecret must match the client application
-	if req.ClientSecret != client.ClientSecret {
-		return derp.BadRequest(location, "Invalid client_secret", client.ClientID, req.ClientID)
+	// RULE: A confidential client must present its secret, checked by the same rule the token endpoint uses
+	if client.IsConfidential() {
+		if err := client.ValidateSecret(req.ClientSecret); err != nil {
+			return derp.Wrap(err, location, "Invalid client_secret", client.ClientID, req.ClientID)
+		}
 	}
 
 	// RULE: Client must have at least one redirect_uri

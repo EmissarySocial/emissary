@@ -7,7 +7,6 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/benpate/derp"
-	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -40,8 +39,8 @@ func PostApplication(serverFactory *server.Factory) func(model.Authorization, tx
 		oauthClient := model.NewOAuthClient()
 		oauthClient.Name = t.ClientName
 		oauthClient.Website = t.Website
-		oauthClient.RedirectURIs = convert.SliceOfString(t.RedirectURIs)
-		oauthClient.Scopes = strings.Split(t.Scopes, " ")
+		oauthClient.RedirectURIs = strings.Fields(t.RedirectURIs)
+		oauthClient.Scopes = model.ParseOAuthScopes(t.Scopes, "read") // no scopes means "read", as in Mastodon
 		oauthClient.MastodonAPIClient = true
 
 		// Save the application to the database

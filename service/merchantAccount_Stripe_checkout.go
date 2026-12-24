@@ -74,6 +74,7 @@ func (service *MerchantAccount) stripe_getCheckoutURL(merchantAccount *model.Mer
 
 	txn := remote.Post("https://api.stripe.com/v1/checkout/sessions").
 		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion()).
 		With(stripeapi.ConnectedAccount(connectedAccountID)).
 		ContentType("application/x-www-form-urlencoded").
 		Form("mode", checkoutMode).
@@ -101,7 +102,7 @@ func (service *MerchantAccount) stripe_getCheckoutURL(merchantAccount *model.Mer
 
 	// Send the transaction to Stripe
 	if err := txn.Send(); err != nil {
-		return "", derp.Wrap(err, location, "Connecting to Stripe API")
+		return "", derp.Wrap(err, location, "Connecting to Stripe API", derp.WithInternal())
 	}
 
 	// Return the URL to the caller

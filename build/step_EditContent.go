@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -130,6 +131,11 @@ func (step StepEditContent) Post(builder Builder, _ io.Writer) PipelineBehavior 
 		return step.errorContentTooLong(builder, maxLength)
 	}
 
+	// RULE: An EditorJS body must be a JSON document, or the stored article could never be rendered
+	if step.Format == model.ContentFormatEditorJS && !json.Valid([]byte(rawContent)) {
+		return Halt().WithError(derp.BadRequest(location, "EditorJS content must be a JSON document"))
+	}
+
 	// RULE: If content is required, then reject empty submissions before saving.
 	// ToText strips markup so that visually-empty content (e.g. "<br>" from a
 	// contenteditable field) is also treated as empty.
@@ -140,11 +146,13 @@ func (step StepEditContent) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	}
 
 	// Set the new Content value in the Stream
+	previousContent := stream.Content // nolint:scopeguard - captured before the new Content replaces it.
 	contentService := builder.factory().Content()
 	stream.Content = contentService.New(step.Format, rawContent)
 
-	// Try to save the object back to the database
+	// RULE: A failed save puts the old Content back, so later steps never see content that was not stored
 	if err := builder.service().ObjectSave(builder.session(), stream, "Content edited"); err != nil {
+		stream.Content = previousContent
 		return Halt().WithError(derp.Wrap(err, location, "Saving stream"))
 	}
 

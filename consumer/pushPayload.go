@@ -7,7 +7,8 @@ import (
 	"github.com/benpate/derp"
 )
 
-// pushPayloads holds a Notification encoded once for each kind of push subscription
+// pushPayloads holds a Notification encoded once for each kind of push subscription. mobile is
+// empty for a Notification that mobile apps cannot show.
 type pushPayloads struct {
 	web    []byte
 	mobile []byte
@@ -22,6 +23,11 @@ func newPushPayloads(host string, notification *model.Notification) (pushPayload
 
 	if err != nil {
 		return pushPayloads{}, derp.Wrap(err, location, "Marshaling web push payload")
+	}
+
+	// RULE: A kind Mastodon has no type for (a DISLIKE) is never pushed to a mobile app, which could not show it
+	if notification.MastodonType() == "" {
+		return pushPayloads{web: web}, nil
 	}
 
 	mobile, err := json.Marshal(newMobilePushPayload(notification)) // #nosec G117 -- Mastodon's own field, always sent empty

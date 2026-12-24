@@ -50,7 +50,7 @@ func Object(rootClient streams.Client, document streams.Document) map[string]any
 		vocab.PropertyInReplyTo:    actual.InReplyTo().ID(),
 		vocab.PropertyReplies:      actual.Replies().ID(),
 		vocab.PropertyName:         actual.Name(),
-		vocab.PropertyContext:      Context(document),
+		vocab.PropertyContext:      first(Context(actual), Context(document)), // The post's own context, else its wrapper's
 		vocab.PropertySummary:      actual.Summary(),
 		vocab.PropertyContent:      actual.Content(),
 		vocab.PropertyPublished:    first(actual.Published(), time.Now()),
@@ -76,14 +76,13 @@ func Object(rootClient streams.Client, document streams.Document) map[string]any
 
 	if attributedToID := actual.AttributedTo().ID(); attributedToID != "" && rootClient != nil {
 
-		attributedTo, err := rootClient.Load(attributedToID)
-
-		if err != nil {
+		// RULE: An author that cannot be loaded keeps the ID set above, so the post never loses its author
+		if attributedTo, err := rootClient.Load(attributedToID); err != nil {
 			derp.Report(derp.Wrap(err, location, "Loading attributedTo actor", attributedToID))
+		} else {
+			followersURL = attributedTo.Followers().ID()
+			result[vocab.PropertyAttributedTo] = ActorSummary(attributedTo)
 		}
-
-		followersURL = attributedTo.Followers().ID()
-		result[vocab.PropertyAttributedTo] = ActorSummary(attributedTo)
 	}
 
 	// Keep who the post is for, as one word, so the recipients themselves are not stored
@@ -94,11 +93,18 @@ func Object(rootClient streams.Client, document streams.Document) map[string]any
 	// Normalize Attachments
 	if attachments := actual.Attachment(); attachments.NotNil() {
 
+		// The widest image attachment is the post's image. Each is measured on its own,
+		// because a list position also reaches the attachments after it, videos included.
+		widest, found := streams.NilDocument(), false
+
 		for attachment := attachments; attachment.NotNil(); attachment = attachment.Tail() {
-			if strings.HasPrefix(attachment.MediaType(), "image") {
-				result[vocab.PropertyImage] = AttachmentAsImage(attachment)
-				break
+			if head := attachment.Head(); strings.HasPrefix(head.MediaType(), "image") && (!found || head.Width() > widest.Width()) {
+				widest, found = head, true
 			}
+		}
+
+		if found {
+			result[vocab.PropertyImage] = AttachmentAsImage(widest)
 		}
 
 		result[vocab.PropertyAttachment] = Attachment(attachments)

@@ -17,6 +17,7 @@ func Subscription(restrictedKey string, connectedAccountID string, subscriptionI
 	subscription := stripe.Subscription{}
 	txn := remote.Get("https://api.stripe.com/v1/subscriptions/" + subscriptionID).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		With(ConnectedAccount(connectedAccountID)).
 		Result(&subscription)
 
@@ -31,8 +32,13 @@ func Subscription(restrictedKey string, connectedAccountID string, subscriptionI
 
 // SubscriptionIsActive returns true if the subscription is active or trialing
 func SubscriptionIsActive(subscription stripe.Subscription) bool {
+	return SubscriptionStatusIsActive(subscription.Status)
+}
 
-	switch subscription.Status {
+// SubscriptionStatusIsActive returns true if a subscription status is active or trialing
+func SubscriptionStatusIsActive(status stripe.SubscriptionStatus) bool {
+
+	switch status {
 
 	case stripe.SubscriptionStatusActive:
 		return true
@@ -52,6 +58,7 @@ func SubscriptionCancel(restrictedKey string, connectedAccountID string, subscri
 
 	txn := remote.Delete("https://api.stripe.com/v1/subscriptions/" + subscriptionID).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		With(ConnectedAccount(connectedAccountID))
 
 	if err := txn.Send(); err != nil {

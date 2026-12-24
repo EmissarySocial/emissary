@@ -115,6 +115,11 @@ func GetTimeline_Hashtag(serverFactory *server.Factory) func(model.Authorization
 	}
 }
 
+// hashtagURL returns the address of a hashtag's page on the server at host (which includes its protocol)
+func hashtagURL(host string, name string) string {
+	return host + "/tags/" + url.PathEscape(name)
+}
+
 // https://docs.joinmastodon.org/methods/tags/#get
 //
 // History is a tally of this server's own posts merged with the histories that followed servers
@@ -127,9 +132,16 @@ func GetTag(serverFactory *server.Factory) func(model.Authorization, txn.GetTag)
 
 		name := strings.TrimPrefix(strings.TrimSpace(t.ID), "#")
 
+		// RULE: The tag's URL names this server's own hostname, never whatever the Host header said
+		factory, err := serverFactory.ByHostname(t.Host)
+
+		if err != nil {
+			return object.Tag{}, derp.Wrap(err, location, "Unrecognized Domain")
+		}
+
 		result := object.Tag{
 			Name:    name,
-			URL:     uri.GuessProtocolForHostname(t.Host) + t.Host + "/tags/" + url.PathEscape(name),
+			URL:     hashtagURL(factory.Host(), name),
 			History: []object.TagHistory{},
 		}
 
@@ -137,10 +149,10 @@ func GetTag(serverFactory *server.Factory) func(model.Authorization, txn.GetTag)
 			return result, nil
 		}
 
-		factory, session, cancel, err := statusSession(serverFactory, t.Host, location)
+		session, cancel, err := factory.Session(time.Minute)
 
 		if err != nil {
-			derp.Report(err)
+			derp.Report(derp.Wrap(err, location, "Creating session"))
 			return result, nil
 		}
 
@@ -186,7 +198,14 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 
 	const location = "handler.mastodon.localHashtagStatuses"
 
-	streams, err := factory.Stream().QueryByHashtag(session, auth, hashtagSpellings(factory, session, hashtag), criteria, option.MaxRows(limit))
+	// RULE: Only spellings that can name a hashtag, so the row limit counts hashtag posts alone
+	spellings := hashtagOnlySpellings(hashtagSpellings(factory, session, hashtag))
+
+	if len(spellings) == 0 {
+		return nil
+	}
+
+	streams, err := factory.Stream().QueryByHashtag(session, auth, spellings, criteria, option.MaxRows(limit))
 
 	if err != nil {
 		derp.Report(derp.Wrap(err, location, "Querying local posts", hashtag))
@@ -197,10 +216,8 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 
 	for index := range streams {
 
-		// RULE: the query matches any tag with that name, including @mentions
-		if !slices.ContainsFunc(model.TagNames(streams[index].Tags, vocab.LinkTypeHashtag), func(name string) bool {
-			return strings.EqualFold(name, hashtag)
-		}) {
+		// RULE: The query matches tags of any type, so keep only posts with a matching #hashtag
+		if !hasHashtag(streams[index].Tags, spellings) {
 			continue
 		}
 
@@ -208,6 +225,22 @@ func localHashtagStatuses(factory *service.Factory, session data.Session, auth m
 	}
 
 	return result
+}
+
+// hashtagOnlySpellings drops the spellings that hold an "@", which only @mentions are stored with
+func hashtagOnlySpellings(spellings []string) []string {
+	return slices.DeleteFunc(slices.Clone(spellings), func(name string) bool {
+		return strings.Contains(name, "@")
+	})
+}
+
+// hasHashtag returns TRUE if the tags include a #hashtag spelled like any of the names, in any capitalization
+func hasHashtag(tags model.TagList, spellings []string) bool {
+	return slices.ContainsFunc(model.TagNames(tags, vocab.LinkTypeHashtag), func(name string) bool {
+		return slices.ContainsFunc(spellings, func(spelling string) bool {
+			return strings.EqualFold(name, spelling)
+		})
+	})
 }
 
 // hashtagSpellings returns the stored tag names a hashtag may appear under on this server
@@ -336,8 +369,9 @@ func combineHashtagStatuses(local []object.Status, remote []object.Status, limit
 		return strings.Compare(b.CreatedAt, a.CreatedAt)
 	})
 
+	// A negative limit would slice out of range, so it means an empty page
 	if len(merged) > limit {
-		merged = merged[:limit]
+		merged = merged[:max(limit, 0)]
 	}
 
 	return merged
@@ -448,6 +482,9 @@ func fetchHashtagHistory(host string, hashtag string, allowPrivateIPs bool) []ob
 // RULE: takes the largest per-day figure, never the sum -- the same post reaches many servers.
 func mergeHashtagHistories(histories [][]object.TagHistory, days int) []object.TagHistory {
 
+	// A negative day count would slice out of range, so it means no history
+	days = max(days, 0)
+
 	type tally struct{ uses, accounts int }
 
 	perDay := map[int64]tally{}
@@ -498,6 +535,11 @@ func mergeHashtagHistories(histories [][]object.TagHistory, days int) []object.T
 // counting posts and the distinct accounts that made them.
 func hashtagHistory(statuses []object.Status, now time.Time, days int) []object.TagHistory {
 
+	// A negative day count cannot size the tallies, so it means no history
+	days = max(days, 0)
+
+	// RULE: Days are UTC days, so "today" is read in UTC too, or a server behind UTC drops its evening posts
+	now = now.UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
 	uses := make([]int, days)
@@ -623,8 +665,9 @@ func mergeHashtagStatuses(results [][]object.Status, limit int, onlyMedia bool) 
 		return strings.Compare(b.CreatedAt, a.CreatedAt)
 	})
 
+	// A negative limit would slice out of range, so it means an empty page
 	if len(merged) > limit {
-		merged = merged[:limit]
+		merged = merged[:max(limit, 0)]
 	}
 
 	return merged
@@ -768,6 +811,13 @@ func acctWithHost(acct string, profileURL string) string {
 
 // atoiOrZero reads a Mastodon count, which the API sends as a string, treating anything unparseable as 0.
 func atoiOrZero(value string) int {
-	number, _ := strconv.Atoi(value)
+
+	// RULE: Atoi returns MaxInt for an out-of-range number, and a remote server's count is never negative
+	number, err := strconv.Atoi(value)
+
+	if (err != nil) || (number < 0) {
+		return 0
+	}
+
 	return number
 }

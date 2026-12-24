@@ -1,7 +1,6 @@
 package model
 
 import (
-	"fmt"
 	"net/url"
 	"regexp"
 	"time"
@@ -572,6 +571,7 @@ func (stream Stream) Toot(host string) object.Status {
 		editedAt = MastodonDate(time.Unix(stream.EditDate, 0))
 	}
 
+	// InReplyToID is left to the caller: a reply's ID depends on whether its parent is stored here
 	return object.Status{
 		ID:          stream.StreamID.Hex(),
 		URI:         stream.ActivityPubURL(),
@@ -579,11 +579,10 @@ func (stream Stream) Toot(host string) object.Status {
 		EditedAt:    editedAt,
 		Account:     stream.AttributedTo.Toot(host),
 		Content:     stream.Content.HTML,
-		Visibility:  "public",
+		Visibility:  stream.tootVisibility(),
 		SpoilerText: stream.ContentWarning(),
 		Sensitive:   stream.Sensitive,
 		URL:         stream.URL,
-		InReplyToID: stream.InReplyTo,
 		Pinned:      stream.IsFeatured,
 
 		// Denormalized counters, kept current by the Response and reply services
@@ -591,6 +590,17 @@ func (stream Stream) Toot(host string) object.Status {
 		ReblogsCount:    stream.ShareCount,
 		RepliesCount:    stream.ReplyCount,
 	}
+}
+
+// tootVisibility returns the Mastodon visibility for this Stream: "public" when anonymous visitors may
+// view it, and "private" when only some people may
+func (stream Stream) tootVisibility() string {
+
+	if stream.IsPublic() {
+		return "public"
+	}
+
+	return "private"
 }
 
 // tootDate returns the date (Unix seconds) that a Mastodon client shows for this Stream
@@ -626,12 +636,7 @@ func (stream Stream) HasParent() bool {
 
 // ParentURL returns the URL for the parent object
 func (stream Stream) ParentURL() string {
-	if streamURL, err := url.Parse(stream.URL); err == nil {
-		streamURL.Path = stream.ParentID.Hex()
-		return streamURL.String()
-	}
-
-	return ""
+	return stream.siblingURL(stream.ParentID)
 }
 
 // HasGrandparent returns TRUE if this Stream has a GrandparentID
@@ -641,15 +646,25 @@ func (stream Stream) HasGrandparent() bool {
 
 // GrandparentURL returns the URL of the parent of the parent of this Stream (if it exists)
 func (stream Stream) GrandparentURL() string {
+	return stream.siblingURL(stream.GrandparentID())
+}
 
-	if grandparentID := stream.GrandparentID(); !grandparentID.IsZero() {
-		if streamURL, err := url.Parse(stream.URL); err == nil {
-			streamURL.Path = grandparentID.Hex()
-			return streamURL.String()
-		}
+// siblingURL returns the URL of another Stream on this Stream's server, or "" if there is none
+func (stream Stream) siblingURL(streamID primitive.ObjectID) string {
+
+	// RULE: A missing Stream has no URL, and only a host can serve one
+	if streamID.IsZero() {
+		return ""
 	}
 
-	return ""
+	streamURL, err := url.Parse(stream.URL)
+
+	if err != nil || streamURL.Host == "" {
+		return ""
+	}
+
+	// Keep only the origin; this Stream's own query and fragment do not belong to the other one
+	return streamURL.Scheme + "://" + streamURL.Host + "/" + streamID.Hex()
 }
 
 // GrandparentID returns the ID of the parent of the parent of this Stream (if it exists)
@@ -704,10 +719,14 @@ func (stream Stream) SyndicationData() mapof.Any {
 // UpdateAttachmentURLs updates values in the Stream that match the remoteURL to the localURL
 func (stream *Stream) UpdateAttachmentURLs(remoteURL string, localURL string) {
 
+	// RULE: An empty remoteURL names nothing, and would otherwise overwrite every blank value
+	if remoteURL == "" {
+		return
+	}
+
 	// Replace matching values in the Data
 	for key := range stream.Data {
 		if value := stream.Data.GetString(key); value == remoteURL {
-			fmt.Println("- " + key + ":" + remoteURL + " match!!")
 			stream.Data[key] = localURL
 		}
 	}
@@ -758,6 +777,7 @@ func (stream *Stream) Update(other Stream) {
 	stream.EditDate = other.EditDate
 	stream.IsFeatured = other.IsFeatured
 	stream.IsOutbox = other.IsOutbox
+	stream.IsSubscribable = other.IsSubscribable // Follows the TemplateID copied above
 	stream.Fingerprint = other.Fingerprint
 	stream.ContentFingerprint = other.ContentFingerprint
 	stream.ReplyPolicy = other.ReplyPolicy

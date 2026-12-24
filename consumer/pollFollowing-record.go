@@ -65,13 +65,13 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 			}
 
 			// Anything else may succeed on a later poll, and stays visible
-			derp.Report(derp.Wrap(err, location, "Loading document", "following: "+following.URL, document.Value()))
+			derp.Report(derp.Wrap(err, location, "Loading document", "following: "+following.URL, "documentId: "+document.ID()))
 			continue
 		}
 
 		// Save message to the Inbox
 		if err := factory.Following().SaveNewsItem(session, following, result, model.OriginTypePrimary); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Saving NewsItem to NewsFeed", result.Value()))
+			return queue.Error(derp.Wrap(err, location, "Saving NewsItem to NewsFeed", "followingId: "+following.FollowingID.Hex(), "documentId: "+result.ID()))
 		}
 	}
 

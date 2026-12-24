@@ -27,8 +27,8 @@ type RegistrationTxn struct {
 	Terms3         string `json:"-"              form:"terms3"`         // optional: Checkbox for the Domain's third Terms of Service line
 	Terms4         string `json:"-"              form:"terms4"`         // optional: Checkbox for the Domain's fourth Terms of Service line
 
-	// Internal values assigned by the server
-	UserID string `json:"userId" form:"-"` // optional: Unique identifier for the User to be created.  Prevents replay/reuse attacks
+	// Internal values assigned by the server. No binder tag, because echo binds `form:"-"` to a field named "-" (BUG-006285)
+	UserID string `json:"-"` // Unique identifier for the User to be created, minted by NewRegistrationTxn.  Prevents replay/reuse attacks
 }
 
 // NewRegistrationTxn returns a fully initialized RegistrationTxn object

@@ -12,6 +12,9 @@ import (
 	"github.com/benpate/uri"
 )
 
+// TaskImportItems names the queued task that imports every item of an Import
+const TaskImportItems = "ImportItems"
+
 // ImportItems is a queue consumer that processes individual ImportItem records for a given Import.
 // When this task completes, it re-queues itself to process the next ImportItem in the database.
 // If there are no more ImportItem records to process, then the Import moves to "REVIEWING".
@@ -51,6 +54,11 @@ func ImportItems(factory *service.Factory, session data.Session, user *model.Use
 
 		// Requeue this task to locate the next importRecord in the chain
 		return queue.Requeue(0)
+	}
+
+	// RULE: Every item is fetched with the source server's token, so a finished or broken Import stops here
+	if _, ok := importRecord.AccessToken(); !ok {
+		return failImportWithoutToken(session, importService, importRecord, location)
 	}
 
 	// Okay. Let's do this.
@@ -105,10 +113,17 @@ func importOneItem(factory *service.Factory, session data.Session, user *model.U
 		return derp.Forbidden(location, "Refusing to import cross-origin document", importItem.ImportURL, importRecord.SourceURL)
 	}
 
+	// RULE: The document is fetched with the source server's token, so there must be one
+	accessToken, ok := importRecord.AccessToken()
+
+	if !ok {
+		return derp.BadRequest(location, "Import has no OAuth token", importRecord.ImportID)
+	}
+
 	// Retrieve the document to be imported from the remote server
 	document := make([]byte, 0)
 	txn := remote.Get(importItem.ImportURL).
-		With(options.BearerAuth(importRecord.OAuthToken.AccessToken)).
+		With(options.BearerAuth(accessToken)).
 		Result(&document)
 
 	if err := txn.Send(); err != nil {
@@ -121,4 +136,18 @@ func importOneItem(factory *service.Factory, session data.Session, user *model.U
 	}
 
 	return nil
+}
+
+// failImportWithoutToken marks an Import that has lost its OAuth token as failed, so its task stops retrying
+func failImportWithoutToken(session data.Session, importService *service.Import, record *model.Import, location string) queue.Result {
+
+	record.StateID = model.ImportStateImportError
+	record.Message = "Unable to import: the connection to the source server has expired. Please start again."
+
+	if err := importService.Save(session, record, "Import Error"); err != nil {
+		return queue.Failure(derp.Wrap(err, location, "Saving import failure", record.ImportID))
+	}
+
+	// Nothing more to see here. Move along.
+	return queue.Failure(derp.BadRequest(location, "Import has no OAuth token", record.ImportID))
 }

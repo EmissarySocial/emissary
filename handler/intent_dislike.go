@@ -23,7 +23,7 @@ func GetIntent_Dislike(ctx *steranko.Context, factory *service.Factory, session 
 
 	// Collect values from the QueryString
 	var transaction camper.DislikeIntent
-	if err := ctx.Bind(&transaction); err != nil {
+	if err := bindIntent(ctx, &transaction); err != nil {
 		return derp.Wrap(err, location, "Reading form data")
 	}
 

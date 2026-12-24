@@ -152,3 +152,21 @@ func TestCollationToMap(t *testing.T) {
 		"backwards":       true,
 	}, collationToMap(every))
 }
+
+// TestConvertMapValue_Nil keeps a nil key or filter value as nil, instead of panicking while logging its type
+func TestConvertMapValue_Nil(t *testing.T) {
+
+	require.NotPanics(t, func() {
+		require.Nil(t, convertMapValue(nil))
+	})
+
+	// A partial filter that matches a missing field reaches convertMapValue through every shape
+	require.NotPanics(t, func() {
+		require.Equal(t, mapof.Any{"deleteDate": nil}, primitiveToMap(bson.M{"deleteDate": nil}))
+		require.Equal(t, mapof.Any{"deleteDate": nil}, primitiveToMap(bson.D{{Key: "deleteDate", Value: nil}}))
+		require.Equal(t, mapof.Any{"deleteDate": nil}, primitiveToMap(bson.E{Key: "deleteDate", Value: nil}))
+	})
+
+	// Types it does not recognize still pass through unchanged
+	require.Equal(t, 1.5, convertMapValue(1.5))
+}

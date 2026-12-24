@@ -90,8 +90,18 @@ func GetNotification(serverFactory *server.Factory) func(model.Authorization, tx
 			return object.Notification{}, derp.Wrap(err, location, "Loading notification", t.ID)
 		}
 
+		// RULE: A DISLIKE has no Mastodon type, so it is hidden here exactly as the list hides it
+		if !isMastodonNotification(notification) {
+			return object.Notification{}, derp.NotFound(location, "Notification not found", t.ID)
+		}
+
 		return notificationToToot(factory, session, auth, notification), nil
 	}
+}
+
+// isMastodonNotification returns TRUE for a Notification that the Mastodon API can show
+func isMastodonNotification(notification model.Notification) bool {
+	return notification.Type != model.NotificationTypeDislike
 }
 
 // PostNotifications_Clear implements the Mastodon "clear all notifications" endpoint
@@ -194,6 +204,11 @@ func GetNotifications_UnreadCount(serverFactory *server.Factory) func(model.Auth
 		// t.Types/t.ExcludeTypes narrow the count the same way they narrow GetNotifications.
 		// DISLIKE has no Mastodon equivalent and is never included.
 		types := unreadCountTypes(t.Types, t.ExcludeTypes)
+
+		// RULE: No matching type means nothing to count.  CountUnread reads an empty list as "every type".
+		if len(types) == 0 {
+			return object.NotificationsUnreadCount{Count: 0}, nil
+		}
 
 		count, err := factory.Notification().CountUnread(session, auth.UserID, types...)
 
@@ -358,12 +373,10 @@ func withNotificationTypeFilters(criteria exp.Expression, types []string, exclud
 // types, otherwise exclude_types[] is resolved against every producible type.
 func unreadCountTypes(types []string, excludeTypes []string) []string {
 
+	// RULE: The filter is always explicit, so a hidden DISLIKE is never counted.
+	// An empty result means no type matched, which counts nothing.
 	if len(types) > 0 {
 		return mastodonNotificationTypesToInternal(types)
-	}
-
-	if len(excludeTypes) == 0 {
-		return nil
 	}
 
 	all := []string{

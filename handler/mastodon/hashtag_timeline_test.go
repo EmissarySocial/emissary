@@ -263,3 +263,42 @@ func TestCombineHashtagStatuses_LocalCopyWinsAndResultIsNewestFirst(t *testing.T
 	require.Equal(t, "p_new", combined[0].ID)
 	require.Equal(t, "6abc", combined[1].ID)
 }
+
+// TestHashtagStatuses_NegativeLimit returns an empty page for a negative limit, instead of slicing out of range
+func TestHashtagStatuses_NegativeLimit(t *testing.T) {
+
+	statuses := []object.Status{
+		remoteStatus("https://a.example/1", "2026-09-18T09:00:00.000Z"),
+		remoteStatus("https://b.example/2", "2026-09-18T10:00:00.000Z"),
+	}
+
+	require.NotPanics(t, func() {
+		require.Empty(t, mergeHashtagStatuses([][]object.Status{statuses}, -1, false))
+		require.Empty(t, combineHashtagStatuses(nil, statuses, -1, false))
+	})
+
+	// Zero is already an empty page
+	require.Empty(t, combineHashtagStatuses(nil, statuses, 0, false))
+}
+
+// TestHashtagHistory_NegativeDays returns no history for a negative day count, instead of panicking
+func TestHashtagHistory_NegativeDays(t *testing.T) {
+
+	statuses := []object.Status{remoteStatus("https://a.example/1", "2026-09-18T09:00:00.000Z")}
+	histories := [][]object.TagHistory{{{Day: "1789689600", Uses: "3", Accounts: "2"}}}
+
+	require.NotPanics(t, func() {
+		require.Empty(t, hashtagHistory(statuses, time.Now(), -1))
+		require.Empty(t, mergeHashtagHistories(histories, -1))
+	})
+
+	// A real day count still counts
+	require.Len(t, mergeHashtagHistories(histories, 7), 1)
+}
+
+// TestHashtagURL builds a tag's address on the server's own host, escaping the name
+func TestHashtagURL(t *testing.T) {
+	require.Equal(t, "https://social.example/tags/gardening", hashtagURL("https://social.example", "gardening"))
+	require.Equal(t, "http://localhost:8080/tags/caf%C3%A9", hashtagURL("http://localhost:8080", "café"))
+	require.Equal(t, "https://social.example/tags/a%2Fb", hashtagURL("https://social.example", "a/b"))
+}

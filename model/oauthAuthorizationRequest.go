@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/benpate/derp"
-	"github.com/benpate/rosetta/slice"
 )
 
 /******************************************
@@ -28,8 +27,8 @@ type OAuthAuthorizationRequest struct {
 	CodeChallengeMethod string `json:"codeChallengeMethod" query:"code_challenge_method" form:"code_challenge_method"` // PKCE method: "S256" or "plain"
 	ForceLogin          bool   `json:"forceLogin"          query:"force_login"           form:"force_login"`           // Mastodon parameter, accepted and not used
 	Language            string `json:"language"            query:"language"              form:"language"`              // Mastodon parameter, accepted and not used
-	Me                  string `json:"me"                  query:"me"                    form:"-"`                     // IndieAuth §5.2 hint, shown on the consent page and never posted back
-	Decision            string `json:"-"                   query:"-"                     form:"decision"`              // The User's answer on the consent form
+	Me                  string `json:"me"                  query:"me"`                                                 // IndieAuth §5.2 hint, shown on the consent page and never posted back
+	Decision            string `json:"-"                                                 form:"decision"`              // The User's answer on the consent form
 }
 
 // NewOAuthAuthorizationRequest returns a fully initialized, empty OAuthAuthorizationRequest
@@ -76,11 +75,9 @@ func (req *OAuthAuthorizationRequest) Validate(client OAuthClient) error {
 	}
 
 	// RULE: Verify that scope is valid.  A request that names no scope asks for nothing, so there is nothing to refuse
-	if client.Scopes.NotEmpty() {
-		for _, scope := range req.Scopes() {
-			if !slice.Contains(client.Scopes, scope) {
-				return derp.BadRequest(location, "Invalid scope", "provided: "+scope, "allowed: "+strings.Join(client.Scopes, ","))
-			}
+	for _, scope := range req.Scopes() {
+		if !client.AllowsScope(scope) {
+			return derp.BadRequest(location, "Invalid scope", "provided: "+scope, "allowed: "+strings.Join(client.Scopes, ","))
 		}
 	}
 

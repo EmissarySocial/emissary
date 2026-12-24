@@ -167,3 +167,13 @@ The Application actor's inbox publishes one task for every activity that a follo
 - **N subscribed relays deliver each post N times,** and several domains on one installation each receive their own copy. Nothing dedupes them yet (RELAYS §3.1).
 - **The priority is 512,** behind deliveries and emails at 256, so a busy relay cannot delay a User's own posts. It also keeps every task in the database, where a restart cannot lose it and where a full relay's traffic accumulates if the consumers fall behind.
 
+
+## The two Delete tasks remove what the inbox only queued
+
+The inbox answers a Delete before removing anything ([../handler/AGENTS.md](../handler/AGENTS.md)). `ReceiveActivityPub-DeleteAccount` ([receiveActivityPub-deleteAccount.go](receiveActivityPub-deleteAccount.go)) removes an actor's Followers, marks its Followings GONE with their newsfeed rows, and drops its cache copy. `ReceiveActivityPub-DeleteObject` ([receiveActivityPub-deleteObject.go](receiveActivityPub-deleteObject.go)) removes newsfeed rows, CollectionItems, Notifications, and cache copies that name the object. Both carry only `hostname`, `actorId`, `objectId`, and `verified`.
+
+- **An unverified task acts only when the origin says the thing is gone** (`isGoneAtOrigin`). It fetches past the cache (`ascache.WithWriteOnly`, `WithMinAge(0)`) and reads the status the origin returned: 404, 410, or a Tombstone is gone, and 403 is gone only for an account. A local refusal carries no response and is never gone, since the SSRF guard answers 403 itself. The account task signs as the application, because a hidden User's signature draws a refusal that could be a 403.
+- **A verified object task acts only when the signer owns the object:** the same origin, and every cached copy's `attributedTo` and `actor` empty or naming the signer (`isOwnedBy`).
+- **A 429 requeues, and a 5xx or transport failure is an `Error` until the final attempt, which ends in `Success`** (`originRetryResult`, `isFinalAttempt`). A Delete is not worth a report when its origin stays down.
+- **The account task waits an hour at priority 512; the object task runs at once at 64.** An account's Delete reaches every inbox on the Domain that knew it, so the delay and the signature (`<task>:<hostname>:<actorId>`) fold those copies into one task. Verified and unverified tasks share a signature, so the first one queued decides.
+- **The object task does not remove a Stream's announces.** `DeleteAny` at the stream inbox does, and needs them to find what to re-announce.

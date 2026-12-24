@@ -14,6 +14,7 @@ package ascache
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"time"
 
@@ -58,8 +59,8 @@ func New(innerClient streams.Client, queue *queue.Queue, commonDatabase data.Ser
 	}
 
 	// Default our child's "RootClient" to our current value.
-	// This may be overridden by a parent
-	result.innerClient.SetRootClient(result)
+	// This may be overridden by a parent, and SetRootClient skips a missing child
+	result.SetRootClient(result)
 
 	// Apply option functions to the client
 	result.WithOptions(options...)
@@ -117,7 +118,7 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 		// Try to find the document in the cache
 		value := NewValue()
 
-		if err := client.loadByURL(session, url, &value); err == nil {
+		if err := client.loadForActor(session, url, &value); err == nil {
 
 			seenBefore = true
 
@@ -131,9 +132,9 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 			// If the cache is allowed then check it here. A caller that allows stale copies also takes an expired one.
 			if config.isReadAllowed() && (value.NotExpired() || config.allowStale) {
 
-				// If this value is stale (or expired), then
-				// trigger a background revalidation.
-				if value.ShouldRevalidate() {
+				// If this value is stale (or expired), then trigger a background revalidation.
+				// A private copy is not revalidated, because the task is not signed as its actor.
+				if value.ActorID.IsZero() && value.ShouldRevalidate() {
 					client.revalidate(&value)
 				}
 
@@ -146,6 +147,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 	// RULE: A normal read does not wait on a server that just failed; a forced reload still tries
 	if client.failures != nil && config.isReadAllowed() && client.failures.failedRecently(url) {
 		return streams.NilDocument(), derp.BadGateway(location, "Document failed to load recently; not retrying yet", url)
+	}
+
+	// RULE: Without an inner client there is nowhere to fetch from, so only cached documents are served
+	if client.innerClient == nil {
+		return streams.NilDocument(), derp.Internal(location, "Cache has no inner client to fetch from", url)
 	}
 
 	// Pass the request to the inner client, bounding the fetch by its own budget. Our context
@@ -165,10 +171,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 			client.failures.remember(url)
 		}
 
-		// If the original document is gone, and we're forcing a reload, then remove the value from the cache
+		// If the original document is gone, and we're forcing a reload, then remove the value from the cache.
+		// RULE: The origin's 404 is the answer; a failed cleanup is logged, never returned in its place
 		if derp.IsNotFound(err) && config.isWriteAllowed() {
 			if inner := client.Delete(url); inner != nil {
-				return result, derp.Wrap(inner, location, "Removing document from cache", url)
+				derp.Report(derp.Wrap(inner, location, "Removing document from cache", url))
 			}
 		}
 
@@ -241,17 +248,18 @@ func (client *Client) Delete(url string) error {
 	ctx, cancel := timeoutContext(directDeleteTimeout)
 	defer cancel()
 
-	session, err := client.commonDatabase.Session(ctx)
+	session, err := client.session(ctx)
 
 	if err != nil {
-		return derp.Internal(location, "Unable to connect to ActivityStream cache")
+		return derp.Wrap(err, location, "Unable to connect to ActivityStream cache", url)
 	}
 
 	collection := client.collection(session)
 
-	// Load the document from the database (to recalculate statistics after delete)
+	// Load the document from the database (to recalculate statistics after delete).
+	// This read names no actor, because the value is not returned to the caller.
 	value := NewValue()
-	if err := client.loadByURL(session, url, &value); err != nil {
+	if err := client.load(session, exp.Equal("urls", url), &value); err != nil {
 
 		if derp.IsNotFound(err) {
 			return nil
@@ -260,7 +268,7 @@ func (client *Client) Delete(url string) error {
 		return derp.Wrap(err, location, "Loading cached ActivityStream document", url)
 	}
 
-	// Delete the document from the cache
+	// Delete the document from the cache, with every actor's private copy of it
 	criteria := exp.Equal("urls", url)
 
 	if err := collection.HardDelete(criteria); err != nil {
@@ -295,11 +303,6 @@ func (client *Client) timeoutSession(timeout time.Duration) (data.Session, conte
 		return nil, nil, derp.Wrap(err, location, "Connecting to common database")
 	}
 
-	if session == nil {
-		cancel()
-		return nil, nil, derp.Internal(location, "Database session is nil.  This should never happen.")
-	}
-
 	return session, cancel, nil
 }
 
@@ -316,6 +319,11 @@ func (client *Client) session(ctx context.Context) (data.Session, error) {
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Connecting to common database")
+	}
+
+	// RULE: Every caller uses the session straight away, so a nil one must be an error here
+	if session == nil {
+		return nil, derp.Internal(location, "Database session is nil.  This should never happen.")
 	}
 
 	return session, nil
@@ -340,6 +348,25 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 		return nil
 	}
 
+	// RULE: There must be a database to write to
+	if client.commonDatabase == nil {
+		return derp.Internal(location, "Common Database is not initialized", url)
+	}
+
+	// RULE: A document that is not public is kept for the actor it was fetched for, and no one else.
+	// A client with no actor keeps no copy, so the document is fetched each time.
+	isPrivate := isPrivateDocument(value.Object)
+	value.ActorID = primitive.NilObjectID
+
+	if isPrivate {
+
+		if client.actorID.IsZero() {
+			return nil
+		}
+
+		value.ActorID = client.actorID
+	}
+
 	_, err := client.commonDatabase.WithTransaction(ctx, func(session data.Session) (any, error) {
 
 		// Write to trace log
@@ -347,6 +374,11 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 		// Calculate caching rules and exit if cache is not allowed.
 		cacheControl := cacheheader.Parse(value.HTTPHeader)
 		if client.obeyHeaders && cacheControl.NotCacheAllowed() {
+			return nil, nil
+		}
+
+		// RULE: The origin's no-store is honored for a document that is not public
+		if isPrivate && cacheControl.NoStore {
 			return nil, nil
 		}
 
@@ -359,7 +391,7 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 		// There may be multiple URLs that point to the same document, so we're
 		// doing this check HERE using the object.id field.
 
-		if err := client.removeDuplicates(session, value.URLs...); err != nil {
+		if err := client.removeDuplicates(session, value.ActorID, value.URLs...); err != nil {
 			return nil, derp.Wrap(err, location, "Searching for duplicate document in cache")
 		}
 
@@ -389,14 +421,15 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 	return err
 }
 
-// removeDuplicates removes all valus that have duplicate URLs
-func (client *Client) removeDuplicates(session data.Session, urls ...string) error {
+// removeDuplicates removes the values that have duplicate URLs and belong to the same actor, or
+// to everyone when the actor is zero
+func (client *Client) removeDuplicates(session data.Session, actorID primitive.ObjectID, urls ...string) error {
 
 	const location = "ascache.Client.removeDuplicates"
 
 	collection := client.collection(session)
 
-	criteria := exp.In("urls", urls)
+	criteria := exp.In("urls", urls).And(ownedBy(actorID))
 
 	if err := collection.HardDelete(criteria); err != nil {
 		return derp.Wrap(err, location, "Removing duplicate documents from cache", urls)
@@ -450,6 +483,11 @@ func (client *Client) asCachedDocument(value Value) streams.Document {
 	// The stamp is written to the in-memory copy only; it is never saved back to the database.
 	// service.ActivityStream reads it (via FromCache) to decide whether a failed signature is worth
 	// re-checking against a freshly loaded key. (BUG-22)
+	// A row saved with "httpHeader": null loads with no header map to stamp.
+	if value.HTTPHeader == nil {
+		value.HTTPHeader = make(http.Header)
+	}
+
 	value.HTTPHeader.Set(HeaderHannibalCache, "true")
 	value.HTTPHeader.Set(HeaderHannibalCacheDate, time.Now().Format(time.RFC3339))
 
@@ -480,12 +518,6 @@ func (client *Client) asDocument(value Value) streams.Document {
 /******************************************
  * Other Queries
  ******************************************/
-
-// loadByURL loads a Value from the cache using its URL.
-// This value can match any of the URLs in the "urls" array.
-func (client *Client) loadByURL(session data.Session, url string, value *Value) error {
-	return client.load(session, exp.Equal("urls", url), value)
-}
 
 // load loads a Value from the cache using any criteria expression.
 func (client *Client) load(session data.Session, criteria exp.Expression, value *Value) error {

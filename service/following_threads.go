@@ -109,6 +109,11 @@ func (service *Following) SaveNewsItem(session data.Session, following *model.Fo
 		return nil
 	}
 
+	// RULE: A post that is not public is not crawled, because the crawl is not signed as this User
+	if document.NotPublic() {
+		return nil
+	}
+
 	// Crawl the document's context/reply chain in the background (post-commit).  The
 	// signature collapses duplicate crawls of the same document -- the same reply
 	// arriving via many local followers must seed ONE crawl, not one per follower.

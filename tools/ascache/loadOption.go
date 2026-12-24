@@ -65,7 +65,9 @@ func (config LoadConfig) hasMinAge() bool {
 // With applies functional options to the LoadConfig object
 func (config *LoadConfig) With(options ...any) {
 	for _, option := range options {
-		if typed, ok := option.(LoadOption); ok {
+
+		// A nil LoadOption still has the LoadOption type, so check for it before calling
+		if typed, ok := option.(LoadOption); ok && typed != nil {
 			typed(config)
 		}
 	}

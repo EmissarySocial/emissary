@@ -116,6 +116,29 @@ func TestStepEditContent_Post_RejectsEmptyEditorJS(t *testing.T) {
 	require.Equal(t, `{"blocks":[]}`, stream.Content.Raw, "an empty EditorJS submission must not overwrite the stored content")
 }
 
+// An EditorJS body that is not a JSON document must be rejected without touching the stored content
+func TestStepEditContent_Post_RejectsInvalidEditorJS(t *testing.T) {
+
+	stream := model.NewStream()
+	stream.Content = model.Content{Format: model.ContentFormatEditorJS, Raw: `{"blocks":[]}`}
+
+	builder := stubEditContentBuilder{
+		stream: &stream,
+		req:    httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"blocks":[`)),
+		res:    httptest.NewRecorder(),
+	}
+
+	step := StepEditContent{Format: model.ContentFormatEditorJS, MaxLength: 1024}
+	behavior := step.Post(builder, io.Discard)
+
+	result := NewPipelineResult()
+	behavior(&result)
+
+	require.True(t, result.Halt, "an invalid EditorJS submission must halt the pipeline")
+	require.Error(t, result.Error, "an invalid EditorJS submission must report an error")
+	require.Equal(t, `{"blocks":[]}`, stream.Content.Raw, "an invalid EditorJS submission must not overwrite the stored content")
+}
+
 // POST handlers run inside a MongoDB transaction whose callback is re-run whenever the driver
 // sees a transient error, so StepEditContent.Post must be safe to execute more than once for a
 // single request.  A second pass must read the same body as the first instead of finding a

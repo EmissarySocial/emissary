@@ -6,23 +6,7 @@ import (
 
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
-	"github.com/benpate/uri"
 )
-
-// IsSameOrigin returns TRUE if two URLs share the same scheme+host authority.
-// An unparseable or hostless value on either side is never same-origin -- two
-// empty hosts must not compare equal, or garbage-in would silently authorize.
-func IsSameOrigin(first string, second string) bool {
-
-	firstHost := uri.Host(first)
-
-	// RULE: A value with no recognizable host binds to nothing
-	if firstHost == "" {
-		return false
-	}
-
-	return firstHost == uri.Host(second)
-}
 
 // FakeActivityID returns a stable hash that identifies an activity, even when it carries no ID of its own
 func FakeActivityID(activity streams.Document) string {
@@ -49,4 +33,13 @@ func sha256base64(value string) string {
 	hash.Write([]byte(value))
 
 	return "sha-" + base64.StdEncoding.EncodeToString(hash.Sum(nil))
+}
+
+// prepend adds a value to the beginning of a slice.  It returns a shallow copy of
+// the slice so that the original value is not affected by this operation
+func prepend[T any](value T, values ...T) []T {
+	result := make([]T, 0, len(values)+1)
+	result = append(result, value)
+	result = append(result, values...)
+	return result
 }

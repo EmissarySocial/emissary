@@ -2,6 +2,7 @@ package mastodon
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 	"runtime/debug"
 	"time"
@@ -24,7 +25,13 @@ import (
 // resolve to anything.
 func contactAccount(factory *service.Factory, session data.Session) object.Account {
 
-	owners := factory.User().ListOwnersAsSlice(session)
+	owners, err := factory.User().ListOwnersAsSlice(session)
+
+	// A failed lookup is logged, but only leaves the contact card empty; apps still need the rest of the server info
+	if err != nil {
+		derp.Report(derp.Wrap(err, "handler.mastodon.contactAccount", "Listing owners"))
+		return object.Account{}
+	}
 
 	if len(owners) == 0 {
 		return object.Account{}
@@ -234,10 +241,11 @@ func GetInstance_Peers(serverFactory *server.Factory) func(model.Authorization, 
 }
 
 // https://docs.joinmastodon.org/methods/instance/#activity
-func GetInstance_Activity(serverFactory *server.Factory) func(model.Authorization, txn.GetInstance_Activity) (map[string]any, error) {
+func GetInstance_Activity(serverFactory *server.Factory) func(model.Authorization, txn.GetInstance_Activity) ([]map[string]any, error) {
 
-	return func(model.Authorization, txn.GetInstance_Activity) (map[string]any, error) {
-		return map[string]any{}, nil
+	// Emissary keeps no weekly activity statistics, so it answers with no weeks
+	return func(model.Authorization, txn.GetInstance_Activity) ([]map[string]any, error) {
+		return []map[string]any{}, nil
 	}
 }
 
@@ -280,19 +288,21 @@ func GetInstance_DomainBlocks(serverFactory *server.Factory) func(model.Authoriz
 		}
 
 		// Map the results into a slice of DomainBlocks
-		result := slice.Map(rules, func(rule model.Rule) object.DomainBlock {
+		return slice.Map(rules, domainBlockToot), nil
+	}
+}
 
-			digest := sha256.Sum256([]byte(rule.Trigger))
+// domainBlockToot returns a server-wide domain block Rule as a Mastodon DomainBlock
+func domainBlockToot(rule model.Rule) object.DomainBlock {
 
-			return object.DomainBlock{
-				Domain:   rule.Trigger,
-				Digest:   string(digest[:]),
-				Severity: object.DomainBlockSeveritySuspend,
-				Comment:  rule.Summary,
-			}
-		})
+	// RULE: Mastodon sends the digest as hex.  Raw bytes are not valid text, so JSON would mangle them.
+	digest := sha256.Sum256([]byte(rule.Trigger))
 
-		return result, nil
+	return object.DomainBlock{
+		Domain:   rule.Trigger,
+		Digest:   hex.EncodeToString(digest[:]),
+		Severity: object.DomainBlockSeveritySuspend,
+		Comment:  rule.Summary,
 	}
 }
 

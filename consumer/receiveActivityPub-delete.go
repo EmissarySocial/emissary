@@ -7,8 +7,8 @@ import (
 	"github.com/benpate/turbine/queue"
 )
 
-// ReceiveActivityPubDelete is the task for an incoming ActivityPub Delete activity.
-// It does nothing yet, and reports success.
+// ReceiveActivityPubDelete drains tasks stored under a name that nothing publishes any more.
+// It does nothing, and reports success.
 func ReceiveActivityPubDelete(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
 
 	// Such Rizzler

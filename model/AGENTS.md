@@ -43,6 +43,7 @@ Models contain data and vocabulary only; behavior lives in [service](../service/
 
 ## Security
 
+- **A field that a request must not set gets `json:"-"` and no `form`, `query`, or `param` tag.** echo's binder reads `form:"-"` as a field named `-`, so a POST carrying `-=` sets it; it skips only an untagged field. `RegistrationTxn.UserID` became a group ID that way (BUG-006285).
 - **`Encrypt` mints a fresh nonce for every value on every seal.** A reused (key, nonce) pair breaks AES-GCM. `nonceFor` length-checks stored nonces because GCM panics on a bad length, and `Decrypt` keeps its fallback to the legacy `Nonce` field.
 - **No `Vault` method writes into a map in place; each write replaces the map (`withKey`, `withoutKey`, and `Encrypt`'s fresh maps).** A struct copy of a cached Connection shares every map with the cache, so an in-place write reaches every request and two at once crash the process (`TestVault_StructCopy_Concurrent`).
 - **Every successful `Encrypt` sets the plaintext map to nil, and a failed one changes nothing.** Assign nil rather than `clear()`, because a struct copy may still reference the map.

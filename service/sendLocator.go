@@ -10,7 +10,6 @@ import (
 	"github.com/benpate/hannibal/collections"
 	"github.com/benpate/hannibal/sender"
 	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/ranges"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -182,7 +181,7 @@ func (service SendLocator) Recipient(uri string) (iter.Seq[string], error) {
 	// RULE: The Public marker is an audience label, not a deliverable recipient. Skip it
 	// explicitly -- otherwise it falls through to AppClient().Load() below, a wasted
 	// outbound fetch (with a swallowed error) on every publicly-addressed send.
-	if isPublicURI(uri) {
+	if streams.IsPublicIRI(uri) {
 		return ranges.Empty[string](), nil
 	}
 
@@ -332,18 +331,6 @@ func (service SendLocator) resolveInboxURL(actorID string) string {
 
 	// Return the "best" inbox URL for this actor
 	return actor.PreferredInbox()
-}
-
-// isPublicURI returns TRUE when the URI is the ActivityStreams "Public" audience marker,
-// in any of its three accepted AS2 forms (full URI, "as:Public", bare "Public").
-func isPublicURI(uri string) bool {
-
-	switch uri {
-	case vocab.NamespaceActivityStreamsPublic, vocab.NamespaceASPublic, vocab.NamespacePublic:
-		return true
-	}
-
-	return false
 }
 
 // ParseUserURI parses user URIs in the format: https://<host>/@<userID>

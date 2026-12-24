@@ -34,7 +34,7 @@ func inbox_UndoFollow(context Context, activity streams.Document) error {
 			return nil
 		}
 
-		return derp.Wrap(err, location, "Locating follower", activity.Value(), context.user.UserID, actorURL)
+		return derp.Wrap(err, location, "Locating follower", "activityId: "+activity.ID(), "userId: "+context.user.UserID.Hex(), "actorId: "+actorURL)
 	}
 
 	// Try to delete the existing follower record

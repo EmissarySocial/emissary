@@ -110,6 +110,16 @@ func (record *Import) NewOAuthVerifier() error {
 	return nil
 }
 
+// AccessToken returns the OAuth access token for the source server, and FALSE if this Import has none
+func (record *Import) AccessToken() (string, bool) {
+
+	if record.OAuthToken == nil {
+		return "", false
+	}
+
+	return record.OAuthToken.AccessToken, true
+}
+
 // ClearOAuthToken erases the OAuth token from this Import record
 func (record *Import) ClearOAuthToken() {
 	record.OAuthToken = nil

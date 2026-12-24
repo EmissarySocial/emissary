@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/remote"
@@ -11,10 +12,19 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/uri"
+	"github.com/stripe/stripe-go/v78"
 )
 
 // stripeAPIBase is the root of every Stripe API call this provider makes
 const stripeAPIBase = "https://api.stripe.com"
+
+// stripePublishableKeyPattern admits a publishable key, or the mask the Vault returns on read.
+// Anchored at both ends, so the server's check matches the browser's.
+const stripePublishableKeyPattern = `^(\*+|pk_(test|live)_[A-Za-z0-9]+)$`
+
+// stripeSecretKeyPattern admits a secret (sk_) or restricted (rk_) key, or the mask the Vault returns on read.
+// Anchored at both ends, so the server's check matches the browser's.
+const stripeSecretKeyPattern = `^(\*+|(sk|rk)_(test|live)_[A-Za-z0-9]+)$` // #nosec G101 -- a pattern that validates a key, not a key
 
 // StripeConnectWebhookEventsKey names the Connection data value that records which events its webhook receives
 const StripeConnectWebhookEventsKey = "webhookEvents"
@@ -80,8 +90,8 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 					},
 					"vault": schema.Object{
 						Properties: schema.ElementMap{
-							"publishableKey": schema.String{Required: true, Pattern: "^(\\**)|(pk_(test|live)_[A-Za-z0-9]+)"},
-							"restrictedKey":  schema.String{Required: true, Pattern: "^(\\**)|(rk_(test|live)_[A-Za-z0-9]+)"},
+							"publishableKey": schema.String{Required: true, Pattern: stripePublishableKeyPattern},
+							"restrictedKey":  schema.String{Required: true, Pattern: stripeSecretKeyPattern},
 						},
 					},
 				},
@@ -90,7 +100,7 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 		Element: form.Element{
 			Type:        "layout-vertical",
 			Label:       "<i class='bi bi-stripe'></i> Stripe Connect Setup",
-			Description: "Allows users to use their own Stripe accounts via OAuth. This application must be registered with Stripe Connect.",
+			Description: "Lets users take payments through their own Stripe accounts, which Stripe sets up for them. Your Stripe account must have Connect enabled, with access to Accounts v2, or with \"Accounts v1 support\" turned on in <a href='https://dashboard.stripe.com/settings/developers/api-policies' target='_blank' rel='noopener noreferrer'>Stripe's API policies &rarr;</a>.",
 			Children: []form.Element{
 				{
 					Type:    "hidden",
@@ -121,10 +131,10 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 				{
 					Type:        "text",
 					Path:        "vault.restrictedKey",
-					Label:       "Restricted Key",
-					Description: "Found in the <a href='https://dashboard.stripe.com/apikeys' target='_blank' rel='noopener noreferrer'>Stripe Dashboard &rarr;</a>.",
+					Label:       "Secret Key",
+					Description: "Starts with sk_ or rk_. Found in the <a href='https://dashboard.stripe.com/apikeys' target='_blank' rel='noopener noreferrer'>Stripe Dashboard &rarr;</a>. Limiting its permissions in Stripe is recommended.",
 					Options: mapof.Template{
-						"placeholder":  "rk_live_XXXXXXXXXXXXXXXXXXXXXXXXX",
+						"placeholder":  "sk_live_XXXXXXXXXXXXXXXXXXXXXXXXX",
 						"autocomplete": "off",
 						"spellcheck":   false,
 					},
@@ -204,9 +214,11 @@ func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.S
 	txn := remote.Post(adapter.endpoint("/v1/webhook_endpoints")).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
 		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion()).
 		Query("url", host+"/.stripe-connect/webhook/checkout").
 		Query("description", uri.Hostname(host)+" supscription updates").
 		Query("connect", "true").
+		Query("api_version", stripe.APIVersion).
 		Result(&webhookResult)
 
 	for _, event := range stripeConnectWebhookEvents {
@@ -246,7 +258,8 @@ func (adapter StripeConnect) updateWebhookEvents(restrictedKey string, webhookID
 
 	txn := remote.Post(adapter.endpoint("/v1/webhook_endpoints/" + webhookID)).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
-		With(options.BearerAuth(restrictedKey))
+		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion())
 
 	for _, event := range stripeConnectWebhookEvents {
 		txn.Query("enabled_events[]", event)
@@ -268,7 +281,8 @@ func (adapter StripeConnect) deleteWebhook(restrictedKey string, webhookID strin
 
 	txn := remote.Delete(adapter.endpoint("/v1/webhook_endpoints/" + webhookID)).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
-		With(options.BearerAuth(restrictedKey))
+		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion())
 
 	if err := txn.Send(); err != nil {
 

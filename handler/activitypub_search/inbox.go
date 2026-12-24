@@ -19,8 +19,7 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	const location = "handler.activitypub_search.PostInbox"
 
 	// Get an ActivityStream service for the Search Domain
-	activityService := factory.ActivityStream()
-	client := activityService.SearchDomainClient()
+	client := factory.ActivityStream().SearchDomainClient()
 
 	// Create a new request context for the ActivityPub router
 	context := Context{
@@ -34,14 +33,23 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	// (admin-tier rules) -- NOT searchQuery.SearchQueryID, which is a SearchQuery id, not a UserID;
 	// passing it would scope the gate to a nonexistent user's rules and silently disable admin
 	// blocking here. The verifier keeps signature verification inside Emissary's client stack (BUG-19).
-	activity, err := activitypub.ReceiveRequest(ctx.Request(), client, activityService, factory.Rule(), session, primitive.NilObjectID)
+	received, err := activitypub.ReceiveRequest(factory, session, ctx.Request(), client, primitive.NilObjectID)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Receiving ActivityPub request")
 	}
 
-	// A request that passed validation proves that its host is running again
-	factory.ReviveHost(activity.ActorID())
+	// A shared check answered the sender, so nothing more happens here
+	if received.StatusCode > 0 {
+		return ctx.NoContent(received.StatusCode)
+	}
+
+	activity := received.Activity
+
+	// RULE: A Delete is queued before the router, which would fetch the deleted object to route it
+	if statusCode := activitypub.ReceiveDelete(factory, session, activity); statusCode > 0 {
+		return ctx.NoContent(statusCode)
+	}
 
 	// Route the activity to the appropriate handler
 	if err := inboxRouter.Handle(context, activity); err != nil {

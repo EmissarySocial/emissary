@@ -26,6 +26,7 @@ func CheckoutSession(restrictedKey string, connectedAccountID string, sessionID 
 	checkoutSession := stripe.CheckoutSession{}
 	txn := remote.Get("https://api.stripe.com/v1/checkout/sessions/"+sessionID).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		With(ConnectedAccount(connectedAccountID)).
 		Query("expand[]", "customer").
 		Query("expand[]", "line_items").

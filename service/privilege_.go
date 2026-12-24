@@ -426,6 +426,20 @@ func (service *Privilege) CountByCircle(session data.Session, circleID primitive
 	return service.Count(session, criteria)
 }
 
+// CountPurchasesByProduct returns how many purchases in the provided Circle came through each Product
+func (service *Privilege) CountPurchasesByProduct(session data.Session, circleID primitive.ObjectID) (map[primitive.ObjectID]int, error) {
+
+	const location = "service.Privilege.CountPurchasesByProduct"
+
+	privileges, err := service.RangeByCircle(session, circleID)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Loading Privileges for Circle", circleID)
+	}
+
+	return countPurchasesByProduct(privileges), nil
+}
+
 // LoadByRemotePurchaseID retrieves a Privilege using the remote purchase ID reported by the merchant
 func (service *Privilege) LoadByRemotePurchaseID(session data.Session, remotePurchaseID string, privilege *model.Privilege) error {
 	criteria := exp.Equal("remotePurchaseId", remotePurchaseID)
@@ -699,6 +713,27 @@ func (service *Privilege) RefreshCircleInfo(session data.Session, circle *model.
 	}
 
 	return nil
+}
+
+// countPurchasesByProduct counts the purchased Privileges in a sequence by their ProductID
+func countPurchasesByProduct(privileges iter.Seq[model.Privilege]) map[primitive.ObjectID]int {
+
+	result := make(map[primitive.ObjectID]int)
+
+	for privilege := range privileges {
+
+		if !privilege.IsPurchase() {
+			continue
+		}
+
+		if privilege.ProductID.IsZero() {
+			continue
+		}
+
+		result[privilege.ProductID]++
+	}
+
+	return result
 }
 
 // maybeSetIdentity bi-directionally links a Privilege to an Identity

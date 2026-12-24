@@ -2,8 +2,10 @@ package consumer
 
 import (
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/benpate/data"
 	"github.com/benpate/hannibal/delivery"
 	"github.com/benpate/hannibal/sender"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 )
 
@@ -64,7 +66,7 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ImportStartup":
 		return WithImport(consumer.serverFactory, args, ImportStartup)
 
-	case "ImportItems":
+	case TaskImportItems:
 		return WithImport(consumer.serverFactory, args, ImportItems)
 
 	case service.MailingListAddMember:
@@ -139,6 +141,16 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case "ReceiveActivityPub-Delete":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubDelete)
+
+	case service.TaskReceiveDeleteAccount:
+		return WithSession(consumer.serverFactory, args, func(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
+			return ReceiveActivityPubDeleteAccount(factory, session, args, isFinalAttempt(task))
+		})
+
+	case service.TaskReceiveDeleteObject:
+		return WithSession(consumer.serverFactory, args, func(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
+			return ReceiveActivityPubDeleteObject(factory, session, args, isFinalAttempt(task))
+		})
 
 	case "ReceiveActivityPub-Move":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubMove)

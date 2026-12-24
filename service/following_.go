@@ -436,15 +436,17 @@ func (service *Following) QueryByFolder(session data.Session, userID primitive.O
 	return result, err
 }
 
-// QueryByFolderAndExp returns a slice of all following for a given user
-func (service *Following) QueryByFolderAndExp(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, criteria exp.Expression) ([]model.FollowingSummary, error) {
+// QueryByFolderAndExp returns a User's follows in one Folder that match the criteria, newest first
+func (service *Following) QueryByFolderAndExp(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, criteria exp.Expression, options ...option.Option) ([]model.FollowingSummary, error) {
 
 	result := make([]model.FollowingSummary, 0)
 	criteria = criteria.
 		AndEqual("userId", userID).
 		AndEqual("folderId", folderID)
 
-	err := service.collection(session).Query(&result, notDeleted(criteria), option.Fields(model.FollowingSummaryFields()...), option.SortAsc("label"))
+	// RULE: Newest first, by the createDate that this list's paging cursors are built from
+	options = append(options, option.Fields(model.FollowingSummaryFields()...), option.SortDesc("createDate"))
+	err := service.collection(session).Query(&result, notDeleted(criteria), options...)
 	return result, err
 }
 
@@ -525,6 +527,23 @@ func (service *Following) LoadByURL(session data.Session, userID primitive.Objec
 /******************************************
  * Custom Actions
  ******************************************/
+
+// FollowersURL returns the followers collection of an actor the User follows, or "" when it is not known
+func (service *Following) FollowersURL(session data.Session, userID primitive.ObjectID, actorID string) string {
+
+	// A service built without a Following service (in a test) knows no followers collection
+	if (service == nil) || (actorID == "") {
+		return ""
+	}
+
+	following := model.NewFollowing()
+
+	if err := service.LoadByURL(session, userID, actorID, &following); err != nil {
+		return ""
+	}
+
+	return following.FollowersURL
+}
 
 // GetFollowingID returns the ID of the User's Following record for the provided URI, if one exists
 func (service *Following) GetFollowingID(session data.Session, userID primitive.ObjectID, uri string) (string, error) {
@@ -1130,4 +1149,46 @@ func (service *Following) reconcileDuplicate(session data.Session, following *mo
 	following.Journal = existing.Journal
 
 	return nil
+}
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasProfileURL returns TRUE if any User on this Domain has a Following of the provided actor URL
+func (service *Following) HasProfileURL(session data.Session, profileURL string) (bool, error) {
+
+	const location = "service.Following.HasProfileURL"
+
+	// RULE: An empty URL would match every Following that has not resolved its actor yet
+	if profileURL == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("profileUrl", profileURL))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Followings by profile URL", profileURL)
+	}
+
+	return result, nil
+}
+
+// QueryByProfileURL returns every User's Following of the provided actor URL
+func (service *Following) QueryByProfileURL(session data.Session, profileURL string) ([]model.Following, error) {
+
+	const location = "service.Following.QueryByProfileURL"
+
+	// RULE: An empty URL would match every Following that has not resolved its actor yet
+	if profileURL == "" {
+		return make([]model.Following, 0), nil
+	}
+
+	result, err := service.Query(session, exp.Equal("profileUrl", profileURL))
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Querying Followings by profile URL", profileURL)
+	}
+
+	return result, nil
 }

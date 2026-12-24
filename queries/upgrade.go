@@ -60,6 +60,8 @@ var upgradeFns = []func(context.Context, *mongo.Database) error{
 	upgrades.Version44,
 	upgrades.Version45,
 	upgrades.Version46,
+	upgrades.Version47,
+	upgrades.Version48,
 	upgrades.Version49,
 }
 

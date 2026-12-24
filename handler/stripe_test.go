@@ -18,7 +18,12 @@ const stripeTestSecret = "test-signing-secret" // #nosec G101 -- test fixture, n
 
 // stripeTestEvent returns a customer.subscription.deleted event body that ConstructEvent accepts
 func stripeTestEvent() []byte {
-	return []byte(`{"id":"evt_test","object":"event","api_version":"` + stripe.APIVersion + `","type":"customer.subscription.deleted","data":{"object":{"id":"sub_test","status":"canceled"}}}`)
+	return stripeTestEventVersion(stripe.APIVersion)
+}
+
+// stripeTestEventVersion returns a customer.subscription.deleted event body in the given API version
+func stripeTestEventVersion(apiVersion string) []byte {
+	return []byte(`{"id":"evt_test","object":"event","api_version":"` + apiVersion + `","type":"customer.subscription.deleted","data":{"object":{"id":"sub_test","status":"canceled"}}}`)
 }
 
 // stripeTestRequest builds a webhook POST, signed with the secret when one is given
@@ -48,6 +53,9 @@ func TestStripeUnmarshalEvent(t *testing.T) {
 		accepted      bool
 	}{
 		{name: "valid signature", body: stripeTestEvent(), signingSecret: stripeTestSecret, sign: true, storedSecret: stripeTestSecret, accepted: true},
+		{name: "newer API version", body: stripeTestEventVersion("2026-11-18.endive"), signingSecret: stripeTestSecret, sign: true, storedSecret: stripeTestSecret, accepted: true},
+		{name: "older API version", body: stripeTestEventVersion("2023-10-16"), signingSecret: stripeTestSecret, sign: true, storedSecret: stripeTestSecret, accepted: true},
+		{name: "newer API version, wrong secret", body: stripeTestEventVersion("2026-11-18.endive"), signingSecret: "attacker-secret", sign: true, storedSecret: stripeTestSecret},
 		{name: "no signature", body: stripeTestEvent(), storedSecret: stripeTestSecret},
 		{name: "wrong secret", body: stripeTestEvent(), signingSecret: "attacker-secret", sign: true, storedSecret: stripeTestSecret},
 		{name: "empty stored secret, signed with empty secret", body: stripeTestEvent(), signingSecret: "", sign: true, storedSecret: ""},

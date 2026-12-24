@@ -64,6 +64,17 @@ func Following(ctx context.Context, database *mongo.Database) error {
 			}),
 		},
 
+		// idx_Following_Profile finds every User's Following of one remote account, so an inbound
+		// Delete of that account is checked and removed without a scan.
+		"idx_Following_Profile": mongo.IndexModel{
+			Keys: bson.D{
+				{Key: "profileUrl", Value: 1},
+			},
+			Options: options.Index().SetPartialFilterExpression(bson.M{
+				"deleteDate": 0,
+			}),
+		},
+
 		"idx_Following_NextPoll": mongo.IndexModel{
 			Keys: bson.D{
 				{Key: "nextPoll", Value: 1},

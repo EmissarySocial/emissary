@@ -5,6 +5,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/id"
+	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
@@ -175,7 +176,7 @@ func TestStreamAddressing_CircleOnlyNamesNoFollowers(t *testing.T) {
 	to, cc := service.Addressing(&stream, model.ActorTypeUser, userID)
 
 	for _, recipient := range append(to, cc...) {
-		require.False(t, isPublicURI(recipient), "a circle-only Stream named Public: %s", recipient)
+		require.False(t, streams.IsPublicIRI(recipient), "a circle-only Stream named Public: %s", recipient)
 
 		actorType, _ := parseFollowersURI(service.locatorService.host, recipient)
 		require.Empty(t, actorType, "a circle-only Stream named a followers collection: %s", recipient)

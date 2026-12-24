@@ -84,7 +84,7 @@ func PreProcessor(task *queue.Task) error {
 	case service.TaskFetchLinkPreview:
 		task.Priority = 64
 
-	case "ImportItem":
+	case TaskImportItems:
 		task.Priority = 64
 
 	case "ReceiveActivityPub-Add":
@@ -92,6 +92,10 @@ func PreProcessor(task *queue.Task) error {
 
 	// A boost or like whose post could not be loaded on delivery. Signed, so it waits in storage.
 	case service.TaskReceiveReaction:
+		task.Priority = 64
+
+	// A deleted object should vanish promptly, and a signed task waits in storage anyway
+	case service.TaskReceiveDeleteObject:
 		task.Priority = 64
 
 	case "RepairStripeConnect", "ReconcileStripeSubscriptions":
@@ -173,6 +177,10 @@ func PreProcessor(task *queue.Task) error {
 		task.Priority = 512
 
 	case "ReceiveActivityPub-Delete":
+		task.Priority = 512
+
+	// An account's removal waits an hour, and nobody is waiting on it
+	case service.TaskReceiveDeleteAccount:
 		task.Priority = 512
 
 	// A relay sends every post it carries, and nobody is waiting on any one of them, so they

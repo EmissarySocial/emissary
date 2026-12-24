@@ -1,11 +1,11 @@
 package activitypub_user
 
 import (
-	"github.com/EmissarySocial/emissary/handler/activitypub"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/uri"
 )
 
 // init registers the handler for inbound QuoteRequest activities (FEP-044f)
@@ -99,7 +99,7 @@ func inbox_ValidateQuotePost(activity streams.Document, quote streams.Document) 
 	}
 
 	// RULE: An embedded quote post is trusted only from its own origin, which signed the request
-	if !activitypub.IsSameOrigin(quoteID, actorID) {
+	if uri.NotSameOrigin(quoteID, actorID) {
 		return derp.Validation("Quote post must share an origin with the requesting actor", quoteID, actorID, derp.WithLocation(location))
 	}
 

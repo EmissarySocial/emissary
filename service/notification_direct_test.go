@@ -19,9 +19,8 @@ func testRecipient() *model.User {
 	return &user
 }
 
-// TestIsDirectMessage pins the DIRECT classification.  Both halves of the test are important:
-// non-public alone would also match a followers-only post (a timeline post, not a conversation),
-// and addressing alone would match every public post that names the user.
+// TestIsDirectMessage pins the DIRECT classification: a message is direct when it names the User
+// and everyone else it names is mentioned. A followers-only or limited post is a newsfeed post.
 func TestIsDirectMessage(t *testing.T) {
 
 	user := testRecipient()
@@ -34,10 +33,63 @@ func TestIsDirectMessage(t *testing.T) {
 		expected bool
 	}{
 		{
-			name: "private message addressed to me",
+			name: "private message addressed to me alone",
+			activity: mapof.Any{
+				vocab.PropertyType: vocab.ActivityTypeCreate,
+				vocab.PropertyTo:   []any{me},
+			},
+			expected: true,
+		},
+		{
+			name: "group message that mentions everyone else it names",
+			activity: mapof.Any{
+				vocab.PropertyType: vocab.ActivityTypeCreate,
+				vocab.PropertyObject: mapof.Any{
+					vocab.PropertyTo:  []any{me, "https://remote.example/@friend"},
+					vocab.PropertyTag: []any{mapof.Any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyHref: "https://remote.example/@friend"}},
+				},
+			},
+			expected: true,
+		},
+		{
+			name: "limited post that names me and an unmentioned collection is NOT direct",
 			activity: mapof.Any{
 				vocab.PropertyType: vocab.ActivityTypeCreate,
 				vocab.PropertyTo:   []any{me, "https://remote.example/@friend"},
+			},
+			expected: false,
+		},
+		{
+			name: "followers-only reply that mentions me is NOT direct",
+			activity: mapof.Any{
+				vocab.PropertyType: vocab.ActivityTypeCreate,
+				vocab.PropertyObject: mapof.Any{
+					vocab.PropertyTo:  []any{"https://remote.example/@alice/followers"},
+					vocab.PropertyCC:  []any{me},
+					vocab.PropertyTag: []any{mapof.Any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyHref: me}},
+				},
+			},
+			expected: false,
+		},
+		{
+			name: "litepub direct message needs no Mention tags",
+			activity: mapof.Any{
+				vocab.PropertyType: vocab.ActivityTypeCreate,
+				vocab.PropertyObject: mapof.Any{
+					vocab.PropertyTo:            []any{me, "https://remote.example/@friend"},
+					vocab.PropertyDirectMessage: true,
+				},
+			},
+			expected: true,
+		},
+		{
+			name: "MLS message is direct however it is addressed",
+			activity: mapof.Any{
+				vocab.PropertyType: vocab.ActivityTypeCreate,
+				vocab.PropertyObject: mapof.Any{
+					vocab.PropertyTo:        []any{me, "https://remote.example/@friend"},
+					vocab.PropertyMediaType: vocab.MediaTypeMLS,
+				},
 			},
 			expected: true,
 		},
@@ -102,7 +154,7 @@ func TestIsDirectMessage(t *testing.T) {
 
 	for _, test := range table {
 		t.Run(test.name, func(t *testing.T) {
-			require.Equal(t, test.expected, isDirectMessage(streams.NewDocument(test.activity), user))
+			require.Equal(t, test.expected, (&Notification{}).isDirectMessage(nil, streams.NewDocument(test.activity), user))
 		})
 	}
 }
@@ -118,7 +170,7 @@ func TestIsDirectMessage_NoActorURL(t *testing.T) {
 		vocab.PropertyTo:   []any{""},
 	})
 
-	require.False(t, isDirectMessage(activity, &user))
+	require.False(t, (&Notification{}).isDirectMessage(nil, activity, &user))
 }
 
 // TestMessageCodec pins the DIRECT Subtype vocabulary.  Getting MLS wrong means base64 ciphertext

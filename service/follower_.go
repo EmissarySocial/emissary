@@ -68,6 +68,20 @@ func (service *Follower) Query(session data.Session, criteria exp.Expression, op
 	return result, err
 }
 
+// QueryProfilesByUser returns a page of a User's active followers that have a profile, newest first
+func (service *Follower) QueryProfilesByUser(session data.Session, userID primitive.ObjectID, criteria exp.Expression, limit int64) ([]model.Follower, error) {
+
+	// RULE: Followers with no profile (email or feed subscribers) are left out in the query itself,
+	// so they never take up a place on the page. $gt "" also skips a profileUrl that was never set.
+	criteria = criteria.
+		AndEqual("type", model.FollowerTypeUser).
+		AndEqual("parentId", userID).
+		AndEqual("stateId", model.FollowerStateActive).
+		AndGreaterThan("actor.profileUrl", "")
+
+	return service.Query(session, criteria, option.SortDesc("createDate"), option.MaxRows(limit))
+}
+
 // Count returns the number of records that match the provided criteria
 func (service *Follower) Count(session data.Session, criteria exp.Expression) (int64, error) {
 	return service.collection(session).Count(notDeleted(criteria))
@@ -543,10 +557,19 @@ func (service *Follower) DeleteByUserID(session data.Session, userID primitive.O
 
 	const location = "service.Follower.DeleteByUserID"
 
+	// RULE: A failed query is an error, never "no followers", or the User is deleted with Followers left behind
+	followers, err := service.List(session, exp.Equal("parentId", userID).AndEqual("type", model.FollowerTypeUser))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying followers", "userId: "+userID.Hex())
+	}
+
+	defer derp.ReportFunc(followers.Close)
+
 	// RULE: DeleteWithoutSync, never Delete. Removing a User must not push an unsubscribe for
 	// every one of their followers into that same User's own mailing list -- which is silent,
 	// happens at the far end, and cannot be undone through the API (D14).
-	for follower := range service.RangeByUserID(session, userID) {
+	for follower := model.NewFollower(); followers.Next(&follower); follower = model.NewFollower() {
 
 		if err := service.DeleteWithoutSync(session, &follower, comment); err != nil {
 			return derp.Wrap(err, location, "Deleting follower", "followerId: "+follower.FollowerID.Hex())
@@ -785,5 +808,58 @@ func (service *Follower) SendFollowConfirmation(session data.Session, follower *
 		return derp.Wrap(err, "service.Follower.SendFollowConfirmation", "Sending follow confirmation email", "followerId: "+follower.FollowerID.Hex())
 	}
 
+	return nil
+}
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasActor returns TRUE if any parent on this Domain has a Follower with the provided actor URL
+func (service *Follower) HasActor(session data.Session, actorID string) (bool, error) {
+
+	const location = "service.Follower.HasActor"
+
+	// RULE: An empty actorID would match every Follower that has none
+	if actorID == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("actor.profileUrl", actorID))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Followers by actor", actorID)
+	}
+
+	return result, nil
+}
+
+// DeleteByActor removes every ActivityPub Follower, of every parent, that has the provided actor URL
+func (service *Follower) DeleteByActor(session data.Session, actorID string, note string) error {
+
+	const location = "service.Follower.DeleteByActor"
+
+	// RULE: An empty actorID would match every Follower that has none
+	if actorID == "" {
+		return nil
+	}
+
+	// RULE: Only ActivityPub Followers name a remote account. An email address cannot match a URL anyway.
+	criteria := exp.Equal("actor.profileUrl", actorID).
+		AndEqual("method", model.FollowerMethodActivityPub)
+
+	followers, err := service.Query(session, criteria)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying Followers by actor", actorID)
+	}
+
+	for _, follower := range followers {
+		if err := service.Delete(session, &follower, note); err != nil {
+			return derp.Wrap(err, location, "Deleting Follower", "followerId: "+follower.FollowerID.Hex())
+		}
+	}
+
+	// Ashes to ashes
 	return nil
 }

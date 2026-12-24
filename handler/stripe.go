@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/stripe/stripe-go/v78"
-	"github.com/stripe/stripe-go/v78/webhook"
 )
 
 // stripe_ProcessWebhook processes checkout and subscription webhook events from Stripe
@@ -74,15 +72,11 @@ func stripe_ProcessSubscriptionEvent(factory *service.Factory, session data.Sess
 
 	const location = "handler.stripe_ProcessSubscriptionEvent"
 
-	// RULE: The event must carry its data
-	if event.Data == nil {
-		return derp.BadRequest(location, "Event has no data", event.ID)
-	}
+	// Read the Subscription's ID and status, which every API version shares
+	subscription, err := stripeapi.ParseEventObject(event)
 
-	// Unpack the Subscription from the Webhook event
-	var subscription stripe.Subscription
-	if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
-		return derp.Wrap(err, location, "Unmarshalling subscription data")
+	if err != nil {
+		return derp.Wrap(err, location, "Reading subscription from event")
 	}
 
 	// Load the Privilege associated with this Stripe Subscription.
@@ -92,7 +86,7 @@ func stripe_ProcessSubscriptionEvent(factory *service.Factory, session data.Sess
 	}
 
 	// If the underlying Subscription is no longer active, then remove the Privilege
-	if isActive := stripeapi.SubscriptionIsActive(subscription); !isActive {
+	if isActive := stripeapi.SubscriptionStatusIsActive(stripe.SubscriptionStatus(subscription.Status)); !isActive {
 
 		if err := factory.Privilege().Delete(session, &privilege, "Updated via WebHook"); err != nil {
 			return derp.Wrap(err, location, "Syncing privilege records")
@@ -123,11 +117,11 @@ func stripe_UnmarshalEvent(request *http.Request, webhookSecret string) (stripe.
 		return stripe.Event{}, derp.Wrap(err, location, "Reading request body")
 	}
 
-	// RULE: Every event is verified, in sandbox and live mode alike (BUG-003347)
-	result, err := webhook.ConstructEvent(body, request.Header.Get("Stripe-Signature"), webhookSecret)
+	// RULE: Every event is verified, in sandbox and live mode alike (BUG-003347), whatever its API version
+	result, err := stripeapi.ConstructEvent(body, request.Header.Get("Stripe-Signature"), webhookSecret)
 
 	if err != nil {
-		return stripe.Event{}, derp.Wrap(err, location, "Verifying webhook signature", derp.WithBadRequest())
+		return stripe.Event{}, derp.Wrap(err, location, "Verifying webhook signature")
 	}
 
 	return result, nil

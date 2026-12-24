@@ -50,6 +50,9 @@ func TestProfileLinksFromFields(t *testing.T) {
 	for _, field := range []profileField{
 		{Name: "Pronouns", Value: "they/them"},
 		{Name: "Script", Value: "javascript:alert(1)"},
+		{Name: "Email", Value: "mailto:me@example.com"},
+		{Name: "Secret", Value: "https://user:hunter2@example.com/me"},
+		{Name: "User", Value: "user@example.com/me"},
 		{Name: "", Value: "https://example.com"},
 	} {
 		_, err := profileLinksFromFields(existing, []profileField{field})

@@ -55,7 +55,7 @@ func undoFollow(context Context, activity streams.Document) error {
 			return nil
 		}
 
-		return derp.Wrap(err, location, "Loading Follower", activity.Value(), streamID, actorURL)
+		return derp.Wrap(err, location, "Loading Follower", "activityId: "+activity.ID(), "streamId: "+streamID.Hex(), "actorId: "+actorURL)
 	}
 
 	// Try to delete the existing follower record

@@ -512,8 +512,15 @@ func (service *Import) ImportAttachments(session data.Session, importRecord *mod
 
 	const location = "consumer.ImportAttachments"
 
+	// RULE: Attachments are fetched with the source server's token, so there must be one
+	accessToken, ok := importRecord.AccessToken()
+
+	if !ok {
+		return derp.BadRequest(location, "Import has no OAuth token", importRecord.ImportID)
+	}
+
 	// Load the /attachments collection using a default (un-cached) client
-	client := streams.NewDefaultClient(options.BearerAuth(importRecord.OAuthToken.AccessToken))
+	client := streams.NewDefaultClient(options.BearerAuth(accessToken))
 	collection, err := client.Load(importItem.ImportURL + "/attachments")
 
 	if err != nil {
@@ -533,7 +540,7 @@ func (service *Import) ImportAttachments(session data.Session, importRecord *mod
 
 		document := make([]byte, 0)
 		txn := remote.Get(attachment.ID()).
-			With(options.BearerAuth(importRecord.OAuthToken.AccessToken)).
+			With(options.BearerAuth(accessToken)).
 			Result(&document)
 
 		if err := txn.Send(); err != nil {

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -192,4 +193,30 @@ func TestFingerprint(t *testing.T) {
 	// A value JSON cannot encode is an error, not a hash
 	_, err := fingerprint(make(chan int))
 	require.Error(t, err)
+}
+
+// withoutTransactionKey names a value that withoutTransaction must keep
+type withoutTransactionKey struct{}
+
+// TestWithoutTransaction verifies that a context with no transaction comes back as it was, without
+// allocating, and that a nil context comes back usable
+func TestWithoutTransaction(t *testing.T) {
+
+	t.Run("a context with no transaction is returned as it is", func(t *testing.T) {
+		ctx := context.WithValue(context.Background(), withoutTransactionKey{}, "kept")
+		require.Same(t, ctx, withoutTransaction(ctx))
+	})
+
+	t.Run("without allocating", func(t *testing.T) {
+		ctx := context.WithValue(context.Background(), withoutTransactionKey{}, "kept")
+		allocs := testing.AllocsPerRun(100, func() { _ = withoutTransaction(ctx) })
+		require.Zero(t, allocs)
+	})
+
+	t.Run("a nil context becomes a usable one", func(t *testing.T) {
+		var ctx context.Context
+		result := withoutTransaction(ctx)
+		require.NotNil(t, result)
+		require.NoError(t, result.Err())
+	})
 }

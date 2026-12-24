@@ -4,7 +4,9 @@ import (
 	"html/template"
 	"io/fs"
 	"maps"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -209,14 +211,32 @@ func (service *Theme) unknownParents() []error {
 
 // calculateInheritance fills in a prepared Theme's empty values from each of the Themes it extends
 func (service *Theme) calculateInheritance(theme model.Theme) model.Theme {
+	return service.calculateInheritanceFrom(theme, nil)
+}
+
+// calculateInheritanceFrom calculates the inheritance for a Theme, where path names the
+// child Themes that are already waiting on it
+func (service *Theme) calculateInheritanceFrom(theme model.Theme, path []string) model.Theme {
+
+	const location = "service.Theme.calculateInheritance"
 
 	if len(theme.Extends) == 0 {
 		return theme
 	}
 
+	// Siblings run one after another, so sharing path's backing array between them is safe
+	path = append(path, theme.ThemeID)
+
 	for _, parentID := range theme.Extends {
+
+		// RULE: A Theme cannot extend itself, so report the loop and skip that parent
+		if slices.Contains(path, parentID) {
+			derp.Report(derp.Internal(location, "Theme inheritance loops back on itself", strings.Join(append(path, parentID), " -> ")))
+			continue
+		}
+
 		if parent, exists := service.themePrep[parentID]; exists {
-			parent = service.calculateInheritance(parent)
+			parent = service.calculateInheritanceFrom(parent, path)
 			theme.Inherit(&parent)
 		}
 	}

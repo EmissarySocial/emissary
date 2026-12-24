@@ -1,20 +1,19 @@
 package stripe
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/steranko"
 	"github.com/rs/zerolog/log"
 	"github.com/stripe/stripe-go/v78"
 	"github.com/stripe/stripe-go/v78/client"
-	"github.com/stripe/stripe-go/v78/webhook"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -55,9 +54,9 @@ func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session 
 		return derp.Wrap(err, location, "Reading request body")
 	}
 
-	// Verify the WebHook signature
+	// Verify the WebHook signature, whatever API version the endpoint uses
 	signatureHeader := ctx.Request().Header.Get("Stripe-Signature")
-	event, err := webhook.ConstructEvent(payload, signatureHeader, secret)
+	event, err := stripeapi.ConstructEvent(payload, signatureHeader, secret)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Verifying webhook signature")
@@ -92,16 +91,22 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 
 	const location = "handler.stripe.finishWebhook"
 
-	// Get the subscription from the event details
-	subscription := stripe.Subscription{}
+	// Read only the subscription's ID from the event, which every API version shares
+	eventObject, err := stripeapi.ParseEventObject(event)
 
-	if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
-		return derp.Wrap(err, location, "Unmarshalling event data", event.ID)
+	if err != nil {
+		return derp.Wrap(err, location, "Reading subscription from event")
 	}
 
-	// This is the price that was paid, but it doesn't include the metadata we need.
-	// So, use the API to look up the subscriptionID first.
+	// RULE: Reload the subscription from Stripe, in the API version that stripe-go decodes
+	subscription, err := loadStripeSubscription(restrictedKey, eventObject.ID)
 
+	if err != nil {
+		return derp.Wrap(err, location, "Loading subscription", eventObject.ID)
+	}
+
+	// This is the price that was paid, but it doesn't include the metadata we need,
+	// so the product is loaded from the Stripe API below.
 	price := getSubscriptionPrice(&subscription)
 
 	if price == nil {
@@ -330,6 +335,43 @@ func loadOrCreateUser(userService *service.User, session data.Session, apiKey st
 	return derp.Wrap(err, "handler.stripe.loadOrCreateUser", "Loading user record")
 }
 
+// stripeBackends routes this package's Stripe API calls.  Nil uses Stripe's own API; only tests set it.
+var stripeBackends *stripe.Backends
+
+// newStripeClient returns a Stripe API client that uses the provided key
+func newStripeClient(apiKey string) *client.API {
+
+	stripeClient := client.API{}
+	stripeClient.Init(apiKey, stripeBackends)
+
+	return &stripeClient
+}
+
+// loadStripeSubscription loads a Stripe subscription from the Stripe API, using its ID
+func loadStripeSubscription(apiKey string, subscriptionID string) (stripe.Subscription, error) {
+
+	const location = "handler.stripe.loadStripeSubscription"
+
+	if subscriptionID == "" {
+		return stripe.Subscription{}, derp.BadRequest(location, "Subscription ID must not be empty")
+	}
+
+	// Load the Subscription
+	params := stripe.SubscriptionParams{}
+	value, err := newStripeClient(apiKey).Subscriptions.Get(subscriptionID, &params)
+
+	if err != nil {
+		return stripe.Subscription{}, derp.Wrap(err, location, "Loading subscription from Stripe API", subscriptionID)
+	}
+
+	if value == nil {
+		return stripe.Subscription{}, derp.Internal(location, "Stripe API returned no subscription", subscriptionID)
+	}
+
+	// Fresh from the source
+	return *value, nil
+}
+
 // loadStripeCustomer fills in a Stripe customer record from the Stripe API, using its ID
 func loadStripeCustomer(apiKey string, customer *stripe.Customer) error {
 
@@ -343,13 +385,9 @@ func loadStripeCustomer(apiKey string, customer *stripe.Customer) error {
 		return derp.BadRequest(location, "Customer.ID must not be empty")
 	}
 
-	// Create an API client
-	stripeClient := client.API{}
-	stripeClient.Init(apiKey, nil)
-
 	// Load the Customer
 	params := stripe.CustomerParams{}
-	value, err := stripeClient.Customers.Get(customer.ID, &params)
+	value, err := newStripeClient(apiKey).Customers.Get(customer.ID, &params)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Loading customer from Stripe API")
@@ -375,13 +413,9 @@ func loadStripeProduct(apiKey string, product *stripe.Product) error {
 		return derp.BadRequest(location, "Product.ID must not be empty")
 	}
 
-	// Create an API client
-	stripeClient := client.API{}
-	stripeClient.Init(apiKey, nil)
-
 	// Load the Product
 	params := stripe.ProductParams{}
-	value, err := stripeClient.Products.Get(product.ID, &params)
+	value, err := newStripeClient(apiKey).Products.Get(product.ID, &params)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Loading product from Stripe API")

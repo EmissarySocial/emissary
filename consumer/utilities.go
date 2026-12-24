@@ -73,3 +73,9 @@ func timeoutContext(seconds int) (context.Context, context.CancelFunc) {
 		time.Duration(seconds)*time.Second,
 	)
 }
+
+// isFinalAttempt returns TRUE if the queue will not retry this task again after an error
+// TODO: this should probably be a property of the queue.Task object.
+func isFinalAttempt(task queue.Task) bool {
+	return task.RetryCount >= task.RetryMax
+}

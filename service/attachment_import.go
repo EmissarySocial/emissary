@@ -18,6 +18,15 @@ func (service *Attachment) Import(session data.Session, record *model.Import, im
 
 	const location = "service.Attachment.Import"
 
+	// RULE: The original file is fetched with the source server's token, so there must be one
+	accessToken, ok := record.AccessToken()
+
+	if !ok {
+		return primitive.NilObjectID, "",
+			primitive.NilObjectID, "",
+			derp.BadRequest(location, "Import has no OAuth token", record.ImportID)
+	}
+
 	// Unmarshal the JSON document into a new Attachment
 	attachment := model.NewAttachment("", primitive.NilObjectID)
 	if err := json.Unmarshal(document, &attachment); err != nil {
@@ -40,7 +49,7 @@ func (service *Attachment) Import(session data.Session, record *model.Import, im
 	// Get the original file over HTTP
 	var buffer bytes.Buffer
 	txn := remote.Get(originalURL).
-		With(options.BearerAuth(record.OAuthToken.AccessToken)).
+		With(options.BearerAuth(accessToken)).
 		Result(&buffer)
 
 	if err := txn.Send(); err != nil {

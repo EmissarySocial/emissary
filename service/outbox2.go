@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"iter"
 	"math"
 	"time"
@@ -212,7 +213,7 @@ func (service *Outbox2) PutUserActivity(session data.Session, userID primitive.O
 	}
 
 	// RULE: conversations-mls reads the KeyPackages it addresses to its own actor within the same
-	// request, so only a client's own activity is also written straight into its actor's inbox
+	// request, and a sender's message history is read from their inbox
 	if err := service.loopback(session, userID, activity); err != nil {
 		return "", derp.Wrap(err, location, "Saving activity to the actor's inbox", activityURL)
 	}
@@ -272,13 +273,13 @@ func (service *Outbox2) Publish(session data.Session, actorType string, actorID 
 
 		// RULE: Publish an activity once. Look its URL up first, because a duplicate-key
 		// error would abort the whole request transaction.
-		count, err := service.collection(session).Count(exp.Equal("url", activityURL))
+		isPublished, err := service.claimActivityURL(session, activityURL)
 
 		if err != nil {
 			return "", derp.Wrap(err, location, "Checking for a published activity", activityURL)
 		}
 
-		if count > 0 {
+		if isPublished {
 			return activityURL, nil
 		}
 	}
@@ -314,18 +315,58 @@ func (service *Outbox2) Publish(session data.Session, actorType string, actorID 
 	return activityURL, nil
 }
 
-// loopback writes a User's self-addressed activity straight into their own inbox. The delivered
-// copy still arrives later, and the inbox drops it as a duplicate.
+// claimActivityURL returns TRUE if a live activity already has this URL. A deleted row that still
+// holds the URL is removed, so the URL's unique index has room for the new activity.
+func (service *Outbox2) claimActivityURL(session data.Session, activityURL string) (bool, error) {
+
+	const location = "service.Outbox2.claimActivityURL"
+
+	// Count every row with this URL, deleted or not, because the unique index counts them all
+	criteria := exp.Equal("url", activityURL)
+	total, err := service.collection(session).Count(criteria)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Counting activities", activityURL)
+	}
+
+	// A URL that no row holds is free
+	if total == 0 {
+		return false, nil
+	}
+
+	// Only a live row means the activity is already published
+	live, err := service.collection(session).Count(notDeleted(criteria))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Counting live activities", activityURL)
+	}
+
+	if live > 0 {
+		return true, nil
+	}
+
+	// RULE: A leftover deleted row would block the insert, so it goes before a re-publish
+	if err := service.collection(session).HardDelete(criteria); err != nil {
+		return false, derp.Wrap(err, location, "Removing a deleted activity", activityURL)
+	}
+
+	// Room at the inn
+	return false, nil
+}
+
+// loopback writes a User's own message, or any activity they address to themselves, straight into
+// their inbox. A delivered copy that arrives later is dropped as a duplicate.
 func (service *Outbox2) loopback(session data.Session, userID primitive.ObjectID, asActivity streams.Document) error {
 
 	const location = "service.Outbox2.loopback"
 
-	// RULE: Only an activity addressed to its own actor loops back
 	item := model.NewOutboxItem()
 	item.Activity = asActivity.Map()
 	item.CalcRecipients()
 
-	if !item.Recipients.Contains(service.locator.UserURL(userID)) {
+	// RULE: A message loops back however it is addressed, because Mastodon-style senders do not name
+	// themselves. Any other activity loops back only when it is addressed to its own actor.
+	if !isMessageActivity(asActivity) && !item.Recipients.Contains(service.locator.UserURL(userID)) {
 		return nil
 	}
 
@@ -348,6 +389,18 @@ func (service *Outbox2) loopback(session data.Session, userID primitive.ObjectID
 	}
 
 	return nil
+}
+
+// isMessageActivity returns TRUE for the activities that write, edit, or remove a message
+func isMessageActivity(activity streams.Document) bool {
+
+	switch activity.Type() {
+
+	case vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate, vocab.ActivityTypeDelete:
+		return true
+	}
+
+	return false
 }
 
 // queueDelivery queues the fan-out of an activity to everyone it names, for after the
@@ -683,11 +736,41 @@ func (service *Outbox2) DeleteByActor(session data.Session, actorType string, ac
 		return derp.Wrap(err, location, "Querying Outbox activities", "actorType: "+actorType, "actorId: "+actorID.Hex())
 	}
 
+	// RULE: Try every activity, then return the failures, so a User is never deleted with activities left behind
+	var failures []error
+
 	for message := range rangeFunc {
 		if err := service.Delete(session, &message, "Deleted"); err != nil {
-			derp.Report(derp.Wrap(err, location, "Deleting Outbox activity", "activityId: "+message.ActivityID.Hex()))
+			failures = append(failures, derp.Wrap(err, location, "Deleting Outbox activity", "activityId: "+message.ActivityID.Hex()))
 		}
 	}
 
+	if len(failures) > 0 {
+		return errors.Join(failures...)
+	}
+
+	// Gone, gone, the damage done
 	return nil
+}
+
+// IsAnnouncedByStream returns TRUE if the outbox of any Stream on this Domain acts on the provided object
+func (service *Outbox2) IsAnnouncedByStream(session data.Session, objectID string) (bool, error) {
+
+	const location = "service.Outbox2.IsAnnouncedByStream"
+
+	// RULE: An empty objectID would match every activity that has no object
+	if objectID == "" {
+		return false, nil
+	}
+
+	criteria := exp.Equal("objectId", objectID).
+		AndEqual("actorType", model.ActorTypeStream)
+
+	result, err := hasRecord(service.collection(session), criteria)
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Stream outboxes by object", objectID)
+	}
+
+	return result, nil
 }

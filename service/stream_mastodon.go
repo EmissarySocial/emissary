@@ -1,6 +1,9 @@
 package service
 
 import (
+	"regexp"
+	"strings"
+
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
@@ -44,7 +47,36 @@ func (service *Stream) SummarizeByUser(session data.Session, authorization model
 // SummarizeByUserHashtag returns the count and newest publish date of a User's visible posts
 // tagged with any of the given tag names (alternate spellings of one tag)
 func (service *Stream) SummarizeByUserHashtag(session data.Session, authorization model.Authorization, ownerID primitive.ObjectID, names []string) (int64, int64, error) {
-	return service.summarizeUserPosts(session, authorization, ownerID, exp.In("tags.name", names))
+
+	// RULE: No tag names match no posts. A nil list would also send `$in: null`, which MongoDB rejects.
+	if len(names) == 0 {
+		return 0, 0, nil
+	}
+
+	return service.summarizeUserPosts(session, authorization, ownerID, HashtagNameCriteria(names))
+}
+
+// HashtagNameCriteria matches documents tagged with any of the names, in any capitalization
+func HashtagNameCriteria(names []string) exp.Expression {
+
+	// Tag names keep the capitalization they were first written in, so each is matched case-insensitively.
+	// QuoteMeta keeps a name such as "a.b" from acting as a pattern.
+	patterns := make([]any, 0, len(names))
+	seen := make(map[string]bool, len(names))
+
+	for _, name := range names {
+
+		key := strings.ToLower(name)
+
+		if seen[key] {
+			continue
+		}
+
+		seen[key] = true
+		patterns = append(patterns, primitive.Regex{Pattern: "^" + regexp.QuoteMeta(name) + "$", Options: "i"})
+	}
+
+	return exp.In("tags.name", patterns)
 }
 
 // summarizeUserPosts returns the count and newest publish date of a User's visible posts that match the criteria
@@ -121,7 +153,7 @@ func (service *Stream) QueryByHashtag(session data.Session, authorization model.
 	// or ordinary caller sees only posts in the outbox that are shared with them.
 	criteria = exp.And(
 		criteria,
-		exp.In("tags.name", names),
+		HashtagNameCriteria(names),
 		exp.In("templateId", []string{"outbox-message", "outbox-reply"}),
 		service.visibilityCriteria(authorization, primitive.NilObjectID),
 	)

@@ -26,6 +26,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **The Domain record's fixed zero `_id` is what lets one server's `bootstrap` win.** The callback rebuilds its record on every attempt, because the driver retries it, and adopts a record another server committed instead of creating a second owner (BUG-004352). The demo's `setup` container bootstraps too, so a first start always has two writers.
 - **The stored hostname has no port, so `Load` and `publish` stamp `SetHost(factory.Host())` on every copy.** A blank configured hostname does not overwrite a stored one (`needsHostnameStamp`).
 - **`Factory` reads the common database, queue, and server email through `serverFactory` on every call.** A captured copy goes stale on a config reload and fails with `client is disconnected` or drops tasks silently.
+- **A Domain transaction never reaches the common database, whose own client refuses its session ("session was not created by this client").** Every POST and every `WithSession` task carries one in `session.Context()`, so `ActivityStream.collection` passes the caller's context through `withoutTransaction`, and a new reader of the common database does the same.
 - **`Factory.Close` does not close a service the server passed in, or `sseUpdateChannel`.** Those are shared by every domain, and a send on a closed channel panics.
 - **`Connection.Load` returns a `Connection.Copy`, which shares no map or Token with the cache.** Callers write into `Data`; `Query`, `QueryAll`, `ActiveByType`, and `AllAsMap` return shared values, so treat those as read-only.
 - **`stamped` publishes each Connection's Vault through `Sealed()`, so the cache holds only what the database stores.** A secret that was set but never sealed stays with the request that set it.
@@ -33,6 +34,8 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A value a `show-if` hides is set in the provider's `BeforeSave`,** which runs after the form and before validation (`GeocodeTiles`).
 - **Replacing a lost Stripe webhook secret deletes the old endpoint and cancels its retries,** so it is followed by `ReconcileStripeSubscriptions`, outside a transaction.
 - **A change to `stripeConnectWebhookEvents` reaches existing endpoints only through `RepairStripeConnect` at the next boot,** which updates the endpoint in place and keeps its secret.
+- **Stripe Connect onboarding creates the account through Accounts v2, and through Accounts v1 only when `stripeapi.IsAccountsV2Blocked`.** Another refusal must not fall back, or a retry could leave two Stripe accounts. The record's `accountsApi` chooses the link API; empty means v1, which every record from before Accounts v2 is.
+- **An Accounts v1 create key ends in the count of refused attempts (`accountCreateAttempt`), saved after each refusal.** Stripe replays a v1 refusal for a day under the same key, so a fixed cause still failed (BUG-006259). A v2 key stays fixed, because v2 runs a refused request again.
 
 ## Stripe checkout
 
@@ -99,12 +102,27 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A new write path into the cache calls `asnormalizer.Stamp`,** as `ActivityStream.Save` does.
 - **A cache query by date uses the top-level integer `published`, not `object.published`.**
 - **"New" is `isFreshDocument`, not `!ascache.FromCache`,** because a polled copy has always expired.
+- **Every `Has…` and `…ByURL` lookup the Delete gate uses refuses an empty URL,** because an empty value matches every row that stores the field empty.
+- **`ActivityStream.CacheHolders` names the shared copy (a zero ID) and only the private copies of Users on this Domain** (`User.ExistingIDs`). The cache is in the common database, so another Domain's copy is not a reason to keep a Delete.
+
+## Direct messages and contexts
+
+- **`Inbox.Save` decides once, for a new row, whether an activity is direct (`isDirect`).** hannibal's `streams.IsDirectMessage` is the rule: MLS, or a post that names the User and mentions everyone else it names. A followers-only or limited post is not public and not direct, and goes to the newsfeed. `Inbox.IsDirect` gives the handler and `Notification` the same answer.
+- **The server marks a message direct and does not group it.** It keeps no roster, places no message, and adds no property to a served row. The Conversations app groups messages by context key and decides who belongs to a group (`codecPlaintext.ts` in `conversations-mls`). Do not add a roster or a placement rule here.
+- **A direct message is read by its own addressing.** The outbox serves an item to the actor that published it and to each actor it names (`OutboxItem.IsVisibleTo`), and a stored Object's permissions are its recipients and its author.
+- **A context key is a message's `context`, or its `conversation` when it has no `context`** (hannibal's `Document.ContextOrConversation`). Mastodon reads only `conversation`, and its older threads send only that. A key need not be a URL.
+- **A direct context is a `model.Collection` of type `Context` with no parent (`IsDirectContext`).** Its URL is the context key of the messages its User starts, and that is its only job: it lists no messages, and the `AddToCollection` task skips it. The Conversations app creates one for a new group, and `Collection.CreateContext` creates one for a message that names no context. `IsContext` is true for any Collection of type `Context`, a Stream's included.
+- **Every stored Collection has a type.** `Collection.Save` gives one with none the type `Custom`, and `IsDirectContext` requires `Context`. v048 types the direct contexts stored before this rule; one that an old-code server creates during a deploy stays untyped and is not a direct context, so deploy every server together.
+- **No Collection is created for a context that someone else started.** The message's own key is all the server needs.
+- **`Object.CreateAddressed` rewrites every outgoing plaintext Note (`normalizeDirectMessage`):** `to` names each recipient but the sender, each has a Mention tag, there is no `cc`, `directMessage` is true, and `context` and `conversation` are both the context key.
+- **The outgoing context key is the first of three (`contextKeyFor`):** the one the message names, the one of the stored message it replies to (`Inbox.ContextOfMessage`), or the URL of a new Collection. The second is how a reply from a Mastodon app, which sends no context, stays in its group.
+- **An Update is direct when the message it edits is stored as direct, whatever its new addressing** (`Inbox.isDirect`). Mastodon still sends the Update to a person whose mention the edit removed.
 
 ## Outbound federation
 
 - **`Outbox2.Save` only stores; `Publish` queues hannibal's fan-out.** Addressing decides delivery, and only Emissary writes it.
 - **A Stream's audience comes from `Stream.Addressing`, which reads `DefaultAllow`,** not from `Groups`, `Circles`, or `Products`.
-- **Write Public as `vocab.NamespaceActivityStreamsPublic`, and test for it with `isPublicURI`,** which accepts all three spellings.
+- **Write Public as `vocab.NamespaceActivityStreamsPublic`, and test for it with hannibal's `streams.IsPublicIRI`,** which accepts all three spellings.
 - **Read addressing and actors by id (`Recipients()`, `addressIDs`, `ActorID()`), not as strings.** An embedded object reads as an empty string.
 - **`visibleCriteria` is the query form of `OutboxItem.IsVisibleTo`;** change both together.
 - **Build recipients from full addressing, then send `hannibal.StripBlindRecipients`' copy.**

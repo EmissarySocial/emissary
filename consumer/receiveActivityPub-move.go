@@ -39,7 +39,7 @@ func ReceiveActivityPubMove(factory *service.Factory, session data.Session, args
 
 	// RULE: The targe document must be an Actor
 	if !target.IsActor() {
-		return queue.Failure(derp.BadRequest(location, "Target document must be an Actor", "target", target.Value()))
+		return queue.Failure(derp.BadRequest(location, "Target document must be an Actor", "target: "+targetURL))
 	}
 
 	// RULE: the target must back-reference the moving actor via `alsoKnownAs`. Without this, ANY actor

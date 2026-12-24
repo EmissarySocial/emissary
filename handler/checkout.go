@@ -33,8 +33,11 @@ func GetCheckout(ctx *steranko.Context, factory *service.Factory, session data.S
 	merchantAccountService := factory.MerchantAccount()
 	checkoutURL, err := merchantAccountService.GetCheckoutURL(merchantAccount, product, returnURL, customerEmail)
 
+	// RULE: A checkout that cannot start is the site's failure, not the buyer's.  Log it, and
+	// show the buyer a page that explains it instead of an error message.
 	if err != nil {
-		return derp.Wrap(err, location, "Retrieving checkout URL")
+		derp.Report(derp.Wrap(err, location, "Retrieving checkout URL", merchantAccount.MerchantAccountID, product.ProductID))
+		return executeDomainTemplate(ctx, factory, session, "checkout-failed")
 	}
 
 	// Forward the client to the checkout URL

@@ -42,7 +42,7 @@ func TestCollectionItemSchema_CollectionTypes(t *testing.T) {
 
 	s := schema.New(CollectionItemSchema())
 
-	for _, collectionType := range []string{CollectionTypeContext, CollectionTypeReplies, CollectionTypeLikes, CollectionTypeDislikes, CollectionTypeShares, CollectionTypeQuotes} {
+	for _, collectionType := range []string{CollectionTypeContext, CollectionTypeReplies, CollectionTypeLikes, CollectionTypeDislikes, CollectionTypeShares, CollectionTypeQuotes, CollectionTypeCustom} {
 		collectionItem := NewCollectionItem()
 		collectionItem.CollectionID = primitive.NewObjectID()
 		collectionItem.UserID = primitive.NewObjectID()
