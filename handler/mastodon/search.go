@@ -13,7 +13,6 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/emissary/tools/convert"
 	"github.com/benpate/data"
-	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/first"
@@ -146,7 +145,7 @@ func searchStatuses(ctx context.Context, factory *service.Factory, session data.
 
 	// Filters name people by handle, so find who they are once, for every kind of post
 	parsed := model.ParseTextQuery(query)
-	resolveSearchAuthors(factory, session, auth, &parsed)
+	factory.User().ResolveAuthors(session, auth.UserID, &parsed)
 
 	// Search the posts on this server
 	found, err := searchLocalStatuses(factory, session, auth, parsed, int(limit)+offset)
@@ -218,9 +217,6 @@ func statusPage(found []foundStatus, limit int, offset int) []foundStatus {
 	return unique[start:min(start+limit, len(unique))]
 }
 
-// ownSearchScan is the most of the caller's own posts that one search reads, newest first
-const ownSearchScan = 2000
-
 // searchLocalStatuses finds local posts matching the query, newest first, building at most wanted of them
 func searchLocalStatuses(factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery, wanted int) ([]foundStatus, error) {
 
@@ -260,7 +256,7 @@ func searchLocalStreams(factory *service.Factory, session data.Session, auth mod
 		return nil, derp.Wrap(err, location, "Searching the index")
 	}
 
-	own, err := searchOwnStreams(factory, session, auth, parsed)
+	own, err := factory.Stream().SearchOwn(session, auth, parsed)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Searching the caller's own posts")
@@ -317,48 +313,17 @@ func searchIndexedStreams(factory *service.Factory, session data.Session, auth m
 		// An index row can outlive the visibility it was created under, so check the Stream itself
 		stream := model.NewStream()
 
-		if err := factory.Stream().LoadByURL(session, row.URL, &stream); err != nil {
+		if err := factory.Stream().LoadVisibleByURL(session, &auth, row.URL, &stream); err != nil {
 			continue
 		}
 
-		if err := userCanStream(factory, session, &auth, &stream, "view"); err != nil {
-			continue
-		}
-
-		if parsed.Allows(streamText(&stream)) {
+		if parsed.Allows(convert.StreamText(&stream)) {
 			result = append(result, stream)
 		}
 	}
 
 	// Indexed and accounted for
 	return result, nil
-}
-
-// searchOwnStreams finds the caller's own posts that match the query, including those that are not
-// public and so are not in the search index
-func searchOwnStreams(factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery) ([]model.Stream, error) {
-
-	// RULE: An anonymous caller has no posts of their own
-	if auth.NotAuthenticated() || parsed.IsEmpty() {
-		return []model.Stream{}, nil
-	}
-
-	// Read the caller's newest posts
-	streams, err := factory.Stream().QueryByUser(session, auth, auth.UserID, exp.All(), option.MaxRows(ownSearchScan))
-
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchOwnStreams", "Querying posts")
-	}
-
-	// It's all about me
-	return slices.DeleteFunc(streams, func(stream model.Stream) bool {
-		return !parsed.Matches(streamText(&stream))
-	}), nil
-}
-
-// streamText returns the words of a local post: its title, summary and body
-func streamText(stream *model.Stream) string {
-	return convert.PlainText(stream.Label + " <p>" + stream.Summary + " <p>" + stream.Content.HTML)
 }
 
 // searchHashtags prefix-matches approved tags against the query, with each tag's recent local usage.

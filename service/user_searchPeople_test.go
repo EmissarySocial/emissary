@@ -1,4 +1,4 @@
-package mastodon
+package service
 
 import (
 	"testing"

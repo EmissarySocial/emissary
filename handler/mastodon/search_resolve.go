@@ -179,7 +179,7 @@ func isWholeHandle(query string, allowLocal bool) bool {
 // isBlockedPerson returns TRUE if the caller, or this server, blocks the person at a profile address
 func isBlockedPerson(factory *service.Factory, session data.Session, auth model.Authorization, profileURL string) bool {
 
-	allowed, err := withoutBlocked(factory, session, auth, []model.PersonLink{{ProfileURL: profileURL}})
+	blocked, err := factory.Rule().BlockedProfiles(session, auth.UserID, []string{profileURL})
 
 	// RULE: When the rules cannot be read, nobody is shown
 	if err != nil {
@@ -188,5 +188,5 @@ func isBlockedPerson(factory *service.Factory, session data.Session, auth model.
 	}
 
 	// You shall not pass
-	return len(allowed) == 0
+	return blocked[profileURL]
 }

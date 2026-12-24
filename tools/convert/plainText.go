@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/hannibal/streams"
 )
 
@@ -21,4 +22,9 @@ func PlainText(markup string) string {
 // DocumentText returns the words of a post: its title, content warning and body
 func DocumentText(document streams.Document) string {
 	return PlainText(document.Name() + " <p>" + document.Summary() + " <p>" + document.Content())
+}
+
+// StreamText returns the words of a Stream: its title, summary and body
+func StreamText(stream *model.Stream) string {
+	return PlainText(stream.Label + " <p>" + stream.Summary + " <p>" + stream.Content.HTML)
 }

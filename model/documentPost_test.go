@@ -128,3 +128,12 @@ func TestHasWebLink(t *testing.T) {
 	require.False(t, HasWebLink(`<p><a href="https://localhost/tags/soup" class="mention hashtag" rel="tag">#soup</a></p>`))
 	require.False(t, HasWebLink(`<p>No links</p>`))
 }
+
+// TestSameHost confirms that only two web addresses on one host match
+func TestSameHost(t *testing.T) {
+	require.True(t, SameHost("https://remote.example/ann", "https://remote.example/notes/1"))
+	require.False(t, SameHost("https://remote.example/ann", "https://evil.example/notes/1"))
+	require.False(t, SameHost("https://remote.example/ann", "https://remote.example.evil.example/notes/1"))
+	require.False(t, SameHost("mailto:ann@remote.example", "https://remote.example/notes/1"))
+	require.False(t, SameHost("", ""))
+}

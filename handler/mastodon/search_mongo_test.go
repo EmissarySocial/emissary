@@ -239,16 +239,16 @@ func TestSearchPeople_ExactMatchIsNeverCutOff(t *testing.T) {
 	}
 
 	// The exact matches are saved last, behind a full scan of partial ones
-	for index := range accountSearchScan + 5 {
+	for index := range service.PeopleSearchScan + 5 {
 		save(fmt.Sprintf("@ann%d@remote.example", index), fmt.Sprintf("Ann Number %d", index))
 	}
 
 	save("@Ann@remote.example", "Somebody")
 	save("@other@remote.example", "ANN")
 
-	people, err := searchPeople(factory, session, authorization, "ann", false)
+	people, err := factory.User().SearchPeople(session, authorization.UserID, "ann", false)
 	require.NoError(t, err)
-	require.Len(t, people, accountSearchScan+2)
+	require.Len(t, people, service.PeopleSearchScan+2)
 	require.ElementsMatch(t,
 		[]string{"@Ann@remote.example", "@other@remote.example"},
 		[]string{people[0].Username, people[1].Username},
@@ -270,7 +270,7 @@ func TestSearchPeople_Blocked(t *testing.T) {
 	})))
 
 	count := func(authorization model.Authorization) int {
-		people, err := searchPeople(factory, session, authorization, "ann", false)
+		people, err := factory.User().SearchPeople(session, authorization.UserID, "ann", false)
 		require.NoError(t, err)
 		return len(people)
 	}
@@ -393,7 +393,7 @@ func TestResolveOneAccount_SlowServer(t *testing.T) {
 
 	// Once the other server replies, Ann is saved, and is found by name
 	require.Eventually(t, func() bool {
-		people, err := searchPeople(factory, session, authorization, "ann", false)
+		people, err := factory.User().SearchPeople(session, authorization.UserID, "ann", false)
 		return err == nil && len(people) == 1 && people[0].ProfileURL == ann
 	}, 20*time.Second, 50*time.Millisecond)
 }

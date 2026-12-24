@@ -1,6 +1,7 @@
 package model
 
 import (
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -127,4 +128,22 @@ func HasWebLink(html string) bool {
 	}
 
 	return false
+}
+
+// SameHost returns TRUE if both addresses are web URLs on the same host
+func SameHost(left string, right string) bool {
+
+	leftURL, err := url.Parse(left)
+
+	if err != nil || (leftURL.Scheme != "https" && leftURL.Scheme != "http") || leftURL.Host == "" {
+		return false
+	}
+
+	rightURL, err := url.Parse(right)
+
+	if err != nil {
+		return false
+	}
+
+	return leftURL.Host == rightURL.Host
 }
