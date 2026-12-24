@@ -265,7 +265,8 @@ func streamingEventsForMessage(factory *service.Factory, session data.Session, a
 
 		var events []streamingEvent
 
-		if notificationStream != "" {
+		// RULE: A DISLIKE has no Mastodon type, so it is streamed no more than it is listed or pushed
+		if notificationStream != "" && notification.HasMastodonType() {
 			events = appendStreamingEvent(events, notificationStream, "notification", notificationToToot(factory, session, auth, notification))
 		}
 
@@ -291,7 +292,7 @@ func streamingEventsForMessage(factory *service.Factory, session data.Session, a
 		// One conversation per recipient
 		var events []streamingEvent
 
-		for _, recipient := range sent.Permissions {
+		for _, recipient := range conversationRecipients(sent, factory.Locator().UserURL(auth.UserID)) {
 			events = appendConversationEvent(events, factory, session, auth, recipient)
 		}
 

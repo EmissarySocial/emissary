@@ -2,6 +2,7 @@ package mastodon
 
 import (
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -77,21 +78,15 @@ func GetNotification(serverFactory *server.Factory) func(model.Authorization, tx
 
 		defer cancel()
 
-		notificationID, err := primitive.ObjectIDFromHex(t.ID)
-
-		if err != nil {
-			return object.Notification{}, derp.Wrap(err, location, "Invalid notification ID", t.ID, derp.WithBadRequest())
-		}
-
-		// LoadByID is scoped to auth.UserID, so it cannot return another user's notification.
+		// Both loads are scoped to auth.UserID, so neither can return another user's notification.
 		notification := model.NewNotification()
 
-		if err := factory.Notification().LoadByID(session, auth.UserID, notificationID, &notification); err != nil {
+		if err := loadNotification(factory, session, auth.UserID, t.ID, &notification); err != nil {
 			return object.Notification{}, derp.Wrap(err, location, "Loading notification", t.ID)
 		}
 
 		// RULE: A DISLIKE has no Mastodon type, so it is hidden here exactly as the list hides it
-		if !isMastodonNotification(notification) {
+		if !notification.HasMastodonType() {
 			return object.Notification{}, derp.NotFound(location, "Notification not found", t.ID)
 		}
 
@@ -99,9 +94,42 @@ func GetNotification(serverFactory *server.Factory) func(model.Authorization, tx
 	}
 }
 
-// isMastodonNotification returns TRUE for a Notification that the Mastodon API can show
-func isMastodonNotification(notification model.Notification) bool {
-	return notification.Type != model.NotificationTypeDislike
+// loadNotification loads the User's Notification by its ID, or by the number that a mobile push carried
+func loadNotification(factory *service.Factory, session data.Session, userID primitive.ObjectID, id string, notification *model.Notification) error {
+
+	const location = "handler.mastodon.loadNotification"
+
+	// Every ID but a mobile push's is the Notification's own
+	if notificationID, err := primitive.ObjectIDFromHex(id); err == nil {
+		return factory.Notification().LoadByID(session, userID, notificationID, notification)
+	}
+
+	// RULE: Anything else must be the number that a mobile push carried
+	mobileID, err := strconv.ParseInt(id, 10, 64)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Invalid notification ID", id, derp.WithBadRequest())
+	}
+
+	// A push's number names a second, so look among the User's Notifications from that second
+	first, last := model.MobileNotificationRange(mobileID)
+	criteria := exp.GreaterOrEqual("_id", first).AndLessOrEqual("_id", last)
+	candidates, err := factory.Notification().QueryByUserID(session, userID, criteria)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying notifications", id)
+	}
+
+	// Pick the one whose own number matches
+	for _, candidate := range candidates {
+		if model.MobileNotificationID(candidate.NotificationID) == mobileID {
+			*notification = candidate
+			return nil
+		}
+	}
+
+	// Lost in the mail
+	return derp.NotFound(location, "Notification not found", id)
 }
 
 // PostNotifications_Clear implements the Mastodon "clear all notifications" endpoint

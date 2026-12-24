@@ -61,6 +61,13 @@ func GetStatus_Context(serverFactory *server.Factory) func(model.Authorization, 
 
 			if postURL := resolveStatusURL(factory, session, auth, t.ID); webURL(postURL) {
 
+				// A direct message comes from the User's own inbox
+				if message, found := directMessageDocument(factory.Inbox(), session, client, auth.UserID, postURL); found {
+					result.Ancestors = remoteAncestorsOf(client, factory, session, auth, message.InReplyTo().ID())
+					result.Descendants = directMessageRepliesTo(client, factory, session, auth, postURL)
+					return result, nil
+				}
+
 				if post, err := client.Load(postURL, ascache.WithStaleAllowed()); err == nil {
 					result.Ancestors = remoteAncestorsOf(client, factory, session, auth, post.InReplyTo().ID())
 					result.Descendants = remoteDescendantsOf(client, factory, session, auth, post)

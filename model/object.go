@@ -15,6 +15,8 @@ type Object struct {
 	Permissions sliceof.String     `json:"permissions" bson:"permissions"` // Permissions associated with this Object
 	Value       mapof.Any          `json:"value"       bson:"value"`       // Value of the object
 
+	HiddenConversations sliceof.String `json:"-" bson:"hiddenConversations,omitempty"` // Recipients whose conversation the User removed this message from
+
 	journal.Journal `json:"-" bson:",inline"`
 }
 

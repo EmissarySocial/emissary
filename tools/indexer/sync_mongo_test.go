@@ -112,3 +112,34 @@ func indexOps(t *testing.T, collection *mongo.Collection, name string) int64 {
 
 	return stats[0].Accesses.Ops
 }
+
+// TestSync_KeepsOldIndexWhenRebuildFails confirms that a changed index that cannot be built leaves
+// the old index in place
+func TestSync_KeepsOldIndexWhenRebuildFails(t *testing.T) {
+
+	collection := newSyncTestCollection(t)
+	ctx := context.Background()
+
+	// Step 1: Index "email" without a unique rule, then store the same email twice
+	plain := mongo.IndexModel{Keys: bson.D{{Key: "email", Value: 1}}}
+	require.NoError(t, Sync(ctx, collection, IndexSet{"idx_Example_Email": plain}))
+
+	_, err := collection.InsertMany(ctx, []any{bson.M{"email": "a@example.com"}, bson.M{"email": "a@example.com"}})
+	require.NoError(t, err)
+
+	// Step 2: Declare the index unique, which the duplicates make impossible to build
+	unique := mongo.IndexModel{Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true)}
+	require.NoError(t, Sync(ctx, collection, IndexSet{"idx_Example_Email": unique}), "a failed rebuild is reported, not returned")
+
+	// Step 3: The old index is still there, as it was
+	listed := listedIndex(t, collection, "idx_Example_Email")
+	require.Equal(t, mapof.Any{"email": int32(1)}, listed.GetMap("key"), "the old index is restored: %v", listed)
+	require.False(t, listed.GetBool("unique"), "the old index is restored without the new rule: %v", listed)
+
+	// Step 4: Once the duplicate is gone, the next Sync builds the unique index
+	_, err = collection.DeleteOne(ctx, bson.M{"email": "a@example.com"})
+	require.NoError(t, err)
+
+	require.NoError(t, Sync(ctx, collection, IndexSet{"idx_Example_Email": unique}))
+	require.True(t, listedIndex(t, collection, "idx_Example_Email").GetBool("unique"), "the unique index is built")
+}

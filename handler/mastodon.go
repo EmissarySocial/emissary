@@ -258,3 +258,8 @@ func MastodonTrendsTags(serverFactory *server.Factory) echo.HandlerFunc {
 func MastodonSuggestionsV1(serverFactory *server.Factory) echo.HandlerFunc {
 	return mastodon.GetSuggestions_V1(serverFactory)
 }
+
+// MastodonHost returns middleware that keeps every Mastodon request on the domain that the server trusts
+func MastodonHost(serverFactory *server.Factory) echo.MiddlewareFunc {
+	return mastodon.WithTrustedHost(serverFactory.Hostname)
+}

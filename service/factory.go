@@ -283,10 +283,16 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	// This runs AFTER the reconnect above, because Start needs a session on whichever database
 	// the new configuration points at.
 	if shouldStartDomainService(newConfig, hasDatabaseChanged, hasHostnameChanged) {
+
+		// Start blanks the cached Domain record before it loads, so keep the one being replaced
+		previousDomain := factory.domainService.cache.Load()
+
 		if err := factory.domainService.Start(); err != nil {
 
-			// RULE: Roll back to the old configuration and database, so the next Refresh tries again
+			// RULE: Roll back to the old configuration, database, and Domain record, so this domain
+			// keeps serving and the next Refresh tries again
 			factory.config = previousConfig
+			factory.domainService.cache.Store(previousDomain)
 
 			if hasDatabaseChanged {
 				factory.server = previous

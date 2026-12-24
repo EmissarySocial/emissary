@@ -866,7 +866,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 
 	// Mastodon API, which toot-echo registers with GET routes alone
 	registerWithHEAD(e, func() {
-		tootecho.Register(e, handler.Mastodon(factory))
+		tootecho.Register(e, handler.Mastodon(factory), handler.MastodonHost(factory))
 	})
 }
 

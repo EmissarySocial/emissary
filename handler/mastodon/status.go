@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
@@ -18,6 +17,7 @@ import (
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
+	"github.com/rivo/uniseg"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -564,28 +564,24 @@ func reloadedStreamStatus(factory *service.Factory, session data.Session, auth m
 func statusForPostURL(factory *service.Factory, session data.Session, auth model.Authorization, postURL string, location string) (object.Status, error) {
 
 	client := factory.ActivityStream().UserClient(auth.UserID)
-	post, err := client.Load(postURL, ascache.WithStaleAllowed())
 
-	if err != nil {
-		return object.Status{}, derp.Wrap(err, location, "Loading post", postURL)
-	}
-
-	authorURL := post.AttributedTo().ID()
-
-	if authorURL == "" {
-		authorURL = post.ActorID()
-	}
-
-	account, found := loadAccount(client, factory, session, authorURL)
+	// A direct message comes from the User's own inbox, and any other post from its own server
+	status, _, found := directMessageStatusForURL(client, factory, session, auth, postURL, newAccountMemo())
 
 	if !found {
-		account = model.RemoteActorAccount(authorURL, "", "", time.Time{}, factory.Host())
+
+		post, err := client.Load(postURL, ascache.WithStaleAllowed())
+
+		if err != nil {
+			return object.Status{}, derp.Wrap(err, location, "Loading post", postURL)
+		}
+
+		status = documentToStatus(post, accountForActor(client, factory, session, auth, documentAuthorURL(post), newAccountMemo()))
+		applyRemoteReply(&status, client, factory, session, post)
+		applyLinkCard(factory, session, &status)
 	}
 
-	status := documentToStatus(post, account)
-	applyRemoteReply(&status, client, factory, session, post)
-	applyLinkCard(factory, session, &status)
-
+	// Mark what the User has already done with this post
 	responseService := factory.Response()
 	response := model.NewResponse()
 
@@ -981,7 +977,8 @@ func statusLength(text string, spoilerText string) int {
 	text = statusURLPattern.ReplaceAllString(text, strings.Repeat("x", instanceCharactersPerURL))
 	text = statusMentionPattern.ReplaceAllString(text, "$1")
 
-	return utf8.RuneCountInString(text) + utf8.RuneCountInString(spoilerText)
+	// Count what the reader sees as one character (an emoji, a flag, an accented letter) as one
+	return uniseg.GraphemeClusterCount(text) + uniseg.GraphemeClusterCount(spoilerText)
 }
 
 // checkStatusLength refuses a post longer than the limit this server advertises
