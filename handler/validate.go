@@ -11,13 +11,26 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/steranko"
+	"github.com/labstack/echo/v4"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// GetValidateSignupCode validates a User.Username for uniqueness/availability
+// GetValidateSignupCode tells the invite-code registration form whether its code is correct
 func GetValidateSignupCode(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
+	return validateSignupCode(ctx, factory.Registration(), factory.DigitalDome(), factory.Domain().Cached())
+}
 
-	// This service can only validate the "secret" field
+// inviteCodeChecker is the part of the Registration service that checks an invite code
+type inviteCodeChecker interface {
+	CheckInviteCode(readOnlyDomain *model.Domain, code string) error
+}
+
+// validateSignupCode answers whether the requested invite code is correct, and counts a wrong code against the client
+func validateSignupCode(ctx echo.Context, checker inviteCodeChecker, blocker clientBlocker, readOnlyDomain *model.Domain) error {
+
+	const location = "handler.validateSignupCode"
+
+	// RULE: This service can only validate the "secret" field
 	if field := ctx.QueryParam("field"); field != "secret" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
@@ -25,15 +38,23 @@ func GetValidateSignupCode(ctx *steranko.Context, factory *service.Factory, sess
 		})
 	}
 
-	// Validate the secret code against the registration template
-	if readOnlyDomain := factory.Domain().Cached(); ctx.QueryParam("value") != readOnlyDomain.RegistrationData.GetString("secret") {
-		return ctx.JSON(http.StatusOK, mapof.Any{
-			"valid":   false,
-			"message": "",
-		})
+	// Check the code against the Domain's invite-code form
+	if err := checker.CheckInviteCode(readOnlyDomain, ctx.QueryParam("value")); err != nil {
+
+		// RULE: A wrong code is a guess, so it counts toward the Dome's block on the client IP (BUG-006150).
+		// The Dome counts only returned errors, so this answer blocks explicitly and still sends JSON
+		if derp.IsForbidden(err) {
+			blocker.Block(ctx.Request())
+			return ctx.JSON(http.StatusForbidden, mapof.Any{
+				"valid":   false,
+				"message": derp.RootMessage(err),
+			})
+		}
+
+		return derp.Wrap(err, location, "Checking invite code")
 	}
 
-	// If the username is allowed, then return a success
+	// The code is correct
 	return ctx.JSON(http.StatusOK, mapof.Any{
 		"valid":   true,
 		"message": "",

@@ -347,7 +347,19 @@ func TestPasswordResetEmail_SaysOneHour(t *testing.T) {
 	body, _ := renderResetCodeEmail(t, "email-user-password-reset", "user-password-reset")
 
 	require.Contains(t, body, "expire in 1 hour.")
-	require.Contains(t, body, "reset your password")
+	require.Contains(t, body, "reset the password")
+}
+
+// TestPasswordResetEmail_NamesTheAccount verifies that the subject and body name the username, so a person
+// whose address is shared by several accounts can tell which one each link resets (BUG-006140)
+func TestPasswordResetEmail_NamesTheAccount(t *testing.T) {
+
+	body, subject := renderResetCodeEmail(t, "email-user-password-reset", "user-password-reset")
+
+	require.Equal(t, "Reset the password for sarahconnor on Example", subject)
+	require.Contains(t, body, "the account <b>sarahconnor</b>")
+	require.Contains(t, body, "Account: <b>sarahconnor</b>")
+	require.Contains(t, body, "Email address: <b>sarah@connor.example</b>")
 }
 
 // TestSendInvitation_ErrorCarriesNoCredential verifies that a failed invitation names the User by

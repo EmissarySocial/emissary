@@ -104,10 +104,8 @@ func buildOutbox(ctx *steranko.Context, factory *service.Factory, session data.S
 
 	const location = "handler.buildOutbox"
 
-	// Get the UserID from the URL (could be "me")
-	username, err := profileUsername(ctx)
-
-	if err != nil {
+	// RULE: the address names a User, and names "me" only when someone is signed in
+	if _, err := profileUsername(ctx); err != nil {
 		return derp.Wrap(err, location, "Loading user ID")
 	}
 
@@ -116,20 +114,8 @@ func buildOutbox(ctx *steranko.Context, factory *service.Factory, session data.S
 	}
 
 	// Try to load the User's Outbox
+	// RULE: WithUserForwarding alone rewrites an address that names the User by ID, keeping its query (BUG-006133)
 	actionID := first.String(ctx.Param("action"), "view")
-
-	// If we've directly loaded the User's profile page using a
-	// hex userID then replace the URL to use their username
-	// instead of their userID
-	if actionID == "view" {
-		if hxRequest := ctx.Request().Header.Get("Hx-Request"); hxRequest == "true" {
-			if userIDHex := user.UserID.Hex(); userIDHex == username {
-				if userIDHex != user.Username {
-					ctx.Response().Header().Set("Hx-Replace-Url", "/@"+user.Username)
-				}
-			}
-		}
-	}
 
 	builder, err := build.NewOutbox(factory, session, ctx.Request(), ctx.Response(), user, actionID)
 

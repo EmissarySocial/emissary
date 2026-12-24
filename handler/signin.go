@@ -152,21 +152,20 @@ func PostResetPassword(ctx *steranko.Context, factory *service.Factory, session 
 		return derp.Wrap(err, location, "Reading form data")
 	}
 
-	// Try to load the user by username.  If the user cannot be found, the response
-	// will still be sent.
+	// RULE: Several Users may share one address, so each gets their own reset email (BUG-006140)
 	userService := factory.User()
-	user := model.NewUser()
+	users, err := userService.QueryByUsernameOrEmail(session, transaction.EmailAddress)
 
-	if err := userService.LoadByUsernameOrEmail(session, transaction.EmailAddress, &user); err == nil {
+	if err != nil {
+		return derp.Wrap(err, location, "Finding Users to reset")
+	}
 
-		// RULE: The account exists but the reset email could not be delivered (SMTP down or
-		// misconfigured).  Tell the member honestly instead of pointing them at an inbox that will
-		// never receive it, and report loudly so the operator sees it -- this is the flow where a
-		// broken mail server otherwise stays invisible until a locked-out member files a ticket.
-		// NOTE: this response differs from the "not found" case only while mail is broken, which is a
-		// mild account-enumeration signal accepted in exchange for not stranding locked-out members.
-		if err := userService.SendPasswordResetEmail(session, &user); err != nil {
-			derp.Report(derp.Wrap(err, location, "Sending password reset email", user.Username))
+	for index := range users {
+
+		// RULE: A found account whose mail cannot be sent gets an honest error page, not an empty inbox.
+		// Differs from "not found" only while mail is broken: a mild enumeration signal, accepted.
+		if err := userService.SendPasswordResetEmail(session, &users[index]); err != nil {
+			derp.Report(derp.Wrap(err, location, "Sending password reset email", users[index].UserID))
 			return executeDomainTemplate(ctx, factory, session, "reset-error")
 		}
 	}

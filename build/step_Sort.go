@@ -135,6 +135,11 @@ func sortScope(builder Builder, modelService service.ModelService) (exp.Expressi
 			return exp.Equal("parentId", primitive.NilObjectID), nil
 		}
 
+		// A User's profile sorts that User's top-level Streams, and only for that User
+		if _, isProfile := builder.(Outbox); isProfile {
+			return profileSortScope(builder)
+		}
+
 		// Any other Stream sorts its own children
 		if builder.objectType() != "Stream" {
 			return nil, derp.Internal(location, "Streams can be sorted only from a Stream", builder.objectType())
@@ -150,6 +155,25 @@ func sortScope(builder Builder, modelService service.ModelService) (exp.Expressi
 	}
 
 	return nil, derp.Internal(location, "The sort step has no ownership rule for this model", modelService.ObjectType())
+}
+
+// profileSortScope limits a sort on a User's profile to that User's top-level Streams.
+// It refuses everyone but the profile's own User, including the domain owner.
+func profileSortScope(builder Builder) (exp.Expression, error) {
+
+	const location = "build.profileSortScope"
+
+	profileID := builder.objectID()
+
+	if profileID.IsZero() {
+		return nil, derp.Internal(location, "Cannot sort the Streams of a profile with no ID")
+	}
+
+	if builder.AuthenticatedID() != profileID {
+		return nil, derp.Forbidden(location, "Only the profile's own User can sort its Streams")
+	}
+
+	return exp.Equal("parentId", profileID), nil
 }
 
 // sortRanks returns the new rank for each record, given their current ranks in their new order.

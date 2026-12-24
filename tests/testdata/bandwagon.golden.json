@@ -2,9 +2,9 @@
 	"cases": {
 		"registration:register-invite-code/edit-registration": {
 			"fields": [
+				"addGroups (select, schema.String)",
 				"confirmation (textarea, schema.String)",
 				"description (textarea, schema.String)",
-				"groupId (select, schema.String)",
 				"inboxTemplate (select, schema.String)",
 				"outboxTemplate (select, schema.String)",
 				"secret (text, schema.String)",
@@ -21,9 +21,9 @@
 						"secret": "string (generated secret)"
 					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
 						"secret": "string",
@@ -40,9 +40,9 @@
 						"secret": "string (generated secret)"
 					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
 						"secret": "string",
@@ -56,9 +56,9 @@
 				"hostile": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"confirmation": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
 						"description": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
-						"groupId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"secret": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (257 bytes, sha256 02495838eeca)",
@@ -69,9 +69,9 @@
 						"title": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",
@@ -85,9 +85,9 @@
 				"typical": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string Sample addGroups",
 						"confirmation": "string Sample confirmation",
 						"description": "string Sample description",
-						"groupId": "string Sample groupId",
 						"inboxTemplate": "string Sample inboxTemplate",
 						"outboxTemplate": "string Sample outboxTemplate",
 						"secret": "string Sample secret",
@@ -98,9 +98,9 @@
 						"title": "string Sample title"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",
@@ -115,9 +115,9 @@
 		},
 		"registration:register-simple/edit-registration": {
 			"fields": [
+				"addGroups (select, schema.String)",
 				"confirmation (textarea, schema.String)",
 				"description (textarea, schema.String)",
-				"groupId (select, schema.String)",
 				"inboxTemplate (select, schema.String)",
 				"outboxTemplate (select, schema.String)",
 				"secret (text, schema.String)",
@@ -134,9 +134,9 @@
 						"secret": "string (generated secret)"
 					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
 						"secret": "string",
@@ -153,9 +153,9 @@
 						"secret": "string (generated secret)"
 					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
 						"secret": "string",
@@ -169,9 +169,9 @@
 				"hostile": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"confirmation": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
 						"description": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
-						"groupId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"secret": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (257 bytes, sha256 02495838eeca)",
@@ -182,9 +182,9 @@
 						"title": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",
@@ -198,9 +198,9 @@
 				"typical": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string Sample addGroups",
 						"confirmation": "string Sample confirmation",
 						"description": "string Sample description",
-						"groupId": "string Sample groupId",
 						"inboxTemplate": "string Sample inboxTemplate",
 						"outboxTemplate": "string Sample outboxTemplate",
 						"secret": "string Sample secret",
@@ -211,9 +211,9 @@
 						"title": "string Sample title"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",

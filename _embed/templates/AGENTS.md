@@ -27,6 +27,7 @@ Extend each test's reach rather than working around it.
 - **An `html-remote` loader and its `edit-attachments` action** (`TestUploadMultiple_WidgetAndStepAgree`). The `url` names the action: `/{{.ID}}/photos` on an edit form, `/{{.ParentID.Hex}}/add?action=photos` on a create form (plus `&templateId={{.TemplateID}}` for a chooser add). The `create` action must reach that action through an `include` with `method: "post"`, or staged files are dropped and pre-Save requests answer 400 (`TestIncludes_LoaderActionsRunOnPostOnly`, BUG-344).
 - **A `tagPaths` entry and its schema element** (`TestTagPaths_AreStrings`). Each entry names a `schema.String`; an undeclared path falls to the `data` wildcard, stores a `[]string`, and the save clears the tags.
 - **The states that send to followers** (`tests/outboxStates_test.go`).
+- **A registration form's field and the key that `service.Registration.setUserData` reads** (`TestRegistration_AddToGroup_SavesWhereRegistrationReads`). A form that saves the setting under another name saves without error, and registration ignores it (BUG-006145).
 
 ## htmx and clicks
 

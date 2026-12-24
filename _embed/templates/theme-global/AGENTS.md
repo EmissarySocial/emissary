@@ -22,6 +22,11 @@ See [README.md](README.md) for what each stylesheet covers. Every rule here fail
 - **`wait for animationend or 3s` parses but does not time out.** The timeout works only with an argument list: `wait for animationend(animationName) or 3s`.
 - **`TabContainer` focuses the panel only on a click or key (`moveFocus`), not on `init` or a tap.** A modal keeps its own focus, and a tap does not open the keyboard. The flag is not named `focus`, which is a command.
 
+## The `validator` behavior
+
+- **`validatorCheck` never rejects, and only a 2xx JSON answer with `valid: true` draws a check mark.** Any other answer draws an X, so a stale check mark never survives a failed request. Only a JSON `message` or a Dome block sets the field's validation message, which stops the form submitting; a server error or a dropped request does not.
+- **A validator that counts guesses is installed with `checkOn:'change'`** (BUG-006150). Without it the behavior checks on every keyup, and a typist would reach the Dome's block before finishing the word.
+
 ## The `list` widget
 
 - **`list._hs` marks a repeat by `toLowerCase()`, matching `cleanList` in benpate/form.** Change both together.

@@ -621,6 +621,16 @@ func TestStepSort_UnscopedModel(t *testing.T) {
 }
 
 // TestSortScope pins the ownership criteria for every model and builder the step supports
+// profileBuilder returns the profile page of the User with profileID, as seen by authorization
+func profileBuilder(profileID primitive.ObjectID, authorization model.Authorization) Outbox {
+	return Outbox{
+		_user: &model.User{UserID: profileID},
+		CommonWithTemplate: CommonWithTemplate{
+			Common: Common{_authorization: authorization},
+		},
+	}
+}
+
 func TestSortScope(t *testing.T) {
 
 	userID := primitive.NewObjectID()
@@ -644,7 +654,28 @@ func TestSortScope(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, scope)
 
-	// Streams cannot be sorted from a page that is not a Stream
+	// A User's profile sorts that User's top-level Streams
+	scope, err = sortScope(profileBuilder(userID, model.Authorization{UserID: userID}), streams)
+	require.NoError(t, err)
+	require.Equal(t, exp.Equal("parentId", userID), scope)
+
+	// Nobody else sorts a profile's Streams, not even a domain owner
+	for name, authorization := range map[string]model.Authorization{
+		"anonymous":    {},
+		"another user": {UserID: streamID},
+		"domain owner": {UserID: streamID, DomainOwner: true},
+	} {
+		scope, err = sortScope(profileBuilder(userID, authorization), streams)
+		require.True(t, derp.IsForbidden(err), name)
+		require.Nil(t, scope, name)
+	}
+
+	// A profile with no ID has no Streams to sort.  This must not fall through to the top level.
+	scope, err = sortScope(profileBuilder(primitive.NilObjectID, model.Authorization{}), streams)
+	require.Error(t, err)
+	require.Nil(t, scope)
+
+	// Streams cannot be sorted from any other User page
 	scope, err = sortScope(stubSortBuilder{_objectID: streamID, _objectType: "User"}, streams)
 	require.Error(t, err)
 	require.Nil(t, scope)

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
@@ -730,6 +731,11 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 		return derp.BadRequest(location, "Username must be at least 3 characters", username)
 	}
 
+	// RULE: Username must fit the stored length, which would otherwise truncate it (BUG-006139)
+	if err := validateUsernameLength(username); err != nil {
+		return derp.Wrap(err, location, usernameTooLongMessage)
+	}
+
 	// RULE: Username can only contain letters, numbers, and underscores
 	if _, err := format.Username("")(username); err != nil {
 		return derp.Wrap(err, location, "Username must contain only: letters, numbers, and underscores.", username)
@@ -756,6 +762,19 @@ func (service *User) ValidateUsername(session data.Session, userID primitive.Obj
 
 	if !derp.IsNotFound(err) {
 		return derp.Wrap(err, location, "Loading Stream by token", username)
+	}
+
+	return nil
+}
+
+// usernameTooLongMessage tells a visitor the most characters a username can hold
+var usernameTooLongMessage = "Username must be " + strconv.Itoa(model.UsernameMaxLength) + " characters or fewer"
+
+// validateUsernameLength returns a BadRequest error when a username is longer than the User schema stores
+func validateUsernameLength(username string) error {
+
+	if utf8.RuneCountInString(username) > model.UsernameMaxLength {
+		return derp.BadRequest("service.validateUsernameLength", usernameTooLongMessage)
 	}
 
 	return nil
