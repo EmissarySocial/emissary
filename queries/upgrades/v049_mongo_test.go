@@ -10,8 +10,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
-// insertVersion47Domain stores the Domain record with the provided registration settings
-func insertVersion47Domain(t *testing.T, database *mongo.Database, registrationID string, registrationData bson.M) {
+// insertVersion49Domain stores the Domain record with the provided registration settings
+func insertVersion49Domain(t *testing.T, database *mongo.Database, registrationID string, registrationData bson.M) {
 
 	t.Helper()
 
@@ -26,8 +26,8 @@ func insertVersion47Domain(t *testing.T, database *mongo.Database, registrationI
 	require.NoError(t, err)
 }
 
-// loadVersion47RegistrationData reads the Domain's registration settings back as a plain map
-func loadVersion47RegistrationData(t *testing.T, database *mongo.Database) bson.M {
+// loadVersion49RegistrationData reads the Domain's registration settings back as a plain map
+func loadVersion49RegistrationData(t *testing.T, database *mongo.Database) bson.M {
 
 	t.Helper()
 
@@ -41,20 +41,20 @@ func loadVersion47RegistrationData(t *testing.T, database *mongo.Database) bson.
 	return registrationData
 }
 
-// TestVersion47 confirms that the group setting moves from groupId to addGroups on the two forms that
+// TestVersion49 confirms that the group setting moves from groupId to addGroups on the two forms that
 // saved it, that every other case is left alone, and that a second run changes nothing
-func TestVersion47(t *testing.T) {
+func TestVersion49(t *testing.T) {
 
 	ctx := context.Background()
 
 	test := func(registrationID string, before bson.M, expected bson.M) {
 
 		database := newUpgradeTestDatabase(t)
-		insertVersion47Domain(t, database, registrationID, before)
+		insertVersion49Domain(t, database, registrationID, before)
 
 		for range 2 {
-			require.NoError(t, Version47(ctx, database))
-			require.Equal(t, expected, loadVersion47RegistrationData(t, database), registrationID)
+			require.NoError(t, Version49(ctx, database))
+			require.Equal(t, expected, loadVersion49RegistrationData(t, database), registrationID)
 		}
 	}
 
@@ -75,8 +75,8 @@ func TestVersion47(t *testing.T) {
 	test("register-custom", bson.M{"groupId": "abc123"}, bson.M{"groupId": "abc123"})
 }
 
-// TestVersion47_EmptyDatabase runs without a Domain record
-func TestVersion47_EmptyDatabase(t *testing.T) {
+// TestVersion49_EmptyDatabase runs without a Domain record
+func TestVersion49_EmptyDatabase(t *testing.T) {
 	database := newUpgradeTestDatabase(t)
-	require.NoError(t, Version47(context.Background(), database))
+	require.NoError(t, Version49(context.Background(), database))
 }

@@ -10,14 +10,14 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
-// Version47 moves the "Add to Group..." setting of the Free Registration and Invite Code forms from
+// Version49 moves the "Add to Group..." setting of the Free Registration and Invite Code forms from
 // registrationData.groupId, which nothing reads, to registrationData.addGroups (BUG-006145).
 // It is safe to run more than once, because a moved setting has no groupId.
-func Version47(ctx context.Context, session *mongo.Database) error {
+func Version49(ctx context.Context, session *mongo.Database) error {
 
-	const location = "queries.upgrades.Version47"
+	const location = "queries.upgrades.Version49"
 
-	fmt.Println("... Version 47")
+	fmt.Println("... Version 49")
 
 	// RULE: Only the two forms that saved groupId, and never over an addGroups already set
 	filter := bson.M{
