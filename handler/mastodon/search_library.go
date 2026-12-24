@@ -7,6 +7,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/convert"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -89,7 +90,7 @@ func searchLibrary(ctx context.Context, factory *service.Factory, session data.S
 
 	for url, document := range documents {
 
-		if !parsed.Matches(postText(document)) || !parsed.Fits(documentFacts(document, document.Published())) {
+		if !parsed.Matches(convert.DocumentText(document)) || !parsed.Fits(model.DocumentFacts(document, document.Published())) {
 			continue
 		}
 
@@ -111,7 +112,7 @@ func searchLibrary(ctx context.Context, factory *service.Factory, session data.S
 			},
 		})
 
-		authors = append(authors, model.PersonLink{ProfileURL: documentAuthorURL(document)})
+		authors = append(authors, model.PersonLink{ProfileURL: model.DocumentAuthorURL(document)})
 	}
 
 	// RULE: Posts by people the caller blocks are left out
@@ -150,7 +151,7 @@ func searchLibraryStream(factory *service.Factory, session data.Session, auth mo
 func inboxDocumentStatus(factory *service.Factory, session data.Session, auth model.Authorization, document streams.Document) object.Status {
 
 	client := factory.ActivityStream().UserClient(auth.UserID)
-	status := documentToStatus(document, accountForActor(client, factory, session, auth, documentAuthorURL(document), newAccountMemo()))
+	status := documentToStatus(document, accountForActor(client, factory, session, auth, model.DocumentAuthorURL(document), newAccountMemo()))
 
 	applyRemoteReply(&status, client, factory, session, document)
 	applyLinkCard(factory, session, &status)

@@ -1,7 +1,6 @@
 package mastodon
 
 import (
-	"regexp"
 	"strings"
 	"time"
 
@@ -18,7 +17,7 @@ func statusFacts(status object.Status) model.PostFacts {
 		Author:    status.Account.URL,
 		Language:  status.Language,
 		Poll:      status.Poll != nil,
-		Link:      status.Card != nil || hasWebLink(status.Content),
+		Link:      status.Card != nil || model.HasWebLink(status.Content),
 		Reply:     status.InReplyToID != "",
 		Sensitive: status.Sensitive,
 	}
@@ -30,23 +29,6 @@ func statusFacts(status object.Status) model.PostFacts {
 	}
 
 	return facts
-}
-
-// webLink matches each link in a post, with the attributes that say what kind it is
-var webLink = regexp.MustCompile(`(?i)<a\s[^>]*>`)
-
-// hasWebLink returns TRUE if the HTML links to a web page. Mentions and hashtags are links too, but not
-// to web pages.
-func hasWebLink(html string) bool {
-
-	for _, link := range webLink.FindAllString(html, -1) {
-
-		if lower := strings.ToLower(link); strings.Contains(lower, "href=") && !strings.Contains(lower, "mention") && !strings.Contains(lower, "hashtag") {
-			return true
-		}
-	}
-
-	return false
 }
 
 // resolveSearchAuthors finds the profile each from filter names: "me", or a person by their handle.
