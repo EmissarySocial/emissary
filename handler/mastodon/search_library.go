@@ -24,12 +24,12 @@ var mentionTypes = []string{model.NotificationTypeMention, model.NotificationTyp
 
 // searchLibrary finds the posts that the User bookmarked, liked, or was mentioned in, that match the
 // query. A post on another server can be found only while its text is in the cache or the User's inbox.
-func searchLibrary(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery) ([]foundStatus, error) {
+func searchLibrary(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery) ([]foundStatus, error) {
 
 	const location = "handler.mastodon.searchLibrary"
 
 	// RULE: An anonymous caller has no library
-	if auth.NotAuthenticated() || parsed.isEmpty() {
+	if auth.NotAuthenticated() || parsed.IsEmpty() {
 		return []foundStatus{}, nil
 	}
 
@@ -89,7 +89,7 @@ func searchLibrary(ctx context.Context, factory *service.Factory, session data.S
 
 	for url, document := range documents {
 
-		if !parsed.matches(postText(document)) || !parsed.fits(documentFacts(document, document.Published())) {
+		if !parsed.Matches(postText(document)) || !parsed.Fits(documentFacts(document, document.Published())) {
 			continue
 		}
 
@@ -126,7 +126,7 @@ func searchLibrary(ctx context.Context, factory *service.Factory, session data.S
 }
 
 // searchLibraryStream returns a local post that the User saved, if they may still view it and it matches
-func searchLibraryStream(factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery, url string) (foundStatus, bool) {
+func searchLibraryStream(factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery, url string) (foundStatus, bool) {
 
 	stream := model.NewStream()
 
@@ -138,12 +138,12 @@ func searchLibraryStream(factory *service.Factory, session data.Session, auth mo
 		return foundStatus{}, false
 	}
 
-	if !parsed.matches(streamText(&stream)) {
+	if !parsed.Matches(streamText(&stream)) {
 		return foundStatus{}, false
 	}
 
 	status := tootStream(factory, session, &stream)
-	return foundStatus{url: stream.URL, date: stream.DisplayDate(), status: status}, parsed.fits(statusFacts(status))
+	return foundStatus{url: stream.URL, date: stream.DisplayDate(), status: status}, parsed.Fits(statusFacts(status))
 }
 
 // inboxDocumentStatus builds the Status of a post from the copy of it in the User's inbox

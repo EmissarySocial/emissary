@@ -4,8 +4,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -246,37 +244,7 @@ func matchPerson(query string, person model.PersonLink) (bool, bool) {
 		return true, true
 	}
 
-	return strings.HasPrefix(handle, query) || startsWord(name, query), false
-}
-
-// startsWord returns TRUE if the query appears in the text at the start of a word
-func startsWord(text string, query string) bool {
-
-	if query == "" {
-		return false
-	}
-
-	// RULE: Languages such as Japanese put no space between words, so there any position counts
-	if first, _ := utf8.DecodeRuneInString(query); first > unicode.MaxLatin1 {
-		return strings.Contains(text, query)
-	}
-
-	for offset := 0; ; {
-
-		index := strings.Index(text[offset:], query)
-
-		if index < 0 {
-			return false
-		}
-
-		// A letter or digit just before it means that this is the middle of a word
-		position := offset + index
-		if before, _ := utf8.DecodeLastRuneInString(text[:position]); position == 0 || (!unicode.IsLetter(before) && !unicode.IsDigit(before)) {
-			return true
-		}
-
-		offset = position + len(query)
-	}
+	return strings.HasPrefix(handle, query) || model.StartsWord(name, query), false
 }
 
 // withoutBlocked removes the people that the caller, or this server, blocks

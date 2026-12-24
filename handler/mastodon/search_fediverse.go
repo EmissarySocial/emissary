@@ -24,12 +24,12 @@ var profilesLoading sync.Map
 
 // searchFediverse finds public posts from other servers in the cache, by people who allow search indexing,
 // that match the query. Nothing is stored for the search, so a post can be found only while it is cached.
-func searchFediverse(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery) ([]foundStatus, error) {
+func searchFediverse(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery) ([]foundStatus, error) {
 
 	const location = "handler.mastodon.searchFediverse"
 
 	// RULE: Other servers' posts are searched only for signed-in Users, as Mastodon does
-	if auth.NotAuthenticated() || parsed.isEmpty() {
+	if auth.NotAuthenticated() || parsed.IsEmpty() {
 		return []foundStatus{}, nil
 	}
 
@@ -51,7 +51,7 @@ func searchFediverse(ctx context.Context, factory *service.Factory, session data
 			continue
 		}
 
-		if !parsed.matches(postText(document)) || !parsed.fits(documentFacts(document, document.Published())) {
+		if !parsed.Matches(postText(document)) || !parsed.Fits(documentFacts(document, document.Published())) {
 			continue
 		}
 

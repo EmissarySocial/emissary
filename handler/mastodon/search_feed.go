@@ -25,12 +25,12 @@ const feedSearchBatch = 200
 
 // searchFeed finds posts in the User's own feed that match the query. Only posts whose
 // text is still in the cache can be found, which is usually those from the last few days.
-func searchFeed(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, parsed searchQuery) ([]model.NewsItem, error) {
+func searchFeed(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery) ([]model.NewsItem, error) {
 
 	const location = "handler.mastodon.searchFeed"
 
 	// RULE: An anonymous caller has no feed
-	if auth.NotAuthenticated() || parsed.isEmpty() {
+	if auth.NotAuthenticated() || parsed.IsEmpty() {
 		return []model.NewsItem{}, nil
 	}
 
@@ -61,7 +61,7 @@ func searchFeed(ctx context.Context, factory *service.Factory, session data.Sess
 		}
 
 		for index := range batch {
-			if document, found := documents[batch[index].URL]; found && parsed.matches(postText(document)) && parsed.fits(documentFacts(document, newsItemDate(batch[index]))) {
+			if document, found := documents[batch[index].URL]; found && parsed.Matches(postText(document)) && parsed.Fits(documentFacts(document, newsItemDate(batch[index]))) {
 				result = append(result, batch[index])
 				authors = append(authors, model.PersonLink{ProfileURL: documentAuthorURL(document)})
 			}
@@ -142,22 +142,22 @@ func buildStatuses(ctx context.Context, factory *service.Factory, found []foundS
 }
 
 // documentFacts returns what filters check about a post from another server, published on the date given
-func documentFacts(document streams.Document, date time.Time) postFacts {
+func documentFacts(document streams.Document, date time.Time) model.PostFacts {
 
-	facts := postFacts{
-		author:   documentAuthorURL(document),
-		date:     date,
-		language: documentLanguage(document),
-		poll:     document.Type() == vocab.ActivityTypeQuestion,
-		link:     hasWebLink(document.Content()),
-		reply:    document.InReplyTo().ID() != "",
+	facts := model.PostFacts{
+		Author:   documentAuthorURL(document),
+		Date:     date,
+		Language: documentLanguage(document),
+		Poll:     document.Type() == vocab.ActivityTypeQuestion,
+		Link:     hasWebLink(document.Content()),
+		Reply:    document.InReplyTo().ID() != "",
 
 		// RULE: An article's summary is its teaser, not a content warning
-		sensitive: document.Get("sensitive").Bool() || (document.Summary() != "" && !isRemoteArticle(document)),
+		Sensitive: document.Get("sensitive").Bool() || (document.Summary() != "" && !isRemoteArticle(document)),
 	}
 
 	for _, media := range mapDocumentToMediaAttachments(document) {
-		facts.media = append(facts.media, media.Type)
+		facts.Media = append(facts.Media, media.Type)
 	}
 
 	return facts
