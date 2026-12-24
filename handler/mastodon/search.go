@@ -291,7 +291,7 @@ func searchIndexedStreams(factory *service.Factory, session data.Session, auth m
 	}
 
 	// Accounts are indexed alongside posts, so leave them out here
-	search := build.NewSearchBuilder(factory.SearchTag(), factory.SearchResult(), factory.Rule(), auth.UserID, session, exp.NotEqual("type", "Person"), parsed.Index)
+	search := build.NewSearchBuilder(factory.SearchTag(), factory.SearchResult(), factory.Rule(), auth.UserID, session, exp.NotEqual("type", "Person"), parsed.IndexedWords())
 
 	// What the index cannot check is checked below, and may turn away many of these
 	if search = search.Top120(); parsed.IsFiltered() {

@@ -5,7 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/dlclark/metaphone3"
+	"github.com/EmissarySocial/emissary/tools/parse"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -13,7 +13,7 @@ import (
 type TextQuery struct {
 	Index     string       // Every wanted word as it was typed, including those in phrases, to look up in an index
 	words     []string     // Words that must each start a word in the text
-	unindexed []string     // Those of the words that the index cannot hold, such as numbers
+	unindexed []string     // Those of the words that the index holds only whole, such as numbers
 	phrases   []string     // Phrases that must appear whole, with their words in order
 	excluded  []string     // Words and phrases that must not appear
 	Filters   []TextFilter // Filters such as has:media, which each post is checked against
@@ -35,7 +35,6 @@ func ParseTextQuery(query string) TextQuery {
 
 	// Read the query one term at a time
 	wanted := make([]string, 0)
-	encoder := metaphone3.Encoder{}
 
 	for rest := strings.TrimSpace(plainQuotes.Replace(query)); rest != ""; rest = strings.TrimSpace(rest) {
 
@@ -70,8 +69,8 @@ func ParseTextQuery(query string) TextQuery {
 			result.words = append(result.words, word)
 			wanted = append(wanted, term)
 
-			// The index holds the sound of each English word, and nothing for numbers or other scripts
-			if sound, _ := encoder.Encode(term); sound == "" && !strings.HasPrefix(term, "#") {
+			// The index holds numbers and other scripts only as whole words, but a search may type part of one
+			if searchIndexSound(term) == "" && !strings.HasPrefix(term, "#") {
 				result.unindexed = append(result.unindexed, word)
 			}
 		}
@@ -109,6 +108,29 @@ func (query TextQuery) HasText() bool {
 	return len(query.words) > 0 || len(query.phrases) > 0
 }
 
+// IndexedWords returns the wanted hashtags, and the wanted words that have a sound. Allows checks the
+// others, because the index holds those only whole.
+func (query TextQuery) IndexedWords() string {
+
+	result := make([]string, 0)
+
+	for _, term := range strings.Fields(query.Index) {
+
+		if strings.HasPrefix(term, "#") {
+			result = append(result, term)
+			continue
+		}
+
+		for _, word := range parse.Split(term) {
+			if searchIndexSound(word) != "" {
+				result = append(result, word)
+			}
+		}
+	}
+
+	return strings.Join(result, " ")
+}
+
 // IsFiltered returns TRUE if the query has any part that an index of words cannot check
 func (query TextQuery) IsFiltered() bool {
 	return len(query.unindexed) > 0 || len(query.phrases) > 0 || len(query.excluded) > 0 || len(query.Filters) > 0
@@ -122,7 +144,7 @@ func (query TextQuery) Allows(text string) bool {
 		return true
 	}
 
-	// Words with no sound in the index must each start a word in the text
+	// Words with no sound must each start a word in the text
 	text = foldText(text)
 
 	for _, word := range query.unindexed {
