@@ -25,13 +25,14 @@ import (
 
 // NewsFeed manages the NewsItem records for a User.
 type NewsFeed struct {
-	importItemService *ImportItem
-	folderService     *Folder
-	ruleService       *Rule
-	queue             *queue.Queue
-	host              string
-	counter           int
-	mutex             *sync.Mutex
+	activityStreamService *ActivityStream
+	importItemService     *ImportItem
+	folderService         *Folder
+	ruleService           *Rule
+	queue                 *queue.Queue
+	host                  string
+	counter               int
+	mutex                 *sync.Mutex
 }
 
 // NewNewsFeed returns a fully populated NewsFeed service
@@ -47,6 +48,7 @@ func NewNewsFeed() NewsFeed {
 
 // Refresh updates any stateful data that is cached inside this service.
 func (service *NewsFeed) Refresh(factory *Factory) {
+	service.activityStreamService = factory.ActivityStream()
 	service.importItemService = factory.ImportItem()
 	service.folderService = factory.Folder()
 	service.ruleService = factory.Rule()

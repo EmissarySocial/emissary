@@ -6,6 +6,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/convert"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -27,7 +28,7 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 
 	// The database compares letters as they were typed, accents included
 	typed := strings.FieldsFunc(parsed.Index, model.IsPunctuation)
-	matches := func(bio string) bool { return parsed.Matches(plainText(bio)) }
+	matches := func(bio string) bool { return parsed.Matches(convert.PlainText(bio)) }
 
 	// Search the people on this server first
 	people, err := searchUserBios(factory, session, typed, matches)

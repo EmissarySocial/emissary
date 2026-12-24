@@ -29,7 +29,7 @@ func directMessageStatusForURL(client streams.Client, factory *service.Factory, 
 // directMessageDocumentStatus builds the Status of a direct message that has already been read
 func directMessageDocumentStatus(client streams.Client, factory *service.Factory, session data.Session, auth model.Authorization, message streams.Document, accounts *accountMemo) object.Status {
 
-	status := documentToStatus(message, accountForActor(client, factory, session, auth, documentAuthorURL(message), accounts))
+	status := documentToStatus(message, accountForActor(client, factory, session, auth, model.DocumentAuthorURL(message), accounts))
 	status.Visibility = "direct"
 
 	// Name the message this one replies to, from the inbox when it is there
@@ -37,7 +37,7 @@ func directMessageDocumentStatus(client streams.Client, factory *service.Factory
 
 	if parent, found := directMessageDocument(factory.Inbox(), session, client, auth.UserID, parentURL); found {
 		status.InReplyToID = model.EncodeRemoteStatusID(parentURL)
-		status.InReplyToAccountID = resolveAccountID(factory, session, documentAuthorURL(parent))
+		status.InReplyToAccountID = resolveAccountID(factory, session, model.DocumentAuthorURL(parent))
 	} else {
 		applyRemoteReply(&status, client, factory, session, message)
 	}
@@ -157,7 +157,7 @@ func latestDirectMessages(rows []model.InboxActivity, client streams.Client) []s
 		message := streams.NewDocument(row.RawActivity, streams.WithClient(client)).Object()
 
 		// RULE: A message counts only from its own author, on the server its address names
-		if documentAuthorURL(message) != row.ActorID || message.ID() != row.ObjectID || !sameHost(row.ActorID, row.ObjectID) {
+		if model.DocumentAuthorURL(message) != row.ActorID || message.ID() != row.ObjectID || !sameHost(row.ActorID, row.ObjectID) {
 			continue
 		}
 

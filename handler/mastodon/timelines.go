@@ -379,7 +379,7 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 	status.Filtered = labelFilterResults(document.Metadata.Labels)
 	applyRemoteReply(&status, client, factory, session, document)
 	status.Content = markHashtagLinks(document.Content(), status.Tags)
-	status.Language = documentLanguage(document)
+	status.Language = model.DocumentLanguage(document)
 
 	// RULE: An article shows as a title, teaser and card, and its summary is never a content warning
 	article := isRemoteArticle(document)
@@ -394,7 +394,7 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 		return status, nil
 	}
 
-	authorURL := documentAuthorURL(document)
+	authorURL := model.DocumentAuthorURL(document)
 
 	if authorURL == "" || authorURL == newsItem.Origin.URL {
 		return status, nil
@@ -555,14 +555,10 @@ func mapDocumentToMediaAttachments(document streams.Document) []object.MediaAtta
 
 	for attachment := range document.Attachment().Range() {
 
-		// RULE: only a real file (Image/Video/Audio/Document) belongs in
-		// media_attachments. A post's "attachment" property can also carry a
-		// bare AS2 Link (e.g. a link-preview card) with no url/mediaType/file --
-		// skip anything outside this set rather than guessing.
-		switch attachment.Type() {
-		case vocab.ObjectTypeImage, vocab.ObjectTypeVideo, vocab.ObjectTypeAudio, vocab.ObjectTypeDocument:
-			// A real file -- keep going.
-		default:
+		// RULE: only a real file belongs in media_attachments, not a bare Link such as a link preview
+		mediaType := model.AttachmentMediaType(attachment)
+
+		if mediaType == "" {
 			continue
 		}
 
@@ -577,8 +573,6 @@ func mapDocumentToMediaAttachments(document streams.Document) []object.MediaAtta
 		if id == "" {
 			id = url
 		}
-
-		mediaType := mapAttachmentType(attachment)
 
 		// RULE: preview_url must be a static image -- the client loads it as
 		// one. An image's own file doubles as its preview; video/audio have no
@@ -623,34 +617,4 @@ func mapDocumentToMediaAttachments(document streams.Document) []object.MediaAtta
 	}
 
 	return result
-}
-
-// mapAttachmentType derives the Mastodon media type [image|video|audio] for
-// one AS2 attachment. mediaType (a real MIME type) is checked first because it's
-// more reliable in practice than the AS2 object type, which some origins misreport
-// or omit; the object type is only a fallback.
-func mapAttachmentType(attachment streams.Document) string {
-
-	switch {
-
-	case strings.HasPrefix(attachment.MediaType(), "image/"):
-		return "image"
-
-	case strings.HasPrefix(attachment.MediaType(), "video/"):
-		return "video"
-
-	case strings.HasPrefix(attachment.MediaType(), "audio/"):
-		return "audio"
-	}
-
-	switch attachment.Type() {
-
-	case vocab.ObjectTypeVideo:
-		return "video"
-
-	case vocab.ObjectTypeAudio:
-		return "audio"
-	}
-
-	return "image"
 }

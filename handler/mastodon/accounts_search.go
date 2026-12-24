@@ -3,7 +3,6 @@ package mastodon
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -250,27 +249,20 @@ func matchPerson(query string, person model.PersonLink) (bool, bool) {
 // withoutBlocked removes the people that the caller, or this server, blocks
 func withoutBlocked(factory *service.Factory, session data.Session, auth model.Authorization, people []model.PersonLink) ([]model.PersonLink, error) {
 
-	if len(people) == 0 {
-		return people, nil
+	profileURLs := make([]string, len(people))
+
+	for index := range people {
+		profileURLs[index] = people[index].ProfileURL
 	}
 
-	// Read the rules about everyone at once
-	keys := []string{}
-
-	for _, person := range people {
-		keys = append(keys, model.ActorMatchKeys(person.ProfileURL)...)
-	}
-
-	rules, err := factory.Rule().QueryByMatchKeys(session, auth.UserID, keys)
+	blocked, err := factory.Rule().BlockedProfiles(session, auth.UserID, profileURLs)
 
 	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.withoutBlocked", "Querying rules")
+		return nil, derp.Wrap(err, "handler.mastodon.withoutBlocked", "Checking rules")
 	}
 
-	now := time.Now().Unix()
-
 	return slices.DeleteFunc(people, func(person model.PersonLink) bool {
-		return model.NewRuleDispositionForKeys(model.ActorMatchKeys(person.ProfileURL), rules, now).IsBlocked()
+		return blocked[person.ProfileURL]
 	}), nil
 }
 

@@ -3,7 +3,6 @@ package mastodon
 import (
 	"html"
 	"net/url"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -80,11 +79,11 @@ func articleTeaser(stream *model.Stream) string {
 // teaserOf returns the summary, or else the start of the HTML's text, as plain text
 func teaserOf(summary string, markup string) string {
 
-	if summary = strings.TrimSpace(plainText(summary)); summary != "" {
+	if summary = strings.TrimSpace(convert.PlainText(summary)); summary != "" {
 		return truncateText(summary, articleExcerptLength)
 	}
 
-	return truncateText(plainText(markup), articleExcerptLength)
+	return truncateText(convert.PlainText(markup), articleExcerptLength)
 }
 
 // articleCard builds the preview card for an article.
@@ -148,16 +147,6 @@ func webURL(address string) bool {
 	}
 
 	return (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != ""
-}
-
-// blockTag matches the opening or closing tag of an element that starts a new line of text.
-var blockTag = regexp.MustCompile(`(?i)</?(p|h[1-6]|li|ul|ol|div|br|blockquote|pre|tr|td|th)\b[^>]*>`)
-
-// plainText strips the markup from HTML and collapses its whitespace, keeping words in
-// neighbouring blocks apart.
-func plainText(markup string) string {
-	text := html.UnescapeString(convert.SanitizeText(blockTag.ReplaceAllString(markup, " ")))
-	return strings.Join(strings.Fields(text), " ")
 }
 
 // truncateText shortens text to at most limit characters, ending with an ellipsis when it cuts.

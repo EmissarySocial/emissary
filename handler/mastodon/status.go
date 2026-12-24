@@ -576,7 +576,7 @@ func statusForPostURL(factory *service.Factory, session data.Session, auth model
 			return object.Status{}, derp.Wrap(err, location, "Loading post", postURL)
 		}
 
-		status = documentToStatus(post, accountForActor(client, factory, session, auth, documentAuthorURL(post), newAccountMemo()))
+		status = documentToStatus(post, accountForActor(client, factory, session, auth, model.DocumentAuthorURL(post), newAccountMemo()))
 		applyRemoteReply(&status, client, factory, session, post)
 		applyLinkCard(factory, session, &status)
 	}

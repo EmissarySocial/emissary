@@ -11,6 +11,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/convert"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -155,7 +156,7 @@ func searchStatuses(ctx context.Context, factory *service.Factory, session data.
 	}
 
 	// Without the feed, the posts on this server are still worth showing
-	newsItems, err := searchFeed(ctx, factory, session, auth, parsed)
+	newsItems, err := factory.NewsFeed().Search(ctx, session, auth.UserID, parsed)
 
 	if err != nil {
 		derp.Report(derp.Wrap(err, location, "Searching feed"))
@@ -357,7 +358,7 @@ func searchOwnStreams(factory *service.Factory, session data.Session, auth model
 
 // streamText returns the words of a local post: its title, summary and body
 func streamText(stream *model.Stream) string {
-	return plainText(stream.Label + " <p>" + stream.Summary + " <p>" + stream.Content.HTML)
+	return convert.PlainText(stream.Label + " <p>" + stream.Summary + " <p>" + stream.Content.HTML)
 }
 
 // searchHashtags prefix-matches approved tags against the query, with each tag's recent local usage.

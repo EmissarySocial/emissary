@@ -75,7 +75,7 @@ func TestSearchFeed(t *testing.T) {
 	search := func(authorization model.Authorization, query string) []string {
 		parsed := model.ParseTextQuery(query)
 		resolveSearchAuthors(factory, session, authorization, &parsed)
-		newsItems, err := searchFeed(t.Context(), factory, session, authorization, parsed)
+		newsItems, err := factory.NewsFeed().Search(t.Context(), session, authorization.UserID, parsed)
 		require.NoError(t, err)
 
 		urls := make([]string, 0)

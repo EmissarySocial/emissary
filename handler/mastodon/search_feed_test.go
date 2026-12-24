@@ -4,23 +4,9 @@ import (
 	"testing"
 
 	"github.com/benpate/data"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/toot/object"
 	"github.com/stretchr/testify/require"
 )
-
-// TestPostText confirms which parts of a post are searched
-func TestPostText(t *testing.T) {
-
-	text := postText(streams.NewDocument(map[string]any{
-		vocab.PropertyType:    vocab.ObjectTypeNote,
-		vocab.PropertySummary: "Holiday",
-		vocab.PropertyContent: `<p>José &amp; I love <a class="mention" href="https://secret.example/hidden">#<span>Photography</span></a></p><p>Always</p>`,
-	}))
-
-	require.Equal(t, "Holiday José & I love #Photography Always", text)
-}
 
 // TestStatusPage confirms that posts are sorted newest first, listed once, and cut into pages
 func TestStatusPage(t *testing.T) {
