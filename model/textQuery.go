@@ -1,4 +1,4 @@
-package mastodon
+package model
 
 import (
 	"strings"
@@ -9,27 +9,27 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// searchQuery is what a person typed into a search box, split into what to look for and what to avoid
-type searchQuery struct {
-	index     string         // Every wanted word as it was typed, including those in phrases, to look up in an index
-	words     []string       // Words that must each start a word in the text
-	unindexed []string       // Those of the words that the index cannot hold, such as numbers
-	phrases   []string       // Phrases that must appear whole, with their words in order
-	excluded  []string       // Words and phrases that must not appear
-	filters   []searchFilter // Filters such as has:media, which each post is checked against
+// TextQuery is what a person typed into a search box, split into what to look for and what to avoid
+type TextQuery struct {
+	Index     string       // Every wanted word as it was typed, including those in phrases, to look up in an index
+	words     []string     // Words that must each start a word in the text
+	unindexed []string     // Those of the words that the index cannot hold, such as numbers
+	phrases   []string     // Phrases that must appear whole, with their words in order
+	excluded  []string     // Words and phrases that must not appear
+	Filters   []TextFilter // Filters such as has:media, which each post is checked against
 }
 
 // plainQuotes turns the curly quotes and long dashes that phones type into the plain ones
 var plainQuotes = strings.NewReplacer("“", `"`, "”", `"`, "„", `"`, "«", `"`, "»", `"`, "–", "-", "—", "-", "−", "-")
 
-// parseSearchQuery splits a query into words, "quoted phrases", and -excluded words or phrases. A link
+// ParseTextQuery splits a query into words, "quoted phrases", and -excluded words or phrases. A link
 // has none of these, because it names one post.
-func parseSearchQuery(query string) searchQuery {
+func ParseTextQuery(query string) TextQuery {
 
-	result := searchQuery{index: query}
+	result := TextQuery{Index: query}
 
 	// RULE: A link is looked up as it is, never taken apart
-	if webURL(query) {
+	if IsWebURL(query) {
 		return result
 	}
 
@@ -48,8 +48,8 @@ func parseSearchQuery(query string) searchQuery {
 
 		// Filters such as has:media say what kind of post to find
 		if !isPhrase {
-			if filter, isFilter := parseSearchFilter(term, isExcluded); isFilter {
-				result.filters = append(result.filters, filter)
+			if filter, isFilter := parseTextFilter(term, isExcluded); isFilter {
+				result.Filters = append(result.Filters, filter)
 				continue
 			}
 		}
@@ -66,7 +66,7 @@ func parseSearchQuery(query string) searchQuery {
 			wanted = append(wanted, strings.ReplaceAll(term, "#", " "))
 
 		default:
-			word := strings.TrimFunc(foldText(term), isPunctuation)
+			word := strings.TrimFunc(foldText(term), IsPunctuation)
 			result.words = append(result.words, word)
 			wanted = append(wanted, term)
 
@@ -78,7 +78,7 @@ func parseSearchQuery(query string) searchQuery {
 	}
 
 	// The index looks for every word and phrase that is wanted
-	result.index = strings.Join(wanted, " ")
+	result.Index = strings.Join(wanted, " ")
 	return result
 }
 
@@ -99,26 +99,26 @@ func cutTerm(text string) (string, string, bool) {
 	return text, "", false
 }
 
-// isEmpty returns TRUE if the query names nothing to look for. Leaving words out is not enough.
-func (query searchQuery) isEmpty() bool {
-	return !query.hasText() && len(query.filters) == 0
+// IsEmpty returns TRUE if the query names nothing to look for. Leaving words out is not enough.
+func (query TextQuery) IsEmpty() bool {
+	return !query.HasText() && len(query.Filters) == 0
 }
 
-// hasText returns TRUE if the query names words or phrases to look for
-func (query searchQuery) hasText() bool {
+// HasText returns TRUE if the query names words or phrases to look for
+func (query TextQuery) HasText() bool {
 	return len(query.words) > 0 || len(query.phrases) > 0
 }
 
-// isFiltered returns TRUE if the query has any part that an index of words cannot check
-func (query searchQuery) isFiltered() bool {
-	return len(query.unindexed) > 0 || len(query.phrases) > 0 || len(query.excluded) > 0 || len(query.filters) > 0
+// IsFiltered returns TRUE if the query has any part that an index of words cannot check
+func (query TextQuery) IsFiltered() bool {
+	return len(query.unindexed) > 0 || len(query.phrases) > 0 || len(query.excluded) > 0 || len(query.Filters) > 0
 }
 
-// allows returns TRUE if the text passes the words, phrases, and excluded words that an index of words cannot
-// check. Filters are checked by fits.
-func (query searchQuery) allows(text string) bool {
+// Allows returns TRUE if the text passes the words, phrases, and excluded words that an index of words cannot
+// check. Filters are checked by Fits.
+func (query TextQuery) Allows(text string) bool {
 
-	if !query.isFiltered() {
+	if !query.IsFiltered() {
 		return true
 	}
 
@@ -126,7 +126,7 @@ func (query searchQuery) allows(text string) bool {
 	text = foldText(text)
 
 	for _, word := range query.unindexed {
-		if !startsWord(text, word) {
+		if !StartsWord(text, word) {
 			return false
 		}
 	}
@@ -150,23 +150,23 @@ func (query searchQuery) allows(text string) bool {
 	return true
 }
 
-// matches returns TRUE if the text has everything the query looks for, and nothing that it excludes
-func (query searchQuery) matches(text string) bool {
+// Matches returns TRUE if the text has everything the query looks for, and nothing that it excludes
+func (query TextQuery) Matches(text string) bool {
 
-	if query.isEmpty() {
+	if query.IsEmpty() {
 		return false
 	}
 
 	folded := foldText(text)
 
 	for _, word := range query.words {
-		if !startsWord(folded, word) {
+		if !StartsWord(folded, word) {
 			return false
 		}
 	}
 
 	// All present and accounted for
-	return query.allows(text)
+	return query.Allows(text)
 }
 
 // hasPhrase returns TRUE if the phrase appears as whole words in the text. Both must come from joinWords.
@@ -182,11 +182,11 @@ func hasPhrase(text string, phrase string) bool {
 
 // joinWords returns the words of the text with one space between them, and no punctuation
 func joinWords(text string) string {
-	return strings.Join(strings.FieldsFunc(text, isPunctuation), " ")
+	return strings.Join(strings.FieldsFunc(text, IsPunctuation), " ")
 }
 
-// isPunctuation returns TRUE for a character that is no part of a word
-func isPunctuation(char rune) bool {
+// IsPunctuation returns TRUE for a character that is no part of a word
+func IsPunctuation(char rune) bool {
 	return !unicode.IsLetter(char) && !unicode.IsNumber(char) && !unicode.IsMark(char)
 }
 

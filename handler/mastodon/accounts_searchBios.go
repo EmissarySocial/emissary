@@ -18,16 +18,16 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 
 	const location = "handler.mastodon.searchBios"
 
-	parsed := parseSearchQuery(query)
+	parsed := model.ParseTextQuery(query)
 
 	// RULE: A handle or a link names one person, so it is not looked for in bios
-	if !parsed.hasText() || strings.Contains(query, "@") {
+	if !parsed.HasText() || strings.Contains(query, "@") {
 		return []model.PersonLink{}, nil
 	}
 
 	// The database compares letters as they were typed, accents included
-	typed := strings.FieldsFunc(parsed.index, isPunctuation)
-	matches := func(bio string) bool { return parsed.matches(plainText(bio)) }
+	typed := strings.FieldsFunc(parsed.Index, model.IsPunctuation)
+	matches := func(bio string) bool { return parsed.Matches(plainText(bio)) }
 
 	// Search the people on this server first
 	people, err := searchUserBios(factory, session, typed, matches)

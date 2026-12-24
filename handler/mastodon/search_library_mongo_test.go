@@ -111,7 +111,7 @@ func TestSearchLibrary(t *testing.T) {
 	mention(bob, ann, ann+"/bobs-mention", ann)
 
 	search := func(authorization model.Authorization, query string) []string {
-		found, err := searchLibrary(t.Context(), factory, session, authorization, parseSearchQuery(query))
+		found, err := searchLibrary(t.Context(), factory, session, authorization, model.ParseTextQuery(query))
 		require.NoError(t, err)
 
 		urls := make([]string, 0, len(found))

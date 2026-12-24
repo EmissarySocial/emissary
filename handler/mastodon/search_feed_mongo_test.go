@@ -73,7 +73,7 @@ func TestSearchFeed(t *testing.T) {
 	saveSearchBlock(t, session, authorization.UserID, mallory)
 
 	search := func(authorization model.Authorization, query string) []string {
-		parsed := parseSearchQuery(query)
+		parsed := model.ParseTextQuery(query)
 		resolveSearchAuthors(factory, session, authorization, &parsed)
 		newsItems, err := searchFeed(t.Context(), factory, session, authorization, parsed)
 		require.NoError(t, err)

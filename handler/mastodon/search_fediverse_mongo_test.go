@@ -93,7 +93,7 @@ func TestSearchFediverse(t *testing.T) {
 	require.NoError(t, factory.ActivityStream().SaveForUser(authorization.UserID, note(yes+"/private-copy", yes, yes+"/followers")))
 
 	search := func(authorization model.Authorization, query string) []string {
-		found, err := searchFediverse(t.Context(), factory, session, authorization, parseSearchQuery(query))
+		found, err := searchFediverse(t.Context(), factory, session, authorization, model.ParseTextQuery(query))
 		require.NoError(t, err)
 
 		urls := make([]string, 0, len(found))
