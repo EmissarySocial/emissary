@@ -22,7 +22,6 @@ import (
 	"github.com/benpate/rosetta/list"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
-	"github.com/dlclark/metaphone3"
 	"github.com/rs/zerolog"
 	"github.com/tdewolff/minify/v2"
 	"github.com/tdewolff/minify/v2/html"
@@ -92,11 +91,9 @@ func textIndex(tokens ...string) sliceof.String {
 
 	// Split the value into words (strips hashtags and special characters)
 	result := make([]string, 0, len(tokens))
-	encoder := metaphone3.Encoder{}
 
 	for _, token := range tokens {
-		token, _ = encoder.Encode(token)
-		if token != "" {
+		if token = model.SearchIndexToken(token); token != "" {
 			result = append(result, token)
 		}
 	}
