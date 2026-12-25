@@ -184,7 +184,7 @@ func TestSearchBios(t *testing.T) {
 	local("fay", false, true)
 
 	search := func(authorization model.Authorization, query string, found ...model.PersonLink) []string {
-		people, err := searchBios(factory, session, authorization, query, found)
+		people, err := factory.User().SearchBios(session, authorization.UserID, query, found)
 		require.NoError(t, err)
 
 		result := make([]string, 0, len(people))
