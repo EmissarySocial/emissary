@@ -1,0 +1,77 @@
+<!-- The Search page: ?q= is the text to look for, and ?type=people looks for people instead of posts. -->
+{{- $q := .QueryParam "q" -}}
+{{- $isPeople := eq "people" (.QueryParam "type") -}}
+
+<div class="app width-100%" script="init send SelectNav(id:'inbox')">
+
+	<link rel="stylesheet" href="/.templates/user-inbox/stylesheet">
+
+	<!-- Sidebar Content -->
+	{{- template "newsfeed-sidebar" . -}}
+
+	<!-- Main App Content -->
+	<div class="app-content">
+
+		<div class="max-width-640">
+
+			<!-- On a phone, this row keeps the search box clear of the menu button -->
+			<div class="flex-row margin-bottom-lg mobile-show">
+				<a class="turboclick" href="/@me/newsfeed/mobile" aria-label="Newsfeed Menu">{{icon "back"}}</a>
+			</div>
+
+			<!-- RULE: a search reads thousands of posts, so it runs on Enter, not on each key -->
+			<form
+				role="search"
+				method="get"
+				action="/@me/newsfeed/search"
+				class="flex-row flex-align-center margin-bottom"
+				hx-get="/@me/newsfeed/search"
+				hx-target="main"
+				hx-swap="innerHTML"
+				hx-push-url="true">
+
+				<input type="search" name="q" value="{{$q}}" class="flex-grow-1" placeholder="Search posts and people" aria-label="Search posts and people" autocomplete="off" maxlength="500">
+				{{- if $isPeople -}}
+					<input type="hidden" name="type" value="people">
+				{{- end -}}
+				<button type="submit" class="primary">{{icon "search"}}<span class="mobile-hide"> Search</span></button>
+			</form>
+
+			<div role="tablist" class="pills margin-bottom-lg" style="width:auto;">
+				<a role="tab" href="/@me/newsfeed/search?q={{$q | urlquery}}" class="turboclick" aria-selected="{{not $isPeople}}">{{icon "file"}} Posts</a>
+				<a role="tab" href="/@me/newsfeed/search?type=people&q={{$q | urlquery}}" class="turboclick" aria-selected="{{$isPeople}}">{{icon "person"}} People</a>
+			</div>
+
+		</div>
+
+		{{- if eq "" $q -}}
+
+			{{- template "search-welcome" . -}}
+
+		{{- else if $isPeople -}}
+
+			<div
+				hx-get="/@me/newsfeed/search-people?q={{$q | urlquery}}"
+				hx-trigger="load"
+				hx-target="this"
+				hx-swap="outerHTML"
+				hx-push-url="false">
+				<div class="text-gray"><span class="spin">{{icon "loading"}}</span> Searching...</div>
+			</div>
+
+		{{- else -}}
+
+			<div
+				hx-get="/@me/newsfeed/search-posts?q={{$q | urlquery}}"
+				hx-trigger="load"
+				hx-target="this"
+				hx-swap="outerHTML"
+				hx-push-url="false">
+				<div class="text-gray"><span class="spin">{{icon "loading"}}</span> Searching...</div>
+			</div>
+
+		{{- end -}}
+
+	</div>
+
+</div>
