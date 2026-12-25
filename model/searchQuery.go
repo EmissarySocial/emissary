@@ -14,7 +14,6 @@ import (
 	"github.com/benpate/geo"
 	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/rosetta/sliceof"
-	"github.com/dlclark/metaphone3"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -155,13 +154,8 @@ func (searchQuery *SearchQuery) SetQuery(queryString string) {
 	searchQuery.Tags = append(searchQuery.Tags, tags...)
 	searchQuery.Query = queryString
 
-	// Full-text index the remainder
-	if remainder != "" {
-		encoder := metaphone3.Encoder{}
-		primary, _ := encoder.Encode(remainder)
-		strings.Split(primary, " ")
-		searchQuery.Index = append(searchQuery.Index, primary)
-	}
+	// Index each remaining word the way that SearchResults do
+	searchQuery.Index = append(searchQuery.Index, SearchIndexTokens(remainder)...)
 }
 
 // AppendTags adds one or more sets of tags to the SearchQuery

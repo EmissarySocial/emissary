@@ -1,45 +1,46 @@
-package mastodon
+package service
 
 import (
 	"slices"
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/convert"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// searchBios finds people by the words in their bio, among those who asked to be found. It leaves out
+// SearchBios finds people by the words in their bio, among those who asked to be found. It leaves out
 // the people in found.
-func searchBios(factory *service.Factory, session data.Session, auth model.Authorization, query string, found []model.PersonLink) ([]model.PersonLink, error) {
+func (service *User) SearchBios(session data.Session, userID primitive.ObjectID, query string, found []model.PersonLink) ([]model.PersonLink, error) {
 
-	const location = "handler.mastodon.searchBios"
+	const location = "service.User.SearchBios"
 
-	parsed := parseSearchQuery(query)
+	parsed := model.ParseTextQuery(query)
 
 	// RULE: A handle or a link names one person, so it is not looked for in bios
-	if !parsed.hasText() || strings.Contains(query, "@") {
+	if !parsed.HasText() || strings.Contains(query, "@") {
 		return []model.PersonLink{}, nil
 	}
 
 	// The database compares letters as they were typed, accents included
-	typed := strings.FieldsFunc(parsed.index, isPunctuation)
-	matches := func(bio string) bool { return parsed.matches(plainText(bio)) }
+	typed := strings.FieldsFunc(parsed.Index, model.IsPunctuation)
+	matches := func(bio string) bool { return parsed.Matches(convert.PlainText(bio)) }
 
 	// Search the people on this server first
-	people, err := searchUserBios(factory, session, typed, matches)
+	people, err := service.searchUserBios(session, typed, matches)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Searching users", query)
 	}
 
-	// RULE: An anonymous caller sees only the people on this server
-	if auth.IsAuthenticated() {
+	// RULE: An anonymous visitor sees only the people on this server
+	if !userID.IsZero() {
 
-		saved, err := factory.ActivityStream().SearchActorBios(typed, matches, accountSearchScan)
+		saved, err := service.activityService.SearchActorBios(typed, matches, PeopleSearchScan)
 
 		// Without the cache, the people on this server are still worth showing
 		if err != nil {
@@ -48,7 +49,7 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 
 		// RULE: A saved copy of a local profile is skipped, because it may have been hidden since
 		for _, person := range saved {
-			if !isLocalProfile(factory, person.ProfileURL) {
+			if !service.isLocalProfile(person.ProfileURL) {
 				people = append(people, person)
 			}
 		}
@@ -67,8 +68,8 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 		return repeated
 	})
 
-	// RULE: People the caller blocks are left out
-	result, err := withoutBlocked(factory, session, auth, people)
+	// RULE: People the User blocks are left out
+	result, err := service.withoutBlocked(session, userID, people)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Checking rules", query)
@@ -79,7 +80,7 @@ func searchBios(factory *service.Factory, session data.Session, auth model.Autho
 }
 
 // searchUserBios finds people on this server by their bio, if their profile is public and searchable
-func searchUserBios(factory *service.Factory, session data.Session, words []string, matches func(string) bool) ([]model.PersonLink, error) {
+func (service *User) searchUserBios(session data.Session, words []string, matches func(string) bool) ([]model.PersonLink, error) {
 
 	// Look for every typed word in public bios
 	criteria := exp.And(exp.Equal("isPublic", true))
@@ -88,10 +89,10 @@ func searchUserBios(factory *service.Factory, session data.Session, words []stri
 		criteria = exp.And(criteria, exp.Contains("statusMessage", word))
 	}
 
-	users, err := factory.User().Query(session, criteria, option.MaxRows(accountSearchScan))
+	users, err := service.Query(session, criteria, option.MaxRows(PeopleSearchScan))
 
 	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchUserBios", "Querying users")
+		return nil, derp.Wrap(err, "service.User.searchUserBios", "Querying users")
 	}
 
 	// List the ones whose bio matches word for word

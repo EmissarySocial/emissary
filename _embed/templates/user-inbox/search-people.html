@@ -1,0 +1,45 @@
+<!-- People found by the Search page, by name first and then by bio. -->
+{{- $people := .SearchPeople -}}
+
+{{- range $person := $people -}}
+
+	<div
+		role="button"
+		tabIndex="0"
+		class="flex-row flex-align-center padding-vertical-sm clickable max-width-640 turboclick"
+		hx-get="/@me/newsfeed/browse-actor?url={{$person.ProfileURL | urlquery}}"
+		hx-push-url="false">
+
+		<div class="width-32 flex-shrink-0">
+			{{- if ne "" $person.IconURL -}}
+				<img src="{{$person.IconURL}}" class="circle width-32" alt="" loading="lazy">
+			{{- else -}}
+				<div class="circle width-32"></div>
+			{{- end -}}
+		</div>
+
+		<div class="flex-grow-1 ellipsis">
+			<div class="bold ellipsis">
+				{{- if ne "" $person.Name -}}
+					{{$person.Name}}
+				{{- else -}}
+					{{$person.UsernameOrID}}
+				{{- end -}}
+			</div>
+			<div class="text-sm text-gray ellipsis">{{$person.UsernameOrID}}</div>
+		</div>
+
+	</div>
+
+	<hr class="max-width-640">
+
+{{- else -}}
+
+	<div class="max-width-640 margin-vertical-xl">
+		<div class="text-lg text-gray">No people found.</div>
+		<div class="margin-vertical">
+			To find someone new, use <span role="button" tabIndex="0" class="link turboclick" hx-get="/@me/settings/following-search" hx-push-url="false">Follow Someone</span> with their full address, such as @name@server.
+		</div>
+	</div>
+
+{{- end -}}

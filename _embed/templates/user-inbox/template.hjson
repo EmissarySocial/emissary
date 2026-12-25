@@ -406,6 +406,32 @@
 			]
 		}
 
+		// The Search page, with the sidebar's Search item selected; ?type=people finds people, not posts
+		search: {
+			roles: ["self"]
+			steps: [
+				{do:"set-query-param", section:"SEARCH"}
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		search-people: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		search-posts: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
 		// News Feed sidebar fragment, re-fetched on refreshSidebar; ?folderId= keeps the selection
 		newsfeed-sidebar: {
 			roles: ["self"]

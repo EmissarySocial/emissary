@@ -1,7 +1,8 @@
 <!-- News Feed folder list: All Folders, Notes, the sortable folders, and New Folder. The dot is a FolderList. -->
 {{- $selectedID := .SelectedID -}}
 {{- $isAnnotations := eq .Section "ANNOTATIONS" -}}
-{{- $allFolders := and (not $isAnnotations) $selectedID.IsZero -}}
+{{- $isSearch := eq .Section "SEARCH" -}}
+{{- $allFolders := and (not $isAnnotations) (not $isSearch) $selectedID.IsZero -}}
 
 <!-- RULE: each link spells out hx-target, hx-swap and hx-push-url (see AGENTS.md). -->
 
@@ -25,6 +26,11 @@
 		{{- end }}
 	</span>
 	<span>Bookmarks</span>
+</a>
+
+<a href="/@me/newsfeed/search" hx-boost="true" hx-target="main" hx-swap="innerHTML transition:true show:none" hx-push-url="true" class="turboclick menu-item ellipsis hover-trigger folder {{if $isSearch}}selected{{end}}">
+	<span>{{icon "search"}}</span>
+	<span>Search</span>
 </a>
 
 <!-- An extra line between Notes and the named folders -->

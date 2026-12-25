@@ -660,7 +660,7 @@ func documentToStatus(document streams.Document, account object.Account) object.
 		Visibility:       documentVisibility(document),
 		Account:          account,
 		Content:          markHashtagLinks(document.Content(), tags),
-		Language:         documentLanguage(document),
+		Language:         model.DocumentLanguage(document),
 		SpoilerText:      summary,
 		Sensitive:        summary != "",
 		MediaAttachments: mapDocumentToMediaAttachments(document),
@@ -1494,7 +1494,7 @@ func searchAccounts(ctx context.Context, factory *service.Factory, session data.
 	}
 
 	// Find people by name, and build an account for each one up to the end of this page
-	people, err := searchPeople(factory, session, auth, query, following)
+	people, err := factory.User().SearchPeople(session, auth.UserID, query, following)
 
 	if err != nil {
 		return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Querying accounts", query)
@@ -1503,7 +1503,7 @@ func searchAccounts(ctx context.Context, factory *service.Factory, session data.
 	// RULE: A search of only the people the caller follows goes by name alone
 	if bios && !following && len(people) < int(limit)+offset {
 
-		described, err := searchBios(factory, session, auth, q, people)
+		described, err := factory.User().SearchBios(session, auth.UserID, q, people)
 
 		if err != nil {
 			return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Searching bios", query)

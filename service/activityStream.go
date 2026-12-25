@@ -47,6 +47,7 @@ type ActivityStream struct {
 	ruleService       *Rule
 	userService       *User
 	carpool           *clients.Carpool
+	host              string
 	hostname          string
 	requestHostname   func(*http.Request) string // The server factory's reading of the host a request was sent to
 	queue             *queue.Queue
@@ -77,6 +78,7 @@ func (service *ActivityStream) Refresh(factory *Factory) {
 	service.ruleService = factory.Rule()
 	service.userService = factory.User()
 	service.carpool = factory.Carpool()
+	service.host = factory.Host()
 	service.hostname = factory.Hostname()
 	service.requestHostname = factory.RequestHostname
 	service.version = factory.Version()
