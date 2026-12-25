@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"net/http"
+
 	"github.com/EmissarySocial/emissary/handler/mastodon"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
@@ -261,5 +263,9 @@ func MastodonSuggestionsV1(serverFactory *server.Factory) echo.HandlerFunc {
 
 // MastodonHost returns middleware that keeps every Mastodon request on the domain that the server trusts
 func MastodonHost(serverFactory *server.Factory) echo.MiddlewareFunc {
-	return mastodon.WithTrustedHost(serverFactory.Hostname)
+
+	// A method value would dereference the Factory now, while routes register, instead of per request
+	return mastodon.WithTrustedHost(func(request *http.Request) string {
+		return serverFactory.Hostname(request)
+	})
 }
