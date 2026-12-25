@@ -11,7 +11,6 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
-	"github.com/EmissarySocial/emissary/tools/convert"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
@@ -250,7 +249,7 @@ func searchLocalStreams(factory *service.Factory, session data.Session, auth mod
 	const location = "handler.mastodon.searchLocalStreams"
 
 	// Search the index, then the caller's own posts
-	indexed, err := searchIndexedStreams(factory, session, auth, parsed)
+	indexed, err := build.SearchIndexedStreams(factory, session, auth, parsed)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Searching the index")
@@ -279,50 +278,6 @@ func searchLocalStreams(factory *service.Factory, session data.Session, auth mod
 	})
 
 	// Fresh from the oven
-	return result, nil
-}
-
-// searchIndexedStreams finds the posts in the search index that match the query and that the caller may view
-func searchIndexedStreams(factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery) ([]model.Stream, error) {
-
-	// RULE: Without a word or filter to look for, the index would return everything
-	if parsed.Index == "" && len(parsed.Filters) == 0 {
-		return []model.Stream{}, nil
-	}
-
-	// Accounts are indexed alongside posts, so leave them out here
-	search := build.NewSearchBuilder(factory.SearchTag(), factory.SearchResult(), factory.Rule(), auth.UserID, session, exp.NotEqual("type", "Person"), parsed.IndexedWords())
-
-	// What the index cannot check is checked below, and may turn away many of these
-	if search = search.Top120(); parsed.IsFiltered() {
-		search = search.Top600()
-	}
-
-	// Read the matching rows, newest first
-	rows, err := search.ByCreateDate().Reverse().Slice()
-
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchIndexedStreams", "Querying search index", parsed.Index)
-	}
-
-	// Keep each post that the caller may still view, and whose text matches
-	result := make([]model.Stream, 0, len(rows))
-
-	for _, row := range rows {
-
-		// An index row can outlive the visibility it was created under, so check the Stream itself
-		stream := model.NewStream()
-
-		if err := factory.Stream().LoadVisibleByURL(session, &auth, row.URL, &stream); err != nil {
-			continue
-		}
-
-		if parsed.Allows(convert.StreamText(&stream)) {
-			result = append(result, stream)
-		}
-	}
-
-	// Indexed and accounted for
 	return result, nil
 }
 

@@ -1,0 +1,93 @@
+<!-- One post on the Search page; the dot is a PostSearchResult. -->
+{{- $document := .Document -}}
+{{- $attributedTo := $document.AttributedTo -}}
+
+<div class="max-width-640 card padding margin-bottom" script="install blockselect()">
+
+	<!-- RULE: blockselect opens the first link, so this comes before the post's own links -->
+	{{- if ne "" .PageURL -}}
+		<a href="{{.PageURL}}" hidden></a>
+	{{- else -}}
+		<span hx-get="/@me/newsfeed/browse?url={{.URL | urlquery}}" hx-push-url="false" hidden></span>
+	{{- end -}}
+
+	<div class="flex-row">
+		<div class="width-32 flex-shrink-0 noselect">
+			{{- if $attributedTo.Icon.NotNil -}}
+				<img src="{{$attributedTo.Icon.Href}}" alt="" class="circle width-32" loading="lazy">
+			{{- else -}}
+				<div class="circle width-32"></div>
+			{{- end -}}
+		</div>
+
+		<div class="flex-grow">
+			<span class="bold text-black">
+				{{- if ne "" $attributedTo.Name -}}
+					{{- $attributedTo.Name -}}
+				{{- else -}}
+					{{- $attributedTo.UsernameOrID -}}
+				{{- end -}}
+			</span>
+			<span class="margin-left-sm text-sm text-light-gray">
+				{{- .Date | tinyDate -}}
+			</span>
+		</div>
+	</div>
+
+	<!-- Labels from the viewer's LABEL rules -->
+	{{- if $document.Metadata.Labels.HasAnnotations -}}
+		<div class="flex-row margin-top-sm">
+			<div class="width-32 flex-shrink-0"></div>
+			<div>
+				{{- template "label-chips" $document.Metadata.Labels.Annotations -}}
+			</div>
+		</div>
+	{{- end -}}
+
+	<div class="flex-row width-100% clickable margin-top-sm">
+		<div class="width-32 flex-shrink-0 noselect"></div>
+
+		<div class="flex-grow">
+
+			{{- if ne "" $document.Name -}}
+				<div class="bold text-black">{{$document.Name}}</div>
+			{{- end -}}
+
+			<!-- A sensitive post shows only its warning ("summary") until opened -->
+			{{- $sensitive := ($document.Get "sensitive").Bool -}}
+			{{- $image := $document.ImageOrIcon -}}
+
+			<!-- RULE: the summary holds only text, since blockselect skips a click only when the
+			     target itself is blockselect-ignore. ShowMore measures again once it can see the post. -->
+			{{- if $sensitive -}}
+				<details class="margin-top" script="on toggle send measure to <.ShowMore/> in me">
+					<summary class="blockselect-ignore bold text-black">{{template "content-warning" $document}}</summary>
+			{{- end -}}
+
+			<div class="ShowMore margin-top" script="install ShowMore">
+				<div class="ShowMore-content" style="max-height:480px; overflow-y:hidden;">
+					{{- if $document.HasContent -}}
+						{{- $document.Content | htmlMinimal -}}
+					{{- else if and $document.HasSummary (not $sensitive) -}}
+						{{- $document.Summary | htmlMinimal -}}
+					{{- end }}
+
+					{{- if $image.NotNil -}}
+						<div class="margin-vertical">
+							<img src="{{$image.Href}}" alt="{{$image.AltText}}" loading="lazy" class="rounded width-100% max-width-512">
+						</div>
+					{{- end -}}
+				</div>
+				<div class="ShowMore-button margin-vertical" hidden>
+					<button type="button" class="text-xs">show more &downarrow;</button>
+				</div>
+			</div>
+
+			{{- if $sensitive -}}
+				</details>
+			{{- end -}}
+
+		</div>
+	</div>
+
+</div>

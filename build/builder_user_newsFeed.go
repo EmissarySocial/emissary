@@ -498,6 +498,12 @@ func (w Inbox) FoldersWithSelection(section string) (model.FolderList, error) {
 		return result, nil
 	}
 
+	// If the "Search" section is selected, then no folder is.
+	if section == model.FolderListSectionSearch {
+		result.Section = section
+		return result, nil
+	}
+
 	// Otherwise, we are in the "Folder" section
 	result.Section = model.FolderListSectionFolder
 
