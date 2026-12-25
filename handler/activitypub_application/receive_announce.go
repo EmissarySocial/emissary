@@ -14,11 +14,12 @@ func init() {
 
 		const location = "handler.activitypub_application.ReceiveAnnounce"
 
-		// RULE: Only relays the @application actor follows may hand it posts
+		// RULE: Only relays the @application actor follows may hand it posts.  Any other
+		// Announce is one a classic relay signs for itself, which this route took from "*/*".
 		tagRelay := model.NewTagRelay()
 		if err := context.factory.TagRelay().LoadByActorURL(context.session, activity.ActorID(), &tagRelay); err != nil {
 			if derp.IsNotFound(err) {
-				return nil
+				return queueRelayed(context, activity)
 			}
 			return derp.Wrap(err, location, "Loading TagRelay", activity.ActorID())
 		}
