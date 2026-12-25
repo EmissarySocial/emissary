@@ -1,16 +1,23 @@
 behavior SelectNav
 
-	-- SelectNav highlights the nav-item whose id is "nav-{id}" and marks it as the
-	-- current section.  `.selected` drives the visual state (icon swap + styling);
-	-- `aria-current="page"` is the programmatic cue that assistive technology reads
-	-- to announce which section the user is in.  Both are mutually exclusive across
-	-- the whole nav bar, so we clear every nav-item before marking the chosen one.
-	on SelectNav(id)
-		set node to document.getElementById('nav-' + id)
-		if node is null then exit end
-		take .selected from .nav-item for node
-		remove [@aria-current] from .nav-item
-		add [@aria-current='page'] to node
-	end
+  -- SelectNav highlights the nav-item whose id is "nav-{id}" and marks it as the
+  -- current section. `.selected` drives the visual state (icon swap + styling);
+  -- `aria-current="page"` is the programmatic cue that assistive technology reads
+  -- to announce which section the user is in. Both are scoped to the containing
+  -- nav landmark — a page may have several navs (sidebar, dropdown, secondary
+  -- sidebar), and each can have exactly one current item. Selecting an item in
+  -- one nav must NOT clear the selection in another.
+	
+  on SelectNav(id)
+    set node to document.getElementById('nav-' + id)
+    if node is null then exit end
+
+    set nav to node.closest('nav, [role=nav], [role=navigation]')
+    if nav is null then exit end
+
+    take .selected from .nav-item in nav for node
+    remove [@aria-current] from .nav-item in nav
+    add [@aria-current='page'] to node
+  end
 
 end
