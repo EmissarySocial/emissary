@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -21,9 +22,36 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 
 	const location = "consumer.PollFollowing_Record"
 
+	// RULE: A Following that asks to resume connects again in place of this poll.  Upgrade slot 45
+	// asks for every feed that failed, and connecting is what finds a web page's feed.
+	if following.Status == model.FollowingStatusDoResume {
+
+		if err := factory.Following().Save(session, following, "Resuming"); err != nil {
+			return actorError(factory, session, following, err)
+		}
+
+		// The connection queues its own first poll
+		return queue.Success()
+	}
+
+	// RULE: A feed is read by the FeedReader, which fetches it once for all of its followers.
+	// Only a polled Following can be a feed, because a feed has no inbox to follow.
+	if following.Method != model.FollowingMethodActivityPub {
+
+		wait, isFeed, err := factory.FeedReader().Poll(session, following)
+
+		if err != nil {
+			return actorError(factory, session, following, err)
+		}
+
+		if isFeed {
+			return pollSuccess(factory, session, following, wait)
+		}
+	}
+
 	// Load the Actor that we're following
 	client := factory.ActivityStream().UserClient(user.UserID)
-	actor, err := client.Load(following.URL)
+	actor, err := client.Load(following.ActorURL())
 
 	if err != nil {
 		return actorError(factory, session, following, err)
@@ -68,6 +96,16 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 		}
 	}
 
+	// Recalculate the unread count, and schedule the next poll one poll interval from now
+	return pollSuccess(factory, session, following, service.PollInterval(following.Method))
+}
+
+// pollSuccess ends a poll that read its source: it recalculates the folder's unread count, and
+// schedules the next poll after the given wait.
+func pollSuccess(factory *service.Factory, session data.Session, following *model.Following, wait time.Duration) queue.Result {
+
+	const location = "consumer.pollSuccess"
+
 	// Recalculate Folder unread counts
 	if err := factory.Folder().CalculateUnreadCount(session, following.UserID, following.FolderID.Value()); err != nil {
 		return queue.Error(derp.Wrap(err, location, "Recalculating unread count"))
@@ -75,7 +113,7 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 
 	// Stamp the poll and schedule the next one.  Without this, NextPoll never moves and
 	// PollFollowing-Index re-selects the record on every sweep, whatever its poll interval is.
-	if err := factory.Following().SetStatusPollSuccess(session, following); err != nil {
+	if err := factory.Following().SetStatusPollSuccessAfter(session, following, wait); err != nil {
 		return queue.Error(derp.Wrap(err, location, "Recording successful poll"))
 	}
 
