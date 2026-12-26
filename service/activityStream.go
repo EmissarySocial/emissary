@@ -29,9 +29,11 @@ import (
 	"github.com/benpate/sherlock"
 	"github.com/benpate/sherlock/activitypub"
 	"github.com/benpate/sherlock/bridgyfed"
+	"github.com/benpate/sherlock/feed"
 	"github.com/benpate/sherlock/tagspub"
 	"github.com/benpate/sherlock/tombstone"
 	"github.com/benpate/sherlock/webfinger"
+	"github.com/benpate/sherlock/webpage"
 	"github.com/benpate/turbine/queue"
 	"github.com/benpate/uri"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -110,7 +112,7 @@ func (service *ActivityStream) StreamClient(streamID primitive.ObjectID) streams
 // Client creates a new streams.Client that is configured for the specified actor type and ID.
 func (service *ActivityStream) Client(actorType string, actorID primitive.ObjectID) streams.Client {
 
-	userAgent := service.hostname + " /Emissary@v" + service.version + " (https://emissary.social)"
+	userAgent := service.UserAgent()
 
 	// Build a new client stack
 
@@ -119,16 +121,28 @@ func (service *ActivityStream) Client(actorType string, actorID primitive.Object
 	allowPrivateIPs := service.AllowPrivateIPs()
 
 	// Try ActivityPub documents directly, reading at most 1 MB of each, which is Mastodon's own limit.
-	// Every caller of this stack inherits the cap, the anonymous /.proxy included.
+	// Every caller of this stack inherits the cap, the anonymous /.proxy included.  Only a feed, which
+	// declares neither ActivityPub nor HTML, is read up to feedMaxResponseSize.
 	activityPubClient := activitypub.New(
 		activitypub.WithKeyPairFunc(service.KeyPairFunc(actorType, actorID)),
 		activitypub.WithUserAgent(userAgent),
 		activitypub.WithAllowPrivateIPs(allowPrivateIPs),
 		activitypub.WithMaxResponseSize(streams.MaxResponseSize),
+		activitypub.WithFallback(feed.Fallback), // An RSS, Atom, or JSON feed answers as an actor
+		activitypub.WithFallbackResponseSize(feedMaxResponseSize),
+	)
+
+	// A web page that the client above cannot read loads as the actor of its feed, when the feed
+	// names the page as its home.  This reads the page a second time, so it needs its own private-IP
+	// allowance, as WebFinger does below.
+	webpageClient := webpage.New(
+		activityPubClient,
+		webpage.WithUserAgent(userAgent),
+		webpage.WithAllowPrivateIPs(allowPrivateIPs),
 	)
 
 	// Replace 410 Gone errors with "Tombstone" documents
-	tombstoneClient := tombstone.New(activityPubClient)
+	tombstoneClient := tombstone.New(webpageClient)
 
 	// Look up WebFinger URIs. The WebFinger lookup (digit.Lookup) is a SEPARATE HTTP call from the
 	// ActivityPub fetch above, so it needs the private-IP allowance threaded in independently -- without
@@ -186,10 +200,16 @@ func (service *ActivityStream) Client(actorType string, actorID primitive.Object
 	// asrules.WithReveal is the render layer's click-to-reveal override (D2).
 	rulesClient := asrules.New(carpoolClient, service.ruleChecker(actorType, actorID))
 
-	// Find inter-page IDs (like https://yo.mama.social/@sofat#main-key)
-	hashClient := ashash.New(rulesClient)
+	// Find inter-page IDs (like https://yo.mama.social/@sofat#main-key).  A feed's items are
+	// stored under ids of that shape, and are read from the cache alone.
+	hashClient := ashash.New(rulesClient, ashash.WithStoredFragments(IsFeedItem, ascache.WithCacheOnly()))
 
 	return hashClient
+}
+
+// UserAgent returns the User-Agent header that this domain sends with every outbound request
+func (service *ActivityStream) UserAgent() string {
+	return service.hostname + " /Emissary@v" + service.version + " (https://emissary.social)"
 }
 
 // AllowPrivateIPs reports whether this instance may connect to non-public
@@ -305,53 +325,97 @@ func (service *ActivityStream) QueryByContext(ctx context.Context, contextName s
 	return result, nil
 }
 
-// QueryActors returns a slice of ActorSummary values that match the provided query string.
+// QueryActors returns the actors that match a search: the actor at an address, or the cached actors
+// whose text matches.  An address that cannot be loaded finds nothing.
 func (service *ActivityStream) QueryActors(queryString string) ([]model.ActorSummary, error) {
 
 	const location = "service.ActivityStream.QueryActors"
 
-	// If we think this is a URI  we can use then try to retrieve it directly.
-	if service.looksLikeValidURI(queryString) {
+	result, err := service.SearchActors(queryString)
 
-		// Try to load the actor directly from the Interwebs
-		if object, err := service.AppClient().Load(queryString); err == nil {
-
-			if object.IsActor() {
-
-				// If this is a valid, but (previously) unknown actor, then add it to the results
-				// This will also automatically get cached/crawled for next time.
-				result := []model.ActorSummary{{
-					ID:                object.ID(),
-					Type:              object.Type(),
-					Name:              object.Name(),
-					Icon:              object.Icon().Href(),
-					PreferredUsername: object.PreferredUsername(),
-				}}
-
-				return result, nil
-			}
-		}
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Searching actors")
 	}
 
-	// Fall through means that we can't find a perfect match, so fall back to a full-text search
+	return result.Actors, nil
+}
+
+// SearchActors returns the actors that match a search, and why an address could not be followed.
+// An address is loaded and never searched as text, because its words match unrelated actors.
+func (service *ActivityStream) SearchActors(queryString string) (model.ActorSearch, error) {
+
+	const location = "service.ActivityStream.SearchActors"
+
+	// An address names one actor, whether or not it loads
+	if service.looksLikeValidURI(queryString) {
+		object, err := service.AppClient().Load(queryString)
+		return actorSearchFromAddress(object, err), nil
+	}
+
+	// Anything else is searched for in the cached actors
 	ctx, cancel := timeoutContext(2)
 	defer cancel()
 
 	collection, err := service.collection(ctx)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Connecting to database")
+		return model.ActorSearch{}, derp.Wrap(err, location, "Connecting to database")
 	}
 
 	// Get [top 6] matching actors from the database
-	result, err := queries.SearchActivityStreamActors(collection, queryString)
+	actors, err := queries.SearchActivityStreamActors(collection, queryString)
 
 	if err != nil {
-		return nil, derp.Wrap(err, location, "Querying database")
+		return model.ActorSearch{}, derp.Wrap(err, location, "Querying database")
 	}
 
-	// Done? Done.
-	return result, nil
+	return model.ActorSearch{Actors: actors}, nil
+}
+
+// actorSearchFromAddress returns the search result for an address, from the document it loaded
+func actorSearchFromAddress(object streams.Document, err error) model.ActorSearch {
+
+	if err != nil {
+		return model.ActorSearch{Actors: []model.ActorSummary{}, Problem: actorLoadProblem(err)}
+	}
+
+	if !object.IsActor() {
+		return model.ActorSearch{Actors: []model.ActorSummary{}, Problem: "This address is not an account or a feed."}
+	}
+
+	// A valid, but (previously) unknown actor is cached and crawled for next time
+	actor := model.ActorSummary{
+		ID:                object.ID(),
+		Type:              object.Type(),
+		Name:              object.Name(),
+		Icon:              object.Icon().Href(),
+		PreferredUsername: object.PreferredUsername(),
+		URL:               object.URL(),
+	}
+
+	return model.ActorSearch{Actors: []model.ActorSummary{actor}}
+}
+
+// actorLoadProblem explains, for the person searching, why an address did not load
+func actorLoadProblem(err error) string {
+
+	if derp.IsNotFoundOrGone(err) {
+		return "Nothing was found at this address."
+	}
+
+	if derp.IsUnauthorized(err) || derp.IsForbidden(err) {
+		return "This site refused our request for this address."
+	}
+
+	if isTooMany, _ := derp.IsTooManyRequests(err); isTooMany {
+		return "This site is limiting requests right now.  Try again in a few minutes."
+	}
+
+	if derp.IsTimeout(err) {
+		return "This site took too long to answer.  Try again in a few minutes."
+	}
+
+	return "This address could not be loaded.  Check that it is spelled correctly, or try again later."
 }
 
 // looksLikeValidURI returns TRUE if the provided value is a URI that this server knows how to fetch
@@ -375,6 +439,45 @@ func (service *ActivityStream) looksLikeValidURI(uri string) bool {
 // QueryReplies returns a channel of the cached documents that reply to the specified document
 func (service *ActivityStream) QueryReplies(ctx context.Context, inReplyTo string, done <-chan struct{}) <-chan streams.Document {
 	return service.queryByRelation(ctx, "Reply", inReplyTo, "after", 0, done)
+}
+
+// QueryShares returns the cached posts that share a web page and that the viewer may read, oldest
+// first: every public post, and the viewer's own.  An empty viewerID reads public posts only.
+func (service *ActivityStream) QueryShares(ctx context.Context, sharedURL string, viewerID string) sliceof.Object[streams.Document] {
+
+	result := sliceof.NewObject[streams.Document]()
+
+	// RULE: An empty address shares nothing
+	if sharedURL == "" {
+		return result
+	}
+
+	// RULE: The relation index lists every share, so the query is read to its end before
+	// the channel is released
+	done := make(chan struct{})
+	defer close(done)
+
+	for document := range service.queryByRelation(ctx, asnormalizer.RelationTypeShare, sharedURL, "after", 0, done) {
+		if mayReadShare(document, viewerID) {
+			result = append(result, document)
+		}
+	}
+
+	return result
+}
+
+// mayReadShare returns TRUE if anyone may read the post, or the viewer wrote it
+func mayReadShare(document streams.Document, viewerID string) bool {
+
+	if asnormalizer.IsPublic(document) {
+		return true
+	}
+
+	if viewerID == "" {
+		return false
+	}
+
+	return document.AttributedTo().ID() == viewerID
 }
 
 // Range iterates over the cached ActivityStream documents that match the provided criteria

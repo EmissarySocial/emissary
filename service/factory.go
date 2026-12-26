@@ -559,6 +559,11 @@ func (factory *Factory) Following() *Following {
 	return &factory.followingService
 }
 
+// FeedReader returns a fully populated FeedReader service
+func (factory *Factory) FeedReader() FeedReader {
+	return NewFeedReader(factory.ActivityStream(), factory.Following())
+}
+
 // Folder returns a fully populated Folder service
 func (factory *Factory) Folder() *Folder {
 	return &factory.folderService
