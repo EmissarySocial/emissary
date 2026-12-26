@@ -25,7 +25,7 @@ func TestSterankoUserService_LoadBySubject_InvalidType(t *testing.T) {
 	// A nil/non-*model.User result is a programming error and must be reported.
 	err := service.LoadBySubject("000000000000000000000000", nil)
 	require.NotNil(t, err)
-	require.True(t, derp.IsInternalServerError(err))
+	require.True(t, derp.IsInternal(err))
 }
 
 // TestSterankoUserService_LoadBySubject_InvalidSubject confirms that a subject

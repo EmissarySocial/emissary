@@ -93,6 +93,6 @@ func (activity Activity) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (activity Activity) Clone() property.Value {
-	return activity
+func (activity Activity) Clone() (property.Value, error) {
+	return activity, nil
 }

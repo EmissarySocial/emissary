@@ -117,7 +117,7 @@ func (service *Connection) Save(session data.Session, connection *model.Connecti
 
 	// Validate the value before saving.  Errors name the provider, never the Connection, whose
 	// token and vault are hidden from JSON but not from BSON.
-	if _, err := service.Schema().Validate(connection); err != nil {
+	if err := service.Schema().Validate(connection); err != nil {
 		return derp.Wrap(err, location, "Validating Connection", connection.ProviderID)
 	}
 

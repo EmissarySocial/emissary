@@ -98,7 +98,7 @@ func SetupDomainPost(serverFactory *server.SetupFactory) echo.HandlerFunc {
 			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, location, "One or more settings could not be saved"))
 		}
 
-		if _, err := s.Validate(&domain); err != nil {
+		if err := s.Validate(&domain); err != nil {
 			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, location, "Validating config values"))
 		}
 

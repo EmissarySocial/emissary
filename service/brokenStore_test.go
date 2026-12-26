@@ -11,7 +11,7 @@ import (
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/benpate/exp"
 )
 
@@ -131,10 +131,10 @@ func captureReports(t *testing.T) *reportCapture {
 	t.Helper()
 
 	capture := &reportCapture{}
-	derp.Plugins.Set(capture)
+	derp.SetReporters(capture)
 
 	t.Cleanup(func() {
-		derp.Plugins.Set(plugins.JSON{})
+		derp.SetReporters(reporters.JSON{})
 	})
 
 	return capture

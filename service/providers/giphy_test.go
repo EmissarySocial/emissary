@@ -86,7 +86,7 @@ func TestGiphy_APIKeyCannotBeClearedThroughTheForm(t *testing.T) {
 	config := NewGiphy().ManualConfig()
 	value := mapof.Any{"active": true, "data": mapof.Any{"apiKey": "EXISTING-KEY"}}
 
-	require.NoError(t, config.SetURLValues(&value, url.Values{
+	requirePost(t, true, config.SetURLValues(&value, url.Values{
 		"data.apiKey": []string{""},
 		"active":      []string{"true"},
 	}, testLookupProvider{}))

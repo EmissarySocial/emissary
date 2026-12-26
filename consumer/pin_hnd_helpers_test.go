@@ -304,8 +304,8 @@ func hndCaptureReports(t *testing.T) *hndReporter {
 	t.Helper()
 
 	reporter := &hndReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins() })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters() })
 
 	return reporter
 }

@@ -48,12 +48,12 @@ func TestKeyPackageSummaryMaxLength(t *testing.T) {
 
 	// An at-limit summary passes validation
 	keyPackage.Summary = strings.Repeat("🕌", 256)
-	_, err := s.Validate(&keyPackage)
+	err := s.Validate(&keyPackage)
 	require.NoError(t, err)
 
 	// An over-limit summary fails validation
 	keyPackage.Summary = strings.Repeat("🕌", 256+1)
-	_, err = s.Validate(&keyPackage)
+	err = s.Validate(&keyPackage)
 	require.Error(t, err)
 }
 

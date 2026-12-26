@@ -87,7 +87,7 @@ func (service *PushSubscription) Save(session data.Session, sub *model.PushSubsc
 
 	const location = "service.PushSubscription.Save"
 
-	if _, err := service.Schema().Validate(sub); err != nil {
+	if err := service.Schema().Validate(sub); err != nil {
 		return derp.Wrap(err, location, "Validating PushSubscription", sub)
 	}
 

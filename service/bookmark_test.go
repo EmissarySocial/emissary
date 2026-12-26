@@ -35,7 +35,7 @@ func TestBookmark_Lifecycle(t *testing.T) {
 
 	bookmark := model.NewBookmark()
 	bookmark.URL = "https://example.test/post/1"
-	_, err := service.Schema().Validate(&bookmark)
+	err := service.Schema().Validate(&bookmark)
 	require.NoError(t, err)
 }
 

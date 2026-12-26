@@ -59,12 +59,12 @@ func TestRuleSchema_LabelRequiredForLabelAction(t *testing.T) {
 	rule.Trigger = "@person@other.server"
 	rule.Action = RuleActionLabel
 
-	_, err := s.Validate(&rule)
+	err := s.Validate(&rule)
 	require.Error(t, err)
 
 	// The same rule with label text is accepted
 	rule.Label = "QA flagged"
-	_, err = s.Validate(&rule)
+	err = s.Validate(&rule)
 	require.Nil(t, err)
 
 	// MUTE and BLOCK rules validate without a label
@@ -73,7 +73,7 @@ func TestRuleSchema_LabelRequiredForLabelAction(t *testing.T) {
 		rule.Trigger = "@person@other.server"
 		rule.Action = action
 
-		_, err := s.Validate(&rule)
+		err := s.Validate(&rule)
 		require.Nil(t, err)
 	}
 }

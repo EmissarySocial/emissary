@@ -75,7 +75,7 @@ func inlineErrorMessage(err error) string {
 	// RULE: A validation (422) chain always terminates in a message written for a human --
 	// the wrappers above it ("Saving model object", "Executing steps for child") are for the
 	// error log, so hoist the root message past them.
-	if derp.IsValidationError(err) {
+	if derp.IsValidation(err) {
 		return derp.RootMessage(err)
 	}
 
@@ -349,7 +349,7 @@ func AsHTML(ctx echo.Context, factory Factory, b Builder, actionMethod ActionMet
 		// global error handler would otherwise return a bare 422, which htmx discards -- leaving the Save
 		// button looking like it did nothing. WrapInlineError retargets the message into that span and
 		// returns 200 so htmx actually swaps it in.
-		if actionMethod == ActionMethodPost && b.IsPartialRequest() && derp.IsValidationError(status.Error) {
+		if actionMethod == ActionMethodPost && b.IsPartialRequest() && derp.IsValidation(status.Error) {
 			return WrapInlineError(ctx.Response(), status.Error)
 		}
 

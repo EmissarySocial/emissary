@@ -328,7 +328,7 @@ func TestCreateDefaultChildrenForUser_ReachesSave(t *testing.T) {
 
 	err := service.CreateDefaultChildrenForUser(nil, &user)
 	require.Error(t, err)
-	require.Equal(t, "Session cannot be nil. This should never happen.", derp.Message(derp.RootCause(err)))
+	require.Equal(t, "Session cannot be nil. This should never happen.", derp.Message(derp.Unwrap(err)))
 }
 
 // TestCreateDefaultChildrenForUser_StopsAtABadEntry confirms that a bad entry is an error before anything is saved
@@ -340,7 +340,7 @@ func TestCreateDefaultChildrenForUser_StopsAtABadEntry(t *testing.T) {
 	// A Save would refuse the nil session instead, so this error proves that none was attempted
 	err := service.CreateDefaultChildrenForUser(nil, &user)
 	require.Error(t, err)
-	require.Equal(t, "Template cannot be contained by 'outbox'", derp.Message(derp.RootCause(err)))
+	require.Equal(t, "Template cannot be contained by 'outbox'", derp.Message(derp.Unwrap(err)))
 	require.Equal(t, 400, derp.ErrorCode(err))
 }
 
@@ -521,7 +521,7 @@ func TestCreateDefaultChildrenForStream_ReachesSave(t *testing.T) {
 
 	err := service.CreateDefaultChildrenForStream(nil, &parent)
 	require.Error(t, err)
-	require.Equal(t, "Session cannot be nil. This should never happen.", derp.Message(derp.RootCause(err)))
+	require.Equal(t, "Session cannot be nil. This should never happen.", derp.Message(derp.Unwrap(err)))
 }
 
 // TestCreateDefaultChildrenForStream_StopsAtABadEntry confirms that a bad entry is an error before anything is saved
@@ -533,7 +533,7 @@ func TestCreateDefaultChildrenForStream_StopsAtABadEntry(t *testing.T) {
 	// A Save would refuse the nil session instead, so this error proves that none was attempted
 	err := service.CreateDefaultChildrenForStream(nil, &parent)
 	require.Error(t, err)
-	require.Equal(t, "Template cannot be contained by parent", derp.Message(derp.RootCause(err)))
+	require.Equal(t, "Template cannot be contained by parent", derp.Message(derp.Unwrap(err)))
 	require.Equal(t, 400, derp.ErrorCode(err))
 }
 

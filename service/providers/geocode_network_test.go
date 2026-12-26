@@ -55,7 +55,7 @@ func TestGeocodeNetwork_StaticModeSwapsTheCredentialForCoordinates(t *testing.T)
 			config := NewGeocodeNetwork().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			requirePost(t, testCase.provider == "", config.SetURLValues(&value, url.Values{
 				"data.provider":  []string{testCase.provider},
 				"data.apiKey":    []string{"api-key"},
 				"data.latitude":  []string{"39.7392"},

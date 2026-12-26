@@ -366,7 +366,7 @@ func TestActivityStream_QueryActors(t *testing.T) {
 	t.Run("a service with no database returns the failure", func(t *testing.T) {
 		unwired := NewActivityStream()
 		actors, err := unwired.QueryActors("alice")
-		require.True(t, derp.IsInternalServerError(err), "%v", err)
+		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Nil(t, actors)
 	})
 
@@ -383,6 +383,37 @@ func TestActivityStream_QueryActors(t *testing.T) {
 		actors, err := wrapped.QueryActors("alice")
 		require.Error(t, err)
 		require.Nil(t, actors)
+	})
+}
+
+// TestActorSearchFromAddress pins what the person searching is told when an address does not load
+func TestActorSearchFromAddress(t *testing.T) {
+
+	const location = "test"
+
+	check := func(name string, err error, expected string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			result := actorSearchFromAddress(streams.NilDocument(), derp.Wrap(err, location, "Loading actor"))
+			require.NotNil(t, result.Actors)
+			require.Empty(t, result.Actors, "a failed address never falls back to a text search")
+			require.Equal(t, expected, result.Problem)
+		})
+	}
+
+	check("not found", derp.NotFound(location, "missing"), "Nothing was found at this address.")
+	check("gone", derp.Gone(location, "gone"), "Nothing was found at this address.")
+	check("forbidden", derp.Forbidden(location, "no"), "This site refused our request for this address.")
+	check("unauthorized", derp.Unauthorized(location, "no"), "This site refused our request for this address.")
+	check("too many requests", derp.TooManyRequests(location, "slow down"), "This site is limiting requests right now.  Try again in a few minutes.")
+	check("timeout", derp.Timeout(location, "slow"), "This site took too long to answer.  Try again in a few minutes.")
+	check("anything else", derp.Internal(location, "Response body exceeds maximum size"), "This address could not be loaded.  Check that it is spelled correctly, or try again later.")
+
+	t.Run("a document that is not an actor", func(t *testing.T) {
+		document := streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.org/notes/1", vocab.PropertyType: vocab.ObjectTypeNote})
+		result := actorSearchFromAddress(document, nil)
+		require.Empty(t, result.Actors)
+		require.Equal(t, "This address is not an account or a feed.", result.Problem)
 	})
 }
 
@@ -767,7 +798,7 @@ func TestActivityStream_Collection(t *testing.T) {
 	t.Run("a service that was never refreshed is an internal error", func(t *testing.T) {
 		service := NewActivityStream()
 		collection, err := service.collection(t.Context())
-		require.True(t, derp.IsInternalServerError(err), "%v", err)
+		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Nil(t, collection)
 	})
 
@@ -778,7 +809,7 @@ func TestActivityStream_Collection(t *testing.T) {
 		}
 
 		collection, err := service.collection(t.Context())
-		require.True(t, derp.IsInternalServerError(err), "the original status is replaced: %v", err)
+		require.True(t, derp.IsInternal(err), "the original status is replaced: %v", err)
 		require.Nil(t, collection)
 	})
 
@@ -787,7 +818,7 @@ func TestActivityStream_Collection(t *testing.T) {
 		service.getCommonDatabase = func() data.Server { return svcbFaultServer{} }
 
 		collection, err := service.collection(t.Context())
-		require.True(t, derp.IsInternalServerError(err), "%v", err)
+		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Nil(t, collection)
 	})
 
@@ -815,7 +846,7 @@ func TestActivityStream_DocumentIterator(t *testing.T) {
 	t.Run("a service that was never refreshed is an internal error", func(t *testing.T) {
 		service := NewActivityStream()
 		iterator, err := service.documentIterator(t.Context(), exp.All())
-		require.True(t, derp.IsInternalServerError(err), "%v", err)
+		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Nil(t, iterator)
 	})
 
@@ -824,7 +855,7 @@ func TestActivityStream_DocumentIterator(t *testing.T) {
 		service.getCommonDatabase = func() data.Server { return svcbFaultServer{session: svcbNilCollectionSession{}} }
 
 		iterator, err := service.documentIterator(t.Context(), exp.All())
-		require.True(t, derp.IsInternalServerError(err), "%v", err)
+		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Nil(t, iterator)
 	})
 

@@ -88,7 +88,7 @@ func (step StepWithFollower) execute(builder Builder, buffer io.Writer, actionMe
 
 	// Execute the build pipeline on the Follower record
 	result := Pipeline(step.SubSteps).Execute(factory, subBuilder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for child")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for child")
 
 	return UseResult(result)
 }

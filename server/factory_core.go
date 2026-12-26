@@ -1176,7 +1176,7 @@ func (factory *factoryCore) refreshDerpPlugins(config config.Config) {
 	}
 
 	// One swap: no moment ever exists with a partial or empty reporter list
-	derp.SetPlugins(reporters...)
+	derp.SetReporters(reporters...)
 }
 
 // refreshDomains synchronizes the in-memory domain registry with the configuration:

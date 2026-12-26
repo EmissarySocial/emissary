@@ -90,7 +90,8 @@ func TestFind_ForeignWrapper(t *testing.T) {
 	requireForms(t, fmt.Errorf("wrapped: %w", inner), "s3cr3t")
 }
 
-// TestFind_HTMLCharacters verifies that a secret with HTML-special characters is matched as written
+// TestFind_HTMLCharacters verifies that a secret with HTML-special characters is matched, though derp
+// escapes it in JSON
 func TestFind_HTMLCharacters(t *testing.T) {
 	err := derp.Internal("test", "Connecting", visibleEverywhere{Secret: "a&b<c>d"})
 	requireForms(t, err, "a&b<c>d", "json", "bson")
@@ -117,13 +118,19 @@ func requireForms(t *testing.T, err error, secret string, expected ...string) {
 	require.Equal(t, expected, forms)
 }
 
-// TestFind_Unencodable verifies that a detail no encoder accepts is reported, not ignored
+// TestFind_Unencodable verifies that an error no encoder accepts is reported, not ignored
 func TestFind_Unencodable(t *testing.T) {
 
-	forms, err := Find(derp.Internal("test", "Bad detail", func() {}), "s3cr3t")
+	forms, err := Find(unencodableError{Channel: make(chan int)}, "s3cr3t")
 
 	require.Error(t, err)
 	require.Nil(t, forms)
+}
+
+// TestFind_UnencodableDetail verifies that a derp detail no encoder accepts is checked as the
+// type name that derp and derp-mongo write in its place
+func TestFind_UnencodableDetail(t *testing.T) {
+	requireForms(t, derp.Internal("test", "Bad detail", make(chan int)), "chan int", "json", "bson")
 }
 
 // TestFind_UnencodableAsBSON verifies that a detail only JSON accepts is checked in the form
@@ -170,7 +177,7 @@ func TestRequireAbsent_EmptySecret(t *testing.T) {
 func TestRequireAbsent_Unencodable(t *testing.T) {
 
 	recorder := &fatalRecorder{}
-	RequireAbsent(recorder, derp.Internal("test", "Bad detail", make(chan int)), "s3cr3t")
+	RequireAbsent(recorder, unencodableError{Channel: make(chan int)}, "s3cr3t")
 
 	require.Contains(t, recorder.message, "unable to check")
 }
@@ -180,6 +187,12 @@ type plainError struct{ message string }
 
 // Error returns the message
 func (err plainError) Error() string { return err.message }
+
+// unencodableError is a non-derp error that JSON cannot encode, because a channel has no JSON form
+type unencodableError struct{ Channel chan int }
+
+// Error returns the message
+func (err unencodableError) Error() string { return "unencodable" }
 
 // TestRequireAbsent_DriverErrorPasses verifies that a clean chain holding a mongo driver error,
 // which BSON cannot encode as it is, is checked whole

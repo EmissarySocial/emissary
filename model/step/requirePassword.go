@@ -23,7 +23,7 @@ func NewRequirePassword(stepInfo mapof.Any, funcMap template.FuncMap) (RequirePa
 	const location = "model.step.NewRequirePassword"
 
 	// Validate the step configuration
-	if _, err := schema.New(StepRequirePasswordSchema()).Validate(stepInfo); err != nil {
+	if err := schema.New(StepRequirePasswordSchema()).Validate(stepInfo); err != nil {
 		return RequirePassword{}, derp.Wrap(err, location, "Invalid step configuration", stepInfo)
 	}
 

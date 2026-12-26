@@ -413,7 +413,7 @@ func readFormCase(name string, current step.ReadForm) postCase {
 			}
 		}
 
-		_, err := current.Schema.Validate(*target)
+		err := current.Schema.Validate(*target)
 		return err
 	}
 
@@ -554,6 +554,10 @@ func setURLValuesInOrder(s schema.Schema, object any, values url.Values, order [
 
 	if err := s.ValidateRequiredIf(object); err != nil {
 		return derp.Wrap(err, location, "Validating values")
+	}
+
+	if err := s.ValidateValidIf(object); err != nil {
+		return derp.Wrap(err, location, "Validating conditions")
 	}
 
 	return nil

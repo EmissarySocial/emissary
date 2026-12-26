@@ -206,6 +206,6 @@ func (actor Actor) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (actor Actor) Clone() property.Value {
-	return actor
+func (actor Actor) Clone() (property.Value, error) {
+	return actor, nil
 }

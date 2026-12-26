@@ -737,7 +737,7 @@ func TestRule_Loaders(t *testing.T) {
 	t.Run("a refused argument reads nothing from the database", func(t *testing.T) {
 		session := svcaMemory(t).fail("Rule.Load")
 		rule := model.NewRule()
-		require.True(t, derp.IsValidationError(test.service.LoadByID(session, primitive.NilObjectID, mine.RuleID, &rule)))
+		require.True(t, derp.IsValidation(test.service.LoadByID(session, primitive.NilObjectID, mine.RuleID, &rule)))
 		require.True(t, derp.IsNotFound(test.service.LoadByMatchKey(session, test.userID, "PLANET", "x", &rule)))
 	})
 }
@@ -1083,7 +1083,7 @@ func TestRule_ResolveActorAddress(t *testing.T) {
 
 	// An address that does not resolve is a validation error that names the address
 	resolved, err = service.resolveActorAddress("@nobody@remote.example")
-	require.True(t, derp.IsValidationError(err))
+	require.True(t, derp.IsValidation(err))
 	require.Equal(t, "Address not found", derp.Message(err))
 	require.Empty(t, resolved)
 	require.Contains(t, derp.Details(err), any("@nobody@remote.example"))
@@ -1172,7 +1172,7 @@ func FuzzRule_LoadByMatchKey(f *testing.F) {
 
 		// An empty argument is refused, and everything else is not found in an empty database
 		if (ruleType == "") || (trigger == "") {
-			require.True(t, derp.IsValidationError(err))
+			require.True(t, derp.IsValidation(err))
 			return
 		}
 

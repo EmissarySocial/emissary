@@ -951,7 +951,7 @@ func TestTemplate_CalculateInheritance(t *testing.T) {
 		service := newService(newTemplate("child", "no-such-parent"))
 
 		result, err := service.calculateInheritance(service.templatePrep["child"])
-		require.True(t, derp.IsInternalServerError(err), "%v", err)
+		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Empty(t, result.TemplateID)
 
 		text := svcbErrorText([]error{err})
@@ -1232,7 +1232,7 @@ func TestTemplate_LoadAdmin(t *testing.T) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			refused, err := service.LoadAdmin(templateName)
-			require.True(t, derp.IsInternalServerError(err), "%v", err)
+			require.True(t, derp.IsInternal(err), "%v", err)
 			require.Equal(t, "admin-"+templateName, refused.TemplateID)
 		})
 	}

@@ -33,7 +33,7 @@ func TestWithCollectionItem(t *testing.T) {
 func TestWithCollectionItem_TypeRequired(t *testing.T) {
 
 	_, err := NewWithCollectionItem(mapof.Any{"steps": []any{}}, nil)
-	require.True(t, derp.IsValidationError(err))
+	require.True(t, derp.IsValidation(err))
 }
 
 // TestWithCollectionItem_InvalidSteps verifies that a sub-step that does not parse fails the whole step

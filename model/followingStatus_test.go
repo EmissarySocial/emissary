@@ -35,6 +35,8 @@ func TestFollowingStatusLabel(t *testing.T) {
 	require.Equal(t, "Not Responding", followingStatusLabel(FollowingStatusFailure))
 	require.Equal(t, "Connected", followingStatusLabel(FollowingStatusSuccess))
 	require.Equal(t, "Blocked", followingStatusLabel(FollowingStatusBlocked))
+	require.Equal(t, "Loading posts", followingStatusLabel(FollowingStatusLoading))
+	require.Equal(t, "Connecting", followingStatusLabel(FollowingStatusDoResume))
 
 	// RULE: Every status has a human label, and none of them leaks the raw constant
 	for _, status := range everyFollowingStatus() {
@@ -126,7 +128,7 @@ func TestFollowingStatusInSchema(t *testing.T) {
 		following.Status = status
 		following.FolderID = delta.NewObjectID(primitive.NewObjectID())
 		following.URL = "https://example.social/@someone"
-		_, err := followingSchema.Validate(&following)
+		err := followingSchema.Validate(&following)
 		return err
 	}
 
@@ -136,4 +138,10 @@ func TestFollowingStatusInSchema(t *testing.T) {
 
 	// A status nobody defined is still refused
 	require.Error(t, validate("WAT"))
+}
+
+func TestFollowingSummary_MethodLabel(t *testing.T) {
+	require.Equal(t, "ActivityPub", FollowingSummary{Method: FollowingMethodActivityPub}.MethodLabel())
+	require.Equal(t, "RSS feed", FollowingSummary{Method: FollowingMethodPoll}.MethodLabel())
+	require.Equal(t, "", FollowingSummary{}.MethodLabel())
 }

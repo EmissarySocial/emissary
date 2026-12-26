@@ -1,6 +1,7 @@
 package asstrict
 
 import (
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/property"
 	"github.com/benpate/rosetta/convert"
 )
@@ -87,12 +88,18 @@ func (slice Slice[T]) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (slice Slice[T]) Clone() property.Value {
+func (slice Slice[T]) Clone() (property.Value, error) {
+	const location = "asstrict.Slice.Clone"
+
 	result := make(Slice[T], 0, slice.Len())
 
 	for index := range slice {
 
-		cloned := slice[index].Clone()
+		cloned, err := slice[index].Clone()
+
+		if err != nil {
+			return nil, derp.Wrap(err, location, "Unable to clone item", index)
+		}
 
 		if match, isMatch := cloned.(T); isMatch {
 			result = append(result, match)
@@ -104,7 +111,7 @@ func (slice Slice[T]) Clone() property.Value {
 		result = append(result, empty)
 	}
 
-	return result
+	return result, nil
 }
 
 // SliceOfMap returns the map representation of every value in this Slice

@@ -12,7 +12,7 @@ import (
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/rosetta/iterator"
+	"github.com/benpate/rosetta/ranges"
 	"github.com/benpate/rosetta/slice"
 	"github.com/gorilla/feeds"
 	"github.com/kr/jsonfeed"
@@ -52,13 +52,13 @@ func (step StepViewFeed) Get(builder Builder, buffer io.Writer) PipelineBehavior
 		criteria := exp.Equal("parentId", builder.objectID()).
 			And(builder.defaultAllowed())
 
-		children, err := builder.factory().Stream().List(builder.session(), criteria, feedListOptions()...)
+		children, err := builder.factory().Stream().Range(builder.session(), criteria, feedListOptions()...)
 
 		if err != nil {
 			return Halt().WithError(derp.Wrap(err, location, "Querying child streams"))
 		}
 
-		streams := feedOrder(iterator.Slice(children, model.NewStream))
+		streams := feedOrder(ranges.Slice(children))
 
 		// Special case for JSONFeed
 		if mimeType == model.MimeTypeJSONFeed {

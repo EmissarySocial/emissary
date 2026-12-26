@@ -10,7 +10,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/set"
 	emissarytemplates "github.com/EmissarySocial/emissary/tools/templates"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,8 +49,8 @@ func definitionWithLabel(label string) fstest.MapFS {
 func TestTemplate_ReplacedIDReported(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	templateService := &Template{
 		templatePrep: make(set.Map[model.Template]),

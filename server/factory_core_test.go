@@ -252,10 +252,10 @@ func recordReports(t *testing.T) *reportRecorder {
 	t.Helper()
 
 	recorder := &reportRecorder{}
-	derp.SetPlugins(recorder)
+	derp.SetReporters(recorder)
 
 	t.Cleanup(func() {
-		derp.SetPlugins(derpconsole.New())
+		derp.SetReporters(derpconsole.New())
 	})
 
 	return recorder

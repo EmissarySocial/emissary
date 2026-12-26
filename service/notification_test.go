@@ -135,5 +135,5 @@ func TestNotification_PurgeBefore_Error(t *testing.T) {
 	err := service.PurgeBefore(purgeSession{store: store}, 1_234_567_890)
 
 	require.NotNil(t, err)
-	require.Equal(t, "database is on fire", derp.Message(derp.RootCause(err)))
+	require.Equal(t, "database is on fire", derp.Message(derp.Unwrap(err)))
 }

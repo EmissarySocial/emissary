@@ -28,7 +28,7 @@ func TestPushSubscriptionSchema_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sub := pinModelValidPushSubscription()
 			change(&sub)
-			_, err := s.Validate(&sub)
+			err := s.Validate(&sub)
 			require.NoError(t, err)
 		})
 	}
@@ -39,7 +39,7 @@ func TestPushSubscriptionSchema_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sub := pinModelValidPushSubscription()
 			change(&sub)
-			_, err := s.Validate(&sub)
+			err := s.Validate(&sub)
 			require.Error(t, err)
 		})
 	}

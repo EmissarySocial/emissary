@@ -65,7 +65,7 @@ func storedDerpError(err derp.Error) encodableError {
 		Message:      cutDupKey(err.Message),
 		URL:          err.URL,
 		Details:      storedDetails(err.Details),
-		TimeStamp:    err.TimeStamp,
+		TimeStamp:    err.Timestamp,
 		WrappedValue: StoredError(err.WrappedValue),
 	}
 }

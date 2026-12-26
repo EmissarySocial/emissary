@@ -215,5 +215,5 @@ func TestInvalidDefaultChildren_ErrorsNameTheEntry(t *testing.T) {
 	errs := service.invalidDefaultChildren(&outbox)
 	require.Len(t, errs, 1)
 	require.Equal(t, []any{"template: test-outbox", "index: 1", "templateId: no-such-template"}, errs[0].Details)
-	require.True(t, derp.IsValidationError(errs[0]))
+	require.True(t, derp.IsValidation(errs[0]))
 }

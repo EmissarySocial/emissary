@@ -42,13 +42,13 @@ func (step StepIfCondition) execute(builder Builder, buffer io.Writer, method Ac
 
 	if condition {
 		result := Pipeline(step.Then).Execute(factory, builder, buffer, method)
-		result.Error = derp.WrapIF(result.Error, location, "Executing 'then' sub-steps")
+		result.Error = derp.WrapIf(result.Error, location, "Executing 'then' sub-steps")
 
 		return UseResult(result)
 	}
 
 	result := Pipeline(step.Otherwise).Execute(factory, builder, buffer, method)
-	result.Error = derp.WrapIF(result.Error, location, "Executing 'otherwise' sub-steps")
+	result.Error = derp.WrapIf(result.Error, location, "Executing 'otherwise' sub-steps")
 	return UseResult(result)
 }
 

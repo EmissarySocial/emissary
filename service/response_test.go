@@ -660,10 +660,10 @@ func TestResponse_ModelService(t *testing.T) {
 
 	t.Run("ObjectSave and ObjectDelete refuse anything but a Response", func(t *testing.T) {
 		user := model.NewUser()
-		require.True(t, derp.IsInternalServerError(service.ObjectSave(brokenSession{}, &user, "test")))
-		require.True(t, derp.IsInternalServerError(service.ObjectSave(brokenSession{}, nil, "test")))
-		require.True(t, derp.IsInternalServerError(service.ObjectDelete(brokenSession{}, &user, "test")))
-		require.True(t, derp.IsInternalServerError(service.ObjectDelete(brokenSession{}, nil, "test")))
+		require.True(t, derp.IsInternal(service.ObjectSave(brokenSession{}, &user, "test")))
+		require.True(t, derp.IsInternal(service.ObjectSave(brokenSession{}, nil, "test")))
+		require.True(t, derp.IsInternal(service.ObjectDelete(brokenSession{}, &user, "test")))
+		require.True(t, derp.IsInternal(service.ObjectDelete(brokenSession{}, nil, "test")))
 	})
 
 	t.Run("ObjectUserCan refuses everyone", func(t *testing.T) {
@@ -675,7 +675,7 @@ func TestResponse_ModelService(t *testing.T) {
 
 	t.Run("Schema refuses a Response with no actor, object, or type", func(t *testing.T) {
 		response := model.NewResponse()
-		_, err := service.Schema().Validate(&response)
+		err := service.Schema().Validate(&response)
 		require.Error(t, err)
 	})
 }

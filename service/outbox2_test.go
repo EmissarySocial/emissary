@@ -200,7 +200,7 @@ func TestOutbox2_Publish_RequiresActor(t *testing.T) {
 
 			activityURL, err := outbox2.Publish(session, model.ActorTypeUser, userID, streams.NewDocument(activity), model.NewPermissions())
 			require.Error(t, err)
-			require.True(t, derp.IsInternalServerError(err))
+			require.True(t, derp.IsInternal(err))
 			require.Empty(t, activityURL)
 			require.NotContains(t, err.Error(), "@secret", "the error names the actor, and does not carry the activity")
 
@@ -226,7 +226,7 @@ func TestOutbox2_QueueDelivery_RequiresActor(t *testing.T) {
 	}))
 
 	require.Error(t, err)
-	require.True(t, derp.IsInternalServerError(err))
+	require.True(t, derp.IsInternal(err))
 	require.NotContains(t, err.Error(), "@secret")
 	require.Empty(t, spool.Drain())
 }

@@ -89,6 +89,6 @@ func (publicKey PublicKey) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (publicKey PublicKey) Clone() property.Value {
-	return publicKey
+func (publicKey PublicKey) Clone() (property.Value, error) {
+	return publicKey, nil
 }

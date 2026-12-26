@@ -791,14 +791,14 @@ func TestNewsFeed_ModelService(t *testing.T) {
 		require.NoError(t, test.service.ObjectSave(test.session, &newsItem, "test"))
 		require.Equal(t, "https://example.org/notes/1", test.reload(t, newsItem.NewsItemID).URL)
 
-		require.True(t, derp.IsInternalServerError(test.service.ObjectSave(test.session, &user, "test")))
-		require.True(t, derp.IsInternalServerError(test.service.ObjectSave(test.session, nil, "test")))
+		require.True(t, derp.IsInternal(test.service.ObjectSave(test.session, &user, "test")))
+		require.True(t, derp.IsInternal(test.service.ObjectSave(test.session, nil, "test")))
 	})
 
 	t.Run("ObjectDelete refuses anything but a NewsItem", func(t *testing.T) {
 		user := model.NewUser()
-		require.True(t, derp.IsInternalServerError(test.service.ObjectDelete(test.session, &user, "test")))
-		require.True(t, derp.IsInternalServerError(test.service.ObjectDelete(test.session, nil, "test")))
+		require.True(t, derp.IsInternal(test.service.ObjectDelete(test.session, &user, "test")))
+		require.True(t, derp.IsInternal(test.service.ObjectDelete(test.session, nil, "test")))
 	})
 
 	t.Run("ObjectUserCan refuses everyone", func(t *testing.T) {
@@ -810,7 +810,7 @@ func TestNewsFeed_ModelService(t *testing.T) {
 
 	t.Run("Schema accepts a new NewsItem", func(t *testing.T) {
 		newsItem := model.NewNewsItem()
-		_, err := test.service.Schema().Validate(&newsItem)
+		err := test.service.Schema().Validate(&newsItem)
 		require.NoError(t, err)
 	})
 }

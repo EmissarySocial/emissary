@@ -104,20 +104,20 @@ func TestSearchTag_ModelService(t *testing.T) {
 
 	t.Run("ObjectSave refuses any other object", func(t *testing.T) {
 		user := model.NewUser()
-		require.True(t, derp.IsInternalServerError(service.ObjectSave(brokenSession{}, &user, "test")))
-		require.True(t, derp.IsInternalServerError(service.ObjectSave(brokenSession{}, nil, "test")))
+		require.True(t, derp.IsInternal(service.ObjectSave(brokenSession{}, &user, "test")))
+		require.True(t, derp.IsInternal(service.ObjectSave(brokenSession{}, nil, "test")))
 	})
 
 	t.Run("ObjectDelete refuses any other object", func(t *testing.T) {
 		user := model.NewUser()
-		require.True(t, derp.IsInternalServerError(service.ObjectDelete(brokenSession{}, &user, "test")))
-		require.True(t, derp.IsInternalServerError(service.ObjectDelete(brokenSession{}, nil, "test")))
+		require.True(t, derp.IsInternal(service.ObjectDelete(brokenSession{}, &user, "test")))
+		require.True(t, derp.IsInternal(service.ObjectDelete(brokenSession{}, nil, "test")))
 	})
 
 	t.Run("Schema validates a named SearchTag", func(t *testing.T) {
 		searchTag := model.NewSearchTag()
 		searchTag.Name = "Jazz"
-		_, err := service.Schema().Validate(&searchTag)
+		err := service.Schema().Validate(&searchTag)
 		require.NoError(t, err)
 	})
 }

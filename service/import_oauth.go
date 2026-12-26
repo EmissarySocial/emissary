@@ -41,7 +41,7 @@ func (service *Import) OAuthExchange(session data.Session, record *model.Import,
 		oauth2.SetAuthURLParam("redirect_uri", service.OAuthClientCallbackURL()))
 
 	if err != nil {
-		return derp.Wrap(err, location, "Exchanging OAuth code for token", derp.WithInternalError())
+		return derp.Wrap(err, location, "Exchanging OAuth code for token", derp.WithInternal())
 	}
 
 	// Update the record with the new OAuth token and "Authorized" status

@@ -302,8 +302,8 @@ func hndNewInboxFixture(t *testing.T) *hndInboxFixture {
 	fixture.user.ProfileURL = factory.Host() + "/@" + fixture.user.UserID.Hex()
 
 	// Reports are captured last, so the domain's own startup reports stay out of the test
-	derp.SetPlugins(fixture.reports)
-	t.Cleanup(func() { derp.SetPlugins() })
+	derp.SetReporters(fixture.reports)
+	t.Cleanup(func() { derp.SetReporters() })
 
 	return fixture
 }

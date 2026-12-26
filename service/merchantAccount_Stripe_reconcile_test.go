@@ -116,8 +116,8 @@ func (fixture reconcileFixture) loadPrivilege(t *testing.T, privilegeID primitiv
 func TestMerchantAccount_ReconcileStripeSubscriptions(t *testing.T) {
 
 	reports := &reconcileReportRecorder{}
-	derp.SetPlugins(reports)
-	t.Cleanup(func() { derp.SetPlugins() })
+	derp.SetReporters(reports)
+	t.Cleanup(func() { derp.SetReporters() })
 
 	fixture := newReconcileFixture(t)
 	missingMerchantID := primitive.NewObjectID()

@@ -67,7 +67,7 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		require.Equal(t, "a,b", stream.Label)
 	})
 
-	// A schema that refuses with a validation error (enum) and with a bad request (rosetta's color format)
+	// A schema that refuses with a validation error, through its enum and its color format
 	refusingSchema := schema.New(schema.Object{Properties: schema.ElementMap{
 		"layout": schema.String{Enum: []string{"row", "column"}},
 		"color":  schema.String{Format: "color"},
@@ -78,21 +78,31 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		formStep := StepSetData{FromForm: []string{"layout"}}
 		err := formStep.setFormValues(refusingSchema, &object, url.Values{"layout": {"grid"}, "password": {"hunter2"}})
 
-		require.True(t, derp.IsValidationError(err))
+		require.True(t, derp.IsValidation(err))
 		require.Equal(t, "layout: Must be one of the specified values", derp.RootMessage(err))
 		require.NotContains(t, fmt.Sprintf("%+v", err), "hunter2")
 		require.Empty(t, object["layout"])
 	})
 
-	t.Run("reports any other refusal as a bad request", func(t *testing.T) {
+	t.Run("reports a bad color as a validation error", func(t *testing.T) {
 		object := mapof.NewAny()
 		formStep := StepSetData{FromForm: []string{"color"}}
-		err := formStep.setFormValues(refusingSchema, &object, url.Values{"color": {"not-a-color"}, "password": {"hunter2"}})
+		err := formStep.setFormValues(refusingSchema, &object, url.Values{"color": {"not-a-color"}})
 
-		require.False(t, derp.IsValidationError(err))
+		require.True(t, derp.IsValidation(err))
+		require.Empty(t, object["color"])
+	})
+
+	// An object that rosetta cannot write into is refused with an internal error, not a validation one
+	t.Run("reports any other refusal as a bad request", func(t *testing.T) {
+		object := unwritableObject{}
+		formStep := StepSetData{FromForm: []string{"color"}}
+		err := formStep.setFormValues(refusingSchema, &object, url.Values{"color": {"#336699"}, "password": {"hunter2"}})
+
+		require.False(t, derp.IsValidation(err))
 		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
 		require.NotContains(t, fmt.Sprintf("%+v", err), "hunter2")
-		require.Empty(t, object["color"])
+		require.Empty(t, object.Color)
 	})
 
 	t.Run("stops at the first refusal", func(t *testing.T) {
@@ -104,6 +114,9 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 		require.Empty(t, object["color"])
 	})
 }
+
+// unwritableObject is a struct with none of the methods that rosetta writes through
+type unwritableObject struct{ Color string }
 
 // stubSetDataBuilder is a build.Builder exposing only the three methods that StepSetData.Post reaches
 type stubSetDataBuilder struct {

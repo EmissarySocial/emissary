@@ -106,5 +106,5 @@ func isUnsupportedProperty(err error) bool {
 	if err == nil {
 		return false
 	}
-	return strings.Contains(derp.Message(derp.RootCause(err)), "does not support this")
+	return strings.Contains(derp.Message(derp.Unwrap(err)), "does not support this")
 }

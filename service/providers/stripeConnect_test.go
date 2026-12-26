@@ -193,7 +193,7 @@ func TestStripeConnect_LiveModeSaves(t *testing.T) {
 
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			requirePost(t, expectedStored == "", config.SetURLValues(&value, url.Values{
 				"data.clientId":        []string{"ca_1Abc123"},
 				"vault.publishableKey": []string{"pk_test_51Abc123"},
 				"vault.restrictedKey":  []string{"rk_test_51Abc123"},
@@ -284,10 +284,10 @@ func recordStripeReports(t *testing.T) *stripeReportRecorder {
 	t.Helper()
 
 	recorder := &stripeReportRecorder{}
-	derp.SetPlugins(recorder)
+	derp.SetReporters(recorder)
 
 	t.Cleanup(func() {
-		derp.SetPlugins()
+		derp.SetReporters()
 	})
 
 	return recorder

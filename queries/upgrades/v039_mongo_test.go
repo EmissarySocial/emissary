@@ -8,7 +8,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -348,10 +348,10 @@ func captureUpgradeReports(t *testing.T) *upgradeReportCapture {
 	t.Helper()
 
 	capture := &upgradeReportCapture{}
-	derp.Plugins.Set(capture)
+	derp.SetReporters(capture)
 
 	t.Cleanup(func() {
-		derp.Plugins.Set(plugins.JSON{})
+		derp.SetReporters(reporters.JSON{})
 	})
 
 	return capture

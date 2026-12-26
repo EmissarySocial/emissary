@@ -96,7 +96,7 @@ func (service *KeyPackage) Save(session data.Session, keyPackage *model.KeyPacka
 	const location = "service.KeyPackage.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(keyPackage); err != nil {
+	if err := service.Schema().Validate(keyPackage); err != nil {
 		return derp.Wrap(err, location, "Validating KeyPackage", keyPackage)
 	}
 

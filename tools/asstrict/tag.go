@@ -115,6 +115,6 @@ func (tag Tag) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (tag Tag) Clone() property.Value {
-	return tag
+func (tag Tag) Clone() (property.Value, error) {
+	return tag, nil
 }

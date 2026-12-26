@@ -42,8 +42,8 @@ func TestForEachRecord_FailedSaveOmitsTheRecord(t *testing.T) {
 	ctx := context.Background()
 
 	reports := &upgradeReports{}
-	derp.SetPlugins(reports)
-	t.Cleanup(func() { derp.SetPlugins(derpconsole.New()) })
+	derp.SetReporters(reports)
+	t.Cleanup(func() { derp.SetReporters(derpconsole.New()) })
 
 	// A unique index makes the write-back fail for real, on the second record
 	_, err := collection.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.M{"hostname": 1}, Options: options.Index().SetUnique(true)})

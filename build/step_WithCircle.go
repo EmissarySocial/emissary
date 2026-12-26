@@ -70,7 +70,7 @@ func (step StepWithCircle) execute(builder Builder, buffer io.Writer, actionMeth
 
 	// Execute the POST build pipeline on the child
 	result := Pipeline(step.SubSteps).Execute(factory, subBuilder, buffer, actionMethod)
-	result.Error = derp.WrapIF(result.Error, location, "Executing steps for child")
+	result.Error = derp.WrapIf(result.Error, location, "Executing steps for child")
 
 	return UseResult(result)
 }

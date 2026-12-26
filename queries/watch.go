@@ -167,7 +167,7 @@ func (watcher changeWatcher) runOnce(ctx context.Context, collection *mongo.Coll
 	}
 
 	// WrapIF, because a stream the server closed ends with no error, and derp.Wrap never returns nil
-	return progressed, derp.WrapIF(changeStream.Err(), location, "Reading change stream", watcher.collection)
+	return progressed, derp.WrapIf(changeStream.Err(), location, "Reading change stream", watcher.collection)
 }
 
 // fullDocument returns the document carried by a change event, if the event has one

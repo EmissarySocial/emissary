@@ -89,7 +89,7 @@ func (service *OAuthClient) Save(session data.Session, client *model.OAuthClient
 
 	// Validate the value (using the global OAuthClient schema) before saving.  Errors name the
 	// ClientID, never the client, whose ClientSecret is hidden from JSON but not from BSON.
-	if _, err := service.Schema().Validate(client); err != nil {
+	if err := service.Schema().Validate(client); err != nil {
 		return derp.Wrap(err, location, "Validating OAuthClient using OAuthClientSchema", client.ClientID)
 	}
 

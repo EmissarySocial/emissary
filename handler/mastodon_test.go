@@ -23,6 +23,7 @@ func mastodonUnwiredHandlers() []string {
 		"PostCollection_Item",
 		"DeleteCollection_Item",
 		"PostCollection_Item_Revoke",
+		"GetInstance_TranslationLanguages", // server.go answers this route with GetTranslationLanguages
 		"PatchNotificationPolicy",
 		"GetNotificationRequest",
 		"GetNotificationRequests_Merged",
@@ -306,7 +307,7 @@ func TestMastodon_WiresEveryHandlerButTheListed(t *testing.T) {
 
 	// A handler that toot adds lands in this list until Mastodon wires it
 	require.Equal(t, mastodonUnwiredHandlers(), unwired)
-	require.Equal(t, 172, api.NumField())
+	require.Equal(t, 173, api.NumField())
 	require.False(t, api.FieldByName("Authorize").IsNil(), "every route asks the Authorizer who is calling")
 }
 

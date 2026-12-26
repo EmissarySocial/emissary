@@ -834,7 +834,7 @@ func TestFactory_Model(t *testing.T) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			service, err := factory.Model(modelName)
-			require.True(t, derp.IsInternalServerError(err), "%v", err)
+			require.True(t, derp.IsInternal(err), "%v", err)
 			require.Nil(t, service)
 		})
 	}
@@ -946,7 +946,7 @@ func TestFactory_ImportableLocator(t *testing.T) {
 	for _, name := range []string{"", "outbox", "content", "following", "blocked", "emissary:", "emissary:Stream", "EMISSARY:STREAM", "stream", " emissary:stream", "emissary:keyPackage", "\xff"} {
 		t.Run("no importer for "+name, func(t *testing.T) {
 			importer, err := locate(name)
-			require.True(t, derp.IsInternalServerError(err), "%v", err)
+			require.True(t, derp.IsInternal(err), "%v", err)
 			require.Nil(t, importer)
 		})
 	}

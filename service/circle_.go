@@ -98,7 +98,7 @@ func (service *Circle) Save(session data.Session, circle *model.Circle, note str
 	const location = "service.Circle.Save"
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(circle); err != nil {
+	if err := service.Schema().Validate(circle); err != nil {
 		return derp.Wrap(err, location, "Validating Circle", circle)
 	}
 

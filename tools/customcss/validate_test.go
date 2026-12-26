@@ -67,7 +67,7 @@ func TestValidate_Refuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			err := Validate(value)
 			require.Error(t, err, "validating %q", value)
-			require.True(t, derp.IsValidationError(err), "validating %q", value)
+			require.True(t, derp.IsValidation(err), "validating %q", value)
 			require.Equal(t, message, derp.Message(err), "validating %q", value)
 		})
 	}

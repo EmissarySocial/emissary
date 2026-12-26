@@ -130,7 +130,7 @@ func (service *MerchantAccount) Save(session data.Session, merchantAccount *mode
 	}
 
 	// Validate the value before saving
-	if _, err := service.Schema().Validate(merchantAccount); err != nil {
+	if err := service.Schema().Validate(merchantAccount); err != nil {
 		return derp.Wrap(err, location, "Validating MerchantAccount")
 	}
 

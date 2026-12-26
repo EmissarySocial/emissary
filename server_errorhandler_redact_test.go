@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )
@@ -31,8 +31,8 @@ func TestErrorHandler_RedactsCredentials(t *testing.T) {
 	// raw header block publishes the caller's cookie and bearer token. (BUG-64)
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/missing", nil)
 	request.Header.Set("Authorization", "Bearer super-secret-token")
@@ -62,8 +62,8 @@ func TestErrorHandler_DoesNotMutateTheRequest(t *testing.T) {
 	// Redacting in place would strip the credential from the live request, which the
 	// rest of the response cycle is still using.
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/missing", nil)
 	request.Header.Set("Authorization", "Bearer still-needed")

@@ -37,6 +37,7 @@ import (
 	"github.com/benpate/form/widget"
 	"github.com/benpate/hannibal"
 	"github.com/benpate/hannibal/sigs"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/slice"
 	tootecho "github.com/benpate/toot-echo"
@@ -74,7 +75,7 @@ func main() {
 	fmt.Println("")
 
 	// Derp configuration (rewritten once we have a shared database)
-	derp.SetPlugins(derpconsole.New())
+	derp.SetReporters(derpconsole.New())
 
 	// Troubleshoot / Error Reporting
 	spew.Config.DisableMethods = true
@@ -1073,7 +1074,7 @@ func errorHandler(err error, ctx echo.Context) {
 				// RULE: redact before reporting. derp stores details verbatim, and this
 				// report reaches the console AND the durable ErrorLog collection, so a raw
 				// header block publishes the caller's session cookie and bearer token.
-				derp.RedactHeader(request.Header),
+				redact.Header(request.Header),
 			),
 		)
 	}

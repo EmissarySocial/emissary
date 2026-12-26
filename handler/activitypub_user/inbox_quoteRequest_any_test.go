@@ -22,7 +22,7 @@ func TestInbox_ValidateQuotePost(t *testing.T) {
 
 		err := inbox_ValidateQuotePost(activity, streams.NewDocument(quote))
 		require.Error(t, err, name)
-		require.True(t, derp.IsValidationError(err), name)
+		require.True(t, derp.IsValidation(err), name)
 	}
 
 	// A quote post written by the sender, on the sender's server, quoting the requested object

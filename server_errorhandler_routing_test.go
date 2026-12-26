@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )
@@ -31,8 +31,8 @@ func TestIsRoutingError(t *testing.T) {
 func TestErrorHandler_DoesNotReportRoutingErrors(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	for _, routingError := range []*echo.HTTPError{echo.ErrNotFound, echo.ErrMethodNotAllowed} {
 
@@ -51,8 +51,8 @@ func TestErrorHandler_DoesNotReportRoutingErrors(t *testing.T) {
 func TestErrorHandler_ReportsApplicationNotFound(t *testing.T) {
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	defer derp.SetPlugins(plugins.JSON{}) // derp's own init() default
+	derp.SetReporters(reporter)
+	defer derp.SetReporters(reporters.JSON{}) // derp's own init() default
 
 	request := httptest.NewRequest(http.MethodGet, "https://example.com/@missing", nil)
 	errorHandler(derp.NotFound("test", "User not found"), echo.New().NewContext(request, httptest.NewRecorder()))

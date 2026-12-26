@@ -345,7 +345,7 @@ func (test outbox2CorpusTest) publishRefused(t *testing.T, example corpus.Exampl
 
 	activityURL, err := test.service.Publish(test.session, model.ActorTypeUser, test.userID, streams.NewDocument(mapof.Any(document)), model.NewPermissions())
 	require.Error(t, err)
-	require.True(t, derp.IsInternalServerError(err))
+	require.True(t, derp.IsInternal(err))
 	require.Empty(t, activityURL)
 
 	after, err := test.session.Collection("OutboxItem").Count(exp.All())

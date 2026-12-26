@@ -159,7 +159,7 @@ func TestFactory_ReloadKeepsQueueRunning(t *testing.T) {
 		_ = client.Database(databaseB).Drop(context.Background())
 
 		// readConfig replaces both of these process-wide settings
-		derp.SetPlugins(derpconsole.New())
+		derp.SetReporters(derpconsole.New())
 		zerolog.SetGlobalLevel(logLevel)
 	})
 

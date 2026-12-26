@@ -61,7 +61,7 @@ func TestGeocodeAutocomplete_CredentialGating(t *testing.T) {
 			config := NewGeocodeAutocomplete().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			requirePost(t, testCase.provider == "", config.SetURLValues(&value, url.Values{
 				"data.provider": []string{testCase.provider},
 				"data.apiID":    []string{"app-id"},
 				"data.apiKey":   []string{"api-key"},

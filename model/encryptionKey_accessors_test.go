@@ -38,7 +38,7 @@ func TestEncryptionKey_Accessors(t *testing.T) {
 
 	require.Len(t, EncryptionKeySchema().(schema.Object).Properties, len(values))
 
-	_, err := keySchema.Validate(&encryptionKey)
+	err := keySchema.Validate(&encryptionKey)
 	require.NoError(t, err)
 }
 
@@ -71,11 +71,11 @@ func TestEncryptionKey_Accessors_Refused(t *testing.T) {
 	encryptionKey.PublicPEM = "public"
 	keySchema := schema.New(EncryptionKeySchema())
 
-	_, err := keySchema.Validate(&encryptionKey)
+	err := keySchema.Validate(&encryptionKey)
 	require.Error(t, err)
 
 	encryptionKey.Algorithm = EncryptionKeyAlgorithmRSA
 
-	_, err = keySchema.Validate(&encryptionKey)
+	err = keySchema.Validate(&encryptionKey)
 	require.NoError(t, err)
 }

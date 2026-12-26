@@ -46,6 +46,6 @@ func tableTest_Schema(t *testing.T, s *schema.Schema, object any, table []tableT
 	}
 
 	// Test Validation
-	_, err := s.Validate(object)
+	err := s.Validate(object)
 	require.Nil(t, err)
 }

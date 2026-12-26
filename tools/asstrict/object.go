@@ -191,6 +191,6 @@ func (object Object) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (object Object) Clone() property.Value {
-	return object
+func (object Object) Clone() (property.Value, error) {
+	return object, nil
 }

@@ -30,7 +30,7 @@ func TestOAuthClientSchema_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := newClient()
 			change(&client)
-			_, err := s.Validate(&client)
+			err := s.Validate(&client)
 			require.NoError(t, err)
 		})
 	}
@@ -41,7 +41,7 @@ func TestOAuthClientSchema_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := newClient()
 			change(&client)
-			_, err := s.Validate(&client)
+			err := s.Validate(&client)
 			require.Error(t, err)
 		})
 	}

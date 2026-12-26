@@ -53,7 +53,7 @@ func TestGeocodeAddress_APIIDOnlyShownForHere(t *testing.T) {
 			config := NewGeocodeAddress().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			requirePost(t, provider == "", config.SetURLValues(&value, url.Values{
 				"data.provider": []string{provider},
 				"data.apiID":    []string{"here-app-id"},
 				"data.apiKey":   []string{"api-key"},

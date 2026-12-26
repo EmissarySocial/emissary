@@ -46,7 +46,7 @@ func TestRelay_EveryStateValidates(t *testing.T) {
 		relay.InboxURL = "https://relay.example/inbox"
 		relay.StateID.Set(state)
 
-		_, err := s.Validate(&relay)
+		err := s.Validate(&relay)
 		require.NoError(t, err, "state %s must validate", state)
 	}
 
@@ -55,7 +55,7 @@ func TestRelay_EveryStateValidates(t *testing.T) {
 	relay.InboxURL = "https://relay.example/inbox"
 	relay.StateID.Set("")
 
-	_, err := s.Validate(&relay)
+	err := s.Validate(&relay)
 	require.Error(t, err)
 }
 
@@ -65,7 +65,7 @@ func TestRelay_InboxURLIsRequired(t *testing.T) {
 	s := schema.New(RelaySchema())
 	relay := NewRelay()
 
-	_, err := s.Validate(&relay)
+	err := s.Validate(&relay)
 	require.Error(t, err)
 }
 

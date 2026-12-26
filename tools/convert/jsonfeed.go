@@ -1,18 +1,17 @@
 package convert
 
 import (
+	"iter"
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/data"
 	"github.com/benpate/rosetta/first"
-	"github.com/benpate/rosetta/iterator"
-	"github.com/benpate/rosetta/slice"
+	"github.com/benpate/rosetta/ranges"
 	"github.com/kr/jsonfeed"
 )
 
-// IteratorToJSonFeed converts an Iterator of Streams into a complete JSONFeed document
-func IteratorToJSonFeed(url string, title string, description string, it data.Iterator) jsonfeed.Feed {
+// IteratorToJSonFeed converts a sequence of Streams into a complete JSONFeed document
+func IteratorToJSonFeed(url string, title string, description string, streams iter.Seq[model.Stream]) jsonfeed.Feed {
 
 	return jsonfeed.Feed{
 		Version:     "https://jsonfeed.org/version/1.1",
@@ -20,7 +19,7 @@ func IteratorToJSonFeed(url string, title string, description string, it data.It
 		Description: description,
 		HomePageURL: url,
 		FeedURL:     url + "/feed?format=json",
-		Items:       slice.Map(iterator.Slice(it, model.NewStream), StreamToJsonFeed),
+		Items:       ranges.Slice(ranges.Map(streams, StreamToJsonFeed)),
 	}
 }
 

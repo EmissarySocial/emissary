@@ -116,7 +116,9 @@ func TestTag_ValueMethods(t *testing.T) {
 	require.Equal(t, 1, tag.Len())
 	require.False(t, tag.IsNil())
 	require.Equal(t, tag, tag.Raw())
-	require.Equal(t, tag, tag.Clone())
+	cloned, err := tag.Clone()
+	require.NoError(t, err)
+	require.Equal(t, tag, cloned)
 
 	// The zero Tag still counts as one non-nil value
 	require.Equal(t, 1, Tag{}.Len())

@@ -104,6 +104,6 @@ func TestTemplate_Add_SocialSchemaMustBeAnObject(t *testing.T) {
 
 	err := templateService.Add("social-string", fstest.MapFS{}, definition)
 	require.Error(t, err)
-	require.True(t, derp.IsValidationError(err))
+	require.True(t, derp.IsValidation(err))
 	require.Equal(t, "socialSchema must be an object", derp.RootMessage(err))
 }

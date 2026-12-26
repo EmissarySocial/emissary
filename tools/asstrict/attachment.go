@@ -125,6 +125,6 @@ func (attachment Attachment) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (attachment Attachment) Clone() property.Value {
-	return attachment
+func (attachment Attachment) Clone() (property.Value, error) {
+	return attachment, nil
 }

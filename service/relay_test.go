@@ -502,7 +502,7 @@ func TestRelay_SaveRequiresAnHTTPSInbox(t *testing.T) {
 		err := service.Save(session, &relay, "added")
 
 		require.Error(t, err, "%q", inbox)
-		require.True(t, derp.IsValidationError(err), "%q", inbox)
+		require.True(t, derp.IsValidation(err), "%q", inbox)
 		require.Empty(t, session.collection.records)
 		require.Empty(t, session.tasks.Drain())
 	}
@@ -591,7 +591,7 @@ func TestRelay_SaveRefusesADuplicateInbox(t *testing.T) {
 
 	err := service.Save(session, &second, "added again")
 	require.Error(t, err)
-	require.True(t, derp.IsValidationError(err), "a form must show this inline, got %v", err)
+	require.True(t, derp.IsValidation(err), "a form must show this inline, got %v", err)
 	require.Equal(t, "This relay has already been added", derp.RootMessage(err))
 	require.Len(t, session.collection.records, 1)
 	require.Empty(t, session.tasks.Drain())
@@ -1027,7 +1027,7 @@ func TestRelay_SaveFlagsCustomRelays(t *testing.T) {
 	// RULE: A catalog inbox typed into the add form is refused, because the catalog already holds it
 	duplicate := service.New()
 	duplicate.InboxURL = "https://listed.example/inbox"
-	require.True(t, derp.IsValidationError(service.Save(session, &duplicate, "added by hand")))
+	require.True(t, derp.IsValidation(service.Save(session, &duplicate, "added by hand")))
 }
 
 // TestRelay_SaveKeepsCatalogRelaysLabelledByHost renames only custom relays

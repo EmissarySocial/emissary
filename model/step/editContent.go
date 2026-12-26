@@ -43,7 +43,7 @@ func NewEditContent(stepInfo mapof.Any) (EditContent, error) {
 	const location = "model.step.NewEditContent"
 
 	// Validate the step configuration
-	if _, err := schema.New(StepEditContentSchema()).Validate(stepInfo); err != nil {
+	if err := schema.New(StepEditContentSchema()).Validate(stepInfo); err != nil {
 		return EditContent{}, err
 	}
 

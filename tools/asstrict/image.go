@@ -118,6 +118,6 @@ func (image Image) Raw() any {
 }
 
 // Clone returns a deep copy of a value
-func (image Image) Clone() property.Value {
-	return image
+func (image Image) Clone() (property.Value, error) {
+	return image, nil
 }

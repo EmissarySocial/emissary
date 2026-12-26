@@ -43,13 +43,13 @@ func (step StepSwitch) execute(builder Builder, buffer io.Writer, method ActionM
 	// Run the matching case.  The error names the case key, never the rendered value.
 	if steps, exists := step.Cases[value]; exists {
 		result := Pipeline(steps).Execute(builder.factory(), builder, buffer, method)
-		result.Error = derp.WrapIF(result.Error, location, "Executing case", value)
+		result.Error = derp.WrapIf(result.Error, location, "Executing case", value)
 		return UseResult(result)
 	}
 
 	// Otherwise, run the default
 	result := Pipeline(step.Default).Execute(builder.factory(), builder, buffer, method)
-	result.Error = derp.WrapIF(result.Error, location, "Executing 'default' sub-steps")
+	result.Error = derp.WrapIf(result.Error, location, "Executing 'default' sub-steps")
 	return UseResult(result)
 }
 

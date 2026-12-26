@@ -72,7 +72,7 @@ func TestGeocodeTimezone_APIIDOnlyShownForHere(t *testing.T) {
 			config := NewGeocodeTimezone().ManualConfig()
 			value := newTestFormValue()
 
-			require.NoError(t, config.SetURLValues(&value, url.Values{
+			requirePost(t, provider == "", config.SetURLValues(&value, url.Values{
 				"data.provider": []string{provider},
 				"data.apiID":    []string{"here-app-id"},
 			}, testLookupProvider{}))

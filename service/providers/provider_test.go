@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/form/widget"
 	"github.com/benpate/rosetta/mapof"
@@ -116,6 +117,20 @@ func newTestFormValue() mapof.Any {
 		"data":   mapof.NewAny(),
 		"vault":  mapof.NewString(),
 	}
+}
+
+// requirePost asserts that SetURLValues refused the post when `refused` is true, and accepted it
+// otherwise.  A refused post writes nothing after the refused field, and its caller saves nothing.
+func requirePost(t *testing.T, refused bool, err error) {
+
+	t.Helper()
+
+	if refused {
+		require.True(t, derp.IsValidation(err), "an invalid value is refused: %v", err)
+		return
+	}
+
+	require.NoError(t, err)
 }
 
 // testLookupProvider stands in for the Domain's real LookupProvider

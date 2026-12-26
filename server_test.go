@@ -17,7 +17,7 @@ import (
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/benpate/derp"
-	"github.com/benpate/derp/plugins"
+	"github.com/benpate/derp/reporters"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog"
@@ -184,8 +184,8 @@ func hndCaptureReports(t *testing.T) *capturingReporter {
 	t.Helper()
 
 	reporter := &capturingReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) }) // derp's own init() default
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) }) // derp's own init() default
 
 	return reporter
 }
@@ -461,8 +461,8 @@ func FuzzErrorHandler(f *testing.F) {
 	f.Add("/a b?x=%zz", "\xff", "\x00", 0)
 	f.Add("/", "", "text/html", 302)
 
-	derp.SetPlugins(&capturingReporter{})
-	f.Cleanup(func() { derp.SetPlugins(plugins.JSON{}) })
+	derp.SetReporters(&capturingReporter{})
+	f.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
 
 	f.Fuzz(func(t *testing.T, path string, host string, accept string, code int) {
 
@@ -748,7 +748,7 @@ func hndNewSetupEcho(t *testing.T) *echo.Echo {
 
 	t.Cleanup(func() {
 		zerolog.SetGlobalLevel(logLevel)
-		derp.SetPlugins(plugins.JSON{})
+		derp.SetReporters(reporters.JSON{})
 	})
 
 	// Every folder is a temporary directory, and there is no database

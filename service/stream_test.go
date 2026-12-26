@@ -253,6 +253,6 @@ func TestStream_Save_ErrorsNameOnlyTheStreamID(t *testing.T) {
 		stream := newStream()
 		err := service.Save(brokenSession{}, &stream, "test")
 		requireOnlyTheStreamID(t, err, stream)
-		require.Equal(t, "Synthetic failure", derp.Message(derp.RootCause(err)))
+		require.Equal(t, "Synthetic failure", derp.Message(derp.Unwrap(err)))
 	})
 }

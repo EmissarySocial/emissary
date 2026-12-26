@@ -625,8 +625,8 @@ func TestStepEditContent_Post_SavesEditorJS(t *testing.T) {
 func TestStepEditContent_Post_EditorJSIsNotCheckedAsJSON(t *testing.T) {
 
 	reporter := &hndEditContentReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins() })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters() })
 
 	stream := model.NewStream()
 	builder, _ := hndNewEditContentBuilder(&stream, httptest.NewRequest(http.MethodPost, "/", strings.NewReader("not json")))
@@ -765,8 +765,8 @@ func TestStepEditContent_Post_MarksAPublishedStreamEdited(t *testing.T) {
 func TestStepEditContent_ErrorMessages_WriteFails(t *testing.T) {
 
 	reporter := &hndEditContentReporter{}
-	derp.SetPlugins(reporter)
-	t.Cleanup(func() { derp.SetPlugins() })
+	derp.SetReporters(reporter)
+	t.Cleanup(func() { derp.SetReporters() })
 
 	stream := model.NewStream()
 

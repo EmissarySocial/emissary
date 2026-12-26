@@ -173,7 +173,7 @@ func (service *StreamSource) Save(session data.Session, streamSource *model.Stre
 	}
 
 	// Validate everything else against the schema
-	if _, err := service.Schema().Validate(streamSource); err != nil {
+	if err := service.Schema().Validate(streamSource); err != nil {
 		return derp.Wrap(err, location, "Validating StreamSource", streamSource.StreamSourceID)
 	}
 

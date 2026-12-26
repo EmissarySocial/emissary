@@ -67,7 +67,9 @@ func Find(err error, secret string) ([]string, error) {
 		return nil, derp.Wrap(encodeErr, location, "Encoding error as JSON")
 	}
 
-	if bytes.Contains(encoded.Bytes(), []byte(secret)) {
+	// RULE: derp escapes its own JSON, so a secret containing "&", "<", or a quote is
+	// stored escaped.  Match it in either spelling.
+	if bytes.Contains(encoded.Bytes(), []byte(secret)) || bytes.Contains(encoded.Bytes(), jsonEscaped(secret)) {
 		result = append(result, "json")
 	}
 
@@ -84,4 +86,21 @@ func Find(err error, secret string) ([]string, error) {
 	}
 
 	return result, nil
+}
+
+// jsonEscaped returns `secret` as json.Marshal writes it inside a string, without the quotes
+func jsonEscaped(secret string) []byte {
+
+	encoded, err := json.Marshal(secret)
+
+	// RULE: A string always encodes to at least its two quotes, but the slice below is guarded anyway
+	if err != nil {
+		return []byte(secret)
+	}
+
+	if len(encoded) < 2 {
+		return []byte(secret)
+	}
+
+	return encoded[1 : len(encoded)-1]
 }

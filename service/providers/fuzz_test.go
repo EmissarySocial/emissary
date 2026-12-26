@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/uri"
@@ -32,8 +33,8 @@ func orderedManualConfigs() []form.Form {
 }
 
 // FuzzManualConfigSetURLValues posts one arbitrary field at one arbitrary provider's form.
-// Properties: the post never panics, it never returns an error, and no key outside the form's
-// own schema reaches the saved object.
+// Properties: the post never panics, it returns no error but a validation error, and no key
+// outside the form's own schema reaches the saved object.
 func FuzzManualConfigSetURLValues(f *testing.F) {
 
 	f.Add(0, "data.provider", "GEOAPIFY")
@@ -59,9 +60,12 @@ func FuzzManualConfigSetURLValues(f *testing.F) {
 
 		value := newTestFormValue()
 
-		require.NoError(t, config.SetURLValues(&value, map[string][]string{
+		// RULE: A value the schema refuses is reported as a validation error, never as anything else
+		if err := config.SetURLValues(&value, map[string][]string{
 			key: {postedValue},
-		}, testLookupProvider{}))
+		}, testLookupProvider{}); err != nil {
+			require.True(t, derp.IsValidation(err), "only a validation error: %v", err)
+		}
 
 		requireOnlySchemaPaths(t, config, value, "data")
 		requireOnlySchemaPaths(t, config, value, "vault")
@@ -69,8 +73,8 @@ func FuzzManualConfigSetURLValues(f *testing.F) {
 }
 
 // FuzzManualConfigEditor stores one arbitrary value at every path a form writes, then renders
-// both views. Properties: no stored string keeps an angle bracket, because every schema here
-// sanitizes on write, and rendering the result never panics or errors.
+// both views. Properties: no stored string keeps a tag, because every schema here sanitizes on
+// write, and rendering the result never panics or errors.
 func FuzzManualConfigEditor(f *testing.F) {
 
 	f.Add(0, `"><script>alert(1)</script>`)
@@ -109,8 +113,8 @@ func FuzzManualConfigEditor(f *testing.F) {
 				continue
 			}
 
-			require.NotContains(t, text, "<", "a stored value kept an angle bracket")
-			require.NotContains(t, text, ">", "a stored value kept an angle bracket")
+			// A `<` or `>` that is not markup is text, as in "6 > 5", and the views escape it
+			require.False(t, hasTagOpener(text), "a stored value kept a tag: %q", text)
 		}
 
 		_, err := config.Editor(value, testLookupProvider{})
@@ -119,6 +123,30 @@ func FuzzManualConfigEditor(f *testing.F) {
 		_, err = config.Viewer(value, testLookupProvider{})
 		require.NoError(t, err)
 	})
+}
+
+// hasTagOpener returns TRUE if a `<` in the value is followed by what a browser reads as the
+// start of a tag: a letter, `/`, `!`, or `?`
+func hasTagOpener(value string) bool {
+
+	for index := 0; index+1 < len(value); index++ {
+
+		if value[index] != '<' {
+			continue
+		}
+
+		next := value[index+1]
+
+		if ('a' <= next && next <= 'z') || ('A' <= next && next <= 'Z') {
+			return true
+		}
+
+		if strings.ContainsRune("/!?", rune(next)) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // FuzzBlueskyBeforeSave drives the lifecycle hook that decides whether the Bluesky bridge is on.

@@ -34,7 +34,7 @@ func TestBookmarkSchema_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			bookmark := NewBookmark()
 			bookmark.URL = url
-			_, err := s.Validate(&bookmark)
+			err := s.Validate(&bookmark)
 			require.NoError(t, err)
 		})
 	}
@@ -45,7 +45,7 @@ func TestBookmarkSchema_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			bookmark := NewBookmark()
 			bookmark.URL = url
-			_, err := s.Validate(&bookmark)
+			err := s.Validate(&bookmark)
 			require.Error(t, err)
 		})
 	}

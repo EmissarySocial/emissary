@@ -68,7 +68,7 @@ func (step StepReadForm) Post(builder Builder, _ io.Writer) PipelineBehavior {
 
 	// RULE: every declared field must survive validation, including the ones the visitor
 	// left out, so a missing "required" field fails here rather than rendering as empty
-	if _, err := step.Schema.Validate(values); err != nil {
+	if err := step.Schema.Validate(values); err != nil {
 		return Halt().WithError(derp.Wrap(err, location, "Form data is not valid", derp.WithBadRequest()))
 	}
 

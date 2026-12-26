@@ -78,7 +78,7 @@ func parseJSON(body []byte, limits Limits) (Table, error) {
 
 // lineMessage describes a decoding error, with the line it happened on
 func lineMessage(lines lineIndex, offset int64, err error) string {
-	return "line " + strconv.Itoa(lines.lineAt(offset)) + ": " + derp.RootCause(err).Error()
+	return "line " + strconv.Itoa(lines.lineAt(offset)) + ": " + derp.Unwrap(err).Error()
 }
 
 // decodeJSONValue reads one value from the decoder, and returns it with the line it began on.

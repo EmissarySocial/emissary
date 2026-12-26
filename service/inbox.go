@@ -145,7 +145,7 @@ func (service *Inbox) Save(session data.Session, inboxActivity *model.InboxActiv
 	}
 
 	// Validate the record using the schema
-	if _, err := service.Schema().Validate(inboxActivity); err != nil {
+	if err := service.Schema().Validate(inboxActivity); err != nil {
 		return derp.Wrap(err, location, "InboxActivity is invalid", "inboxActivityId: "+inboxActivity.InboxActivityID.Hex())
 	}
 
