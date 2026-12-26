@@ -10,7 +10,12 @@
 <div class="margin-top text-sm noselect" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
 
 	{{template "reply-button" (array $builder $message.URL) }}
-	<span hx-get="/@me/newsfeed/like-button?url={{$message.URL}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></span>
+	<!-- A feed receives nothing, so its items link to the article in place of Boost and Like -->
+	{{- if $builder.IsFeedItem $message.URL -}}
+		<a href="{{$document.URL}}" target="_blank" rel="noopener noreferrer" class="button">{{icon "globe"}} Open article</a>
+	{{- else -}}
+		<span hx-get="/@me/newsfeed/like-button?url={{$message.URL | urlquery}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></span>
+	{{- end -}}
 	<span hx-get="/@me/newsfeed/annotation-button?url={{$message.URL | urlquery}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></span>
 	{{template "share-button" $message.URL}}
 

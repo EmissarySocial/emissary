@@ -2,6 +2,7 @@
 {{- $document := index . 1 -}}
 {{- $panel := index . 2 -}}
 {{- $notesOpen := eq "annotation" $panel -}}
+{{- $isFeedItem := $builder.IsFeedItem $document.ID -}}
 
 {{- if ne "" $document.ID -}}
 
@@ -48,15 +49,25 @@
 			{{- else -}}
 				{{template "reply-button" (array $builder $document.ID) }}
 			{{- end -}}
-			<span 
-				hx-get="/@me/newsfeed/like-button?url={{$document.ID}}" 
-				hx-trigger="intersect once"
-				hx-target="this" 
-				hx-swap="innerHTML" 
-				hx-push-url="false">
-			</span>
+			<!-- A feed receives nothing, so its items link to the article in place of Boost and Like -->
+			{{- if $isFeedItem -}}
+				<a href="{{$document.URL}}" target="_blank" rel="noopener noreferrer" class="button">{{icon "globe"}} Open article</a>
+			{{- else -}}
+				<span 
+					hx-get="/@me/newsfeed/like-button?url={{$document.ID | urlquery}}" 
+					hx-trigger="intersect once"
+					hx-target="this" 
+					hx-swap="innerHTML" 
+					hx-push-url="false">
+				</span>
+			{{- end -}}
 			<span hx-get="/@me/newsfeed/annotation-button?url={{$document.ID | urlquery}}{{if $notesOpen}}&selected=true{{end}}" hx-trigger="intersect once" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></span>
-			{{template "share-button" $document.ID}}
+			<!-- The OS share menu sends a feed item's article, because the item's own id is not a page -->
+			{{- if $isFeedItem -}}
+				{{template "share-button" $document.URL}}
+			{{- else -}}
+				{{template "share-button" $document.ID}}
+			{{- end -}}
 		</div>
 
 		<div class="pos-absolute-top-right text-sm" hx-target="#modal-window" hx-push-url="false" hx-swap="innerHTML">
@@ -69,6 +80,12 @@
 			<button class="turboclick" hx-get="/@me/newsfeed/browse-index?url={{$document.ID}}" aria-label="Use Index Layout">{{icon "list"}}</button>
 			<span class="margin-horizontal-sm"></span>
 			<a href="{{$attributedTo.ID}}" target="_blank" rel="noopener noreferrer" class="button" aria-label="Visit Actor Profile">{{icon "person"}}</a>
+			<!-- A feed's id is the feed file, so its profile link goes to the website it names -->
+			{{- if and $isFeedItem (ne "" $attributedTo.URL) -}}
+				<a href="{{$attributedTo.URL}}" target="_blank" rel="noopener noreferrer" class="button" aria-label="Visit Website">{{icon "person"}}</a>
+			{{- else -}}
+				<a href="{{$attributedTo.ID}}" target="_blank" rel="noopener noreferrer" class="button" aria-label="Visit Actor Profile">{{icon "person"}}</a>
+			{{- end -}}
 			<a href="{{$document.URL}}" target="_blank" rel="noopener noreferrer" class="button" aria-label="Visit Original Website">{{icon "globe"}}</a>
 		</div>
 		

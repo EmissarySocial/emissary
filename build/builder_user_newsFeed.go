@@ -708,6 +708,12 @@ func (w Inbox) AmFollowing(url string) model.Following {
 	return following
 }
 
+// IsFeedItem returns TRUE if the document came from an RSS, Atom, or JSON feed.  A feed
+// receives nothing, so its items offer no Reply, Boost, or Like.
+func (w Inbox) IsFeedItem(url string) bool {
+	return service.IsFeedItem(w.ActivityStream(url))
+}
+
 // CanReplyTo returns TRUE unless the document's interactionPolicy refuses this User's reply (REPLY-CONTROLS §3.2).
 // A reply held for the author's approval is allowed: the remote server keeps it pending.
 func (w Inbox) CanReplyTo(url string) bool {
@@ -717,6 +723,12 @@ func (w Inbox) CanReplyTo(url string) bool {
 	}
 
 	document := w.ActivityStream(url)
+
+	// RULE: A feed has no inbox, so nobody would receive the reply
+	if service.IsFeedItem(document) {
+		return false
+	}
+
 	request := newReplyRequest(document, w._user.ActivityPubURL(), w.followsActor, w.isFollowedBy)
 
 	return document.InteractionPolicy().CanInteract(vocab.PropertyCanReply, request) != streams.InteractionDenied
