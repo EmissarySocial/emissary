@@ -127,6 +127,9 @@ func TestGetSearch_Live(t *testing.T) {
 		searchResult.Text = text
 		searchResult.Date = date
 		require.NoError(t, live.factory.SearchResult().Save(session, &searchResult, "test"))
+
+		// RULE: The search sorts on the createDate that Save stamps in milliseconds, so no two rows may share one
+		time.Sleep(time.Millisecond)
 	}
 
 	now := time.Now()
