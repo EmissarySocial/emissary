@@ -109,6 +109,7 @@ func (service *Following) connect(session data.Session, following *model.Followi
 	// the reveal, merely MUTING an account made it impossible to follow -- and the failure surfaced as
 	// a raw 403 that took down the whole enclosing form. BLOCK is still refused, above.
 	client := service.activityService.UserClient(following.UserID)
+	// A web page loads as the actor of its feed, through the stack's webpage layer
 	actor, err := client.Load(following.URL, asrules.WithReveal(true))
 
 	if err != nil {

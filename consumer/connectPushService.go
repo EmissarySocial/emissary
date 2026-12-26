@@ -31,7 +31,7 @@ func ConnectPushService(factory *service.Factory, session data.Session, user *mo
 	if uri.IsLocalHostname(factory.Host()) == uri.IsLocalHostname(following.ProfileURL) {
 
 		// Load the Actor that we're trying to Follow
-		actor, err := factory.ActivityStream().UserClient(user.UserID).Load(following.URL)
+		actor, err := factory.ActivityStream().UserClient(user.UserID).Load(following.ActorURL())
 
 		if err != nil {
 			return queue.Error(derp.Wrap(err, location, "Loading ActivityPub Actor", "url: "+following.URL))

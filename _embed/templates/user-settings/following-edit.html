@@ -1,6 +1,6 @@
 {{- $following := .Object -}}
 {{- $search := .QueryParam "search" -}}
-{{- $url := $following.URL -}}
+{{- $url := $following.ActorURL -}}
 {{- $folderID := .QueryParam "folderId" -}}
 
 {{- $actor := .ActivityStreamActor $url -}}
@@ -75,6 +75,16 @@
 					{{- end -}}
 				</div>
 			</div>
+
+			<!-- A feed found on a web page is read from another address than the one that was typed -->
+			{{ if eq "POLL" $following.Method -}}
+				{{ if ne $following.URL $following.ProfileURL -}}
+					<div class="flex-row">
+						<div class="width-64"></div>
+						<div class="text-sm text-light-gray">Feed address: {{$following.ProfileURL}}</div>
+					</div>
+				{{- end }}
+			{{- end }}
 
 			<!-- RULE: a problem status must say WHY here, or the red badge in the list is unexplained. -->
 			{{ if eq "red" $following.StatusClass -}}
