@@ -16,11 +16,11 @@
 	{{- else -}}
 		<!-- Each button opens base-intent's modal until CamperJS finds a default saved account that can run its own intent; then its twin runs it in one click -->
 		<span data-camper-intent="like" data-camper-object="{{.Permalink}}">
-			<button class="camper-hide-if-ready" hx-get="/{{.StreamID}}/intent?intent=like&object={{.Permalink}}"><span aria-hidden="true" class="margin-left-xs">{{icon "thumbs-up"}}</span> Like</button>
+			<button class="camper-hide-if-ready" hx-get="/{{.StreamID}}/intent?intent=like&object={{.Permalink | urlquery}}"><span aria-hidden="true" class="margin-left-xs">{{icon "thumbs-up"}}</span> Like</button>
 			<button class="camper-show-if-ready" data-camper-action="intent" hidden><span aria-hidden="true" class="margin-left-xs">{{icon "thumbs-up"}}</span> Like</button>
 		</span>
 		<span data-camper-intent="announce" data-camper-object="{{.Permalink}}">
-			<button class="camper-hide-if-ready" hx-get="/{{.StreamID}}/intent?intent=announce&object={{.Permalink}}"><span aria-hidden="true" class="margin-left-xs">{{icon "announce"}}</span> Boost</button>
+			<button class="camper-hide-if-ready" hx-get="/{{.StreamID}}/intent?intent=announce&object={{.Permalink | urlquery}}"><span aria-hidden="true" class="margin-left-xs">{{icon "announce"}}</span> Boost</button>
 			<button class="camper-show-if-ready" data-camper-action="intent" hidden><span aria-hidden="true" class="margin-left-xs">{{icon "announce"}}</span> Boost</button>
 		</span>
 		<!-- RULE: "⁂" manages saved accounts, so it is hidden until CamperJS finds one -->

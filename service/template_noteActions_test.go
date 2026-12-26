@@ -88,7 +88,7 @@ func TestNoteActions_BoostIsAnnounce(t *testing.T) {
 
 	html := renderNoteActions(t, noteActionsBuilder{})
 
-	require.Contains(t, html, `class="camper-hide-if-ready" hx-get="/0123456789abcdef01234567/intent?intent=announce&object=https://example.social/0123456789abcdef01234567"`)
+	require.Contains(t, html, `class="camper-hide-if-ready" hx-get="/0123456789abcdef01234567/intent?intent=announce&object=https%3A%2F%2Fexample.social%2F0123456789abcdef01234567"`)
 	require.NotContains(t, html, `data-camper-intent="create"`)
 	require.NotContains(t, html, "intent=create&content=")
 }
@@ -126,17 +126,17 @@ func TestNoteActions_Reply(t *testing.T) {
 	require.Contains(t, closed, "</span> Like</button>")
 }
 
-// TestNoteActions_ShareIsLast confirms that every visitor gets one Share button, last in the bar and sent hidden
-func TestNoteActions_ShareIsLast(t *testing.T) {
+// TestNoteActions_SendIsLast confirms that every visitor gets one Send button, last in the bar and sent hidden
+func TestNoteActions_SendIsLast(t *testing.T) {
 
-	const share = `<button type="button" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden><span aria-hidden="true" class="margin-left-xs"></span> Share</button>`
+	const share = `<button type="button" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden><span aria-hidden="true" class="margin-left-xs"></span> Send</button>`
 
 	for _, builder := range []noteActionsBuilder{{}, {signedIn: true}, {repliesClosed: true}} {
 
 		html := strings.TrimSpace(renderNoteActions(t, builder))
 
 		require.Equal(t, 1, strings.Count(html, share), "%+v", builder)
-		require.True(t, strings.HasSuffix(html, share+"</span>"), "Share is last: %+v", builder)
-		require.Regexp(t, `\s`+regexp.QuoteMeta(share), html, "Share is set apart from the button before it: %+v", builder)
+		require.True(t, strings.HasSuffix(html, share+"</span>"), "Send is last: %+v", builder)
+		require.Regexp(t, `\s`+regexp.QuoteMeta(share), html, "Send is set apart from the button before it: %+v", builder)
 	}
 }

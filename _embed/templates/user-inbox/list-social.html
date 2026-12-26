@@ -42,7 +42,7 @@
 
 				<div script="install listItem(messageId:'{{$message.ID}}')">
 
-					<span class="turboclick" hx-get="/@me/newsfeed/browse?url={{$document.ID}}" hidden></span>
+					<span class="turboclick" hx-get="/@me/newsfeed/browse?url={{$document.ID | urlquery}}" hidden></span>
 
 					{{- if eq "NEW-REPLIES" $message.StateID -}}
 						<div class="flex-row">

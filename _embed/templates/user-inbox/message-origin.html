@@ -2,35 +2,35 @@
 
 {{- if eq "PRIMARY" $message.Origin.Type -}}
 	
-	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/settings/following-edit?url={{$message.Origin.URL}}">
+	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/settings/following-edit?url={{$message.Origin.URL | urlquery}}">
 		{{- icon "person"}} You follow
 		{{$message.Origin.Label -}}
 	</span>
 
 {{- else if eq "LIKE" $message.Origin.Type -}}
 	
-	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL}}">
+	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL | urlquery}}">
 		{{- icon "like"}} Liked by
 		{{$message.Origin.Label -}}
 	</span>
 
 {{- else if eq "DISLIKE" $message.Origin.Type -}}
 
-	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL}}">
+	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL | urlquery}}">
 		{{- icon "dislike"}} Disliked by
 		{{$message.Origin.Label -}}
 	</span>
 	
 {{- else if eq "ANNOUNCE" $message.Origin.Type -}}
 	
-	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL}}">
+	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL | urlquery}}">
 		{{- icon "announce"}} Boosted by
 		{{$message.Origin.Label -}}
 	</span>
 
 {{- else if eq "REPLY" $message.Origin.Type -}}
 	
-	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL}}">
+	<span class="clickable text-gray text-xs turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$message.Origin.URL | urlquery}}">
 		{{icon "reply"}} {{$message.Origin.Label}} replied to this
 	</span>
 

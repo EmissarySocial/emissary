@@ -15,16 +15,16 @@
 			</span>
 		{{- end -}}
 
-		<button class="turboclick" role="tab" hx-get="/@me/newsfeed/browse-actor?url={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}">{{icon "person"}} Profile</button>
-		<button class="turboclick" role="tab" hx-get="/@me/newsfeed/annotation?url={{$actor.ID}}&type=ACTOR&search={{$search}}&folderId={{$folderID}}">
+		<button class="turboclick" role="tab" hx-get="/@me/newsfeed/browse-actor?url={{$actor.ID | urlquery}}&search={{$search}}&folderId={{$folderID}}">{{icon "person"}} Profile</button>
+		<button class="turboclick" role="tab" hx-get="/@me/newsfeed/annotation?url={{$actor.ID | urlquery}}&type=ACTOR&search={{$search}}&folderId={{$folderID}}">
 			{{- if $annotation.IsNew -}}{{icon "bookmark"}} Notes{{- else -}}{{iconFilled "bookmark"}} Noted{{- end -}}
 		</button>
-		<button class="turboclick" role="tab" hx-get="/@me/settings/actor-rule?actor={{$actor.ID}}">{{icon "rule"}} Rule</button>
+		<button class="turboclick" role="tab" hx-get="/@me/settings/actor-rule?actor={{$actor.ID | urlquery}}">{{icon "rule"}} Rule</button>
 
 		{{ if $following.IsNew -}}
-			<button class="turboclick" role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}">{{icon "add"}} Follow</button>
+			<button class="turboclick" role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID | urlquery}}&search={{$search}}&folderId={{$folderID}}">{{icon "add"}} Follow</button>
 		{{- else -}}
-			<button class="turboclick" role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID}}&search={{$search}}&folderId={{$folderID}}">{{icon "check"}} Following</button>
+			<button class="turboclick" role="tab" hx-get="/@me/settings/following-edit?url={{$actor.ID | urlquery}}&search={{$search}}&folderId={{$folderID}}">{{icon "check"}} Following</button>
 		{{- end }}
 
 		<button role="tab" aria-selected="true">{{icon "check"}} Follows You</button>

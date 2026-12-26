@@ -22,15 +22,15 @@
 {{- $islink := ne "" $href -}}
 
 <!-- Every other row opens in place: a new follower's profile, the quote modal, or the remote post -->
-{{- $target := printf "/@me/newsfeed/browse?url=%s" $notification.ObjectURL -}}
+{{- $target := printf "/@me/newsfeed/browse?url=%s" (urlquery $notification.ObjectURL) -}}
 {{- $pushurl := "true" -}}
 {{- if eq $type "FOLLOW" -}}
-	{{- $target = printf "/@me/newsfeed/browse?url=%s" $actor.ProfileURL -}}
+	{{- $target = printf "/@me/newsfeed/browse?url=%s" (urlquery $actor.ProfileURL) -}}
 {{- else if $isquote -}}
 	{{- $target = printf "/@me/notifications/quote?notificationId=%s" $id -}}
 	{{- $pushurl = "false" -}}
 {{- else if $ishidden -}}
-	{{- $target = printf "/@me/newsfeed/browse?url=%s&reveal=true" $notification.ObjectURL -}}
+	{{- $target = printf "/@me/newsfeed/browse?url=%s&reveal=true" (urlquery $notification.ObjectURL) -}}
 {{- end -}}
 
 {{- if $isinert -}}

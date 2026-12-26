@@ -210,8 +210,8 @@ func TestNotificationRow_EveryType(t *testing.T) {
 		require.Contains(t, render(t, emailTestNotification(model.NotificationTypeDirect, "Kyle", "")), `href="/@me/conversations"`)
 		require.Contains(t, render(t, emailTestNotification(model.NotificationTypeLike, "Kyle", "")), `href="https://remote.example/notes/1"`)
 		require.Contains(t, render(t, emailTestNotification(model.NotificationTypeAnnounce, "Kyle", "")), `href="https://remote.example/notes/1"`)
-		require.Contains(t, render(t, emailTestNotification(model.NotificationTypeFollow, "Kyle", "")), `hx-get="/@me/newsfeed/browse?url=https://remote.example/@kyle"`)
-		require.Contains(t, render(t, emailTestNotification(model.NotificationTypeReply, "Kyle", "")), `hx-get="/@me/newsfeed/browse?url=https://remote.example/notes/1"`)
+		require.Contains(t, render(t, emailTestNotification(model.NotificationTypeFollow, "Kyle", "")), `hx-get="/@me/newsfeed/browse?url=https%3A%2F%2Fremote.example%2F%40kyle"`)
+		require.Contains(t, render(t, emailTestNotification(model.NotificationTypeReply, "Kyle", "")), `hx-get="/@me/newsfeed/browse?url=https%3A%2F%2Fremote.example%2Fnotes%2F1"`)
 
 		quote := emailTestNotification(model.NotificationTypeQuote, "Kyle", "")
 		require.Contains(t, render(t, quote), `hx-get="/@me/notifications/quote?notificationId=`+quote.NotificationID.Hex()+`"`)

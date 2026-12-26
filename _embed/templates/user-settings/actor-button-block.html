@@ -15,7 +15,7 @@
 			<span class="bold margin-right-sm">Settings:</span>
 		</div>
 
-		<form hx-post="/@me/settings/actor-button-block-update?ruleId={{$block.ID}}&url={{$url}}" hx-trigger="change">
+		<form hx-post="/@me/settings/actor-button-block-update?ruleId={{$block.ID}}&url={{$url | urlquery}}" hx-trigger="change">
 			<div class="layout layout-vertical text-sm">
 				<div class="layout-elements">
 					<div class="layout-element">
@@ -26,7 +26,7 @@
 		</form>
 
 		<hr>
-		<div class="align-center text-red" hx-post="/@me/settings/actor-button-unblock?ruleId={{$block.ID}}&folderId={{$folderID}}&url={{$url}}" role="button">
+		<div class="align-center text-red" hx-post="/@me/settings/actor-button-unblock?ruleId={{$block.ID}}&folderId={{$folderID}}&url={{$url | urlquery}}" role="button">
 			{{icon "cancel"}} Stop Blocking
 		</div>
 	</div>
