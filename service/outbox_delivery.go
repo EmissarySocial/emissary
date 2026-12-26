@@ -89,6 +89,11 @@ func (delivery followerDelivery) deliver(session data.Session, actorType string,
 	// Filter and deliver to each recipient in turn
 	for follower := range recipients {
 
+		// RULE: The addressees include the activity's own actor and Public, and neither is a recipient
+		if (follower.Actor.ProfileURL == actorURL) || isPublicURI(follower.Actor.ProfileURL) {
+			continue
+		}
+
 		// Resolve the recipient's host from InboxURL, falling back to ProfileURL, because
 		// addressees carry only a ProfileURL and would otherwise be dropped on a localhost domain (D8).
 		recipientHost := follower.Actor.InboxURL
