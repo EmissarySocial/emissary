@@ -403,6 +403,37 @@ func (service *Following) QueryByFolder(session data.Session, userID primitive.O
 	return result, err
 }
 
+// followingLoadingWindow is how long a new Following may take to load its first posts before it is treated as stalled
+const followingLoadingWindow = 10 * time.Minute
+
+// CountLoadingByFolder returns how many of a User's Followings are loading their first posts, by Folder.
+// A Following that started loading more than followingLoadingWindow ago has stalled, and is not counted.
+func (service *Following) CountLoadingByFolder(session data.Session, userID primitive.ObjectID) (map[primitive.ObjectID]int, error) {
+
+	const location = "service.Following.CountLoadingByFolder"
+
+	// SetStatusLoading stamps LastPolled with the moment loading began
+	since := time.Now().Add(-followingLoadingWindow).Unix()
+
+	criteria := exp.Equal("userId", userID).
+		AndEqual("status", model.FollowingStatusLoading).
+		AndGreaterOrEqual("lastPolled", since)
+
+	loading := make([]model.FollowingSummary, 0)
+
+	if err := service.collection(session).Query(&loading, notDeleted(criteria), option.Fields("_id", "folderId")); err != nil {
+		return nil, derp.Wrap(err, location, "Querying loading Followings", userID)
+	}
+
+	result := make(map[primitive.ObjectID]int, len(loading))
+
+	for _, summary := range loading {
+		result[summary.FolderID]++
+	}
+
+	return result, nil
+}
+
 // QueryByFolderAndExp returns a slice of all following for a given user
 func (service *Following) QueryByFolderAndExp(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, criteria exp.Expression) ([]model.FollowingSummary, error) {
 
@@ -430,6 +461,18 @@ func pollableCriteria(now int64) exp.Expression {
 // RangePollable returns an iterator of all following that are ready to be polled
 func (service *Following) RangePollable(session data.Session) (iter.Seq[model.Following], error) {
 	return service.Range(session, pollableCriteria(time.Now().Unix()), option.SortAsc("lastPolled"))
+}
+
+// RangePollableFeed returns an iterator of the Following records of one feed that are ready to be polled
+func (service *Following) RangePollableFeed(session data.Session, actorID string) (iter.Seq[model.Following], error) {
+
+	// RULE: An ActivityPub Following, and one that asks to resume, is polled on its own
+	criteria := pollableCriteria(time.Now().Unix()).
+		AndEqual("profileUrl", actorID).
+		AndNotEqual("method", model.FollowingMethodActivityPub).
+		AndNotEqual("status", model.FollowingStatusDoResume)
+
+	return service.Range(session, criteria, option.SortAsc("lastPolled"))
 }
 
 // RangeByActorID returns an iterator of all following records that use the provided `ProfileURL`
@@ -660,11 +703,12 @@ func (service *Following) SetStatusLoading(session data.Session, following *mode
 	return nil
 }
 
-// SetStatusPolling marks a Following as successfully polled, and saves it
+// SetStatusPolling marks a Following as one that must be polled, and saves it.  It stays LOADING
+// until its first poll ends, so its Folder shows that posts are on the way.
 func (service *Following) SetStatusPolling(session data.Session, following *model.Following) error {
 
 	// Update Following state
-	following.Status = model.FollowingStatusSuccess
+	following.Status = model.FollowingStatusLoading
 	following.Method = model.FollowingMethodPoll
 	following.StatusMessage = ""
 
@@ -745,6 +789,11 @@ func nextPollDate(following *model.Following, lastPolled int64) int64 {
 	return lastPolled + (pollHours(following.Method) * 60 * 60)
 }
 
+// PollInterval returns the time between polls of a Following that uses the given method
+func PollInterval(method string) time.Duration {
+	return time.Duration(pollHours(method)) * time.Hour
+}
+
 // pollHours returns the number of hours between polls of a Following that uses the given method
 func pollHours(method string) int64 {
 
@@ -760,17 +809,23 @@ func pollHours(method string) int64 {
 // SetStatusPollSuccess records a poll that succeeded: it stamps the poll time, clears the
 // error count, and schedules the next poll one poll interval from now.
 func (service *Following) SetStatusPollSuccess(session data.Session, following *model.Following) error {
+	return service.SetStatusPollSuccessAfter(session, following, PollInterval(following.Method))
+}
+
+// SetStatusPollSuccessAfter records a poll that succeeded, and schedules the next poll after the
+// given wait.  A feed uses it, because each feed sets an interval of its own.
+func (service *Following) SetStatusPollSuccessAfter(session data.Session, following *model.Following, wait time.Duration) error {
 
 	// Update Following state
 	following.Status = model.FollowingStatusSuccess
 	following.StatusMessage = ""
 	following.ErrorCount = 0
 	following.LastPolled = time.Now().Unix()
-	following.NextPoll = nextPollDate(following, following.LastPolled)
+	following.NextPoll = following.LastPolled + int64(wait/time.Second)
 
 	// Save the Following to the database (no other busines rules)
 	if err := service.collection(session).Save(following, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPollSuccess", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPollSuccessAfter", "Saving Following", following.FollowingID.Hex())
 	}
 
 	// Notify the user that their Following list has been changed

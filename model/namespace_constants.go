@@ -8,3 +8,7 @@ const NamespaceEmissary = "emissary:"
 // PropertyEmissaryLabels is the JSON-LD property that carries a document's rule labels
 // (serialized as [{value, href, isHidden}]) when served to this User's own clients.
 const PropertyEmissaryLabels = "emissary:labels"
+
+// PropertyEmissaryFeed marks a cached document as one item of a feed that this server read.
+// Its value is the id of the feed's actor.
+const PropertyEmissaryFeed = "emissary:feed"

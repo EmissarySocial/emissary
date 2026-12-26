@@ -165,3 +165,20 @@ func (following Following) StatusLabel() string {
 func (following Following) StatusDescription() string {
 	return followingStatusDescription(following.Status)
 }
+
+// ActorURL returns the address that loads this Following's actor: the resolved ProfileURL for a
+// Following that is polled or not yet connected, and the URL as typed for an ActivityPub one.
+func (following Following) ActorURL() string {
+
+	// RULE: An ActivityPub Following resolves its address again on every load, so a moved account is found
+	if following.Method == FollowingMethodActivityPub {
+		return following.URL
+	}
+
+	// A feed found on a web page lives at another address than the one the User typed
+	if following.ProfileURL != "" {
+		return following.ProfileURL
+	}
+
+	return following.URL
+}
