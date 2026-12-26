@@ -649,6 +649,50 @@ func TestClient_Load_StaleAllowedServesExpiredCopy(t *testing.T) {
 	require.Equal(t, 2, origin.calls, "a normal read still refuses the expired copy")
 }
 
+// TestClient_Load_CacheOnlyNeverReachesTheOrigin confirms a cache-only read answers from the cache,
+// expired or not, and is a NotFound on a miss, with no request in either case
+func TestClient_Load_CacheOnlyNeverReachesTheOrigin(t *testing.T) {
+
+	client, origin := newTestClient()
+
+	// A miss is a NotFound, and writes nothing
+	result, err := client.Load("https://remote.example/@alice", WithCacheOnly())
+	require.Error(t, err)
+	require.True(t, derp.IsNotFound(err))
+	require.True(t, result.IsNil())
+	require.Zero(t, origin.calls, "a miss does not reach the origin")
+
+	// A normal read fills the cache
+	_, err = client.Load("https://remote.example/@alice")
+	require.NoError(t, err)
+	require.Equal(t, 1, origin.calls)
+
+	// A hit is served from the cache
+	result, err = client.Load("https://remote.example/@alice", WithCacheOnly())
+	require.NoError(t, err)
+	require.Equal(t, "https://remote.example/@alice", result.ID())
+	require.Equal(t, 1, origin.calls)
+
+	// An expired copy is still served, and nothing revalidates it
+	ageCachedValue(t, client, "https://remote.example/@alice", 30*24*time.Hour)
+
+	result, err = client.Load("https://remote.example/@alice", WithCacheOnly())
+	require.NoError(t, err)
+	require.Equal(t, "https://remote.example/@alice", result.ID())
+	require.Equal(t, 1, origin.calls, "an expired copy is served without contacting the origin")
+
+	// The last mode wins, so CACHE-ONLY after WRITE-ONLY still makes no request
+	_, err = client.Load("https://remote.example/@alice", WithWriteOnly(), WithCacheOnly(), WithMinAge(0))
+	require.NoError(t, err)
+	require.Equal(t, 1, origin.calls, "a cache-only mode given last makes no request")
+
+	// A cache-only miss does not delete, and does not remember a failure
+	_, err = client.Load("https://remote.example/@nobody", WithCacheOnly())
+	require.True(t, derp.IsNotFound(err))
+	_, err = client.Load("https://remote.example/@alice", WithCacheOnly())
+	require.NoError(t, err, "a miss on one URL leaves the others in the cache")
+}
+
 // newTestClient returns a cache Client backed by an in-memory database, plus the origin it fronts.
 func newTestClient() (*Client, *countingClient) {
 

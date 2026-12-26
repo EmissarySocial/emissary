@@ -121,6 +121,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 
 			seenBefore = true
 
+			// RULE: A load that may not fetch takes whatever copy the cache has, and starts no revalidation
+			if config.notFetchAllowed() {
+				return client.asCachedDocument(value), nil
+			}
+
 			// RULE: The cooldown answers only for a caller that has opted OUT of the TTL. For a normal
 			// read the TTL is the authority -- a cooldown that outranked it would silently extend every
 			// window shorter than itself, and Collections are capped at 60s on purpose.
@@ -141,6 +146,11 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 				return client.asCachedDocument(value), nil
 			}
 		}
+	}
+
+	// RULE: A load that may not fetch ends here.  It does not reach the inner client.
+	if config.notFetchAllowed() {
+		return streams.NilDocument(), derp.NotFound(location, "Document is not cached", url)
 	}
 
 	// RULE: A normal read does not wait on a server that just failed; a forced reload still tries

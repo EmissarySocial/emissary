@@ -13,7 +13,7 @@ import (
 func TestNewLoadConfig_Defaults(t *testing.T) {
 
 	want := LoadConfig{
-		mode:            "READWRITE",
+		mode:            CacheModeReadWrite,
 		databaseTimeout: 10 * time.Second,
 		fetchTimeout:    60 * time.Second,
 		minAge:          time.Minute,
@@ -44,8 +44,10 @@ func TestNewLoadConfig_Options(t *testing.T) {
 	check("WithFetchTimeout", []any{WithFetchTimeout(5 * time.Second)}, func(config *LoadConfig) { config.fetchTimeout = 5 * time.Second })
 	check("WithFetchTimeout maximum", []any{WithFetchTimeout(math.MaxInt64)}, func(config *LoadConfig) { config.fetchTimeout = math.MaxInt64 })
 	check("WithReadWrite", []any{WithReadWrite()}, func(config *LoadConfig) {})
-	check("WithReadOnly", []any{WithReadOnly()}, func(config *LoadConfig) { config.mode = "READONLY" })
-	check("WithWriteOnly", []any{WithWriteOnly()}, func(config *LoadConfig) { config.mode = "WRITEONLY" })
+	check("WithReadOnly", []any{WithReadOnly()}, func(config *LoadConfig) { config.mode = CacheModeReadOnly })
+	check("WithWriteOnly", []any{WithWriteOnly()}, func(config *LoadConfig) { config.mode = CacheModeWriteOnly })
+	check("WithCacheOnly", []any{WithCacheOnly()}, func(config *LoadConfig) { config.mode = CacheModeCacheOnly })
+	check("WithCacheMode", []any{WithCacheMode(CacheModeCacheOnly)}, func(config *LoadConfig) { config.mode = CacheModeCacheOnly })
 	check("WithMinAge", []any{WithMinAge(time.Hour)}, func(config *LoadConfig) { config.minAge = time.Hour })
 	check("WithMinAge zero", []any{WithMinAge(0)}, func(config *LoadConfig) { config.minAge = 0 })
 	check("WithMinAge negative", []any{WithMinAge(-time.Hour)}, func(config *LoadConfig) { config.minAge = -time.Hour })
@@ -53,10 +55,14 @@ func TestNewLoadConfig_Options(t *testing.T) {
 
 	check("the last mode wins", []any{WithWriteOnly(), WithReadOnly(), WithReadWrite()}, func(config *LoadConfig) {})
 	check("WithReadWrite after WithWriteOnly restores the default", []any{WithWriteOnly(), WithReadWrite()}, func(config *LoadConfig) {})
+	check("WithCacheOnly after WithWriteOnly wins", []any{WithWriteOnly(), WithCacheOnly()}, func(config *LoadConfig) { config.mode = CacheModeCacheOnly })
+	check("an unknown mode changes nothing", []any{WithCacheMode(CacheModeWriteOnly), WithCacheMode("SIDEWAYS")}, func(config *LoadConfig) { config.mode = CacheModeWriteOnly })
+	check("an empty mode changes nothing", []any{WithCacheMode(CacheModeReadOnly), WithCacheMode("")}, func(config *LoadConfig) { config.mode = CacheModeReadOnly })
+	check("a mode in the old spelling changes nothing", []any{WithCacheMode("WRITEONLY")}, func(config *LoadConfig) {})
 	check("the last timeout wins", []any{WithFetchTimeout(time.Second), WithFetchTimeout(2 * time.Second)}, func(config *LoadConfig) { config.fetchTimeout = 2 * time.Second })
 
 	check("every option together", []any{WithWriteOnly(), WithMinAge(0), WithStaleAllowed(), WithDatabaseTimeout(time.Second), WithFetchTimeout(2 * time.Second)}, func(config *LoadConfig) {
-		config.mode = "WRITEONLY"
+		config.mode = CacheModeWriteOnly
 		config.minAge = 0
 		config.allowStale = true
 		config.databaseTimeout = time.Second
@@ -64,10 +70,10 @@ func TestNewLoadConfig_Options(t *testing.T) {
 	})
 
 	// Only a value of type LoadOption is applied
-	check("foreign options are ignored", []any{"READONLY", 42, nil, remote.Option{}, struct{}{}, WithReadOnly}, func(config *LoadConfig) {})
-	check("an untyped func of the same shape is ignored", []any{func(config *LoadConfig) { config.mode = "READONLY" }}, func(config *LoadConfig) {})
+	check("foreign options are ignored", []any{"READ-ONLY", CacheModeReadOnly, 42, nil, remote.Option{}, struct{}{}, WithCacheMode}, func(config *LoadConfig) {})
+	check("an untyped func of the same shape is ignored", []any{func(config *LoadConfig) { config.mode = CacheModeReadOnly }}, func(config *LoadConfig) {})
 	check("LoadOptions are applied among foreign options", []any{"x", WithReadOnly(), nil, WithMinAge(time.Second)}, func(config *LoadConfig) {
-		config.mode = "READONLY"
+		config.mode = CacheModeReadOnly
 		config.minAge = time.Second
 	})
 }
@@ -80,10 +86,10 @@ func TestLoadConfig_With(t *testing.T) {
 	require.Equal(t, LoadConfig{}, config)
 
 	config.With(WithReadOnly(), WithStaleAllowed())
-	require.Equal(t, LoadConfig{mode: "READONLY", allowStale: true}, config)
+	require.Equal(t, LoadConfig{mode: CacheModeReadOnly, allowStale: true}, config)
 
 	config.With(nil, "junk")
-	require.Equal(t, LoadConfig{mode: "READONLY", allowStale: true}, config)
+	require.Equal(t, LoadConfig{mode: CacheModeReadOnly, allowStale: true}, config)
 }
 
 // TestLoadConfig_With_NilLoadOption exposes the panic on a typed nil option
@@ -96,31 +102,35 @@ func TestLoadConfig_With_NilLoadOption(t *testing.T) {
 // TestLoadConfig_Predicates pins what each mode allows
 func TestLoadConfig_Predicates(t *testing.T) {
 
-	// check defines the five mode predicates for one mode string
-	check := func(name string, mode string, readAllowed bool, writeAllowed bool, writeOnly bool) {
+	// check defines what one mode allows, and the mode that Mode reports for it
+	check := func(name string, mode CacheMode, reported CacheMode, readAllowed bool, writeAllowed bool, fetchAllowed bool) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			config := LoadConfig{mode: mode}
+			require.Equal(t, reported, config.Mode())
 			require.Equal(t, readAllowed, config.isReadAllowed())
 			require.Equal(t, !readAllowed, config.notReadAllowed())
 			require.Equal(t, writeAllowed, config.isWriteAllowed())
-			require.Equal(t, writeOnly, config.IsWriteOnly())
+			require.Equal(t, reported == CacheModeWriteOnly, config.IsWriteOnly())
+			require.Equal(t, fetchAllowed, config.isFetchAllowed())
+			require.Equal(t, !fetchAllowed, config.notFetchAllowed())
 		})
 	}
 
-	check("READWRITE reads and writes", CacheModeReadWrite, true, true, false)
-	check("READONLY only reads", CacheModeReadOnly, true, false, false)
-	check("WRITEONLY only writes", CacheModeWriteOnly, false, true, true)
-	check("the empty mode reads and writes", "", true, true, false)
-	check("an unknown mode reads and writes", "SIDEWAYS", true, true, false)
-	check("a lower case mode is unknown", "writeonly", true, true, false)
+	check("READ-WRITE reads, writes, and fetches", CacheModeReadWrite, CacheModeReadWrite, true, true, true)
+	check("READ-ONLY reads and fetches", CacheModeReadOnly, CacheModeReadOnly, true, false, true)
+	check("WRITE-ONLY writes and fetches", CacheModeWriteOnly, CacheModeWriteOnly, false, true, true)
+	check("CACHE-ONLY only reads", CacheModeCacheOnly, CacheModeCacheOnly, true, false, false)
+	check("the empty mode is READ-WRITE", "", CacheModeReadWrite, true, true, true)
+	check("an unknown mode allows nothing", "SIDEWAYS", "SIDEWAYS", false, false, false)
+	check("a lower case mode is unknown", "write-only", "write-only", false, false, false)
 }
 
 // TestLoadConfig_MinAgeAndTryCache pins when the cache is consulted at all
 func TestLoadConfig_MinAgeAndTryCache(t *testing.T) {
 
 	// check defines one case
-	check := func(name string, mode string, minAge time.Duration, hasMinAge bool, tryCache bool) {
+	check := func(name string, mode CacheMode, minAge time.Duration, hasMinAge bool, tryCache bool) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			config := LoadConfig{mode: mode, minAge: minAge}
@@ -136,13 +146,15 @@ func TestLoadConfig_MinAgeAndTryCache(t *testing.T) {
 	check("a forced reload with no cooldown skips the cache", CacheModeWriteOnly, 0, false, false)
 	check("a negative cooldown is no cooldown", CacheModeWriteOnly, -time.Minute, false, false)
 	check("the largest cooldown counts", CacheModeWriteOnly, math.MaxInt64, true, true)
+	check("a cache-only load tries the cache", CacheModeCacheOnly, 0, false, true)
 }
 
 // TestLoadConfig_ModeConstants pins the mode strings, which callers outside the package may compare
 func TestLoadConfig_ModeConstants(t *testing.T) {
-	require.Equal(t, "READWRITE", CacheModeReadWrite)
-	require.Equal(t, "READONLY", CacheModeReadOnly)
-	require.Equal(t, "WRITEONLY", CacheModeWriteOnly)
+	require.Equal(t, CacheMode("READ-WRITE"), CacheModeReadWrite)
+	require.Equal(t, CacheMode("READ-ONLY"), CacheModeReadOnly)
+	require.Equal(t, CacheMode("WRITE-ONLY"), CacheModeWriteOnly)
+	require.Equal(t, CacheMode("CACHE-ONLY"), CacheModeCacheOnly)
 }
 
 // FuzzLoadConfig applies options in a fuzzed order and checks the predicates stay consistent
@@ -158,7 +170,7 @@ func FuzzLoadConfig(f *testing.F) {
 		options := make([]any, 0, len(steps))
 
 		for _, step := range steps {
-			switch step % 8 {
+			switch step % 9 {
 			case 0:
 				options = append(options, WithReadWrite())
 			case 1:
@@ -175,16 +187,19 @@ func FuzzLoadConfig(f *testing.F) {
 				options = append(options, WithStaleAllowed())
 			case 7:
 				options = append(options, int(step))
+			case 8:
+				options = append(options, WithCacheOnly())
 			}
 		}
 
 		config := NewLoadConfig(options...)
 
-		// The mode is always one of the three constants, and never forbids both reading and writing
-		require.Contains(t, []string{CacheModeReadWrite, CacheModeReadOnly, CacheModeWriteOnly}, config.mode)
+		// The mode is always one of the four constants, and never forbids both reading and writing
+		require.True(t, config.mode.isKnown())
 		require.True(t, config.isReadAllowed() || config.isWriteAllowed())
 		require.NotEqual(t, config.isReadAllowed(), config.notReadAllowed())
 		require.Equal(t, config.notReadAllowed(), config.IsWriteOnly())
+		require.Equal(t, config.notFetchAllowed(), config.Mode() == CacheModeCacheOnly)
 		require.Equal(t, config.minAge > 0, config.hasMinAge())
 		require.Equal(t, config.isReadAllowed() || config.minAge > 0, config.tryCache())
 

@@ -36,6 +36,25 @@ func (client testInnerClient) Load(url string, options ...any) (streams.Document
 			},
 		}), nil
 
+	case "http://example.com/feed#item":
+		return streams.NewDocument(map[string]any{
+			"id":   "http://example.com/feed#item",
+			"name": "Stored Item",
+			"mark": "trusted",
+		}), nil
+
+	case "http://example.com/actor#key":
+		return streams.NewDocument(map[string]any{
+			"id":   "http://example.com/actor#key",
+			"name": "Planted Key",
+		}), nil
+
+	case "http://example.com/feed#wrong-id":
+		return streams.NewDocument(map[string]any{
+			"id":   "http://example.com/feed#another",
+			"mark": "trusted",
+		}), nil
+
 	case "http://example.com/without-hash":
 		return streams.NewDocument(map[string]any{
 			"id":      "http://example.com/without-hash",

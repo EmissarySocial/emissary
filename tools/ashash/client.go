@@ -1,6 +1,7 @@
 package ashash
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/benpate/derp"
@@ -10,17 +11,25 @@ import (
 
 // Client is a streams.Client wrapper that searches for hash values in a document.
 type Client struct {
-	innerClient streams.Client
+	innerClient   streams.Client
+	acceptStored  func(streams.Document) bool // decides whether a document stored under a fragment id is the answer
+	storedOptions []any                       // options added to the lookup of a stored fragment
 }
 
 // New creates a fully initialized Client object
-func New(innerClient streams.Client) *Client {
+func New(innerClient streams.Client, options ...ClientOption) Client {
 
-	result := &Client{
+	result := Client{
 		innerClient: innerClient,
 	}
 
-	result.innerClient.SetRootClient(result)
+	for _, option := range options {
+		if option != nil {
+			option(&result)
+		}
+	}
+
+	result.innerClient.SetRootClient(&result)
 	return result
 }
 
@@ -41,6 +50,11 @@ func (client Client) Load(id string, options ...any) (streams.Document, error) {
 
 		// If we can find a "hash" in the URL, then run this middleware
 		if baseURL, hash, found := strings.Cut(id, "#"); found {
+
+			// Some documents are stored under a fragment id of their own, and are not inside the base
+			if stored, ok := client.storedFragment(id, options); ok {
+				return stored, nil
+			}
 
 			// Otherwise, try to load the baseURL and find the hash inside that document
 			result, err := client.innerClient.Load(baseURL, options...)
@@ -74,6 +88,31 @@ func (client Client) Load(id string, options ...any) (streams.Document, error) {
 	}
 
 	return result, nil
+}
+
+// storedFragment returns TRUE with the document stored under a fragment id, when the Client is
+// configured to look for one and accepts what it finds.
+func (client Client) storedFragment(id string, options []any) (streams.Document, bool) {
+
+	// RULE: Without an accept function, no stored document is trusted
+	if client.acceptStored == nil {
+		return streams.NilDocument(), false
+	}
+
+	// The spread is important: passing the slice as one value drops every option in it
+	lookupOptions := slices.Concat(options, client.storedOptions)
+	stored, err := client.innerClient.Load(id, lookupOptions...)
+
+	if err != nil {
+		return streams.NilDocument(), false
+	}
+
+	// RULE: The id must be the one asked for, and the accept function has the last word
+	if stored.IsNil() || (stored.ID() != id) || !client.acceptStored(stored) {
+		return streams.NilDocument(), false
+	}
+
+	return stored, true
 }
 
 // Save implements the streams.Client interface, and passes the document to the innerClient
