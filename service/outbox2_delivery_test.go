@@ -538,15 +538,20 @@ func TestOutbox2_Pipeline_Send_CollectionOwner(t *testing.T) {
 			fixture.cache(t, mapof.Any{"id": collectionURL, "type": "OrderedCollection", "totalItems": 3})
 			fixture.cache(t, mapof.Any{"id": ownerURL, "type": "Person", "inbox": ownerURL + "/inbox", "followers": collectionURL})
 
+			// The post being replied to, which is how the send finds the collection's owner
+			parentURL := ownerURL + "/statuses/1"
+			fixture.cache(t, mapof.Any{"id": parentURL, "type": "Note", "attributedTo": ownerURL})
+
 			prepare(&fixture, ownerURL)
 
+			// RULE: The reply names only the collection. An owner named directly gets a send task of
+			// their own, so hannibal's send to the collection delivers nothing to them.
 			reply := mapof.Any{
 				"id":     fixture.actorURL + "/pub/outbox/1",
 				"type":   "Create",
 				"actor":  fixture.actorURL,
-				"to":     []any{ownerURL},
-				"cc":     []any{collectionURL},
-				"object": mapof.Any{"type": "Note", "content": "Nice post"},
+				"to":     []any{collectionURL},
+				"object": mapof.Any{"type": "Note", "content": "Nice post", "inReplyTo": parentURL},
 			}
 
 			result := fixture.send(t, collectionURL, reply)
