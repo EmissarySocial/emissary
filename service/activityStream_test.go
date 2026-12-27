@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -337,7 +338,6 @@ func TestActivityStream_QueryActors(t *testing.T) {
 		}}, actors)
 	})
 
-	t.Run("a URL that names a document that is not an actor falls back to the text search", func(t *testing.T) {
 	// RULE: An address is never searched as text, whose words match every actor on the same host
 	t.Run("a URL that names a document that is not an actor finds nothing", func(t *testing.T) {
 		actors, err := service.QueryActors("https://example.org/notes/1")
@@ -352,6 +352,9 @@ func TestActivityStream_QueryActors(t *testing.T) {
 
 	t.Run("a cached actor found by its address has no problem", func(t *testing.T) {
 		result, err := service.SearchActors(svcbActorURL)
+		require.NoError(t, err)
+		require.Len(t, result.Actors, 1)
+		require.Empty(t, result.Problem)
 	})
 
 	t.Run("a word is searched for in the cached actors", func(t *testing.T) {
@@ -582,6 +585,87 @@ func TestActivityStream_QueryReplies(t *testing.T) {
 			require.Fail(t, "no reply was expected")
 		}
 
+		require.Len(t, capture.reported(), 1)
+	})
+}
+
+// svcbSaveLink caches a post that links to a web page, with the provided author and addressing
+func svcbSaveLink(t *testing.T, service *ActivityStream, id string, published string, author string, linkedURL string, extra map[string]any) {
+
+	t.Helper()
+
+	value := map[string]any{
+		vocab.PropertyID:           id,
+		vocab.PropertyType:         vocab.ObjectTypeNote,
+		vocab.PropertyAttributedTo: author,
+		vocab.PropertyPublished:    published,
+		vocab.PropertyAttachment:   map[string]any{vocab.PropertyType: vocab.CoreTypeLink, vocab.PropertyHref: linkedURL},
+	}
+
+	maps.Copy(value, extra)
+
+	require.NoError(t, service.Save(streams.NewDocument(value)))
+}
+
+// TestActivityStream_QueryLinks pins that a page's linking posts are every public post and the viewer's own, oldest first
+func TestActivityStream_QueryLinks(t *testing.T) {
+
+	service := newLikesTestService(t)
+
+	const article = "https://blog.example/articles/1"
+	const viewer = "https://local.example/@viewer"
+	const stranger = "https://social.example/@stranger"
+
+	public := map[string]any{vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic}
+	unlisted := map[string]any{vocab.PropertyCC: vocab.NamespaceASPublic}
+	followers := map[string]any{vocab.PropertyTo: stranger + "/followers"}
+	normalized := map[string]any{"visibility": "public"}
+
+	svcbSaveLink(t, service, "https://social.example/notes/public", "2026-01-02T00:00:00Z", stranger, article, public)
+	svcbSaveLink(t, service, "https://social.example/notes/unlisted", "2026-01-03T00:00:00Z", stranger, article, unlisted)
+	svcbSaveLink(t, service, "https://social.example/notes/normalized", "2026-01-04T00:00:00Z", stranger, article, normalized)
+	svcbSaveLink(t, service, "https://social.example/notes/private", "2026-01-05T00:00:00Z", stranger, article, followers)
+	svcbSaveLink(t, service, "https://local.example/notes/mine", "2026-01-01T00:00:00Z", viewer, article, map[string]any{vocab.PropertyTo: viewer + "/followers"})
+	svcbSaveLink(t, service, "https://social.example/notes/elsewhere", "2026-01-01T00:00:00Z", stranger, "https://blog.example/articles/2", public)
+	svcbSaveLink(t, service, "https://social.example/notes/reply", "2026-01-01T00:00:00Z", stranger, article, map[string]any{vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic, vocab.PropertyInReplyTo: "https://social.example/notes/public"})
+
+	ids := func(documents []streams.Document) []string {
+		result := make([]string, 0, len(documents))
+		for _, document := range documents {
+			result = append(result, document.ID())
+		}
+		return result
+	}
+
+	t.Run("the viewer reads every public linking post and their own, oldest first", func(t *testing.T) {
+		require.Equal(t, []string{
+			"https://local.example/notes/mine",
+			"https://social.example/notes/public",
+			"https://social.example/notes/unlisted",
+			"https://social.example/notes/normalized",
+		}, ids(service.QueryLinks(t.Context(), article, viewer)))
+	})
+
+	t.Run("an anonymous viewer reads only public linking posts", func(t *testing.T) {
+		require.Equal(t, []string{
+			"https://social.example/notes/public",
+			"https://social.example/notes/unlisted",
+			"https://social.example/notes/normalized",
+		}, ids(service.QueryLinks(t.Context(), article, "")))
+	})
+
+	t.Run("the author of a private linking post reads it", func(t *testing.T) {
+		require.Contains(t, ids(service.QueryLinks(t.Context(), article, stranger)), "https://social.example/notes/private")
+	})
+
+	t.Run("nothing links to an empty address", func(t *testing.T) {
+		require.Empty(t, service.QueryLinks(t.Context(), "", viewer))
+	})
+
+	t.Run("a service with no database reports the failure and returns nothing", func(t *testing.T) {
+		capture := captureReports(t)
+		unwired := NewActivityStream()
+		require.Empty(t, unwired.QueryLinks(t.Context(), article, viewer))
 		require.Len(t, capture.reported(), 1)
 	})
 }
