@@ -56,6 +56,11 @@ func CrawlUpReplyTree(factory *service.Factory, args mapof.Any) queue.Result {
 		}
 	}
 
+	// RULE: A top with no replies has nothing to crawl down
+	if repliesAreEmpty(document) {
+		return queue.Success()
+	}
+
 	// Otherwise, we have reached the top of the reply tree (or the depth cap), so try to
 	// crawl DOWN through its replies.  "force" exempts this seed from the down-crawl's
 	// already-cached guard: the Load above has just cached this URL, and without the

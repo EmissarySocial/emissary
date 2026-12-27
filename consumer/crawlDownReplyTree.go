@@ -46,6 +46,11 @@ func CrawlDownReplyTree(factory *service.Factory, args mapof.Any) queue.Result {
 		}
 	}
 
+	// RULE: The Load above has cached this reply, so one with no replies of its own is done
+	if repliesAreEmpty(document) {
+		return queue.Success()
+	}
+
 	// Try to load the "replies" collection (probably NOT in the cache)
 	replies, err := document.Replies().Load()
 

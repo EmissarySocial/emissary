@@ -109,6 +109,12 @@ func (service *Following) SaveNewsItem(session data.Session, following *model.Fo
 		return nil
 	}
 
+	// RULE: CrawlContext reads only "context" and "inReplyTo", so a post with neither,
+	// such as every feed item, would start a task that does nothing.
+	if !hasThreadLinks(document) {
+		return nil
+	}
+
 	// Crawl the document's context/reply chain in the background (post-commit).  The
 	// signature collapses duplicate crawls of the same document -- the same reply
 	// arriving via many local followers must seed ONE crawl, not one per follower.
@@ -294,6 +300,21 @@ func shouldCrawl(save newsItemSaveResult, stateID string, isReply bool, isFresh 
 	}
 
 	return false
+}
+
+// hasThreadLinks returns TRUE if CrawlContext could follow the document to the rest of its thread.
+// A document that is not a map is given the benefit of the doubt, because reading it would load it.
+func hasThreadLinks(document streams.Document) bool {
+
+	if !document.IsMap() {
+		return true
+	}
+
+	if document.Context() != "" {
+		return true
+	}
+
+	return document.InReplyTo().ID() != ""
 }
 
 // actorFiltered returns TRUE if the given actor URI is blocked or muted for this walk's User. An empty
