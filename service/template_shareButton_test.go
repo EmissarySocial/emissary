@@ -108,7 +108,7 @@ func TestShareButton_SentHidden(t *testing.T) {
 
 	html := renderBaseSocial(t, "share-button", "https://example.social/0123456789abcdef01234567")
 
-	require.Equal(t, `<button type="button" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden><span aria-hidden="true" class="margin-left-xs"></span> Share</button>`, strings.TrimSpace(html))
+	require.Equal(t, `<button type="button" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden><span aria-hidden="true" class="margin-left-xs"></span> Send</button>`, strings.TrimSpace(html))
 }
 
 // TestShareButton_URLContext confirms that the URL is escaped as a URL, so no remote post can share a script
@@ -121,18 +121,18 @@ func TestShareButton_URLContext(t *testing.T) {
 	require.Contains(t, html, `data-share-url="https://example.social/a%22b%20c"`)
 }
 
-// TestSocialOutline_ShareIsLast confirms that both rows end with Share, inside the span that a signed-in POST replaces
-func TestSocialOutline_ShareIsLast(t *testing.T) {
+// TestSocialOutline_SendIsLast confirms that both rows end with Send, inside the span that a signed-in POST replaces
+func TestSocialOutline_SendIsLast(t *testing.T) {
 
-	// RULE: A signed-in POST swaps the span, so Share must be inside it or each Like or Boost adds a copy
+	// RULE: A signed-in POST swaps the span, so Send must be inside it or each Like or Boost adds a copy
 	html := strings.TrimSpace(renderBaseSocial(t, "btn-social-outline", socialOutlineBuilder{signedIn: true}))
 	require.Equal(t, 1, strings.Count(html, `script="install Share"`))
-	require.Regexp(t, `<button type="button" class="outline" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden><span aria-hidden="true" class="margin-left-xs"></span> Share</button>\s*</span>$`, html)
+	require.Regexp(t, `<button type="button" class="outline" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden><span aria-hidden="true" class="margin-left-xs"></span> Send</button>\s*</span>$`, html)
 
-	// A visitor who is not signed in gets the same Share at the end of the intent buttons
+	// A visitor who is not signed in gets the same Send at the end of the intent buttons
 	html = strings.TrimSpace(renderBaseSocial(t, "btn-social-outline", socialOutlineBuilder{}))
 	require.Equal(t, 1, strings.Count(html, `script="install Share"`))
-	require.Regexp(t, `<button type="button" class="outline" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden>\s*<span class="show-desktop">Share</span>\s*</button>$`, html)
+	require.Regexp(t, `<button type="button" class="outline" script="install Share" data-share-url="https://example.social/0123456789abcdef01234567" hidden>\s*<span class="show-desktop">Send</span>\s*</button>$`, html)
 	require.Less(t, strings.Index(html, "intent=like"), strings.Index(html, "install Share"))
 }
 

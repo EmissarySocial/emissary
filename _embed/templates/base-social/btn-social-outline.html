@@ -38,8 +38,8 @@
 				><span aria-hidden="true" class="margin-left-xs">{{icon "like"}}</span> Like</button>
 		{{- end -}}
 
-		<!-- RULE: Share stays inside the span, because each POST swaps the whole span and would copy anything outside it -->
-		<button type="button" class="outline" script="install Share" data-share-url="{{$url}}" hidden><span aria-hidden="true" class="margin-left-xs">{{icon "share"}}</span> Share</button>
+		<!-- RULE: Send stays inside the span, because each POST swaps the whole span and would copy anything outside it -->
+		<button type="button" class="outline" script="install Share" data-share-url="{{$url}}" hidden><span aria-hidden="true" class="margin-left-xs">{{icon "send"}}</span> Send</button>
 
 	</span>
 
@@ -61,8 +61,8 @@
 	</button>
 
 	<button type="button" class="outline" script="install Share" data-share-url="{{$url}}" hidden>
-		{{icon "share"}}
-		<span class="show-desktop">Share</span>
+		{{icon "send"}}
+		<span class="show-desktop">Send</span>
 	</button>
 
 {{- end -}}
