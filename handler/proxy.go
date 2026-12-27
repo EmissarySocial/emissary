@@ -10,6 +10,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/steranko"
 	"github.com/benpate/uri"
@@ -156,7 +157,8 @@ func proxyForVisitor(ctx *steranko.Context, factory *service.Factory, remoteURL 
 }
 
 // proxyVisitorHeaders returns a remote.Option that tells the remote server the anonymous visitor's
-// address and browser. Emissary's own User-Agent stays, because it names the signing actor.
+// address and browser, and reads no response past 1 MB. Emissary's own User-Agent stays, because it
+// names the signing actor.
 func proxyVisitorHeaders(clientIP string, userAgent string) remote.Option {
 
 	// RULE: Forward only a real address, so the header never carries arbitrary text
@@ -188,6 +190,12 @@ func proxyVisitorHeaders(clientIP string, userAgent string) remote.Option {
 
 			// Send the request as normal
 			return nil, nil
+		},
+
+		// RULE: A visitor loads actors only, so a large feed is never read on their behalf
+		AfterRequest: func(txn *remote.Transaction, _ *http.Response) error {
+			txn.MaxResponseSize(streams.MaxResponseSize)
+			return nil
 		},
 	}
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/remote"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
@@ -95,4 +97,25 @@ func TestProxyVisitorHeaders_LongUserAgent(t *testing.T) {
 
 	require.LessOrEqual(t, len(forwarded), proxyUserAgentLimit)
 	require.Equal(t, strings.Repeat("é", proxyUserAgentLimit/2), forwarded)
+}
+
+// TestProxyVisitorHeaders_CapsTheResponse verifies that a visitor's load reads no response past 1 MB,
+// even through a client that reads larger feeds
+func TestProxyVisitorHeaders_CapsTheResponse(t *testing.T) {
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/rss+xml")
+		_, _ = w.Write([]byte(strings.Repeat("a", streams.MaxResponseSize+1)))
+	}))
+	t.Cleanup(server.Close)
+
+	body := []byte{}
+	err := remote.Get(server.URL).
+		AllowPrivateIPs(true).
+		MaxResponseSize(4 * streams.MaxResponseSize).
+		With(proxyVisitorHeaders("192.0.2.1", "")).
+		Result(&body).
+		Send()
+
+	require.Error(t, err)
 }
