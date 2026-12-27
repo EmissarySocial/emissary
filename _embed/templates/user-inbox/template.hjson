@@ -149,6 +149,33 @@
 			]
 		}
 
+		// The browse modal's player for ?url=, which reads the page on the first click (see AGENTS.md)
+		// The note above a folder whose new follows are still loading, which polls itself until they finish
+		folder-status: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		// The picture and summary of a feed item's page, for an item that brings neither
+		link-preview: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		player: {
+			roles: ["self"]
+			steps: [
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
 		browse-code: {
 			roles: ["self"]
 			steps: [
@@ -185,6 +212,15 @@
 			]
 		}
 
+		browse-share: {
+			roles: ["self"]
+			steps: [
+				{do:"as-modal", options:["class:large"], steps:[
+					{do:"view-html"}
+				]}
+			]
+		}
+
 		browse-tree: {
 			roles: ["self"]
 			steps: [
@@ -200,6 +236,13 @@
 		}
 
 		browse-tree-reply: {
+			roles: ["self"]
+			steps: [
+				{do:"view-html"}
+			]
+		}
+
+		browse-tree-links: {
 			roles: ["self"]
 			steps: [
 				{do:"view-html"}
@@ -283,7 +326,6 @@
 			roles:["self"]
 			steps:[
 				{do:"mark-folder-read"}
-				{do:"trigger-event", event:"refreshSidebar"}
 			]
 		}
 
@@ -338,7 +380,6 @@
 				{do:"with-message", steps:[
 					{do:"set-state", state:"READ"}
 					{do:"save"}
-					{do:"trigger-event", event:"refreshSidebar"}
 				]}
 			]
 		}
@@ -406,13 +447,26 @@
 			]
 		}
 
-		// News Feed sidebar fragment, re-fetched on refreshSidebar; ?folderId= keeps the selection
-		newsfeed-sidebar: {
-			roles: ["self"]
+		// Shares a feed item's web page in a post of the User's own (FEP-8967 Link attachment)
+		share:{
+			roles:["self"]
 			steps:[
-				{do:"set-header", name:"Cache-Control", value:"no-store"}
-				{do:"view-html"}
+				{do:"set-args",
+					postTo:"/@me/newsfeed/share?url={{.Permalink | urlquery}}",
+					sharedUrl:"{{(.ActivityStream .Permalink).URL}}",
+					sharedTitle:"{{(.ActivityStream .Permalink).Name}}"
+				}
+				{do:"add-stream",
+					style:"inline",
+					roles:"outbox-share",
+					location:"outbox",
+					with-data:{
+						sharedUrl:"{{(.ActivityStream .Permalink).URL}}"
+					},
+					redirect-to:"/@me/newsfeed/browse-tree?url={{.Permalink | urlquery}}"
+				}
 			]
 		}
+
 	}
 }	

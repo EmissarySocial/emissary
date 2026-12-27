@@ -7,7 +7,6 @@ behavior listItem(messageId)
 				if top is less than 0 then
 					set my [@data-read] to 'true'
 					fetch `/@me/newsfeed/message-read?messageId=${messageId}` with method:'POST'
-					trigger refreshSidebar
 				end
 			end
 		end

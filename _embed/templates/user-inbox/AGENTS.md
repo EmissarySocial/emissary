@@ -8,7 +8,7 @@ A remote actor's profile metadata, such as `$attachmentValue` in [browse-actor.h
 
 ## Folder menu links spell out their own htmx attributes
 
-Every link in [newsfeed-menu.html](newsfeed-menu.html) sets `hx-target`, `hx-swap` and `hx-push-url` itself. The menu sits inside the sidebar's own `hx-target` and the sort form's `hx-swap="none"`, which the links would otherwise inherit, and changing folders would stop swapping `<main>` with its view transition.
+Every link in [newsfeed-menu.html](newsfeed-menu.html) sets `hx-target`, `hx-swap` and `hx-push-url` itself. The folder links sit inside the sort form's `hx-swap="none"`, which they would otherwise inherit, and changing folders would stop swapping `<main>` with its view transition.
 
 ## The welcome is decided once, in index.html
 
@@ -33,3 +33,35 @@ The `view-html` that renders `browse-annotation-modal` sits after `with-annotati
 ## `remove-event` shares a pipeline with `delete`
 
 In `annotation-delete`, the `delete` step adds a `closeModal` event, and the `remove-event` that follows strips it so the browse modal stays open to be redrawn. Keep the two in the same branch: a `remove-event` anywhere else has no `closeModal` to remove.
+
+## The player builds its own frame, and never shows a provider's markup
+
+[player.html](player.html) writes the `<iframe>` itself, from one https address that `service.setLinkPlayer` checked, with a fixed `sandbox` and `allow` list. A provider's oEmbed HTML never reaches the page: sherlock rebuilds a single clean iframe from it, and a messier answer is refused, because the `LinkPreview` service runs `metadata.Get` with sandbox embeds off. Do not add a `{{$player.HTML}}` or anything like it. The sandbox keeps `allow-same-origin` only because the frame is always on the provider's origin, never this one.
+
+## Play is offered only for a video or audio page, and is guessed only for a feed item
+
+`.MayPlay` answers from the `LinkPreview` cache when the page has been read. Until then it offers Play only for a feed item on a known oEmbed provider, and reads any other feed item's page in the background, so the next view knows. An ActivityPub post is never guessed at: Mastodon publishes an oEmbed frame for every post, and a play button on every post would be wrong. A frame plays only when the page's kind is video or audio, for the same reason.
+
+## The sidebar is redrawn only with its page
+
+[newsfeed-sidebar.html](newsfeed-sidebar.html) has no request of its own. index.html and annotations.html draw it inside `<main>`, so every folder change and every `refreshPage` draws it again, and nothing else does (Ben, 2026-12-20). Until then it fetched itself on a `refreshSidebar` event, which `folder-read`, `message-read`, and the scroll-past read sent. So an unread dot is current as of the last page drawn, with one exception: the open folder shows none, because `folder-read` marks it read a second after it opens. Do not bring back a sidebar request to make the dots live; the SSE step will do that.
+
+## A folder that is loading shows a note, and the note polls itself
+
+A new follow stays `LOADING` until its first poll ends, so a folder with no posts yet would otherwise show the welcome or a blank page. [index.html](index.html) skips the welcome while the open folder has a loading follow and passes `&loading=true` to the list, which then draws nothing in place of "This inbox is empty". The sidebar spins a loading folder's icon. Both read `FolderList.LoadingCount`, which `service.Following.CountLoadingByFolder` fills. It counts a follow only for 10 minutes after loading began, so a follow whose first poll stalled cannot spin forever.
+
+[folder-status.html](folder-status.html) draws the note, and while anything loads it fetches itself again every four seconds, with the count it showed as `?loading=`. When the count reaches zero it sends `refreshPage`, which draws the arrived posts and clears the sidebar's spinners. A spinner on a folder that is not open stops at the next page drawn after its posts arrive. A folder with nothing loading draws an empty element that does not poll. Polling is a placeholder: the next step moves it to an SSE message (Ben, 2026-12-20).
+
+## A feed item with no picture borrows its page's
+
+The cards in all three layouts, and the browse modal, load [link-preview.html](link-preview.html) for a feed item that has no image of its own. It takes the item's id, never a page address: `Inbox.FeedItemPreview` loads the item, refuses anything that is not a feed item, and only then reads the page the item links to, through the same `LinkPreview` cache as the player. So the route cannot be used to make the server fetch a page of a visitor's choosing. `?describe=true` adds the page's summary, for an item that has none, and `?layout=thumb` draws the newspaper's square.
+
+## Every image in the browse modal reserves its box before it loads
+
+An image whose `width` and `height` are known is drawn with both as attributes, `width:100%`, and `height:auto`, so the browser sizes its box from them before a byte arrives. An image with no size is drawn in a 16:9 box with `object-fit:cover`, which crops it rather than letting the page shift when it loads (Ben, 2026-12-20). Every one has `loading="lazy"`. Each case is its own `<img>` inside an `if`, because the minifier mangles an action placed between a tag's attributes. A sized image is also capped by a `max-height` and cropped beyond it, so a feed that claims a 1-by-10,000 image cannot stretch the page. Feed items carry a size only when the feed gave one: sherlock's `feed` package reads it from Media RSS or from an `<img>` in the item's content.
+
+## A feed item offers Share where a post offers Reply, and lists the posts that link to it where a post lists replies
+
+A feed receives nothing, so a feed item has no Reply. [browse-document.html](browse-document.html) offers **Share** in its place, which opens [browse-share.html](browse-share.html), and the `share` action posts an `outbox-share` Stream whose `sharedUrl` is the item's article, never the item's own `<feed>#<hash>` id, which no server answers. [browse-tree.html](browse-tree.html) lists the posts that link to that article under the item, in place of a replies collection the item does not have. `Inbox.LinkIDs` reads them from the ActivityStream cache's relation index, which every post with a `Link` attachment joins: FEP-8967 and Mastodon put a post's preview card there, and Lemmy a link post's address. So a Mastodon post whose card is the article is listed beside the viewer's own shares, and the list says "link" rather than "share" for that reason (Ben, 2026-12-26). Only public posts and the viewer's own are listed, because the cache holds every post a follower was sent, and nothing else checks who may read one (Ben, 2026-12-20).
+
+The viewer's own shares are also read from their Streams, because the outbox task writes a share into the cache only after its save commits, and `share` redirects back to the tree at once. Both URLs in the `share` action pass `.Permalink` through `urlquery`, because the item's id holds a `#` that would otherwise end the query string. The OS share menu button is labeled **Send**, so it is not confused with Share, and on a feed item it sends the article's address.
