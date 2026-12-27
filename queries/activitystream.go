@@ -43,6 +43,9 @@ func SearchActivityStreamActors(collection data.Collection, text string) ([]mode
 			"icon":              "$icon.href",
 			"preferredUsername": true,
 			"keyPackages":       true,
+
+			// RULE: url may be a list of Links, so only a plain string is kept, or one actor fails the whole decode
+			"url": bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{bson.M{"$type": "$url"}, "string"}}, "$url", "$$REMOVE"}},
 		}},
 
 		// Sort results by name

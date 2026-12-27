@@ -8,26 +8,13 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/steranko"
-	"github.com/benpate/uri"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
 )
 
 // ActorUsername returns a human-readable username for an Actor
 func ActorUsername(actor streams.Document) string {
-
-	// If we have a preferred username, then return it as @username@hostname
-	if username := actor.PreferredUsername(); username != "" {
-		return "@" + username + "@" + uri.Hostname(actor.ID())
-	}
-
-	// Otherwise, try to "URL"
-	if url := actor.URL(); url != "" {
-		return url
-	}
-
-	// Otherwise, just punt and use the ID
-	return actor.ID()
+	return actor.UsernameOrID()
 }
 
 // isHTMXRequest returns TRUE if this request was made by htmx (an HX-Request header is present)
