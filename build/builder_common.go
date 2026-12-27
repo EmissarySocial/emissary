@@ -774,6 +774,12 @@ func (w Common) ActivityStreamActors(search string) (sliceof.Object[model.ActorS
 	return activityService.QueryActors(search)
 }
 
+// ActorSearch returns the accounts and feeds that match a search, and why an address that was
+// searched for could not be followed
+func (w Common) ActorSearch(search string) (model.ActorSearch, error) {
+	return w._factory.ActivityStream().SearchActors(search)
+}
+
 // AmFollowing returns a Following record for the current user and the given URL
 // If the user is not authenticated, or the URL is not valid, then an empty Following record is returned.
 // The UX uses this to label "mutual" follows

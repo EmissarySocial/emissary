@@ -337,13 +337,21 @@ func TestActivityStream_QueryActors(t *testing.T) {
 		}}, actors)
 	})
 
-	// The text search splits the URL into words, so it finds every actor on the same host
 	t.Run("a URL that names a document that is not an actor falls back to the text search", func(t *testing.T) {
+	// RULE: An address is never searched as text, whose words match every actor on the same host
+	t.Run("a URL that names a document that is not an actor finds nothing", func(t *testing.T) {
 		actors, err := service.QueryActors("https://example.org/notes/1")
 		require.NoError(t, err)
-		require.Len(t, actors, 2)
-		require.Equal(t, svcbActorURL, actors[0].ID)
-		require.Equal(t, "https://example.org/users/bob", actors[1].ID, "results are sorted by name")
+		require.Empty(t, actors)
+
+		result, err := service.SearchActors("https://example.org/notes/1")
+		require.NoError(t, err)
+		require.Empty(t, result.Actors)
+		require.Equal(t, "This address is not an account or a feed.", result.Problem)
+	})
+
+	t.Run("a cached actor found by its address has no problem", func(t *testing.T) {
+		result, err := service.SearchActors(svcbActorURL)
 	})
 
 	t.Run("a word is searched for in the cached actors", func(t *testing.T) {
