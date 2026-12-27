@@ -32,11 +32,15 @@
 
 <form class="sortable" hx-post="/@me/newsfeed/folder-sort" hx-push-url="false" hx-trigger="end" hx-swap="none">
 
+	{{- $list := . -}}
 	{{- range .Folders -}}
 		{{- $folderID := .FolderID.Hex -}}
 		<a href="/@me/newsfeed/folder?folderId={{$folderID}}" hx-boost="true" hx-target="main" hx-swap="innerHTML transition:true show:none" hx-push-url="true" class="turboclick menu-item ellipsis hover-trigger folder {{if eq $selectedID .FolderID}}selected{{end}}">
 			<span>
-				{{- if eq $selectedID .FolderID -}}
+				<!-- A folder whose new follows are still loading spins in place of its icon -->
+				{{- if $list.IsLoading .FolderID -}}
+					<span class="spin" title="Loading new posts">{{- icon "loading" -}}</span>
+				{{- else if eq $selectedID .FolderID -}}
 					{{- iconFilled .Icon -}}
 				{{- else -}}
 					{{- icon .Icon -}}
@@ -44,7 +48,8 @@
 			</span>
 			<span>{{.Label}}</span>
 			<span class="folder-handle">
-				{{- if ne 0 .UnreadCount -}}
+				<!-- The open folder is marked read as it opens, so it shows no unread dot -->
+				{{- if and (ne 0 .UnreadCount) (ne $selectedID .FolderID) -}}
 					<span id="folder-unread-{{$folderID}}"
 					class="text-sm text-light-gray hover-hide">&#9679;</span>
 				{{- end -}}
@@ -59,7 +64,8 @@
 </form>
 
 
-<div role="button" hx-get="/@me/settings/following-search" class="menu-item turboclick">
+<!-- A follow from inside a folder goes into that folder -->
+<div role="button" hx-get="/@me/settings/following-search{{if and (not $isAnnotations) (not $selectedID.IsZero)}}?folderId={{$selectedID.Hex}}{{end}}" class="menu-item turboclick">
 	{{icon "add"}} Follow Someone
 </div>
 
@@ -68,10 +74,8 @@
 </div>
 
 <script>
-	// Sortable init must survive sidebar re-renders: this fragment is re-swapped by htmx on
-	// every refreshSidebar event, and htmx loads external scripts ASYNCHRONOUSLY -- so the
-	// library may not be defined yet when the inline script runs.  Init is idempotent
-	// (guarded per-node) and runs both immediately and from the script tag's onload.
+	// Sortable init runs again on every page swap, and htmx loads external scripts
+	// asynchronously, so it runs both now and from onload, and skips a node it already set up.
 	function emissaryInitSortables() {
 		if (!window.Sortable) { return; }
 		var sortables = document.querySelectorAll(".sortable");
