@@ -17,24 +17,24 @@ type Client struct {
 }
 
 // New creates a fully initialized Client object
-func New(innerClient streams.Client, options ...ClientOption) Client {
+func New(innerClient streams.Client, options ...ClientOption) *Client {
 
-	result := Client{
+	result := &Client{
 		innerClient: innerClient,
 	}
 
 	for _, option := range options {
 		if option != nil {
-			option(&result)
+			option(result)
 		}
 	}
 
-	result.innerClient.SetRootClient(&result)
+	result.innerClient.SetRootClient(result)
 	return result
 }
 
 // SetRootClient implements the streams.Client interface, and passes the root client down the chain
-func (client Client) SetRootClient(rootClient streams.Client) {
+func (client *Client) SetRootClient(rootClient streams.Client) {
 	if client.innerClient != nil {
 		client.innerClient.SetRootClient(rootClient)
 	}
@@ -42,7 +42,7 @@ func (client Client) SetRootClient(rootClient streams.Client) {
 
 // Load retrieves a document from the underlying innerClient, then searches for hash values
 // inside it (if required)
-func (client Client) Load(id string, options ...any) (streams.Document, error) {
+func (client *Client) Load(id string, options ...any) (streams.Document, error) {
 
 	const location = "ashash.Client.Load"
 
@@ -92,7 +92,7 @@ func (client Client) Load(id string, options ...any) (streams.Document, error) {
 
 // storedFragment returns TRUE with the document stored under a fragment id, when the Client is
 // configured to look for one and accepts what it finds.
-func (client Client) storedFragment(id string, options []any) (streams.Document, bool) {
+func (client *Client) storedFragment(id string, options []any) (streams.Document, bool) {
 
 	// RULE: Without an accept function, no stored document is trusted
 	if client.acceptStored == nil {

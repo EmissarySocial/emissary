@@ -131,7 +131,7 @@ func TestClient_StoredFragment_IDMustMatch(t *testing.T) {
 // returns a stored fragment
 func TestClient_StoredFragment_OffByDefault(t *testing.T) {
 
-	for _, client := range []Client{New(testInnerClient{}), New(testInnerClient{}, nil), New(testInnerClient{}, WithStoredFragments(nil))} {
+	for _, client := range []*Client{New(testInnerClient{}), New(testInnerClient{}, nil), New(testInnerClient{}, WithStoredFragments(nil))} {
 		result, err := client.Load("http://example.com/feed#item")
 		require.Error(t, err)
 		require.True(t, result.IsNil())
