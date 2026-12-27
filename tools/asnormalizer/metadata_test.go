@@ -223,3 +223,65 @@ func FuzzStamp(f *testing.F) {
 		require.Equal(t, first, document.Metadata)
 	})
 }
+
+func TestStamp_Link(t *testing.T) {
+
+	const article = "https://blog.example/articles/1"
+
+	link := map[string]any{vocab.PropertyType: vocab.CoreTypeLink, vocab.PropertyHref: article}
+	image := map[string]any{vocab.PropertyType: vocab.ObjectTypeImage, vocab.PropertyURL: "https://example.com/media/1.png"}
+
+	tests := map[string]struct {
+		attachment   any
+		inReplyTo    string
+		relationType string
+		relationHref string
+	}{
+		"one Link":                      {attachment: link, relationType: RelationTypeLink, relationHref: article},
+		"a Link after an image":         {attachment: []any{image, link}, relationType: RelationTypeLink, relationHref: article},
+		"a normalized Link keeps a url": {attachment: map[string]any{vocab.PropertyType: vocab.CoreTypeLink, vocab.PropertyURL: article}, relationType: RelationTypeLink, relationHref: article},
+		"an image is not a link":        {attachment: image},
+		"a Link with no address":        {attachment: map[string]any{vocab.PropertyType: vocab.CoreTypeLink}},
+		"a reply stays a reply":         {attachment: link, inReplyTo: "https://example.com/notes/1", relationType: vocab.RelationTypeReply, relationHref: "https://example.com/notes/1"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+
+			object := map[string]any{
+				vocab.PropertyID:         "https://example.com/notes/2",
+				vocab.PropertyType:       vocab.ObjectTypeNote,
+				vocab.PropertyAttachment: test.attachment,
+			}
+
+			if test.inReplyTo != "" {
+				object[vocab.PropertyInReplyTo] = test.inReplyTo
+			}
+
+			document := streams.NewDocument(object)
+			Stamp(&document)
+
+			require.Equal(t, test.relationType, document.Metadata.RelationType)
+			require.Equal(t, test.relationHref, document.Metadata.RelationHref)
+		})
+	}
+}
+
+func TestStamp_CreateOfLink(t *testing.T) {
+
+	// The linking post is cached on its own, so the Create wrapping it links to nothing
+	document := streams.NewDocument(map[string]any{
+		vocab.PropertyID:   "https://example.com/activities/1",
+		vocab.PropertyType: vocab.ActivityTypeCreate,
+		vocab.PropertyObject: map[string]any{
+			vocab.PropertyID:         "https://example.com/notes/2",
+			vocab.PropertyType:       vocab.ObjectTypeNote,
+			vocab.PropertyAttachment: map[string]any{vocab.PropertyType: vocab.CoreTypeLink, vocab.PropertyHref: "https://blog.example/articles/1"},
+		},
+	})
+
+	Stamp(&document)
+
+	require.Empty(t, document.Metadata.RelationType)
+	require.Empty(t, document.Metadata.RelationHref)
+}

@@ -40,6 +40,24 @@ func Visibility(document streams.Document, followersURL string) string {
 	return "direct"
 }
 
+// IsPublic returns TRUE if anyone may read the post: it is addressed to Public in "to" or "cc".
+// It reads the stored word on a normalized copy, which keeps no addressing.
+func IsPublic(document streams.Document) bool {
+
+	visibility := document.Get(propertyVisibility).String()
+
+	if visibility == "" {
+		visibility = Visibility(document, "")
+	}
+
+	switch visibility {
+	case "public", "unlisted":
+		return true
+	}
+
+	return false
+}
+
 // addressees lists the IDs in one addressing property ("to" or "cc").
 func addressees(document streams.Document) []string {
 

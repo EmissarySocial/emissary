@@ -11,3 +11,14 @@ A document is normalized only into something the host that served it may vouch f
 - **Normalizing never changes a document's host.** `Client.Load` refuses any normalized document whose id is on another host than the one it fetched.
 
 Hosts are compared without scheme or port, the same comparison the cache and the fetch layer make. See `tools/AGENTS.md` for the reasoning.
+
+## What a document responds to
+
+`Stamp` writes a document's `relationType` and `relationHref`, which the cache indexes so a document's responses can be listed.
+
+- **A `Like`, `Dislike`, or `Announce`** responds to its object.
+- **An object with an `inReplyTo`** is a `Reply` to that document.
+- **Any other object with a `Link` attachment** is a `Link` to the page the first such Link names (`LinkedURL`). FEP-8967 and Mastodon put a post's preview card there, and Lemmy a link post's address, so this is the page the post is about. It does not mean the post shares the page. `Link` is Emissary's word, because ActivityPub has none.
+- **A `Create` or any other wrapper** responds to nothing, because the object inside is cached and counted on its own.
+
+`IsPublic` says whether anyone may read a post. It reads the post's `to` and `cc`, or on a normalized copy, which keeps no addressing, the stored `visibility` word.

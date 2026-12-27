@@ -441,24 +441,24 @@ func (service *ActivityStream) QueryReplies(ctx context.Context, inReplyTo strin
 	return service.queryByRelation(ctx, "Reply", inReplyTo, "after", 0, done)
 }
 
-// QueryShares returns the cached posts that share a web page and that the viewer may read, oldest
+// QueryLinks returns the cached posts that link to a web page and that the viewer may read, oldest
 // first: every public post, and the viewer's own.  An empty viewerID reads public posts only.
-func (service *ActivityStream) QueryShares(ctx context.Context, sharedURL string, viewerID string) sliceof.Object[streams.Document] {
+func (service *ActivityStream) QueryLinks(ctx context.Context, linkedURL string, viewerID string) sliceof.Object[streams.Document] {
 
 	result := sliceof.NewObject[streams.Document]()
 
-	// RULE: An empty address shares nothing
-	if sharedURL == "" {
+	// RULE: Nothing links to an empty address
+	if linkedURL == "" {
 		return result
 	}
 
-	// RULE: The relation index lists every share, so the query is read to its end before
+	// RULE: The relation index lists every linking post, so the query is read to its end before
 	// the channel is released
 	done := make(chan struct{})
 	defer close(done)
 
-	for document := range service.queryByRelation(ctx, asnormalizer.RelationTypeShare, sharedURL, "after", 0, done) {
-		if mayReadShare(document, viewerID) {
+	for document := range service.queryByRelation(ctx, asnormalizer.RelationTypeLink, linkedURL, "after", 0, done) {
+		if mayReadLink(document, viewerID) {
 			result = append(result, document)
 		}
 	}
@@ -466,8 +466,8 @@ func (service *ActivityStream) QueryShares(ctx context.Context, sharedURL string
 	return result
 }
 
-// mayReadShare returns TRUE if anyone may read the post, or the viewer wrote it
-func mayReadShare(document streams.Document, viewerID string) bool {
+// mayReadLink returns TRUE if anyone may read the post, or the viewer wrote it
+func mayReadLink(document streams.Document, viewerID string) bool {
 
 	if asnormalizer.IsPublic(document) {
 		return true

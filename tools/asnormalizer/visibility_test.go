@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 )
 
@@ -228,4 +229,28 @@ func FuzzVisibility(f *testing.F) {
 			require.Empty(t, unhinted)
 		}
 	})
+}
+
+func TestIsPublic(t *testing.T) {
+
+	tests := map[string]struct {
+		object   map[string]any
+		expected bool
+	}{
+		"Public in to":            {object: map[string]any{vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic}, expected: true},
+		"Public in cc":            {object: map[string]any{vocab.PropertyCC: []any{"as:Public"}}, expected: true},
+		"followers only":          {object: map[string]any{vocab.PropertyTo: "https://example.com/@alice/followers"}},
+		"direct":                  {object: map[string]any{vocab.PropertyTo: "https://example.com/@bob"}},
+		"no addressing":           {object: map[string]any{}},
+		"a normalized public":     {object: map[string]any{propertyVisibility: "public"}, expected: true},
+		"a normalized unlisted":   {object: map[string]any{propertyVisibility: "unlisted"}, expected: true},
+		"a normalized private":    {object: map[string]any{propertyVisibility: "private"}},
+		"the stored word decides": {object: map[string]any{propertyVisibility: "direct", vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic}},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, test.expected, IsPublic(streams.NewDocument(test.object)))
+		})
+	}
 }

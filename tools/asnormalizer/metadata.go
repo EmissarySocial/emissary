@@ -20,6 +20,10 @@ func Stamp(document *streams.Document) {
 	document.Metadata.RelationType, document.Metadata.RelationHref = calcRelationType(*document)
 }
 
+// RelationTypeLink is the relation of a post to the web page its Link attachment names, which is
+// the page its preview card shows. ActivityPub has no word for this, so the name is Emissary's own.
+const RelationTypeLink = "Link"
+
 // HashedID returns the short identifier that names a document's elements on a page. It depends
 // on the document's ID alone, so it can be computed for a document that was never stamped.
 func HashedID(documentID string) string {
@@ -50,6 +54,30 @@ func calcRelationType(document streams.Document) (string, string) {
 		return vocab.RelationTypeReply, inReplyTo.String()
 	}
 
+	// An object that is not a reply links to the web page its Link attachment names
+	if linkedURL := LinkedURL(document); linkedURL != "" {
+		return RelationTypeLink, linkedURL
+	}
+
 	// Speak only when spoken to
 	return "", ""
+}
+
+// LinkedURL returns the address of the first Link in a document's attachments, which FEP-8967 and
+// Mastodon use for a post's preview card and Lemmy for a link post, or "" when it attaches none.
+func LinkedURL(document streams.Document) string {
+
+	for attachment := range document.Attachment().Range() {
+
+		if attachment.Type() != vocab.CoreTypeLink {
+			continue
+		}
+
+		// RULE: A Link names its page in `href`, and a normalized copy keeps it in `url`
+		if href := first(attachment.Href(), attachment.URL()); href != "" {
+			return href
+		}
+	}
+
+	return ""
 }
