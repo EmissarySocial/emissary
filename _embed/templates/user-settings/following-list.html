@@ -29,11 +29,16 @@
 			<div class="width-2-5">
 				<div class="text-black bold">{{.Folder}}</div>
 				<div class="text-sm margin-none">
+					<!-- A working follow says how it is read and when it last was; a loading one spins -->
 					{{ if eq "SUCCESS" .Status -}}
 						<span class="text-light-gray">
 							{{ icon .Icon }}
-							{{.Method}}
-							{{ .LastPolled | tinyDate }}
+							{{.MethodLabel}} &middot; updated {{ .LastPolled | tinyDate }} ago
+						</span>
+					{{- else if eq "LOADING" .Status -}}
+						<span class="text-light-gray">
+							<span class="spin">{{ icon .Icon }}</span>
+							{{ .StatusLabel }}
 						</span>
 					{{- else -}}
 						<!-- RULE: color and wording both come from the model, so no status can fall through uncolored. -->
@@ -42,7 +47,10 @@
 							{{ .StatusLabel }}
 						</span>
 						{{ if ne "" .StatusDescription -}}
-							<div class="text-light-gray">{{ .StatusDescription }}</div>
+							<div class="text-light-gray">
+								{{ .StatusDescription }}
+								{{- if gt .LastPolled 0 }} &middot; last worked {{ .LastPolled | tinyDate }} ago{{ end }}
+							</div>
 						{{- end }}
 					{{- end -}}
 				</div>

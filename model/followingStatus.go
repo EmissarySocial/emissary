@@ -57,7 +57,10 @@ func followingStatusLabel(status string) string {
 	case FollowingStatusNew:
 		return "New"
 
-	case FollowingStatusLoading, FollowingStatusDoResume:
+	case FollowingStatusLoading:
+		return "Loading posts"
+
+	case FollowingStatusDoResume:
 		return "Connecting"
 
 	case FollowingStatusImportPending:

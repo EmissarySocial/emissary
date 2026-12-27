@@ -63,6 +63,21 @@ func (summary FollowingSummary) Icon() string {
 	return icon
 }
 
+// MethodLabel returns how this Following is read, in words: "RSS feed" for one that is polled
+func (summary FollowingSummary) MethodLabel() string {
+
+	switch summary.Method {
+
+	case FollowingMethodActivityPub:
+		return "ActivityPub"
+
+	case FollowingMethodPoll:
+		return "RSS feed"
+	}
+
+	return ""
+}
+
 // StatusClass returns the CSS color suffix that represents this Following's current status,
 // for use as "text-<class>"
 func (summary FollowingSummary) StatusClass() string {
