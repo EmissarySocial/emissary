@@ -1,0 +1,24 @@
+{{- $link := .QueryParam "url" -}}
+{{- $player := .Player $link -}}
+
+<!-- The frame is built here from a checked https address, never from provider markup (see AGENTS.md) -->
+{{- if $player.PlaysInFrame -}}
+	<!-- A portrait player, such as a YouTube Short, narrows to fit three quarters of the window's height -->
+	{{- $ratio := $player.PlayerAspectRatio -}}
+	<div class="inbox-player-frame margin-top-lg" style="aspect-ratio:{{$ratio}}; width:min(100%, calc(75vh * {{$ratio}}))">
+		<iframe src="{{$player.PlayerAutoplayURL}}"
+			title="{{$player.Title}}"
+			sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
+			allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+			allowfullscreen
+			referrerpolicy="strict-origin-when-cross-origin"></iframe>
+	</div>
+{{- else if $player.PlaysVideo -}}
+	<video controls autoplay preload="metadata" src="{{$player.PlayerURL}}" class="width-100% margin-top-lg"></video>
+{{- else if $player.PlaysAudio -}}
+	<audio controls autoplay src="{{$player.PlayerURL}}" class="width-100% margin-top-lg"></audio>
+{{- else -}}
+	<div class="margin-top-lg">
+		<a href="{{$link}}" target="_blank" rel="noopener noreferrer" class="button">{{icon "globe"}} Nothing plays here. Open the page</a>
+	</div>
+{{- end -}}
