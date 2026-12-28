@@ -175,8 +175,7 @@ func TestNewSlice_OfTags(t *testing.T) {
 	check("nil is an empty slice", nil, Slice[Tag]{})
 	check("an empty array is an empty slice", []any{}, Slice[Tag]{})
 
-	// Looks wrong: ActivityStreams allows a lone tag object, and this drops it (slice.go:14)
-	check("a single object is dropped", map[string]any{"type": "Hashtag", "name": "#go"}, Slice[Tag]{})
+	check("a single object is a list of one", map[string]any{"type": "Hashtag", "name": "#go"}, Slice[Tag]{{Type: "Hashtag", Name: "#go"}})
 	check("a bare string becomes one zero Tag", "#go", Slice[Tag]{{}})
 
 	check("an array of objects keeps its order", []any{

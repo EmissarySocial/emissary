@@ -155,10 +155,10 @@ func TestActor_OddProperties(t *testing.T) {
 	check("a string endpoints value is kept raw", "endpoints", "https://example.com/endpoints", "endpoints", "https://example.com/endpoints")
 	check("a string attachment is kept raw", "attachment", "https://example.com/a", "attachment", "https://example.com/a")
 
-	// Looks wrong: a collection embedded as an object loses its address
-	check("a followers object reads as empty", "followers", map[string]any{"id": "https://example.com/followers"}, "followers", "")
-	check("a following object reads as empty", "following", map[string]any{"id": "https://example.com/following"}, "following", "")
-	check("an inbox object reads as empty", "inbox", map[string]any{"id": "https://example.com/inbox"}, "inbox", "")
+	// A collection embedded as an object is reduced to its address
+	check("a followers object is reduced to its id", "followers", map[string]any{"id": "https://example.com/followers"}, "followers", "https://example.com/followers")
+	check("a following object is reduced to its id", "following", map[string]any{"id": "https://example.com/following"}, "following", "https://example.com/following")
+	check("an inbox object is reduced to its id", "inbox", map[string]any{"id": "https://example.com/inbox"}, "inbox", "https://example.com/inbox")
 
 	check("the widest of several icons is not chosen, the first is", "icon", []any{
 		map[string]any{"url": "https://e.example/1.png", "width": 5},

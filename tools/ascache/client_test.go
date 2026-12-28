@@ -784,8 +784,8 @@ func TestNew(t *testing.T) {
 	require.False(t, client.obeyHeaders)
 	require.Same(t, memo, client.failures)
 
-	// The Client does not record itself as its own root
-	require.Nil(t, client.rootClient)
+	// A new Client is its own root until a caller sets another one
+	require.Equal(t, client, client.rootClient)
 	require.Equal(t, []streams.Client{client}, origin.rootClients)
 }
 
@@ -1109,15 +1109,14 @@ func TestClient_Load_OriginFailures(t *testing.T) {
 		require.Len(t, server.values, 1)
 	})
 
-	t.Run("a failed removal is returned in place of the NotFound", func(t *testing.T) {
+	t.Run("a failed removal is reported, and the NotFound is still returned", func(t *testing.T) {
 		client, _, server := seed(t)
 		server.hardDeleteErr = derp.Internal("test", "delete failed")
 
 		_, err := client.Load(toolsActorURL)
 
 		require.Error(t, err)
-		require.False(t, derp.IsNotFound(err), "the caller no longer sees that the document is gone")
-		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+		require.True(t, derp.IsNotFound(err), "the caller still sees that the document is gone")
 		require.Len(t, server.values, 1)
 	})
 
@@ -1617,14 +1616,14 @@ func TestClient_Delete(t *testing.T) {
 		require.Equal(t, "https://remote.example/users/bob", server.values[0].Object["id"])
 	})
 
-	t.Run("a session error becomes an Internal error that drops the cause", func(t *testing.T) {
+	t.Run("a session error keeps the code of its cause", func(t *testing.T) {
 		client, server := seed(t)
 		server.sessionErr = derp.Teapot("test", "database is down")
 
 		err := client.Delete(toolsActorURL)
 
 		require.Error(t, err)
-		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+		require.Equal(t, http.StatusTeapot, derp.ErrorCode(err))
 		require.Equal(t, "Unable to connect to ActivityStream cache", derp.Message(err))
 	})
 

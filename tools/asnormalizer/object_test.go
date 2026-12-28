@@ -334,11 +334,11 @@ func TestObject_SingleProperties(t *testing.T) {
 	check("a single image attachment becomes the image", map[string]any{"attachment": map[string]any{"mediaType": "image/png", "url": "https://e.example/a.png", "content": "alt"}}, "image",
 		map[string]any{"href": "https://e.example/a.png", "height": 0, "width": 0, "mediaType": "image/png", "summary": "alt"})
 
-	// The widest later attachment wins even when it is not an image
-	check("a wider non-image after the first image becomes the image", map[string]any{"attachment": []any{
+	// Only an image can become the image, however wide another attachment is
+	check("a wider non-image never replaces the first image", map[string]any{"attachment": []any{
 		map[string]any{"mediaType": "image/png", "url": "https://e.example/a.png", "width": 5},
 		map[string]any{"mediaType": "video/mp4", "url": "https://e.example/v.mp4", "width": 1920},
-	}}, "image", map[string]any{"href": "https://e.example/v.mp4", "height": 0, "width": 1920, "mediaType": "video/mp4", "summary": ""})
+	}}, "image", map[string]any{"href": "https://e.example/a.png", "height": 0, "width": 5, "mediaType": "image/png", "summary": ""})
 
 	check("any media type that starts with image counts", map[string]any{"attachment": map[string]any{"mediaType": "imagex/thing", "url": "https://e.example/x"}}, "image",
 		map[string]any{"href": "https://e.example/x", "height": 0, "width": 0, "mediaType": "imagex/thing", "summary": ""})
@@ -409,21 +409,20 @@ func TestObject_Wrapped(t *testing.T) {
 		require.Equal(t, "https://example.com/u/author", result["attributedTo"])
 	})
 
-	t.Run("the context is read from the wrapper, not the object", func(t *testing.T) {
-		// Looks wrong: the object's own context is ignored once it is wrapped (object.go:53)
+	t.Run("the object's own context wins over the wrapper's", func(t *testing.T) {
 		result := Object(nil, streams.NewDocument(map[string]any{
 			"type": "Create", "id": "https://example.com/a/1",
 			"object": toolsNote(map[string]any{"context": "https://example.com/c/object"}),
 		}))
 
-		require.Equal(t, "", result["context"])
+		require.Equal(t, "https://example.com/c/object", result["context"])
 
 		result = Object(nil, streams.NewDocument(map[string]any{
 			"type": "Create", "id": "https://example.com/a/1", "context": "https://example.com/c/wrapper",
 			"object": toolsNote(map[string]any{"context": "https://example.com/c/object"}),
 		}))
 
-		require.Equal(t, "https://example.com/c/wrapper", result["context"])
+		require.Equal(t, "https://example.com/c/object", result["context"])
 	})
 
 	t.Run("the wrapper's publish time and addressing are ignored", func(t *testing.T) {
@@ -683,24 +682,12 @@ func TestObject_LoadsTheAuthor(t *testing.T) {
 		require.Empty(t, client.loaded)
 	})
 
-	t.Run("an author that fails to load becomes an empty summary", func(t *testing.T) {
-		// Looks wrong: the author's id is lost when the load fails (object.go:86)
+	t.Run("an author that fails to load keeps its id", func(t *testing.T) {
 		client := toolsNewClient(nil)
 
 		result := Object(client, streams.NewDocument(toolsNote(map[string]any{"attributedTo": authorURL, "to": authorURL + "/followers"})))
 
-		require.Equal(t, map[string]any{
-			"type":              "Unknown",
-			"id":                "",
-			"name":              "",
-			"preferredUsername": "",
-			"summary":           "",
-			"image":             toolsEmptyImage(),
-			"icon":              toolsEmptyImage(),
-			"tag":               []map[string]any{},
-			"url":               "",
-		}, result["attributedTo"])
-
+		require.Equal(t, authorURL, result["attributedTo"])
 		require.Equal(t, "private", result["visibility"], "the /followers suffix still applies")
 		require.Equal(t, []string{authorURL}, client.loaded)
 	})

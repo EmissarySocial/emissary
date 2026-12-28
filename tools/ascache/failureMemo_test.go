@@ -306,14 +306,13 @@ func TestFailureMemo_remember(t *testing.T) {
 		require.False(t, memo.failedRecently("live-0"))
 	})
 
-	t.Run("at the limit, remembering a known URL still drops every entry", func(t *testing.T) {
-		// Looks wrong: nothing new is added, yet 9,999 live failures are forgotten (failureMemo.go:59)
+	t.Run("at the limit, remembering a known URL drops nothing", func(t *testing.T) {
 		memo, clock := toolsNewMemo(time.Minute)
 		fill(memo, clock, failureMemoLimit, 0)
 
 		memo.remember("live-0")
 
-		require.Len(t, memo.until, 1)
+		require.Len(t, memo.until, failureMemoLimit)
 		require.True(t, memo.failedRecently("live-0"))
 	})
 

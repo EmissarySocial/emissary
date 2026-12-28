@@ -49,11 +49,18 @@ func TestAttachment(t *testing.T) {
 	check("a list of urls keeps the first link's href", map[string]any{"type": "Image", "url": []any{map[string]any{"href": "https://e.example/u1"}, "https://e.example/u2"}},
 		[]map[string]any{{"type": "Image", "name": "", "mediaType": "", "url": "https://e.example/u1", "height": 0, "width": 0, "content": ""}})
 
-	// Looks wrong: an attachment given as a bare URL loses its address (attachment.go:19)
-	check("a bare URL becomes an empty attachment", "https://e.example/bare.png", []map[string]any{toolsEmptyAttachment()})
+	// withURL is an attachment about which only the address is known
+	withURL := func(url string) map[string]any {
+		result := toolsEmptyAttachment()
+		result["url"] = url
+		return result
+	}
 
-	check("junk items each become an empty attachment", []any{"https://e.example/bare.png", 7, nil, []any{"nested"}, map[string]any{}},
-		[]map[string]any{toolsEmptyAttachment(), toolsEmptyAttachment(), toolsEmptyAttachment(), toolsEmptyAttachment(), toolsEmptyAttachment()})
+	check("a bare URL keeps its address", "https://e.example/bare.png", []map[string]any{withURL("https://e.example/bare.png")})
+
+	// Looks wrong: a number or a nested word is no address, and is stored as one
+	check("each junk item keeps its place, with its text as the address", []any{"https://e.example/bare.png", 7, nil, []any{"nested"}, map[string]any{}},
+		[]map[string]any{withURL("https://e.example/bare.png"), withURL("7"), toolsEmptyAttachment(), withURL("nested"), toolsEmptyAttachment()})
 
 	check("order and duplicates are kept", []any{
 		map[string]any{"type": "Image", "url": "https://e.example/1"},
