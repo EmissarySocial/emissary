@@ -130,6 +130,15 @@ The inbox publishes this task when a boost or like names a post that would not l
 
 [purgeNotifications.go](purgeNotifications.go) ages out read and unread notifications alike at 90 days (deliberate — do not "fix" unread being purged) and then trims each User to `notificationCapPerUser` (2000) as a flood backstop, deleting read rows before unread. The cap is enforced here, in the daily task, and NOT in the notification hot path — that placement is a decision (see `emissary-specs/NOTIFICATION-FLOOD-CONTROL.md`), not an oversight. `PurgeOverCap` treats a non-positive cap as disabled so a misconfiguration cannot wipe the collection.
 
+## `PurgeNewsFeed` removes every newsfeed row older than 180 days, outside a transaction
+
+[purgeNewsFeed.go](purgeNewsFeed.go) runs daily for each Domain and hard-deletes each User's NewsItems whose `createDate` is older than `newsFeedRetention`, read, unread, and muted alike (Ben, 2026-12-28). Bookmarks are kept by URL, not on NewsItems, so the purge does not touch them.
+
+- **No transaction.** It is registered with `WithFactory` and opens a plain session, because the first run on an old database can outlast MongoDB's 60-second limit. A partial or repeated run is harmless.
+- **The retention must outlast `service.NewsItemPollHorizon` (90 days).** Every poll re-reads each item still in its source, and a purged row is not found by `LoadByURL`, so it would come back unread. The horizon keeps items published more than 90 days ago out of the newsfeed; `TestNewsFeedRetention_OutlastsThePollHorizon` pins the pair.
+- **An undated feed item ages like any other.** `FeedReader.saveItem` dates it by its first caching and keeps that date on every later fetch (`feedItemPublished`). An outbox activity with no `published` does not age: `asnormalizer` dates it by each cache write, so one still among an actor's last 24 activities after 180 days comes back unread after each purge. Mastodon and GoToSocial date their activities.
+- **One User's failure is reported, and the rest still run.** The task returns an `Error` at the end when any User failed.
+
 ## `SendNotificationEmails` runs outside a transaction, and never returns one User's failure
 
 [sendNotificationEmails.go](sendNotificationEmails.go) runs once an hour for each Domain and emails every User who is owed a list of unread notifications (emissary-specs NOTIFICATION-IMPROVEMENTS §1.7). Three rules hold it together:

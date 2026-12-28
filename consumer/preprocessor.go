@@ -225,6 +225,9 @@ func PreProcessor(task *queue.Task) error {
 	case service.JWTPurgeTaskName:
 		task.Priority = 1024
 
+	case "PurgeNewsFeed":
+		task.Priority = 1024
+
 	case "PurgeNotifications":
 		task.Priority = 1024
 

@@ -133,6 +133,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case service.JWTPurgeTaskName:
 		return WithFactory(consumer.serverFactory, args, PurgeJWTKeys)
 
+	case "PurgeNewsFeed":
+		return WithFactory(consumer.serverFactory, args, PurgeNewsFeed)
+
 	case "PurgeNotifications":
 		return WithSession(consumer.serverFactory, args, PurgeNotifications)
 
