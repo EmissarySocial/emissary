@@ -406,14 +406,12 @@ func TestRule_Save_Refusals(t *testing.T) {
 		require.Equal(t, int64(1700000000), rule.PublishDate, "the publish date is kept until the retraction succeeds")
 	})
 
-	t.Run("a User's rule with a publish date is retracted too, and fails the same way", func(t *testing.T) {
-		// This looks wrong: a User never publishes a rule, yet a publish date on one makes every save try to retract it
+	t.Run("a User's rule is never retracted, even with a publish date", func(t *testing.T) {
 		test := newSvcaRuleTest(t)
 		rule := test.rule(model.RuleTypeActor, model.RuleActionMute, svcaRuleActor)
 		rule.PublishDate = 1700000000
 
-		err := test.service.Save(test.session, &rule, "Created")
-		require.Equal(t, "Unpublishing Rule", derp.Message(err))
+		require.NoError(t, test.service.Save(test.session, &rule, "Created"))
 	})
 }
 
@@ -638,7 +636,7 @@ func TestRule_Loaders(t *testing.T) {
 	check("LoadByID finds the User's rule", mine.RuleID, func(rule *model.Rule) error {
 		return test.service.LoadByID(test.session, test.userID, mine.RuleID, rule)
 	})
-	check("LoadByID finds a domain rule for any User", domain.RuleID, func(rule *model.Rule) error {
+	checkCode("LoadByID hides a domain rule", missing, func(rule *model.Rule) error {
 		return test.service.LoadByID(test.session, other, domain.RuleID, rule)
 	})
 	checkCode("LoadByID hides another User's rule", missing, func(rule *model.Rule) error {
@@ -689,7 +687,7 @@ func TestRule_Loaders(t *testing.T) {
 	check("LoadByMatchKey normalizes the host's letter case", mine.RuleID, func(rule *model.Rule) error {
 		return test.service.LoadByMatchKey(test.session, test.userID, model.RuleTypeActor, "HTTPS://REMOTE.EXAMPLE/@bob", rule)
 	})
-	check("LoadByMatchKey finds a domain rule for any User", domain.RuleID, func(rule *model.Rule) error {
+	checkCode("LoadByMatchKey hides a domain rule", missing, func(rule *model.Rule) error {
 		return test.service.LoadByMatchKey(test.session, other, model.RuleTypeDomain, "https://spam.example/anything", rule)
 	})
 	checkCode("LoadByMatchKey finds nothing for a handle, which is no key", missing, func(rule *model.Rule) error {

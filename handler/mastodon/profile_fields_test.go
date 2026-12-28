@@ -138,12 +138,10 @@ func TestProfileFieldAddress(t *testing.T) {
 	check("a path with spaces is escaped", "https://example.com/a b", "https://example.com/a%20b")
 	check("a hostname ending in a dot is kept", "https://example.com.", "https://example.com.")
 
-	// A sign-in name and password in the address are stored as they were sent, which looks wrong
-	check("credentials in the address are kept", "https://user:secret@example.com", "https://user:secret@example.com")
-
-	// A mail address becomes a web address with "mailto" as its sign-in name, which looks wrong
-	check("a mailto address is read as a hostname with credentials", "mailto:me@example.com", "https://mailto:me@example.com")
-	check("a fediverse handle is read as a hostname with a sign-in name", "@me@example.com", "https://%40me@example.com")
+	// RULE: A profile link never carries a sign-in name or password
+	checkRefused("credentials in the address", "https://user:secret@example.com")
+	checkRefused("a mailto address, which would read as a hostname with credentials", "mailto:me@example.com")
+	checkRefused("a fediverse handle, which would read as a hostname with a sign-in name", "@me@example.com")
 
 	checkRefused("an empty value", "")
 	checkRefused("plain words", "they/them")

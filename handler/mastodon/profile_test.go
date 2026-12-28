@@ -253,18 +253,22 @@ func TestProfileImages(t *testing.T) {
 		require.NoError(t, err, "deleting it again is harmless")
 	})
 
-	t.Run("a User whose picture record is already gone cannot delete it", func(t *testing.T) {
+	t.Run("a User whose picture record is already gone can still clear it", func(t *testing.T) {
 		carol := site.user(t, "carol")
 		carol.IconID = primitive.NewObjectID()
 		carol.ImageID = primitive.NewObjectID()
 		m1Save(t, session, "User", &carol)
 
-		// This looks wrong: a dangling reference leaves the User unable to clear their own picture
 		_, err := DeleteProfile_Avatar(site.server)(m1Auth(carol), txn.DeleteProfile_Avatar{Host: site.host})
-		m1RequireFailure(t, err, "Deleting Avatar")
+		require.NoError(t, err)
 
 		_, err = DeleteProfile_Header(site.server)(m1Auth(carol), txn.DeleteProfile_Header{Host: site.host})
-		m1RequireFailure(t, err, "Deleting header")
+		require.NoError(t, err)
+
+		stored := model.NewUser()
+		require.NoError(t, site.factory.User().LoadByID(session, carol.UserID, &stored))
+		require.True(t, stored.IconID.IsZero())
+		require.True(t, stored.ImageID.IsZero())
 	})
 
 	t.Run("a caller who is not a User is refused", func(t *testing.T) {

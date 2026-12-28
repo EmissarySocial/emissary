@@ -1,6 +1,7 @@
 package model
 
 import (
+	"math"
 	"testing"
 
 	"github.com/benpate/data/journal"
@@ -196,8 +197,10 @@ func TestRule_Toot(t *testing.T) {
 	check("a deleted mute is not muting", Rule{Trigger: "x", Action: RuleActionMute, Journal: deleted}, false, false)
 	check("the zero value", Rule{}, false, false)
 
-	// An expired rule still reports its action, because Toot reads only the delete date
-	check("an expired block still reports blocking", Rule{Trigger: "x", Action: RuleActionBlock, ExpireDate: 1}, true, false)
+	// An expired rule is inert
+	check("an expired block is not blocking", Rule{Trigger: "x", Action: RuleActionBlock, ExpireDate: 1}, false, false)
+	check("an expired mute is not muting", Rule{Trigger: "x", Action: RuleActionMute, ExpireDate: 1}, false, false)
+	check("a block that has not expired yet", Rule{Trigger: "x", Action: RuleActionBlock, ExpireDate: math.MaxInt64}, true, false)
 }
 
 // TestRule_GetRank confirms the rank is the create date, in milliseconds.
@@ -226,7 +229,7 @@ func TestRule_Origin(t *testing.T) {
 	check("a user's own rule", Rule{UserID: userID}, RuleOriginUser, false, false, true)
 	check("a rule imported from a Following", Rule{UserID: userID, FollowingID: followingID}, RuleOriginRemote, false, true, false)
 
-	// The predicates overlap: an ownerless rule is ADMIN and also satisfies OriginUser or OriginRemote
-	check("an ownerless rule", Rule{}, RuleOriginAdmin, true, false, true)
+	// An ownerless rule is never a User's, but one with a Following satisfies OriginRemote too
+	check("an ownerless rule", Rule{}, RuleOriginAdmin, true, false, false)
 	check("an ownerless rule with a Following is still ADMIN", Rule{FollowingID: followingID}, RuleOriginAdmin, true, true, false)
 }

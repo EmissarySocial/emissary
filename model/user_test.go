@@ -1,6 +1,7 @@
 package model
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -571,15 +572,13 @@ func TestUser_Host(t *testing.T) {
 	}
 
 	check("a public https profile", "https://local.example/@alice", "https://local.example", "local.example")
-	check("an upper case host with its default port", "https://LOCAL.Example:443/@a", "https://local.example", "local.example")
+	check("a host is kept as written, with its port", "https://LOCAL.Example:443/@a", "https://LOCAL.Example:443", "local.example")
 	check("credentials are dropped", "https://user:pw@local.example/@a", "https://local.example", "local.example")
 	check("a bare hostname", "local.example", "https://local.example", "local.example")
 
-	// Looks wrong: the port is dropped, so a server on a custom port gets links to the default one.
-	check("localhost with a port loses the port", "http://localhost:8080/@alice", "http://localhost", "localhost")
-
-	// Looks wrong: the IPv6 brackets are dropped, which leaves a host that is not a valid URL.
-	check("an IPv6 host loses its brackets", "http://[::1]:8080/@a", "http://::1", "::1")
+	// Only Hostname drops the port and the IPv6 brackets
+	check("localhost keeps its port", "http://localhost:8080/@alice", "http://localhost:8080", "localhost")
+	check("an IPv6 host keeps its brackets and port", "http://[::1]:8080/@a", "http://[::1]:8080", "::1")
 
 	// Looks wrong: with no profile URL, Host is a bare scheme, not an empty string.
 	check("an empty profile URL", "", "https://", "")
@@ -609,8 +608,12 @@ func FuzzUser_Host(f *testing.F) {
 		host := user.Host()
 		hostname := user.Hostname()
 
-		// Host is always a scheme followed by the hostname
-		if (host != "http://"+hostname) && (host != "https://"+hostname) {
+		// Host is the profile's own scheme and host, or else a guessed scheme followed by the hostname
+		if profile, err := url.Parse(profileURL); err == nil && profile.Scheme != "" && profile.Host != "" {
+			if host != profile.Scheme+"://"+profile.Host {
+				t.Fatalf("Host(%q) = %q, which is not the origin of the profile", profileURL, host)
+			}
+		} else if (host != "http://"+hostname) && (host != "https://"+hostname) {
 			t.Fatalf("Host(%q) = %q, which is not a scheme plus hostname %q", profileURL, host, hostname)
 		}
 
@@ -958,22 +961,20 @@ func TestUser_GetJSONLD_ZeroValue(t *testing.T) {
 	}, result[vocab.PropertyEndpoints])
 }
 
-// TestUser_GetJSONLD_PortMismatch pins that "url" drops the port while every other address keeps it.
-func TestUser_GetJSONLD_PortMismatch(t *testing.T) {
+// TestUser_GetJSONLD_KeepsPort confirms that every address keeps the port of the profile URL.
+func TestUser_GetJSONLD_KeepsPort(t *testing.T) {
 
-	// Looks wrong: "url" is built from Host(), which drops the port; the endpoints keep it.
 	user := User{ProfileURL: "http://localhost:8080/@alice", Username: "alice"}
 	result := user.GetJSONLD()
 
-	require.Equal(t, "http://localhost/@alice", result[vocab.PropertyURL])
+	require.Equal(t, "http://localhost:8080/@alice", result[vocab.PropertyURL])
 	require.Equal(t, "http://localhost:8080/@alice", result[vocab.PropertyID])
 	require.Equal(t, "http://localhost:8080/oauth/token", result[vocab.PropertyEndpoints].(mapof.String)[vocab.EndpointOAuthToken])
 }
 
-// TestUser_GetJSONLD_AttachmentIsNotEscaped pins that link addresses reach the actor document as raw HTML.
-func TestUser_GetJSONLD_AttachmentIsNotEscaped(t *testing.T) {
+// TestUser_GetJSONLD_AttachmentIsEscaped confirms that link addresses are escaped in the actor document.
+func TestUser_GetJSONLD_AttachmentIsEscaped(t *testing.T) {
 
-	// Looks wrong: tootFields escapes the address, but this document does not, so markup passes through.
 	user := User{
 		ProfileURL: "https://local.example/@alice",
 		Links: sliceof.Object[PersonLink]{
@@ -989,7 +990,7 @@ func TestUser_GetJSONLD_AttachmentIsNotEscaped(t *testing.T) {
 	require.Len(t, attachments, 2)
 
 	require.Equal(t,
-		`<a href="https://alice.example/"><script>alert(1)</script>" rel="me nofollow noopener" translate="no">https://alice.example/"><script>alert(1)</script></a>`,
+		`<a href="https://alice.example/&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" rel="me nofollow noopener" translate="no">https://alice.example/&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</a>`,
 		attachments[0]["value"])
 
 	require.Equal(t, `<a href="" rel="me nofollow noopener" translate="no"></a>`, attachments[1]["value"])

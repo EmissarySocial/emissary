@@ -256,6 +256,7 @@ func TestUser_Lifecycle(t *testing.T) {
 	require.Same(t, factory.Response(), service.responseService)
 	require.Same(t, factory.Rule(), service.ruleService)
 	require.Same(t, factory.SearchResult(), service.searchResultService)
+	require.Same(t, factory.SearchTag(), service.searchTagService)
 	require.Same(t, factory.Stream(), service.streamService)
 	require.Same(t, factory.UserConnection(), service.userConnectionService)
 	require.Nil(t, service.templateService)
@@ -263,9 +264,6 @@ func TestUser_Lifecycle(t *testing.T) {
 	require.NotNil(t, service.steranko)
 	require.Equal(t, "https://social.example", service.Host())
 	require.Equal(t, "social.example", service.Hostname())
-
-	// This looks wrong: Refresh never sets the SearchTag service, which CalculateTags calls
-	require.Nil(t, service.searchTagService)
 
 	// A local hostname is served over http
 	local := NewUser()
@@ -611,6 +609,7 @@ func TestUser_Save_SetupFailures(t *testing.T) {
 	t.Run("a bridge setting that cannot be applied", func(t *testing.T) {
 		test := newSvcaUserTest(t)
 		user := test.newUser("fresh")
+		user.IsPublic = true // A hidden profile cannot be bridged
 		user.IsBridgeBluesky.Set(true)
 
 		// Unblocking the bridge actor is the first step, and it fails before anything is followed
@@ -762,14 +761,13 @@ func TestUser_Queries(t *testing.T) {
 		require.Empty(t, slices.Collect(nobody))
 	})
 
-	t.Run("UsernameExists is TRUE only for another User's name, in its stored case", func(t *testing.T) {
+	t.Run("UsernameExists is TRUE only for another User's name, in any letter case", func(t *testing.T) {
 		require.True(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "Alice")))
 		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, alice.UserID, "Alice")), "a User's own name is free to them")
 		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "nobody")))
 		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "deleted")), "a deleted User's name is free")
 
-		// This looks wrong: the check is case-sensitive, and LoadByUsername is not, so "alice" reads as free
-		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "alice")))
+		require.True(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "alice")))
 
 		// A failed lookup is an error, never a free name
 		_, err := test.service.UsernameExists(test.session.fail("User.Load"), bob.UserID, "Alice")
@@ -797,20 +795,21 @@ func TestUser_Queries(t *testing.T) {
 		require.True(t, derp.IsUnauthorized(test.service.LoadByResetCode(test.session, alice.UserID.Hex(), code, &loaded)))
 		require.True(t, derp.IsNotFound(test.service.LoadByResetCode(test.session, "nobody", code, &loaded)))
 
-		// A second request keeps the code, and moves its deadline
+		// A second request replaces the code, and moves its deadline
 		again := test.stored(t, bob.UserID)
 		require.NoError(t, test.service.MakeNewPasswordResetCode(test.session, &again, 2*time.Hour))
-		require.Equal(t, code, again.PasswordReset.AuthCode)
+		require.NotEqual(t, code, again.PasswordReset.AuthCode)
+		require.True(t, derp.IsUnauthorized(test.service.LoadByResetCode(test.session, bob.UserID.Hex(), code, &loaded)))
 		require.Greater(t, again.PasswordReset.ExpireDate, record.PasswordReset.ExpireDate)
 
 		// An expired code is refused, and replaced by the next request
 		expired := test.stored(t, bob.UserID)
 		expired.PasswordReset.ExpireDate = time.Now().Add(-time.Minute).Unix()
 		require.NoError(t, test.session.Collection("User").Save(&expired, "test setup"))
-		require.True(t, derp.IsUnauthorized(test.service.LoadByResetCode(test.session, bob.UserID.Hex(), code, &loaded)))
+		require.True(t, derp.IsUnauthorized(test.service.LoadByResetCode(test.session, bob.UserID.Hex(), again.PasswordReset.AuthCode, &loaded)))
 
 		require.NoError(t, test.service.MakeNewPasswordResetCode(test.session, &expired, time.Hour))
-		require.NotEqual(t, code, expired.PasswordReset.AuthCode)
+		require.NotEqual(t, again.PasswordReset.AuthCode, expired.PasswordReset.AuthCode)
 	})
 
 	t.Run("a failed save of the reset code is wrapped", func(t *testing.T) {
@@ -970,9 +969,10 @@ func TestUser_ValidateUsername_Rules(t *testing.T) {
 	check("T1000")
 	check("123")
 	check("Admin")
-	check(strings.Repeat("a", 500))
+	check(strings.Repeat("a", model.UsernameMaxLength))
 
 	checkErr("an empty name", "", "Username is required")
+	checkErr("a name longer than the database stores", strings.Repeat("a", model.UsernameMaxLength+1), usernameTooLongMessage)
 	checkErr("one character", "a", "Username must be at least 3 characters")
 	checkErr("two characters", "ab", "Username must be at least 3 characters")
 	checkErr("one two-byte character, which counts as two", "é", "Username must be at least 3 characters")
@@ -1016,14 +1016,13 @@ func TestUser_CalcNewUsername(t *testing.T) {
 	check("other characters are kept, and left for validation to refuse", "Dr. Silberman, M.D.!", "", "drsilberman,md!")
 	check("unicode is kept", "Zoë Ångström", "", "zoëångström")
 
-	// This looks wrong: a display name of only dots and spaces makes an empty username, with no error
-	check("a display name of only dots and spaces makes an empty name", " . . ", "ignored@example.com", "")
-	check("a display name that starts with an at sign makes an empty name", "@handle", "", "")
-
-	t.Run("a User with neither is named by their ID", func(t *testing.T) {
-		user := model.NewUser()
-		require.NoError(t, service.CalcNewUsername(session, &user))
-		require.Equal(t, user.UserID.Hex(), user.Username)
+	t.Run("a User whose display name cleans down to nothing is named by their ID", func(t *testing.T) {
+		for _, displayName := range []string{"", " . . ", "@handle"} {
+			user := model.NewUser()
+			user.DisplayName = displayName
+			require.NoError(t, service.CalcNewUsername(session, &user))
+			require.Equal(t, user.UserID.Hex(), user.Username, "display name %q", displayName)
+		}
 	})
 
 	t.Run("a username that is already set is kept", func(t *testing.T) {
@@ -1232,13 +1231,11 @@ func TestUser_DeleteImages(t *testing.T) {
 	require.Zero(t, live(user))
 	require.NoError(t, test.service.DeleteImage(test.session, &user, "Again"))
 
-	t.Run("an avatar that names no attachment is an error", func(t *testing.T) {
+	t.Run("an avatar that names no attachment is cleared", func(t *testing.T) {
 		other := test.save(t, "kyle", nil)
 		other.IconID = primitive.NewObjectID()
-		err := test.service.DeleteAvatar(test.session, &other, "Avatar removed")
-		require.True(t, derp.IsNotFound(err))
-		require.Equal(t, "Deleting avatar attachment", derp.Message(err))
-		require.False(t, other.IconID.IsZero())
+		require.NoError(t, test.service.DeleteAvatar(test.session, &other, "Avatar removed"))
+		require.True(t, other.IconID.IsZero())
 	})
 
 	t.Run("a failed save after the delete is wrapped, and the picture is already gone", func(t *testing.T) {
@@ -1298,8 +1295,7 @@ func TestUser_CalculateTags(t *testing.T) {
 		require.Equal(t, sliceof.String{"kept"}, other.Hashtags)
 	})
 
-	t.Run("a failed tag lookup is reported, and clears the hashtags", func(t *testing.T) {
-		// This looks wrong: a database failure erases the hashtags the User already had
+	t.Run("a failed tag lookup is reported, and keeps the hashtags as they were written", func(t *testing.T) {
 		other := test.newUser("tarissa")
 		other.StatusMessage = "#future"
 		other.Hashtags = sliceof.String{"lost"}
@@ -1308,7 +1304,7 @@ func TestUser_CalculateTags(t *testing.T) {
 		defer test.session.heal()
 
 		test.service.CalculateTags(test.session, &other)
-		require.Empty(t, other.Hashtags)
+		require.Equal(t, sliceof.String{"future"}, other.Hashtags)
 	})
 }
 
@@ -1351,7 +1347,7 @@ func TestUser_SearchResult(t *testing.T) {
 			require.GreaterOrEqual(t, result.DeleteDate, before)
 			require.Empty(t, result.Name)
 			require.Empty(t, result.Text)
-			require.False(t, result.Local)
+			require.True(t, result.Local)
 		})
 	}
 
@@ -1414,9 +1410,9 @@ func TestUser_Delete_Failures(t *testing.T) {
 	}
 
 	// checkErr defines the methods that fail, and the message that Delete wraps the failure in
-	checkErr := func(wantMessage string, faults ...string) {
+	checkErr := func(name string, wantMessage string, faults ...string) {
 		t.Helper()
-		t.Run(wantMessage, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			user := newOwner(t)
 
 			test.session.fail(faults...)
@@ -1429,20 +1425,19 @@ func TestUser_Delete_Failures(t *testing.T) {
 		})
 	}
 
-	checkErr("Deleting User's annotations", "Annotation.Iterator")
-	checkErr("Deleting User's folders", "Folder.Iterator", "Folder.Query")
-	checkErr("Deleting User's followers", "Follower.Delete", "Follower.HardDelete", "Follower.Save")
-	checkErr("Deleting User's following", "Following.Iterator", "Following.Query")
-	checkErr("Deleting User's encryption keys", "EncryptionKey.Iterator", "EncryptionKey.Query", "EncryptionKey.HardDelete")
-	checkErr("Deleting User's inbox messages", "NewsFeed.Iterator", "NewsFeed.Query", "NewsFeed.HardDelete")
-	checkErr("Deleting User's outbox messages", "Outbox.Iterator", "Outbox.Query", "Outbox.HardDelete")
-	checkErr("Deleting User's Outbox2 activities", "OutboxItem.Iterator")
-	checkErr("Deleting User's responses", "Response.Iterator", "Response.Query", "Response.HardDelete")
-	checkErr("Deleting User's rules", "Rule.Iterator")
-	checkErr("Deleting User's search result", "SearchResult.Iterator", "SearchResult.Query", "SearchResult.HardDelete", "SearchResult.Load")
-	checkErr("Deleting User's streams", "Stream.Iterator", "Stream.Query")
-	checkErr("Deleting User's external connections", "UserConnection.Iterator", "UserConnection.Query", "UserConnection.HardDelete")
-	checkErr("Recording the primary user", "Domain.Load", "Domain.Save")
+	checkErr("annotations", "Deleting User's records", "Annotation.Iterator")
+	checkErr("folders", "Deleting User's records", "Folder.Iterator", "Folder.Query")
+	checkErr("followers", "Deleting User's records", "Follower.Delete", "Follower.HardDelete", "Follower.Save")
+	checkErr("following", "Deleting User's records", "Following.Iterator", "Following.Query")
+	checkErr("encryption keys", "Deleting User's records", "EncryptionKey.Iterator", "EncryptionKey.Query", "EncryptionKey.HardDelete")
+	checkErr("inbox messages", "Deleting User's records", "NewsFeed.Iterator", "NewsFeed.Query", "NewsFeed.HardDelete")
+	checkErr("outbox messages", "Deleting User's records", "Outbox.Iterator", "Outbox.Query", "Outbox.HardDelete")
+	checkErr("Outbox2 activities", "Deleting User's records", "OutboxItem.Iterator")
+	checkErr("responses", "Deleting User's records", "Response.Iterator", "Response.Query", "Response.HardDelete")
+	checkErr("rules", "Deleting User's records", "Rule.Iterator")
+	checkErr("streams", "Deleting User's records", "Stream.Iterator", "Stream.Query")
+	checkErr("external connections", "Deleting User's records", "UserConnection.Iterator", "UserConnection.Query", "UserConnection.HardDelete")
+	checkErr("the primary user", "Recording the primary user", "Domain.Load", "Domain.Save")
 
 	t.Run("Deleting User", func(t *testing.T) {
 		// A User with no Followers and no Rules, so that no count is written to the failing collection first
@@ -1456,14 +1451,14 @@ func TestUser_Delete_Failures(t *testing.T) {
 		require.Equal(t, "Deleting User", derp.Message(err))
 	})
 
-	t.Run("a Follower list that cannot be read is reported, and the delete continues", func(t *testing.T) {
-		// This looks wrong: the User is deleted while their Followers remain
+	t.Run("a Follower list that cannot be read stops the delete", func(t *testing.T) {
 		user := newOwner(t)
 
 		test.session.fail("Follower.Iterator")
 		defer test.session.heal()
 
-		require.NoError(t, test.service.Delete(test.session, &user, "Deleted"))
+		svcaRequireFault(t, test.service.Delete(test.session, &user, "Deleted"))
+		require.Zero(t, test.stored(t, user.UserID).DeleteDate)
 
 		test.session.heal()
 		count, err := test.session.Collection("Follower").Count(exp.Equal("parentId", user.UserID).AndEqual("deleteDate", 0))

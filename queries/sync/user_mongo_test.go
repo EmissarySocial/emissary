@@ -171,6 +171,11 @@ func TestUser_Indexes(t *testing.T) {
 			Unique:                  true,
 			PartialFilterExpression: toolsLive(),
 		},
+		"idx_User_Username_Folded": {
+			Key:                     bson.D{{Key: "username", Value: int32(1)}},
+			Unique:                  true,
+			PartialFilterExpression: toolsLive(),
+		},
 		"idx_User_Email": {
 			Key:                     bson.D{{Key: "emailAddress", Value: int32(1)}},
 			PartialFilterExpression: toolsLive(),
@@ -225,8 +230,8 @@ func TestUser_UniqueFields(t *testing.T) {
 	require.NoError(t, insert("alice", "https://example.com/@alice", "shared@example.com", 999))
 	require.NoError(t, insert("alice", "https://example.com/@alice", "shared@example.com", 1000))
 
-	// Usernames are compared byte for byte: no case folding, no trimming
-	require.NoError(t, insert("Alice", "https://example.com/@Alice", "", 0))
+	// Usernames are compared without regard to case, and with no trimming
+	require.True(t, mongo.IsDuplicateKeyError(insert("Alice", "https://example.com/@Alice", "", 0)))
 	require.NoError(t, insert(" alice", "https://example.com/@%20alice", "", 0))
 
 	// The empty string is one value, so only one live User may have an empty username
