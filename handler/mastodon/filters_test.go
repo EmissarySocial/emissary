@@ -220,11 +220,11 @@ func TestApplyFilter_Cases(t *testing.T) {
 		require.Equal(t, "#cats", rule.Label)
 	})
 
-	t.Run("renaming the hashtag leaves the old label", func(t *testing.T) {
+	t.Run("renaming the hashtag renames its label", func(t *testing.T) {
 		rule := model.Rule{Trigger: "#old", Label: "#old"}
 		require.NoError(t, applyFilter(&rule, "new", nil, "warn", 0, 0))
 		require.Equal(t, "#new", rule.Trigger)
-		require.Equal(t, "#old", rule.Label, "the warning apps show still names the old hashtag")
+		require.Equal(t, "#new", rule.Label)
 	})
 
 	checkExpiry := func(name string, expiresIn int, now int64, want int64) {
@@ -772,7 +772,7 @@ func TestFilters_Live(t *testing.T) {
 
 		rule := loadRule(t, auth, created.ID)
 		require.Equal(t, "#dogs", rule.Trigger)
-		require.Equal(t, "#cats", rule.Label, "the label still names the old hashtag")
+		require.Equal(t, "#dogs", rule.Label, "the label follows the hashtag")
 	})
 
 	t.Run("an update whose only keyword is being removed takes the hashtag from the title", func(t *testing.T) {

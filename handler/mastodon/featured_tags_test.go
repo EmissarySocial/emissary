@@ -121,7 +121,7 @@ func TestFeaturedTags(t *testing.T) {
 		require.Empty(t, tags[1].LastStatusAt)
 
 		require.Equal(t, "gardening", tags[2].Name, "a repeat in another letter case is listed again")
-		require.Equal(t, "1", tags[2].StatusesCount, "and a lower-case name counts only the lower-case spelling")
+		require.Equal(t, "2", tags[2].StatusesCount, "and counts every spelling too")
 	})
 
 	t.Run("another account's tags are read by its ID, profile address, or not at all", func(t *testing.T) {
@@ -172,17 +172,17 @@ func TestFeaturedTags(t *testing.T) {
 		m1RequireFailure(t, err, "Unrecognized Domain")
 	})
 
-	t.Run("a closed database fails the User load, and reads as no tags for an account", func(t *testing.T) {
+	t.Run("a closed database fails both reads", func(t *testing.T) {
 		closed := m1ClosedSite(t)
 
 		_, err := GetFeaturedTags(closed.server)(m1Auth(alice), txn.GetFeaturedTags{Host: closed.host})
 		m1RequireFailure(t, err, "Loading user")
 		require.False(t, derp.IsNotFound(err))
 
-		// This looks wrong: a database failure is answered as an account with no featured tags
 		tags, _, err := GetAccount_FeaturedTags(closed.server)(m1Auth(alice), txn.GetAccount_FeaturedTags{Host: closed.host, ID: alice.UserID.Hex()})
-		require.NoError(t, err)
-		require.Equal(t, []object.FeaturedTag{}, tags)
+		require.Error(t, err)
+		require.False(t, derp.IsNotFound(err))
+		require.Empty(t, tags)
 	})
 }
 

@@ -3,7 +3,6 @@ package mastodon
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -335,15 +334,14 @@ func TestAtoiOrZero_Edges(t *testing.T) {
 	}
 
 	check("a number", "42", 42)
-	check("a negative number", "-7", -7)
+	check("a negative number is never a count", "-7", 0)
 	check("a number with a plus sign", "+7", 7)
 	check("an empty string", "", 0)
 	check("a word", "many", 0)
 	check("a number with spaces", " 42 ", 0)
 	check("a fraction", "4.2", 0)
 
-	// strconv.Atoi returns the nearest limit along with its range error, and the error is dropped
-	check("a number too large for an int becomes the largest int", "99999999999999999999", math.MaxInt)
+	check("a number too large for an int", "99999999999999999999", 0)
 }
 
 // TestHostsOf_Shapes covers addresses that are not plain https profile addresses
@@ -443,14 +441,13 @@ func TestHashtagHistory_Edges(t *testing.T) {
 		require.Equal(t, []object.TagHistory{{Day: "1790380800", Uses: "2", Accounts: "1"}}, history)
 	})
 
-	t.Run("a local clock in another zone counts from its own calendar date, taken as UTC", func(t *testing.T) {
+	t.Run("a local clock in another zone counts from the date in UTC", func(t *testing.T) {
 
-		// 23:00 on the 25th in New York is already the 26th in UTC, but "today" is read as the 25th.
-		// A post made at that moment falls on a day after "today" and is not counted. That looks wrong.
+		// 23:00 on the 25th in New York is already the 26th in UTC
 		newYork := time.FixedZone("EST", -5*60*60)
 		now := time.Date(2026, 9, 25, 23, 0, 0, 0, newYork)
 		history := hashtagHistory([]object.Status{{CreatedAt: model.MastodonDate(now)}}, now, 1)
-		require.Equal(t, []object.TagHistory{{Day: "1790294400", Uses: "0", Accounts: "0"}}, history)
+		require.Equal(t, []object.TagHistory{{Day: "1790380800", Uses: "1", Accounts: "1"}}, history)
 	})
 
 	t.Run("a date with no time is not a timestamp and is skipped", func(t *testing.T) {
@@ -869,7 +866,7 @@ func TestLocalHashtagStatuses(t *testing.T) {
 
 	t.Run("an anonymous caller sees public outbox posts with the hashtag, newest first", func(t *testing.T) {
 		statuses := localHashtagStatuses(live.factory, session, model.Authorization{}, "cats", 20, exp.All())
-		require.Equal(t, []string{newest.StreamID.Hex(), oldest.StreamID.Hex()}, m2StatusIDs(statuses))
+		require.Equal(t, []string{newest.StreamID.Hex(), capitals.StreamID.Hex(), oldest.StreamID.Hex()}, m2StatusIDs(statuses), "in any capitalization")
 		require.Equal(t, "<p>post "+newest.StreamID.Hex()+"</p>", statuses[0].Content)
 		require.EqualValues(t, []object.StatusTag{{Name: "cats", URL: live.factory.Host() + "/tags/cats"}}, statuses[0].Tags)
 	})
@@ -1114,30 +1111,33 @@ func TestGetTimeline_Hashtag_Live(t *testing.T) {
 	})
 }
 
-// TestGetTag_WithoutADomain covers the requests answered with no history before the domain is looked up
-func TestGetTag_WithoutADomain(t *testing.T) {
+// TestGetTag_WithoutHistory covers the requests that are answered before any history is read
+func TestGetTag_WithoutHistory(t *testing.T) {
 
-	check := func(name string, auth model.Authorization, host string, tagID string, wantName string, wantURL string) {
+	live := m2NewLive(t)
+
+	check := func(name string, auth model.Authorization, tagID string, wantName string, wantPath string) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
-
-			// A nil server factory panics if it is used, so this also proves nothing is looked up
-			tag, err := GetTag(nil)(auth, txn.GetTag{Host: host, ID: tagID})
+			tag, err := GetTag(live.server)(auth, txn.GetTag{Host: live.host, ID: tagID})
 
 			require.NoError(t, err)
-			require.Equal(t, object.Tag{Name: wantName, URL: wantURL, History: []object.TagHistory{}}, tag)
+			require.Equal(t, object.Tag{Name: wantName, URL: live.factory.Host() + wantPath, History: []object.TagHistory{}}, tag)
 		})
 	}
 
-	check("an anonymous caller gets the tag with no history", model.Authorization{}, "social.example", "cats", "cats", "https://social.example/tags/cats")
-	check("the hashtag sign and spaces are trimmed", model.Authorization{}, "social.example", "  #Cats ", "Cats", "https://social.example/tags/Cats")
-	check("a signed-in caller with no tag name gets an empty tag", m2User(), "social.example", "#", "", "https://social.example/tags/")
-	check("the name is escaped in the address", model.Authorization{}, "social.example", "a/b c", "a/b c", "https://social.example/tags/a%2Fb%20c")
-	check("a local host gets an http address", model.Authorization{}, "localhost:8080", "cats", "cats", "http://localhost:8080/tags/cats")
+	check("an anonymous caller gets the tag with no history", model.Authorization{}, "cats", "cats", "/tags/cats")
+	check("the hashtag sign and spaces are trimmed", model.Authorization{}, "  #Cats ", "Cats", "/tags/Cats")
+	check("a signed-in caller with no tag name gets an empty tag", m2User(), "#", "", "/tags/")
+	check("the name is escaped in the address", model.Authorization{}, "a/b c", "a/b c", "/tags/a%2Fb%20c")
 
-	// The address is built from the Host header as it was sent, which is not checked against the served domains
-	check("the address trusts the Host header", model.Authorization{}, "evil.example", "cats", "cats", "https://evil.example/tags/cats")
-	check("no host at all yields an address with no host", model.Authorization{}, "", "cats", "cats", "https:///tags/cats")
+	t.Run("a host that this server does not serve is refused", func(t *testing.T) {
+		for _, host := range []string{"evil.example", ""} {
+			tag, err := GetTag(live.server)(model.Authorization{}, txn.GetTag{Host: host, ID: "cats"})
+			require.Error(t, err, "host %q", host)
+			require.Equal(t, object.Tag{}, tag, "host %q", host)
+		}
+	})
 }
 
 // TestGetTag_Live reads a tag's history from followed servers and this server's own posts on a real domain
@@ -1150,12 +1150,6 @@ func TestGetTag_Live(t *testing.T) {
 
 	// hashtagHistory reads "today" from the server's local date, so post at noon of that date
 	postTime := time.Unix(today+12*60*60, 0)
-
-	t.Run("an unknown host answers with no history and no error", func(t *testing.T) {
-		tag, err := GetTag(live.server)(m2User(), txn.GetTag{Host: "not-served.example", ID: "cats"})
-		require.NoError(t, err)
-		require.Equal(t, object.Tag{Name: "cats", URL: "https://not-served.example/tags/cats", History: []object.TagHistory{}}, tag)
-	})
 
 	t.Run("a caller who follows nobody gets a week of zeroes for a tag nobody used", func(t *testing.T) {
 

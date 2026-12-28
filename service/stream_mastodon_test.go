@@ -283,10 +283,9 @@ func TestStream_Summaries(t *testing.T) {
 		return test.service.SummarizeByUser(session, anonymous, primitive.NewObjectID())
 	})
 
-	t.Run("a nil list of names is an error, because MongoDB refuses it", func(t *testing.T) {
-		// This looks wrong: a caller with no names gets a database error where an empty summary would do
+	t.Run("a nil list of names summarizes nothing", func(t *testing.T) {
 		count, newest, err := test.service.SummarizeByUserHashtag(session, owner, test.ownerID, nil)
-		require.Error(t, err)
+		require.NoError(t, err)
 		require.Zero(t, count)
 		require.Zero(t, newest)
 	})
@@ -396,7 +395,7 @@ func TestStream_MastodonLists_OrderAndOptions(t *testing.T) {
 		return test.service.QueryByHashtag(session, owner, []string{"emissary", "other"}, exp.All(), option.MaxRows(2))
 	})
 
-	check("QueryByHashtag matches the name's exact case", []string{}, func() ([]model.Stream, error) {
+	check("QueryByHashtag matches the name in any letter case", byPublicationDesc, func() ([]model.Stream, error) {
 		return test.service.QueryByHashtag(session, owner, []string{"Emissary"}, exp.All())
 	})
 

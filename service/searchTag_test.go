@@ -305,11 +305,10 @@ func TestSearchTag_Reads(t *testing.T) {
 	t.Run("ListGroups returns each group that is not empty, once", func(t *testing.T) {
 		groups := service.ListGroups(session)
 
-		// The distinct query reads the collection directly, so a deleted tag's group is still listed
+		// A deleted tag's group is not listed
 		slices.SortFunc(groups, func(a form.LookupCode, b form.LookupCode) int { return strings.Compare(a.Value, b.Value) })
 		require.Equal(t, []form.LookupCode{
 			{Value: "GENRE", Label: "GENRE"},
-			{Value: "GONE", Label: "GONE"},
 			{Value: "MOOD", Label: "MOOD"},
 		}, groups)
 	})
@@ -330,15 +329,7 @@ func TestSearchTag_Reads(t *testing.T) {
 	})
 
 	t.Run("QueryAllowedByPrefix lists allowed and featured tags alphabetically", func(t *testing.T) {
-		searchTags, err := service.QueryAllowedByPrefix(session, "", 10)
-		require.NoError(t, err)
-		require.Equal(t, []string{"Jazz", "Rock"}, svcbTagNames(searchTags))
-
-		searchTags, err = service.QueryAllowedByPrefix(session, "JA", 10)
-		require.NoError(t, err)
-		require.Equal(t, []string{"Jazz"}, svcbTagNames(searchTags))
-
-		searchTags, err = service.QueryAllowedByPrefix(session, "", 1)
+		searchTags, err := service.QueryAllowedByPrefix(session, "JA", 10)
 		require.NoError(t, err)
 		require.Equal(t, []string{"Jazz"}, svcbTagNames(searchTags))
 
@@ -346,9 +337,11 @@ func TestSearchTag_Reads(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, searchTags, "a waiting tag is not offered")
 
-		searchTags, err = service.QueryAllowedByPrefix(session, ".*", 10)
-		require.NoError(t, err)
-		require.Equal(t, []string{"Jazz", "Rock"}, svcbTagNames(searchTags), "punctuation is dropped from the prefix, so this one is empty")
+		for _, prefix := range []string{"", ".*"} {
+			searchTags, err = service.QueryAllowedByPrefix(session, prefix, 10)
+			require.NoError(t, err)
+			require.Empty(t, searchTags, "a prefix with no letters matches nothing: %q", prefix)
+		}
 	})
 
 	t.Run("QueryByValue returns tags in every state", func(t *testing.T) {
@@ -360,9 +353,9 @@ func TestSearchTag_Reads(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, searchTags)
 
-		// MongoDB refuses $in without a list, so a nil list is an error where an empty one is not
-		_, err = service.QueryByValue(session, nil)
-		require.Error(t, err)
+		searchTags, err = service.QueryByValue(session, nil)
+		require.NoError(t, err)
+		require.Empty(t, searchTags)
 	})
 }
 
@@ -469,26 +462,23 @@ func TestSearchTag_NormalizeTags(t *testing.T) {
 		[]string{"Zebra", "Jazz Music", "Rock"},
 		[]string{"jazz-music", "rock", "zebra"})
 
-	// Each spelling is looked up on its own, so a tag named twice is returned twice.  This looks wrong.
-	check("a tag named twice is returned twice",
+	check("a tag named twice is returned once",
 		[]string{"rock", "ROCK", "Rock"},
-		[]string{"Rock", "Rock", "Rock"},
-		[]string{"rock", "rock", "rock"})
+		[]string{"Rock"},
+		[]string{"rock"})
 
-	t.Run("the caller's slice is sorted in place", func(t *testing.T) {
+	t.Run("the caller's slice keeps its order", func(t *testing.T) {
 		tagNames := []string{"zebra", "apple"}
 		_, _, err := service.NormalizeTags(session, tagNames...)
 		require.NoError(t, err)
-		require.Equal(t, []string{"apple", "zebra"}, tagNames)
+		require.Equal(t, []string{"zebra", "apple"}, tagNames)
 	})
 
-	t.Run("a database failure returns two empty lists", func(t *testing.T) {
+	t.Run("a database failure keeps the names as they were written", func(t *testing.T) {
 		names, values, err := service.NormalizeTags(svcbFailing(session, "SearchTag.Query"), "rock")
 		svcbRequireFault(t, err)
-		require.Empty(t, names)
-		require.Empty(t, values)
-		require.NotNil(t, names)
-		require.NotNil(t, values)
+		require.Equal(t, []string{"rock"}, []string(names))
+		require.Equal(t, []string{"rock"}, []string(values))
 	})
 }
 
@@ -566,17 +556,16 @@ func FuzzSearchTag_NormalizeTags(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, first string, second string) {
 
-		// The broken session lists no records, so every name is returned as a new tag
+		// The broken session lists no records, so every distinct name is returned as a new tag
 		names, values, err := service.NormalizeTags(brokenSession{}, first, second)
 		require.NoError(t, err)
-		require.Len(t, names, 2)
-		require.Len(t, values, 2)
+		require.Len(t, names, len(values))
 		require.True(t, slices.IsSorted(names))
 		require.True(t, slices.IsSorted(values))
 
 		expected := []string{model.ToToken(first), model.ToToken(second)}
 		slices.Sort(expected)
-		require.Equal(t, expected, []string(values))
+		require.Equal(t, slices.Compact(expected), []string(values))
 	})
 }
 
