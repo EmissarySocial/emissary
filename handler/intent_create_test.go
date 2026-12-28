@@ -168,8 +168,8 @@ func TestGetIntent_Create_BindFailure(t *testing.T) {
 	require.Equal(t, "Reading form data", derp.Message(err))
 	require.Empty(t, recorder.Body.String())
 
-	// This looks wrong: a malformed request is the caller's fault, and is reported as a server error
-	require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+	// A malformed request is the caller's fault
+	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
 }
 
 // TestPostIntent_Create_BindFailure confirms that a body echo cannot bind stops the post before anything is read
@@ -183,11 +183,10 @@ func TestPostIntent_Create_BindFailure(t *testing.T) {
 
 		err := PostIntent_Create(ctx, nil, nil, &user)
 		require.Equal(t, "Reading form data", derp.Message(err), name)
-		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err), name)
+		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err), name)
 		require.Empty(t, recorder.Body.String(), name)
 
-		// This looks wrong: the error names the GET handler, whose location constant was copied
-		require.Contains(t, err.Error(), "handler.GetIntent_Create", name)
+		require.Contains(t, err.Error(), "handler.PostIntent_Create", name)
 	}
 }
 

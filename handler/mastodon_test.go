@@ -23,7 +23,6 @@ func mastodonUnwiredHandlers() []string {
 		"PostCollection_Item",
 		"DeleteCollection_Item",
 		"PostCollection_Item_Revoke",
-		"GetInstance_TranslationLanguages", // server.go answers this route with GetTranslationLanguages
 		"PatchNotificationPolicy",
 		"GetNotificationRequest",
 		"GetNotificationRequests_Merged",
@@ -94,6 +93,7 @@ func mastodonRoutes() []string {
 		"GET /api/v1/instance/extended_description",
 		"GET /api/v1/instance/peers",
 		"GET /api/v1/instance/rules",
+		"GET /api/v1/instance/translation_languages",
 		"GET /api/v1/lists",
 		"GET /api/v1/lists/:id",
 		"GET /api/v1/lists/:id/accounts",
@@ -170,6 +170,7 @@ func mastodonRoutes() []string {
 		"HEAD /api/v1/instance/extended_description",
 		"HEAD /api/v1/instance/peers",
 		"HEAD /api/v1/instance/rules",
+		"HEAD /api/v1/instance/translation_languages",
 		"HEAD /api/v1/lists",
 		"HEAD /api/v1/lists/:id",
 		"HEAD /api/v1/lists/:id/accounts",

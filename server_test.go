@@ -278,12 +278,12 @@ func TestErrorHandler_ResponseFormats(t *testing.T) {
 	failure := derp.Internal("test", "Database exploded", "secret detail")
 	missing := derp.NotFound("test", "No such thing")
 
-	t.Run("a visitor to a public domain gets the status and the message as plain text", func(t *testing.T) {
+	t.Run("a visitor to a public domain gets the status and its standard text", func(t *testing.T) {
 		recorder := hndHandleError(failure, http.MethodGet, "/@bob", "example.com", nil)
 
 		require.Equal(t, http.StatusInternalServerError, recorder.Code)
 		require.Equal(t, "text/plain; charset=UTF-8", recorder.Header().Get(echo.HeaderContentType))
-		require.Equal(t, "Database exploded", recorder.Body.String(), "a server failure's own message reaches the visitor; only its details stay behind")
+		require.Equal(t, "Internal Server Error", recorder.Body.String(), "a server failure's own message never reaches the visitor")
 		require.NotContains(t, recorder.Body.String(), "secret detail")
 	})
 
@@ -346,7 +346,7 @@ func TestErrorHandler_ReportNamesTheRequest(t *testing.T) {
 
 	encoded, err := json.Marshal(reporter.reported[0])
 	require.NoError(t, err)
-	require.Contains(t, string(encoded), "url: https://example.com/@bob/edit?x=1")
+	require.Contains(t, string(encoded), "url: https://example.com/@bob/edit?x=REDACTED", "a query value may be a secret")
 	require.Contains(t, string(encoded), "method: PATCH")
 }
 
@@ -686,7 +686,7 @@ func TestMakeApplicationRoutes_NoDuplicates(t *testing.T) {
 	}
 }
 
-// TestMakeApplicationRoutes_Methods confirms that only these five methods are ever registered
+// TestMakeApplicationRoutes_Methods confirms that only these seven methods are ever registered
 func TestMakeApplicationRoutes_Methods(t *testing.T) {
 
 	counts := map[string]int{}
@@ -703,7 +703,7 @@ func TestMakeApplicationRoutes_Methods(t *testing.T) {
 	}
 
 	sort.Strings(methods)
-	require.Equal(t, []string{"DELETE", "GET", "HEAD", "PATCH", "POST", "PUT"}, methods)
+	require.Equal(t, []string{"DELETE", "GET", "HEAD", "PATCH", "POST", "PUT", "QUERY"}, methods)
 	require.Equal(t, counts["GET"], counts["HEAD"], "every GET has a HEAD beside it")
 }
 
@@ -787,14 +787,12 @@ func TestMakeSetupRoutes_RouteTable(t *testing.T) {
 		"GET /",
 		"GET /.themes/:themeId/:bundleId",
 		"GET /.themes/:themeId/resources/:filename",
-		"GET /config",
 		"GET /domains",
 		"GET /domains/:domain",
 		"GET /domains/:domain/users",
 		"GET /server",
 		"GET /server/:section",
 		"POST /domains/:domain",
-		"POST /domains/:domain/signin",
 		"POST /domains/:domain/users",
 		"POST /domains/:domain/users/:user/invite",
 		"POST /server",
@@ -811,6 +809,7 @@ func TestMakeSetupRoutes_OnlyLocalhostIsServed(t *testing.T) {
 	request := func(host string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, "/", nil)
 		request.Host = host
+		request.RemoteAddr = "127.0.0.1:4000"
 		recorder := httptest.NewRecorder()
 		e.ServeHTTP(recorder, request)
 		return recorder
@@ -835,6 +834,7 @@ func TestMakeSetupRoutes_RefusesCrossOriginPosts(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodPost, "/server", strings.NewReader("adminEmail=mallory%40evil.example"))
 	request.Host = "localhost"
+	request.RemoteAddr = "127.0.0.1:4000"
 	request.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
 	request.Header.Set("Origin", "https://evil.example")
 	request.Header.Set("Sec-Fetch-Site", "cross-site")
@@ -890,6 +890,7 @@ func hndApplicationRoutes() []string {
 		"GET /.searchTag/:searchTagId/attachments/:attachmentId",
 		"GET /.sso",
 		"GET /.stripe-connect/connect",
+		"GET /.stripe-connect/return",
 		"GET /.templates/:templateId/:bundleId",
 		"GET /.templates/:templateId/resources/:filename",
 		"GET /.themes/:themeId/:bundleId",
@@ -976,7 +977,7 @@ func hndApplicationRoutes() []string {
 		"GET /@guest/:action",
 		"GET /@guest/delete/:privilegeId",
 		"GET /@guest/signin",
-		"GET /@guest/signin/:jwt",
+		"GET /@guest/signin/jwt",
 		"GET /@me",
 		"GET /@me/conversations",
 		"GET /@me/conversations/:action",
@@ -1000,6 +1001,7 @@ func hndApplicationRoutes() []string {
 		"GET /@me/sse/inbox/direct-messages/mls",
 		"GET /@me/sse/notifications",
 		"GET /@me/sse/updated",
+		"GET /@me/welcome",
 		"GET /@search",
 		"GET /@search/pub/followers",
 		"GET /@search/pub/following",
@@ -1130,6 +1132,8 @@ func hndApplicationRoutes() []string {
 		"GET /signin",
 		"GET /signin/reset",
 		"GET /signin/reset-code",
+		"GET /signin/verify-email",
+		"GET /signin/verify-email/:jwt",
 		"GET /signout",
 		"GET /sitemap.xml",
 		"GET /startup",
@@ -1153,6 +1157,7 @@ func hndApplicationRoutes() []string {
 		"HEAD /.searchTag/:searchTagId/attachments/:attachmentId",
 		"HEAD /.sso",
 		"HEAD /.stripe-connect/connect",
+		"HEAD /.stripe-connect/return",
 		"HEAD /.templates/:templateId/:bundleId",
 		"HEAD /.templates/:templateId/resources/:filename",
 		"HEAD /.themes/:themeId/:bundleId",
@@ -1239,7 +1244,7 @@ func hndApplicationRoutes() []string {
 		"HEAD /@guest/:action",
 		"HEAD /@guest/delete/:privilegeId",
 		"HEAD /@guest/signin",
-		"HEAD /@guest/signin/:jwt",
+		"HEAD /@guest/signin/jwt",
 		"HEAD /@me",
 		"HEAD /@me/conversations",
 		"HEAD /@me/conversations/:action",
@@ -1263,6 +1268,7 @@ func hndApplicationRoutes() []string {
 		"HEAD /@me/sse/inbox/direct-messages/mls",
 		"HEAD /@me/sse/notifications",
 		"HEAD /@me/sse/updated",
+		"HEAD /@me/welcome",
 		"HEAD /@search",
 		"HEAD /@search/pub/followers",
 		"HEAD /@search/pub/following",
@@ -1393,6 +1399,8 @@ func hndApplicationRoutes() []string {
 		"HEAD /signin",
 		"HEAD /signin/reset",
 		"HEAD /signin/reset-code",
+		"HEAD /signin/verify-email",
+		"HEAD /signin/verify-email/:jwt",
 		"HEAD /signout",
 		"HEAD /sitemap.xml",
 		"HEAD /startup",
@@ -1422,6 +1430,7 @@ func hndApplicationRoutes() []string {
 		"POST /@guest/delete/:privilegeId",
 		"POST /@guest/identifier",
 		"POST /@guest/signin",
+		"POST /@guest/signin/jwt",
 		"POST /@me/conversations",
 		"POST /@me/conversations/:action",
 		"POST /@me/delete",
@@ -1438,16 +1447,18 @@ func hndApplicationRoutes() []string {
 		"POST /@me/push-subscriptions",
 		"POST /@me/settings",
 		"POST /@me/settings/:action",
+		"POST /@me/welcome/follow/:packId",
+		"POST /@me/welcome/follow/:packId/account",
+		"POST /@me/welcome/interests",
 		"POST /@search/pub/inbox",
 		"POST /@search_:searchId/pub/inbox",
 		"POST /@service/inbox",
 		"POST /admin/:param1",
 		"POST /admin/:param1/:param2",
 		"POST /admin/:param1/:param2/:param3",
-		"POST /admin/index-all-streams",
-		"POST /admin/index-all-users",
 		"POST /admin/reindex-activitystream-cache",
 		"POST /admin/reindex-replies",
+		"POST /admin/search-index/rebuild",
 		"POST /api/**",
 		"POST /api/v1/accounts",
 		"POST /api/v1/accounts/:id/block",
@@ -1507,6 +1518,8 @@ func hndApplicationRoutes() []string {
 		"POST /signin",
 		"POST /signin/reset",
 		"POST /signin/reset-code",
+		"POST /signin/verify-email",
+		"POST /signin/verify-email/:jwt",
 		"POST /signout",
 		"POST /startup",
 		"POST /startup/:action",
@@ -1520,6 +1533,7 @@ func hndApplicationRoutes() []string {
 		"PUT /api/v1/statuses/:id",
 		"PUT /api/v2/filters/:id",
 		"PUT /api/v2/filters/keywords/:id",
+		"QUERY /.validate/password",
 	}
 }
 

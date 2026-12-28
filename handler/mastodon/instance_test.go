@@ -2,10 +2,10 @@ package mastodon
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/derp"
@@ -31,8 +31,7 @@ func TestInstance_FixedAnswers(t *testing.T) {
 		activity, err := GetInstance_Activity(nil)(auth, txn.GetInstance_Activity{})
 		require.NoError(t, err)
 
-		// This looks wrong: Mastodon answers an array of weeks, and this is an object
-		require.Equal(t, map[string]any{}, activity)
+		require.Equal(t, []map[string]any{}, activity, "an empty array of weeks")
 	})
 
 	t.Run("rules", func(t *testing.T) {
@@ -171,13 +170,9 @@ func TestInstance(t *testing.T) {
 		zebra := sha256.Sum256([]byte("zebra.test"))
 
 		require.Equal(t, []object.DomainBlock{
-			{Domain: "aardvark.test", Digest: string(aardvark[:]), Severity: object.DomainBlockSeveritySuspend},
-			{Domain: "zebra.test", Digest: string(zebra[:]), Severity: object.DomainBlockSeveritySuspend, Comment: "Stripes"},
+			{Domain: "aardvark.test", Digest: hex.EncodeToString(aardvark[:]), Severity: object.DomainBlockSeveritySuspend},
+			{Domain: "zebra.test", Digest: hex.EncodeToString(zebra[:]), Severity: object.DomainBlockSeveritySuspend, Comment: "Stripes"},
 		}, blocks)
-
-		// This looks wrong: Mastodon's digest is hex text, and these are the 32 raw bytes
-		require.Len(t, blocks[0].Digest, sha256.Size)
-		require.False(t, utf8.ValidString(blocks[0].Digest))
 	})
 
 	t.Run("the first owner is the contact account", func(t *testing.T) {
