@@ -32,7 +32,6 @@ import (
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/turbine/queue"
 	"github.com/benpate/uri"
@@ -151,15 +150,8 @@ func (service *ActivityStream) Client(actorType string, actorID primitive.Object
 	// Look up WebFinger URIs. The WebFinger lookup (digit.Lookup) is a SEPARATE HTTP call from the
 	// ActivityPub fetch above, so it needs the private-IP allowance threaded in independently -- without
 	// it, resolving a handle for a local/private account (e.g. @user@127.0.0.1) is refused by the
-	// remote transport's SSRF guard even when allowPrivateIPs is on. remote already supports this via
-	// its Option API; the bug was that it was never passed here.
-	allowPrivateIPsOption := remote.Option{
-		BeforeRequest: func(transaction *remote.Transaction) error {
-			transaction.AllowPrivateIPs(allowPrivateIPs)
-			return nil
-		},
-	}
-	webfingerClient := webfinger.New(tombstoneClient, allowPrivateIPsOption)
+	// remote transport's SSRF guard even when allowPrivateIPs is on.
+	webfingerClient := webfinger.New(tombstoneClient, webfinger.WithAllowPrivateIPs(allowPrivateIPs))
 
 	// Look up BlueSky names
 	bridgyfedClient := bridgyfed.New(webfingerClient)
@@ -411,7 +403,7 @@ func (service *ActivityStream) looksLikeValidURI(uri string) bool {
 		return true
 	}
 
-	if isValid, _ := tagspub.IsHashtag(uri); isValid {
+	if _, isHashtag := tagspub.IsHashtag(uri); isHashtag {
 		return true
 	}
 

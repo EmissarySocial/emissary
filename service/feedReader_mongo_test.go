@@ -190,7 +190,7 @@ func newFeedTestStack(database *mongo.Database) feedTestStack {
 	var cacheDatabase data.Server = mongodb.NewServer(database)
 
 	// httptest serves from 127.0.0.1, which the transport's SSRF guard refuses by default
-	client := activitypub.New(
+	var client streams.Client = activitypub.New(
 		activitypub.WithUserAgent("emissary-test"),
 		activitypub.WithAllowPrivateIPs(true),
 		activitypub.WithFallback(feed.Fallback),

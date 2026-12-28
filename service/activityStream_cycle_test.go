@@ -33,7 +33,6 @@ import (
 	"github.com/EmissarySocial/sherlock/tagspub"
 	"github.com/EmissarySocial/sherlock/tombstone"
 	"github.com/EmissarySocial/sherlock/webfinger"
-	"github.com/benpate/remote"
 	"github.com/stretchr/testify/require"
 )
 
@@ -276,19 +275,14 @@ func cycleLowerLayers(server *cycleServer) streams.Client {
 	// httptest serves from 127.0.0.1, which the transport's SSRF guard refuses by default
 	const allowPrivateIPs = true
 
-	client := activitypub.New(
+	var client streams.Client = activitypub.New(
 		activitypub.WithUserAgent("emissary-test"),
 		activitypub.WithAllowPrivateIPs(allowPrivateIPs),
 	)
 
 	client = tombstone.New(client)
 
-	client = webfinger.New(client, remote.Option{
-		BeforeRequest: func(transaction *remote.Transaction) error {
-			transaction.AllowPrivateIPs(allowPrivateIPs)
-			return nil
-		},
-	})
+	client = webfinger.New(client, webfinger.WithAllowPrivateIPs(allowPrivateIPs))
 
 	// RULE: Bridgy Fed treats every 127.0.0.1 URL as a Bluesky handle and looks it up over the
 	// internet, so the test server answers in its place, as bsky.brid.gy does
