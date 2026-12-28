@@ -340,12 +340,11 @@ func TestTootStream(t *testing.T) {
 	_, parent := site.post(t, alice, "The first post #One", "")
 	replyStatus, reply := site.reply(t, bob, "A reply to it", parent.URL)
 
-	t.Run("a post carries its hashtag, with Mastodon markup", func(t *testing.T) {
+	t.Run("a post carries its hashtag, and its text is left unlinked", func(t *testing.T) {
 		status := tootStream(site.factory, session, &parent)
 		require.Equal(t, parent.StreamID.Hex(), status.ID)
 		require.EqualValues(t, []object.StatusTag{{Name: "One", URL: site.factory.Host() + "/tags/One"}}, status.Tags)
-		require.Contains(t, status.Content, `href="`+site.factory.Host()+`/tags/One"`)
-		require.Contains(t, status.Content, `class="mention hashtag"`)
+		require.Equal(t, "<p>The first post #One</p>", status.Content, "this Template has no page to link a hashtag to")
 		require.Empty(t, status.InReplyToID)
 		require.Empty(t, status.InReplyToAccountID)
 		require.Empty(t, status.MediaAttachments)

@@ -411,12 +411,9 @@ func TestNextMention(t *testing.T) {
 		require.Equal(t, -1, start)
 	})
 
-	t.Run("a mention with an empty address matches a lone @", func(t *testing.T) {
-		// This looks wrong: an account with no address turns every free-standing "@" into a link
-		start, length, mention := nextMention("a @ b", 0, []object.StatusMention{{ID: "empty"}})
-		require.Equal(t, 2, start)
-		require.Equal(t, 1, length)
-		require.Equal(t, "empty", mention.ID)
+	t.Run("a mention with an empty address matches nothing", func(t *testing.T) {
+		start, _, _ := nextMention("a @ b", 0, []object.StatusMention{{ID: "empty"}})
+		require.Equal(t, -1, start)
 	})
 
 	t.Run("no mentions at all", func(t *testing.T) {
@@ -533,8 +530,7 @@ func TestMentionsForDocument_EdgeCases(t *testing.T) {
 		require.Equal(t, model.EncodeRemoteAccountID("https://other.test/users/ada"), mentions[0].ID)
 	})
 
-	t.Run("two people with one username share the last link written", func(t *testing.T) {
-		// This looks wrong: the content has no way to tell the two "sam" links apart, so both get the second
+	t.Run("two people with one username each keep their own link", func(t *testing.T) {
 		mentions := mentionsOf(
 			`<a href="https://one.test/@sam">@sam</a> <a href="https://two.test/@sam">@sam</a>`,
 			[]any{
@@ -542,34 +538,34 @@ func TestMentionsForDocument_EdgeCases(t *testing.T) {
 				map[string]any{"type": "Mention", "href": "https://two.test/users/sam", "name": "@sam@two.test"},
 			})
 		require.Len(t, mentions, 2)
-		require.Equal(t, "https://two.test/@sam", mentions[0].URL)
+		require.Equal(t, "https://one.test/@sam", mentions[0].URL)
 		require.Equal(t, "https://two.test/@sam", mentions[1].URL)
 	})
 }
 
-// TestContentLinks confirms the map from a link's lowercased text to its address
+// TestContentLinks confirms the map from a link's lowercased text to every address it shows
 func TestContentLinks(t *testing.T) {
 
-	check := func(name string, content string, want map[string]string) {
+	check := func(name string, content string, want map[string][]string) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, want, contentLinks(content))
 		})
 	}
 
-	check("no content", "", map[string]string{})
-	check("no links", "<p>plain</p>", map[string]string{})
-	check("a mention link loses its domain", `<a href="https://a.test/@x">@X@A.Test</a>`, map[string]string{"@x": "https://a.test/@x"})
-	check("a mention link split across elements", `<a href="https://a.test/@x">@<span>x</span></a>`, map[string]string{"@x": "https://a.test/@x"})
-	check("an ordinary link keeps its whole text", `<a href="https://a.test/">  Read More  </a>`, map[string]string{"read more": "https://a.test/"})
-	check("a link with no address", `<a>@x</a>`, map[string]string{})
-	check("a link with an empty address", `<a href="">@x</a>`, map[string]string{})
-	check("a link with no text", `<a href="https://a.test/"></a>`, map[string]string{})
-	check("a lone @ is a link named @", `<a href="https://a.test/">@</a>`, map[string]string{"@": "https://a.test/"})
-	check("the last link with the same text wins", `<a href="https://a.test/1">go</a><a href="https://a.test/2">GO</a>`, map[string]string{"go": "https://a.test/2"})
-	check("a link with other attributes", `<a href="https://a.test/1" class="x">go</a>`, map[string]string{"go": "https://a.test/1"})
-	check("unclosed markup", `<p><a href="https://a.test/">open`, map[string]string{"open": "https://a.test/"})
-	check("invalid UTF-8 in the text", "<a href=\"https://a.test/\">\xff</a>", map[string]string{"�": "https://a.test/"})
+	check("no content", "", map[string][]string{})
+	check("no links", "<p>plain</p>", map[string][]string{})
+	check("a mention link loses its domain", `<a href="https://a.test/@x">@X@A.Test</a>`, map[string][]string{"@x": {"https://a.test/@x"}})
+	check("a mention link split across elements", `<a href="https://a.test/@x">@<span>x</span></a>`, map[string][]string{"@x": {"https://a.test/@x"}})
+	check("an ordinary link keeps its whole text", `<a href="https://a.test/">  Read More  </a>`, map[string][]string{"read more": {"https://a.test/"}})
+	check("a link with no address", `<a>@x</a>`, map[string][]string{})
+	check("a link with an empty address", `<a href="">@x</a>`, map[string][]string{})
+	check("a link with no text", `<a href="https://a.test/"></a>`, map[string][]string{})
+	check("a lone @ is a link named @", `<a href="https://a.test/">@</a>`, map[string][]string{"@": {"https://a.test/"}})
+	check("links with the same text are all kept", `<a href="https://a.test/1">go</a><a href="https://a.test/2">GO</a>`, map[string][]string{"go": {"https://a.test/1", "https://a.test/2"}})
+	check("a link with other attributes", `<a href="https://a.test/1" class="x">go</a>`, map[string][]string{"go": {"https://a.test/1"}})
+	check("unclosed markup", `<p><a href="https://a.test/">open`, map[string][]string{"open": {"https://a.test/"}})
+	check("invalid UTF-8 in the text", "<a href=\"https://a.test/\">\xff</a>", map[string][]string{"�": {"https://a.test/"}})
 }
 
 // TestNodeText confirms text is gathered from every depth, and from nothing else

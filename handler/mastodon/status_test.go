@@ -137,10 +137,8 @@ func m0TestPostStatus(t *testing.T, site *m0Site) {
 		require.Empty(t, status.Mentions)
 		require.Equal(t, []object.StatusTag{{Name: "Golang", URL: site.factory.Host() + "/tags/Golang"}}, []object.StatusTag(status.Tags))
 
-		// The text is escaped, split into paragraphs, and its hashtag linked
-		require.Equal(t,
-			`<p>Hello &lt;b&gt;world&lt;/b&gt; &amp; <a href="`+site.factory.Host()+`/tags/Golang" rel="tag" class="mention hashtag">#Golang</a></p><p>Second paragraph ☃</p>`,
-			status.Content)
+		// The text is escaped and split into paragraphs. This Template has no page to link a hashtag to.
+		require.Equal(t, `<p>Hello &lt;b&gt;world&lt;/b&gt; &amp; #Golang</p><p>Second paragraph ☃</p>`, status.Content)
 
 		// The Stream belongs to the token's User, in their outbox
 		require.Equal(t, alice.UserID, stream.ParentID)
@@ -158,11 +156,14 @@ func m0TestPostStatus(t *testing.T, site *m0Site) {
 		require.Equal(t, "", status.Content)
 	})
 
-	t.Run("a status far longer than the advertised limit is published", func(t *testing.T) {
-		long := strings.Repeat("long ", 1000)
-		status, err := handler(aliceAuth, txn.PostStatus{Host: site.host, Status: long})
+	t.Run("a status may fill the advertised limit, and no more", func(t *testing.T) {
+		longest := strings.Repeat("x", instanceMaxCharacters)
+		_, err := handler(aliceAuth, txn.PostStatus{Host: site.host, Status: longest})
 		require.NoError(t, err)
-		require.Greater(t, len(status.Content), instanceMaxCharacters*5)
+
+		status, err := handler(aliceAuth, txn.PostStatus{Host: site.host, Status: longest + "x"})
+		require.Equal(t, http.StatusUnprocessableEntity, derp.ErrorCode(err))
+		require.Equal(t, object.Status{}, status)
 	})
 
 	t.Run("media that cannot be attached stops the post", func(t *testing.T) {
@@ -227,11 +228,14 @@ func m0TestGetStatus(t *testing.T, site *m0Site) {
 		require.Equal(t, draft.StreamID.Hex(), status.ID)
 		require.NotNil(t, status.Card, "an article is shown as a link card")
 
-		for name, auth := range map[string]model.Authorization{"another User": bobAuth, "an anonymous caller": {}} {
-			status, err := handler(auth, txn.GetStatus{Host: site.host, ID: draft.StreamID.Hex()})
-			require.Equal(t, http.StatusForbidden, derp.ErrorCode(err), name)
-			require.Equal(t, object.Status{}, status, name)
-		}
+		status, err = handler(bobAuth, txn.GetStatus{Host: site.host, ID: draft.StreamID.Hex()})
+		require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
+		require.Equal(t, object.Status{}, status)
+
+		// An anonymous caller is not told that the draft exists
+		status, err = handler(model.Authorization{}, txn.GetStatus{Host: site.host, ID: draft.StreamID.Hex()})
+		require.True(t, derp.IsNotFound(err))
+		require.Equal(t, object.Status{}, status)
 
 		// A domain owner may read anything
 		owner := model.Authorization{UserID: bobAuth.UserID, DomainOwner: true}
@@ -263,6 +267,11 @@ func m0TestGetStatus(t *testing.T, site *m0Site) {
 		require.Equal(t, note, status.URI)
 		require.Equal(t, "<p>from afar</p>", status.Content)
 		require.Equal(t, model.EncodeRemoteAccountID(ada), status.Account.ID)
+
+		// The ID that the home timeline gives a boost of the post finds it too
+		boosted, err := handler(aliceAuth, txn.GetStatus{Host: site.host, ID: "b" + inFeed.NewsItemID.Hex()})
+		require.NoError(t, err)
+		require.Equal(t, status, boosted)
 
 		_, err = handler(bobAuth, txn.GetStatus{Host: site.host, ID: inFeed.NewsItemID.Hex()})
 		require.True(t, derp.IsNotFound(err), "another User's feed item is not found, as a Stream or anything else")
@@ -307,8 +316,7 @@ func m0TestGetStatus(t *testing.T, site *m0Site) {
 
 	t.Run("anything else is read as an address on a domain that is not served", func(t *testing.T) {
 
-		// This looks wrong for the "b" ID, which the home timeline hands out for a boost and cannot be read back
-		for _, id := range []string{"", "garbage", "p_", "p_!!!", "b" + inFeed.NewsItemID.Hex(), post.ID + "0", "https://" + m0UnknownHost + "/" + post.ID, "/" + post.ID} {
+		for _, id := range []string{"", "garbage", "p_", "p_!!!", post.ID + "0", "https://" + m0UnknownHost + "/" + post.ID, "/" + post.ID} {
 			status, err := handler(aliceAuth, txn.GetStatus{Host: site.host, ID: id})
 			m0RequireMisdirected(t, err)
 			require.Equal(t, "Loading stream", derp.Message(err), "%q", id)
@@ -357,7 +365,7 @@ func m0TestStatusReads(t *testing.T, site *m0Site) {
 		// A draft's source is for its author alone
 		source, err = handler(aliceAuth, txn.GetStatus_Source{Host: site.host, ID: draft.StreamID.Hex()})
 		require.NoError(t, err)
-		require.Equal(t, object.StatusSource{ID: draft.StreamID.Hex(), Text: "secret words", SpoilerText: "A Draft"}, source)
+		require.Equal(t, object.StatusSource{ID: draft.StreamID.Hex(), Text: "secret words"}, source)
 
 		source, err = handler(bobAuth, txn.GetStatus_Source{Host: site.host, ID: draft.StreamID.Hex()})
 		require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
@@ -426,24 +434,26 @@ func m0TestStatusReads(t *testing.T, site *m0Site) {
 
 		handler := PostStatus_Translate(site.server)
 
-		// The status is named by its address, and the request's own host is never read
-		translation, err := handler(bobAuth, txn.PostStatus_Translate{Host: m0UnknownHost, ID: posted.URI, Lang: "fr"})
-		require.NoError(t, err)
-		require.Equal(t, object.Translation{Content: posted.Content, DetectedSourceLanguage: "xx", Provider: "No Translation Available."}, translation)
+		// The status is named by its ID or its address, and this Domain has no vendor to translate it
+		for _, id := range []string{posted.ID, posted.URI} {
+			translation, err := handler(bobAuth, txn.PostStatus_Translate{Host: site.host, ID: id, Lang: "fr"})
+			require.Equal(t, http.StatusForbidden, derp.ErrorCode(err), "%q", id)
+			require.Equal(t, "Translating status", derp.Message(err), "%q", id)
+			require.Equal(t, object.Translation{}, translation)
+		}
 
-		// This looks wrong: the ID that every other endpoint hands out is read as an address with no host
-		translation, err = handler(bobAuth, txn.PostStatus_Translate{Host: site.host, ID: posted.ID})
+		_, err := handler(model.Authorization{}, txn.PostStatus_Translate{Host: site.host, ID: posted.ID})
+		require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
+
+		_, err = handler(bobAuth, txn.PostStatus_Translate{Host: m0UnknownHost, ID: posted.ID})
 		m0RequireMisdirected(t, err)
-		require.Equal(t, object.Translation{}, translation)
 
 		_, err = handler(bobAuth, txn.PostStatus_Translate{Host: site.host, ID: ""})
 		m0RequireMisdirected(t, err)
 
 		_, err = handler(bobAuth, txn.PostStatus_Translate{Host: site.host, ID: draft.URL})
 		require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
-
-		_, err = handler(aliceAuth, txn.PostStatus_Translate{Host: site.host, ID: draft.URL})
-		require.NoError(t, err)
+		require.Equal(t, "Loading status", derp.Message(err), "refused before any translation")
 
 		_, err = handler(bobAuth, txn.PostStatus_Translate{Host: site.host, ID: site.factory.Host() + "/" + primitive.NewObjectID().Hex()})
 		require.True(t, derp.IsNotFound(err))
@@ -590,7 +600,7 @@ func m0TestStatusWrites(t *testing.T, site *m0Site) {
 		})
 
 		t.Run("a status that does not exist", func(t *testing.T) {
-			for _, id := range []string{"garbage", primitive.NewObjectID().Hex(), "b" + post.ID} {
+			for _, id := range []string{"garbage", primitive.NewObjectID().Hex(), "b" + primitive.NewObjectID().Hex()} {
 				status, err := handler(aliceAuth, txn.PutStatus{Host: site.host, ID: id, Status: "x"})
 				require.True(t, derp.IsNotFound(err), "%q", id)
 				require.Equal(t, object.Status{}, status)
@@ -668,7 +678,8 @@ func m0TestStatusWrites(t *testing.T, site *m0Site) {
 			require.False(t, stream.IsPublished())
 			require.Equal(t, "new draft words", stream.Content.Raw)
 			require.Equal(t, model.ContentFormatText, stream.Content.Format, "an article edited here becomes plain text")
-			require.Equal(t, "Still A Draft", stream.Label)
+			require.Equal(t, "A Draft", stream.Label, "a content warning never replaces the title")
+			require.Equal(t, "Still A Draft", stream.ContentWarning())
 		})
 
 		t.Run("a published post whose author is gone cannot be edited", func(t *testing.T) {
@@ -697,17 +708,16 @@ func m0TestStatusWrites(t *testing.T, site *m0Site) {
 			require.Equal(t, "about to reply to nothing", site.stream(t, stranded.ID).Content.Raw)
 		})
 
-		t.Run("a published post with no author is republished as the caller", func(t *testing.T) {
+		t.Run("a published post with no author is a site page, and cannot be edited", func(t *testing.T) {
 			unsigned := site.post(t, aliceAuth, "about to be unsigned")
 
 			stream := site.stream(t, unsigned.ID)
 			stream.AttributedTo = model.NewPersonLink()
 			site.insert(t, "Stream", &stream)
 
-			edited, err := handler(owner, txn.PutStatus{Host: site.host, ID: unsigned.ID, Status: "adopted"})
-			require.NoError(t, err)
-			require.Equal(t, "<p>adopted</p>", edited.Content)
-			require.Equal(t, owner.UserID.Hex(), edited.Account.ID, "the post is now the caller's")
+			_, err := handler(owner, txn.PutStatus{Host: site.host, ID: unsigned.ID, Status: "adopted"})
+			require.Equal(t, http.StatusUnprocessableEntity, derp.ErrorCode(err))
+			require.Equal(t, "about to be unsigned", site.stream(t, unsigned.ID).Content.Raw)
 		})
 	})
 
@@ -906,10 +916,9 @@ func m0TestStatusMutes(t *testing.T, site *m0Site) {
 		require.Equal(t, "Retrieving message", derp.Message(err))
 	})
 
-	t.Run("only the post's address names it", func(t *testing.T) {
+	t.Run("an ID that names nothing in the feed", func(t *testing.T) {
 
-		// This looks wrong: the status ID that the timeline hands out is not accepted, so an app's mute is a 404
-		for _, id := range []string{inFeed.NewsItemID.Hex(), model.EncodeRemoteStatusID(note), "", "garbage"} {
+		for _, id := range []string{primitive.NewObjectID().Hex(), model.EncodeRemoteStatusID(m0Unreachable), "", "garbage"} {
 			_, err := mute(aliceAuth, txn.PostStatus_Mute{Host: site.host, ID: id})
 			require.True(t, derp.IsNotFound(err), "%q", id)
 
@@ -945,16 +954,27 @@ func m0TestStatusMutes(t *testing.T, site *m0Site) {
 		require.NoError(t, err)
 		require.Equal(t, model.NewsItemStateMuted, state())
 
-		// This looks wrong: unmuting succeeds and changes nothing, because the service marks the item
-		// as read, which a muted item refuses, where it should clear the mute
+		// An item that was muted has been seen, so unmuting leaves it read
 		status, err = unmute(aliceAuth, txn.PostStatus_Unmute{Host: site.host, ID: note})
 		require.NoError(t, err)
 		require.Equal(t, inFeed.NewsItemID.Hex(), status.ID)
-		require.Equal(t, model.NewsItemStateMuted, state())
+		require.Equal(t, model.NewsItemStateRead, state())
 
 		_, err = unmute(aliceAuth, txn.PostStatus_Unmute{Host: site.host, ID: note})
 		require.NoError(t, err)
-		require.Equal(t, model.NewsItemStateMuted, state())
+		require.Equal(t, model.NewsItemStateRead, state())
+	})
+
+	t.Run("every ID that the timeline hands out names it", func(t *testing.T) {
+		for _, id := range []string{inFeed.NewsItemID.Hex(), "b" + inFeed.NewsItemID.Hex(), model.EncodeRemoteStatusID(note)} {
+			_, err := mute(aliceAuth, txn.PostStatus_Mute{Host: site.host, ID: id})
+			require.NoError(t, err, "%q", id)
+			require.Equal(t, model.NewsItemStateMuted, state(), "%q", id)
+
+			_, err = unmute(aliceAuth, txn.PostStatus_Unmute{Host: site.host, ID: id})
+			require.NoError(t, err, "%q", id)
+			require.Equal(t, model.NewsItemStateRead, state(), "%q", id)
+		}
 	})
 }
 
@@ -1018,7 +1038,7 @@ func m0TestStatusReactions(t *testing.T, site *m0Site) {
 	})
 
 	t.Run("a status that does not exist", func(t *testing.T) {
-		for _, id := range []string{"garbage", primitive.NewObjectID().Hex(), "b" + inFeed.NewsItemID.Hex()} {
+		for _, id := range []string{"garbage", primitive.NewObjectID().Hex(), "b" + primitive.NewObjectID().Hex()} {
 			status, err := favourite(aliceAuth, txn.PostStatus_Favourite{Host: site.host, ID: id})
 			require.True(t, derp.IsNotFound(err), "%q", id)
 			require.Equal(t, "Loading message", derp.Message(err))

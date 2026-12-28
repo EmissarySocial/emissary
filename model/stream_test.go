@@ -1117,7 +1117,7 @@ func TestStream_IsPublished_DeleteDate(t *testing.T) {
 	require.True(t, published.IsPublished(), "only a positive delete date counts")
 }
 
-// TestStream_Toot confirms every status field, and that a label doubles as the content warning.
+// TestStream_Toot confirms every status field, and that a label is never a content warning.
 func TestStream_Toot(t *testing.T) {
 
 	authorID := objectID("aaaaaaaaaaaaaaaaaaaaaaaa")
@@ -1126,12 +1126,15 @@ func TestStream_Toot(t *testing.T) {
 		StreamID:     objectID("0123456789abcdef01234567"),
 		URL:          "https://local.example/0123456789abcdef01234567",
 		Label:        "A Title",
+		Summary:      "A Warning",
+		Sensitive:    true,
 		Content:      Content{HTML: "<p>Hello</p>", Raw: "Hello"},
 		InReplyTo:    "https://remote.example/notes/1",
 		AttributedTo: PersonLink{UserID: authorID, Name: "Alice", Username: "alice", ProfileURL: "https://local.example/@alice"},
 		PublishDate:  1_700_000_000,
 		EditDate:     1_700_000_060,
 		IsFeatured:   true,
+		DefaultAllow: Permissions{MagicGroupIDAnonymous},
 		LikeCount:    3,
 		ShareCount:   2,
 		ReplyCount:   1,
@@ -1147,43 +1150,42 @@ func TestStream_Toot(t *testing.T) {
 	require.Equal(t, "2023-11-14T22:14:20.000Z", status.EditedAt)
 	require.Equal(t, "<p>Hello</p>", status.Content)
 	require.Equal(t, "public", status.Visibility)
-	require.Equal(t, "A Title", status.SpoilerText)
+	require.Equal(t, "A Warning", status.SpoilerText)
 	require.True(t, status.Sensitive)
 	require.True(t, status.Pinned)
 	require.Equal(t, 3, status.FavouritesCount)
 	require.Equal(t, 2, status.ReblogsCount)
 	require.Equal(t, 1, status.RepliesCount)
 
-	// The reply target is passed through as a URL, not converted to a status ID
-	require.Equal(t, "https://remote.example/notes/1", status.InReplyToID)
+	// The reply target is left for the caller, who knows whether the parent is stored here
+	require.Empty(t, status.InReplyToID)
 
 	require.Equal(t, "aaaaaaaaaaaaaaaaaaaaaaaa", status.Account.ID)
 	require.Equal(t, "alice", status.Account.Username)
 	require.Equal(t, "Alice", status.Account.DisplayName)
 	require.Equal(t, "https://local.example"+MastodonDefaultAvatarPath, status.Account.Avatar)
 
-	// A Stream with no label is not sensitive, and with no dates falls back to the Unix epoch
+	// A Stream that is not sensitive has no warning, and one with no dates falls back to the Unix epoch
 	status = Stream{}.Toot("")
 	require.False(t, status.Sensitive)
 	require.Empty(t, status.SpoilerText)
 	require.Empty(t, status.EditedAt)
 	require.Equal(t, "1970-01-01T00:00:00.000Z", status.CreatedAt)
-	require.Equal(t, "public", status.Visibility)
+	require.Equal(t, "private", status.Visibility, "nobody is allowed to view it")
 	require.Equal(t, "u_", status.Account.ID)
 
 	// A negative edit date is treated as "never edited"
 	require.Empty(t, Stream{EditDate: -5}.Toot("").EditedAt)
 }
 
-// TestStream_Toot_VisibilityIgnoresPermissions pins that a private Stream still reports "public".
-func TestStream_Toot_VisibilityIgnoresPermissions(t *testing.T) {
+// TestStream_Toot_VisibilityFollowsPermissions confirms that a Stream only its owners may view reports "private".
+func TestStream_Toot_VisibilityFollowsPermissions(t *testing.T) {
 
-	// Looks wrong: visibility is hard-coded, so a Stream that only its owners may view says "public".
 	stream := NewStream()
 	stream.DefaultAllow = Permissions{MagicGroupIDOwners}
 
 	require.False(t, stream.IsPublic())
-	require.Equal(t, "public", stream.Toot("https://local.example").Visibility)
+	require.Equal(t, "private", stream.Toot("https://local.example").Visibility)
 }
 
 // TestStream_DisplayDate confirms a positive publish date wins and the create date, in seconds, is the fallback.
@@ -1223,8 +1225,7 @@ func TestStream_Parents(t *testing.T) {
 		require.True(t, stream.GrandparentID().IsZero())
 		require.Empty(t, stream.GrandparentURL())
 
-		// ParentURL does not check for a parent, so it points at the zero ID
-		require.Equal(t, "https://local.example/000000000000000000000000", stream.ParentURL())
+		require.Empty(t, stream.ParentURL())
 	})
 
 	t.Run("a child has a parent and no grandparent", func(t *testing.T) {
@@ -1247,9 +1248,9 @@ func TestStream_Parents(t *testing.T) {
 		require.True(t, stream.HasGrandparent())
 		require.Equal(t, grandparentID, stream.GrandparentID())
 
-		// Only the path is replaced: the query and fragment of the Stream's own URL are kept
-		require.Equal(t, "https://local.example/222222222222222222222222?x=1#frag", stream.GrandparentURL())
-		require.Equal(t, "https://local.example/333333333333333333333333?x=1#frag", stream.ParentURL())
+		// Only the origin is kept: the query and fragment belong to this Stream alone
+		require.Equal(t, "https://local.example/222222222222222222222222", stream.GrandparentURL())
+		require.Equal(t, "https://local.example/333333333333333333333333", stream.ParentURL())
 	})
 
 	t.Run("a zero grandparent ID yields no URL", func(t *testing.T) {
@@ -1267,20 +1268,18 @@ func TestStream_Parents(t *testing.T) {
 		require.Empty(t, stream.GrandparentURL())
 	})
 
-	t.Run("an opaque URL comes back unchanged", func(t *testing.T) {
-
-		// Looks wrong: "mailto:" style URLs ignore their path, so the "parent URL" is the Stream's own URL.
+	t.Run("a URL with no host yields no URLs", func(t *testing.T) {
 		stream := Stream{URL: "mailto:alice@local.example", ParentID: parentID, ParentIDs: id.Slice{grandparentID, parentID}}
 
-		require.Equal(t, "mailto:alice@local.example", stream.ParentURL())
-		require.Equal(t, "mailto:alice@local.example", stream.GrandparentURL())
+		require.Empty(t, stream.ParentURL())
+		require.Empty(t, stream.GrandparentURL())
 	})
 
-	t.Run("an empty URL yields a bare ID", func(t *testing.T) {
+	t.Run("an empty URL yields no URLs", func(t *testing.T) {
 		stream := Stream{ParentID: parentID, ParentIDs: id.Slice{grandparentID, parentID}}
 
-		require.Equal(t, "333333333333333333333333", stream.ParentURL())
-		require.Equal(t, "222222222222222222222222", stream.GrandparentURL())
+		require.Empty(t, stream.ParentURL())
+		require.Empty(t, stream.GrandparentURL())
 	})
 }
 
@@ -1478,16 +1477,13 @@ func TestStream_UpdateAttachmentURLs_Edges(t *testing.T) {
 		require.Equal(t, mapof.Any{"count": local}, stream.Data)
 	})
 
-	t.Run("an empty remote URL overwrites every empty value", func(t *testing.T) {
-
-		// Looks wrong: nothing refuses an empty remote URL, so every blank field takes the local URL.
+	t.Run("an empty remote URL changes nothing", func(t *testing.T) {
 		stream := Stream{Data: mapof.Any{"blank": "", "set": "kept"}}
 
 		stream.UpdateAttachmentURLs("", local)
 
-		require.Equal(t, local, stream.IconURL)
-		require.Equal(t, local, stream.Data["blank"])
-		require.Equal(t, "kept", stream.Data["set"])
+		require.Empty(t, stream.IconURL)
+		require.Equal(t, mapof.Any{"blank": "", "set": "kept"}, stream.Data)
 	})
 }
 
@@ -1534,12 +1530,12 @@ func TestStream_Update(t *testing.T) {
 	other.CreateDate = 1
 	other.UpdateDate = 2
 	other.Revision = 3
+	other.EditDate = 1_700_000_060
+	other.IsSubscribable = true
 
 	// These fields are set on the source but Update does not copy them
 	other.Location.Name = "Somewhere"
 	other.MovedTo = "https://elsewhere.example/s"
-	other.EditDate = 1_700_000_060
-	other.IsSubscribable = true
 	other.ReplyCount = 4
 	other.LikeCount = 5
 	other.DislikeCount = 6
@@ -1548,12 +1544,10 @@ func TestStream_Update(t *testing.T) {
 	var stream Stream
 	stream.Update(other)
 
-	// Looks wrong: Location, MovedTo, EditDate, IsSubscribable and the four counts are left behind.
+	// Looks wrong: Location, MovedTo and the four counts are left behind.
 	expected := other
 	expected.Location = stream.Location
 	expected.MovedTo = ""
-	expected.EditDate = 0
-	expected.IsSubscribable = false
 	expected.ReplyCount = 0
 	expected.LikeCount = 0
 	expected.DislikeCount = 0
@@ -1563,13 +1557,11 @@ func TestStream_Update(t *testing.T) {
 	require.Empty(t, stream.Location.Name)
 
 	// The fields Update skips keep whatever the receiver already had
-	receiver := Stream{MovedTo: "https://kept.example", EditDate: 99, LikeCount: 12, IsSubscribable: true}
+	receiver := Stream{MovedTo: "https://kept.example", LikeCount: 12}
 	receiver.Update(Stream{})
 
 	require.Equal(t, "https://kept.example", receiver.MovedTo)
-	require.Equal(t, int64(99), receiver.EditDate)
 	require.Equal(t, 12, receiver.LikeCount)
-	require.True(t, receiver.IsSubscribable)
 	require.True(t, receiver.StreamID.IsZero())
 }
 

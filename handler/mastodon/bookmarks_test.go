@@ -219,13 +219,11 @@ func TestBookmarks(t *testing.T) {
 		require.True(t, stored(bob, remoteURL), "other bookmarks are untouched")
 	})
 
-	t.Run("unbookmarking a post that cannot be loaded fails, and leaves the bookmark", func(t *testing.T) {
-		_, err := unbookmark(m1Auth(bob), txn.PostStatus_Unbookmark{Host: site.host, ID: model.EncodeRemoteStatusID(m1DeadURL)})
-		m1RequireFailure(t, err, "Loading status")
-		require.Equal(t, "handler.mastodon.PostStatus_Unbookmark", derp.Location(err))
-
-		// This looks wrong: a bookmark on a post that has gone away can never be removed
-		require.True(t, stored(bob, m1DeadURL))
+	t.Run("unbookmarking a post that cannot be loaded removes the bookmark", func(t *testing.T) {
+		status, err := unbookmark(m1Auth(bob), txn.PostStatus_Unbookmark{Host: site.host, ID: model.EncodeRemoteStatusID(m1DeadURL)})
+		require.NoError(t, err)
+		require.False(t, status.Bookmarked)
+		require.False(t, stored(bob, m1DeadURL))
 	})
 
 	t.Run("an unknown host is refused", func(t *testing.T) {

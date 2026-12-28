@@ -301,17 +301,16 @@ func TestSniffMedia_Inputs(t *testing.T) {
 
 	})
 
-	t.Run("a JPEG reports its size only when it starts with a JFIF header", func(t *testing.T) {
+	t.Run("a JPEG reports its size, with or without a JFIF header", func(t *testing.T) {
 
 		var plain bytes.Buffer
 		require.NoError(t, jpeg.Encode(&plain, image.NewRGBA(image.Rect(0, 0, 12, 7)), nil))
 
-		// Without a JFIF header the decoder reads on to the scan data, which lies past the 512 bytes
-		// that are sniffed. So a JPEG with no JFIF header, as cameras write them, is stored unsized. That looks wrong.
+		// Cameras write JPEGs with no JFIF header, so the decoder reads on to the scan data for the size
 		_, contentType, width, height, err := sniffMedia(bytes.NewReader(plain.Bytes()))
 		require.NoError(t, err)
 		require.Equal(t, "image/jpeg", contentType)
-		require.Equal(t, []int{0, 0}, []int{width, height})
+		require.Equal(t, []int{12, 7}, []int{width, height})
 
 		jfifHeader := []byte{0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00}
 		withHeader := slices.Concat(plain.Bytes()[:2], jfifHeader, plain.Bytes()[2:])
@@ -322,17 +321,16 @@ func TestSniffMedia_Inputs(t *testing.T) {
 		require.Equal(t, []int{12, 7}, []int{width, height})
 	})
 
-	t.Run("a GIF with a full palette has a type and no size", func(t *testing.T) {
+	t.Run("a GIF with a full palette reports its size", func(t *testing.T) {
 
-		// Reading a GIF's size means reading its 768-byte colour table, which does not fit in the
-		// 512 bytes that are sniffed. So an ordinary 256-colour GIF is stored unsized. That looks wrong.
+		// Reading a GIF's size means reading its 768-byte colour table first
 		var gifBytes bytes.Buffer
 		require.NoError(t, gif.Encode(&gifBytes, image.NewRGBA(image.Rect(0, 0, 12, 7)), nil))
 
 		_, contentType, width, height, err := sniffMedia(&gifBytes)
 		require.NoError(t, err)
 		require.Equal(t, "image/gif", contentType)
-		require.Equal(t, []int{0, 0}, []int{width, height})
+		require.Equal(t, []int{12, 7}, []int{width, height})
 	})
 
 	t.Run("a PNG cut off inside its header has a type and no size", func(t *testing.T) {
@@ -468,16 +466,16 @@ func TestMedia_UnknownHostAndDatabaseFailure(t *testing.T) {
 	})
 
 	// data-mongo reports every failed write as a 400, so a lost database reads as the client's mistake
-	check("uploading with no database stores the file and then fails", http.StatusBadRequest, "Saving attachment record", func() (object.MediaAttachment, error) {
+	check("uploading with no database fails", http.StatusBadRequest, "Storing upload", func() (object.MediaAttachment, error) {
 		return PostMedia(live.server)(auth, txn.PostMedia{Host: live.host, File: m2Upload(t, "a.png", testPNG(t, 2, 2))})
 	})
 
-	// With no database every lookup fails, and the handler cannot tell that from "no such media"
-	check("reading with no database looks like missing media", http.StatusNotFound, "Loading media", func() (object.MediaAttachment, error) {
+	// A lost database is never mistaken for missing media
+	check("reading with no database is a server error", http.StatusInternalServerError, "Loading media", func() (object.MediaAttachment, error) {
 		return GetMedia(live.server)(auth, txn.GetMedia{Host: live.host, ID: mediaID})
 	})
 
-	check("changing with no database looks like missing media", http.StatusNotFound, "Loading media", func() (object.MediaAttachment, error) {
+	check("changing with no database is a server error", http.StatusInternalServerError, "Loading media", func() (object.MediaAttachment, error) {
 		return PutMedia(live.server)(auth, txn.PutMedia{Host: live.host, ID: mediaID})
 	})
 
@@ -583,7 +581,7 @@ func TestMedia_Live(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	t.Run("a description that is too long is refused after the file has been stored", func(t *testing.T) {
+	t.Run("a description that is too long is refused before the file is stored", func(t *testing.T) {
 
 		auth := m2User()
 		before, err := afero.ReadDir(live.factory.AttachmentOriginals(), "")
@@ -591,12 +589,11 @@ func TestMedia_Live(t *testing.T) {
 
 		media, err := PostMedia(live.server)(auth, txn.PostMedia{Host: live.host, File: m2Upload(t, "cat.png", testPNG(t, 2, 2)), Description: strings.Repeat("x", 1025)})
 		require.Equal(t, object.MediaAttachment{}, media)
-		require.Equal(t, "Saving attachment record", derp.Message(err))
+		require.Equal(t, "Storing upload", derp.Message(err))
 
-		// The file is written before the record is checked, so it is left behind with no record. That looks wrong.
 		after, err := afero.ReadDir(live.factory.AttachmentOriginals(), "")
 		require.NoError(t, err)
-		require.Len(t, after, len(before)+1)
+		require.Len(t, after, len(before))
 	})
 
 	t.Run("a file header that cannot be opened is an error", func(t *testing.T) {
@@ -660,14 +657,14 @@ func TestMedia_Live(t *testing.T) {
 		_, err := GetMedia(live.server)(auth, txn.GetMedia{Host: live.host, ID: primitive.NewObjectID().Hex()})
 		require.Equal(t, http.StatusNotFound, derp.ErrorCode(err))
 
-		// An ID that is not hex is reported as a server error, not a missing or invalid one. That looks wrong.
+		// An ID that is not hex names no media
 		for _, mediaID := range []string{"", "not-an-id", "abc123", "../" + primitive.NewObjectID().Hex(), strings.Repeat("f", 25)} {
 			_, err := GetMedia(live.server)(auth, txn.GetMedia{Host: live.host, ID: mediaID})
-			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err), "media ID %q", mediaID)
+			require.Equal(t, http.StatusNotFound, derp.ErrorCode(err), "media ID %q", mediaID)
 			require.Equal(t, "Loading media", derp.Message(err))
 
 			_, err = PutMedia(live.server)(auth, txn.PutMedia{Host: live.host, ID: mediaID})
-			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err), "media ID %q", mediaID)
+			require.Equal(t, http.StatusNotFound, derp.ErrorCode(err), "media ID %q", mediaID)
 		}
 	})
 
@@ -777,7 +774,7 @@ func TestPostMedia_StoreFailure(t *testing.T) {
 	media, err := PostMedia(live.server)(auth, txn.PostMedia{Host: live.host, File: m2Upload(t, "cat.png", testPNG(t, 2, 2))})
 
 	require.Equal(t, object.MediaAttachment{}, media)
-	require.Equal(t, "Saving uploaded file", derp.Message(err))
+	require.Equal(t, "Storing upload", derp.Message(err))
 
 	records, err := live.factory.Attachment().QueryByObjectID(live.m2Session(t), model.AttachmentObjectTypeUser, auth.UserID)
 	require.NoError(t, err)

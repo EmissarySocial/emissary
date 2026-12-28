@@ -171,11 +171,11 @@ func TestListReactors(t *testing.T) {
 		require.Equal(t, 1, remote.hitCount("/api/v1/statuses/77/reblogged_by"))
 	})
 
-	t.Run("an ID that names nothing lists nobody", func(t *testing.T) {
+	t.Run("an ID that names nothing is not found", func(t *testing.T) {
 		for _, id := range []string{"", "not-an-id", primitive.NewObjectID().Hex(), "p_!!!", "\xff"} {
 			accounts, pageInfo, err := favouritedBy(m1Auth(alice), txn.GetStatus_FavouritedBy{Host: site.host, ID: id})
-			require.NoError(t, err, "%q", id)
-			require.Empty(t, accounts)
+			require.True(t, derp.IsNotFound(err), "%q", id)
+			require.Nil(t, accounts)
 			require.Equal(t, toot.PageInfo{}, pageInfo)
 		}
 	})
@@ -201,11 +201,11 @@ func TestListReactors(t *testing.T) {
 		require.Equal(t, remoteNote, targetURL)
 
 		targetURL, err = reactionTargetURL(site.factory, session, m1Auth(alice), newsItem.NewsItemID.Hex())
-		require.NoError(t, err)
-		require.Equal(t, newsItem.NewsItemID.Hex(), targetURL, "another User's NewsItem ID resolves to itself")
+		require.True(t, derp.IsNotFound(err), "another User's NewsItem is never a way in")
+		require.Empty(t, targetURL)
 
 		targetURL, err = reactionTargetURL(site.factory, session, m1Auth(bob), "")
-		require.NoError(t, err)
+		require.True(t, derp.IsNotFound(err))
 		require.Empty(t, targetURL)
 	})
 
@@ -226,7 +226,10 @@ func TestListReactors(t *testing.T) {
 		require.NotEmpty(t, accounts)
 
 		accounts, _, err = GetStatus_FavouritedBy(closed.server)(m1Auth(alice), txn.GetStatus_FavouritedBy{Host: closed.host, ID: localStatus.ID})
-		m1RequireFailure(t, err, "Querying responses")
+
+		// This looks wrong: a lost database is reported as a post that does not exist
+		m1RequireFailure(t, err, "Finding post")
+		require.True(t, derp.IsNotFound(err))
 		require.Nil(t, accounts)
 	})
 }

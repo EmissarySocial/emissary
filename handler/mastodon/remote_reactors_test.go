@@ -258,11 +258,9 @@ func TestRemoteReactorAccount(t *testing.T) {
 		}, account)
 	})
 
-	t.Run("an empty handle becomes only the origin", func(t *testing.T) {
-		// This looks wrong: the handle is "@origin.test", which names nobody
-		account, ok := remoteReactorAccount(object.Account{URL: "https://other.test/@x"}, "origin.test", "my.example")
-		require.True(t, ok)
-		require.Equal(t, "@origin.test", account.Acct)
+	t.Run("an account with no handle is refused", func(t *testing.T) {
+		_, ok := remoteReactorAccount(object.Account{URL: "https://other.test/@x"}, "origin.test", "my.example")
+		require.False(t, ok)
 	})
 
 	t.Run("the origin is added even when the profile lives on a third server", func(t *testing.T) {
@@ -299,8 +297,9 @@ func TestSameDomain_Edges(t *testing.T) {
 	require.False(t, sameDomain("example.com", "example.org"))
 	require.False(t, sameDomain("example.com", ""))
 
-	// This looks wrong: an IPv6 host is cut at its first colon, so any two of them are the same domain
-	require.True(t, sameDomain("[2001:db8::1]:443", "[2001:db8::2]:443"))
+	// An IPv6 host is compared whole, though it is full of colons
+	require.False(t, sameDomain("[2001:db8::1]:443", "[2001:db8::2]:443"))
+	require.True(t, sameDomain("[2001:db8::1]:443", "[2001:db8::1]:80"))
 }
 
 // TestReactorMemo confirms what a full memory forgets, and that an answer is kept until it expires

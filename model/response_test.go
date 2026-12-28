@@ -289,7 +289,7 @@ func TestResponse_AccessLister(t *testing.T) {
 	require.Empty(t, response.RolesToPrivilegeIDs(MagicRoleMyself, "editor"))
 }
 
-// TestResponse_Toot pins that the status and its account are identified by URLs, with default images.
+// TestResponse_Toot confirms that the status and its account have encoded IDs, with default images.
 func TestResponse_Toot(t *testing.T) {
 
 	response := Response{
@@ -301,10 +301,11 @@ func TestResponse_Toot(t *testing.T) {
 
 	status := response.Toot("https://local.example")
 
-	// Looks wrong: both IDs are full URLs, where the Mastodon API routes IDs as a single path segment.
-	require.Equal(t, "https://local.example/@alice/pub/liked/0123456789abcdef01234567", status.ID)
+	// Both IDs are encoded, because the Mastodon API routes an ID as a single path segment
+	require.Equal(t, EncodeRemoteStatusID("https://local.example/@alice/pub/liked/0123456789abcdef01234567"), status.ID)
 	require.Equal(t, "https://local.example/@alice/pub/liked/0123456789abcdef01234567", status.URI)
-	require.Equal(t, "https://local.example/@alice", status.Account.ID)
+	require.Equal(t, EncodeRemoteAccountID("https://local.example/@alice"), status.Account.ID)
+	require.Equal(t, "https://local.example/@alice", status.Account.URL)
 
 	require.Equal(t, "https://local.example"+MastodonDefaultAvatarPath, status.Account.Avatar)
 	require.Equal(t, "https://local.example"+MastodonDefaultAvatarPath, status.Account.AvatarStatic)
