@@ -409,7 +409,6 @@ type svcbFactoryTest struct {
 	factory       *Factory
 	serverFactory *svcbServerFactory
 	content       *Content
-	jwt           *JWT
 	registration  *Registration
 	template      *Template
 	theme         *Theme
@@ -428,7 +427,6 @@ func svcbNewFactoryTest(t *testing.T, domain config.Domain) (svcbFactoryTest, er
 	funcMap := emissarytemplates.FuncMap(nullIconProvider{})
 
 	content := NewContent(goeditorjs.NewHTMLEngine())
-	jwtService := newTestJWT(nil)
 	registration := NewRegistration(funcMap)
 	theme := NewTheme(nil, nil, funcMap)
 	widget := NewWidget(funcMap)
@@ -441,7 +439,6 @@ func svcbNewFactoryTest(t *testing.T, domain config.Domain) (svcbFactoryTest, er
 			hostHeader: "forwarded.example",
 		},
 		content:      &content,
-		jwt:          &jwtService,
 		registration: &registration,
 		template:     &Template{},
 		theme:        &theme,
@@ -494,7 +491,6 @@ func TestNewFactory_NoDatabase(t *testing.T) {
 
 	t.Run("the services handed in are handed back, and never copied", func(t *testing.T) {
 		require.Same(t, test.content, factory.Content())
-		require.Same(t, test.jwt, factory.JWT())
 		require.Same(t, test.registration, factory.Registration())
 		require.Same(t, test.template, factory.Template())
 		require.Same(t, test.theme, factory.Theme())
@@ -518,6 +514,8 @@ func TestNewFactory_NoDatabase(t *testing.T) {
 		require.Same(t, &factory.followerService, factory.Follower())
 		require.Same(t, &factory.followingService, factory.Following())
 		require.Same(t, &factory.groupService, factory.Group())
+		require.NotNil(t, factory.JWT())
+		require.Same(t, factory.jwtService, factory.JWT())
 		require.Same(t, &factory.identityService, factory.Identity())
 		require.Same(t, &factory.importService, factory.Import())
 		require.Same(t, &factory.importItemService, factory.ImportItem())
@@ -826,6 +824,11 @@ func TestFactory_Model_Edges(t *testing.T) {
 	check("user", "user", factory.User())
 	check("names are matched without regard to case", "STREAM", factory.Stream())
 	check("mixed case", "Follower", factory.Follower())
+	check("keyPackage", "keyPackage", factory.KeyPackage())
+	check("keyPackage in lower case", "keypackage", factory.KeyPackage())
+	check("merchantAccount", "merchantAccount", factory.MerchantAccount())
+	check("userConnection", "userConnection", factory.UserConnection())
+	check("oauthUserToken", "oauthUserToken", factory.OAuthUserToken())
 
 	// checkUnknown confirms that a name resolves to no service
 	checkUnknown := func(name string, modelName string) {
@@ -842,14 +845,6 @@ func TestFactory_Model_Edges(t *testing.T) {
 	checkUnknown("a name with a trailing space", "stream ")
 	checkUnknown("a plural", "streams")
 	checkUnknown("a name that is not UTF-8", "\xff\xfe")
-
-	// The name is lowered before the switch, and these four cases are written in camel case, so
-	// none of them can ever match.  This looks wrong.
-	checkUnknown("keyPackage can never match", "keyPackage")
-	checkUnknown("merchantAccount can never match", "merchantAccount")
-	checkUnknown("userConnection can never match", "userConnection")
-	checkUnknown("oauthUserToken can never match", "oauthUserToken")
-	checkUnknown("keypackage in lower case does not match either", "keypackage")
 }
 
 // TestFactory_ModelService pins the service that manages each kind of model object
@@ -960,7 +955,7 @@ func TestFactory_Collections(t *testing.T) {
 		"EncryptionKey", "Folder", "Follower", "Following", "Group", "Identity", "NewsFeed", "JWT",
 		"Notification", "MerchantAccount", "UserConnection", "OAuthClient", "OAuthUserToken", "Outbox",
 		"Privilege", "Product", "PushSubscription", "Relay", "Response", "Rule", "SearchQuery",
-		"SearchResult", "SearchTag", "Stream", "StreamDraft", "StreamOutbox", "StreamSource", "User",
+		"SearchResult", "SearchTag", "StarterPack", "Stream", "StreamDraft", "StreamOutbox", "StreamSource", "User",
 	}, collections)
 
 	require.Len(t, slices.Compact(slices.Sorted(slices.Values(collections))), len(collections), "no name is listed twice")
@@ -1220,8 +1215,8 @@ func TestNewFactory_WithDatabase(t *testing.T) {
 		require.Same(t, client, factory.Server().Client())
 		require.NoError(t, client.Ping(context.Background(), readpref.Primary()))
 
-		// The Factory now runs under the configuration that failed
-		require.Equal(t, "not-a-connect-string", factory.Config().ConnectString)
+		// RULE: The Factory keeps its old configuration, so the next Refresh tries again
+		require.Equal(t, domain.ConnectString, factory.Config().ConnectString)
 	})
 
 	t.Run("Close disconnects the database", func(t *testing.T) {

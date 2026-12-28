@@ -188,7 +188,7 @@ func TestSyncSharedIndexes_Collections(t *testing.T) {
 
 	SyncSharedIndexes(ctx, database)
 
-	require.Equal(t, []string{"DigitalDome", "Document", "ErrorLog", "Host", "LinkPreview", "Log", "Queue"}, toolsCollectionNames(t, database))
+	require.Equal(t, []string{"DigitalDome", "Document", "ErrorLog", "Host", "JWT", "LinkPreview", "Log", "Queue"}, toolsCollectionNames(t, database))
 
 	// The link preview cache expires through its TTL index
 	require.Equal(t, []string{"_id_", "idx_LinkPreview_Expires"}, indexNames(t, database.Collection("LinkPreview")))
@@ -241,8 +241,8 @@ func TestSyncDomainIndexes_Collections(t *testing.T) {
 		"Conversation", "Domain", "EncryptionKey", "Folder", "Follower", "Following", "Group", "Identity",
 		"Inbox", "JWT", "KeyPackage", "MerchantAccount", "NewsFeed", "Notification", "OAuthClient",
 		"OAuthUserToken", "Outbox", "OutboxItem", "Privilege", "Product", "PushSubscription", "Relay",
-		"Response", "Rule", "RuleSuppression", "SearchQuery", "SearchResult", "SearchTag", "Stream",
-		"StreamDraft", "StreamSource", "User", "UserConnection",
+		"Response", "Rule", "RuleSuppression", "SearchQuery", "SearchResult", "SearchTag", "SigninAttempt",
+		"StarterPack", "Stream", "StreamDraft", "StreamSource", "TagFollow", "TagRelay", "User", "UserConnection",
 	}, toolsCollectionNames(t, database))
 
 	// The shared collections are not touched by a domain sync
@@ -269,8 +269,8 @@ func TestSyncDomainIndexes_PinnedIndexSets(t *testing.T) {
 	}, indexNames(t, database.Collection("Stream")))
 
 	require.ElementsMatch(t, []string{
-		"_id_", "idx_User_Recycle", "idx_User_Username", "idx_User_Email", "idx_User_Profile",
-		"idx_User_FollowerCount", "idx_User_Primary",
+		"_id_", "idx_User_Recycle", "idx_User_Username", "idx_User_Username_Folded", "idx_User_Email",
+		"idx_User_Profile", "idx_User_FollowerCount", "idx_User_Primary",
 	}, indexNames(t, database.Collection("User")))
 }
 

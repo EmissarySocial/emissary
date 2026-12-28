@@ -200,6 +200,7 @@ func TestConsumer_Run_ClaimsEveryWrappedTask(t *testing.T) {
 		"PollFollowing-Record",
 		"PublishRealtimeMessage",
 		"PurgeImports",
+		"PurgeNewsFeed",
 		"PurgeNotifications",
 		"PurgeStagedUploads",
 		"Rule-Cleanup",
@@ -337,7 +338,7 @@ func TestConsumer_Run_ServerWideTasks(t *testing.T) {
 		require.Equal(t, queue.ResultStatusSuccess, result.Status)
 
 		// A domain with no Stripe Connect connection needs no repair
-		require.Equal(t, []string{service.StreamFillFingerprintsTaskName, service.EncryptionKeyUpgradeTaskName}, server.recorder.names())
+		require.Equal(t, []string{service.StreamFillFingerprintsTaskName, service.EncryptionKeyUpgradeTaskName, service.JWTUpgradeTaskName}, server.recorder.names())
 
 		for _, task := range server.recorder.published {
 			require.Equal(t, task.Name+":example.com", task.Signature)
@@ -351,10 +352,10 @@ func TestConsumer_Run_ServerWideTasks(t *testing.T) {
 		require.Equal(t, queue.ResultStatusSuccess, result.Status)
 
 		names := server.recorder.names()
-		require.Len(t, names, 57)
+		require.Len(t, names, 60)
 		require.Equal(t, []string{
 			"PurgeActivityStreamCache", "PurgeErrors", "PurgeDomeLog", TaskProbeDormantHosts,
-			"RecycleDomain", "PurgeImports", "PurgeNotifications", "PurgeStagedUploads",
+			"RecycleDomain", "PurgeImports", service.JWTPurgeTaskName, "PurgeNotifications", "PurgeNewsFeed", "PurgeStagedUploads", "SyncStarterPacks",
 		}, names[49:])
 	})
 

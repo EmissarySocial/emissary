@@ -346,9 +346,9 @@ func TestTemplate_IsValidRole_Edges(t *testing.T) {
 	require.True(t, zero.IsValidRole(MagicRoleOwner))
 	require.False(t, zero.IsValidRole("editor"))
 
-	// A nil Template answers for the magic roles, which never read the receiver
+	// A nil Template has no roles at all
 	var nilTemplate *Template
-	require.True(t, nilTemplate.IsValidRole(MagicRoleAuthor))
+	require.False(t, nilTemplate.IsValidRole(MagicRoleAuthor))
 }
 
 // TestTemplate_IsValidRole_NilReceiver exposes the nil dereference on a custom role.
@@ -652,11 +652,10 @@ func TestTemplate_Inherit_SocialRules(t *testing.T) {
 	})
 }
 
-// TestTemplate_Inherit_SocialRulesShareBackingArray pins that two children of one parent can overwrite each other's rules.
-func TestTemplate_Inherit_SocialRulesShareBackingArray(t *testing.T) {
+// TestTemplate_Inherit_SocialRulesAreIndependent confirms that two children of one parent never overwrite each other's rules.
+func TestTemplate_Inherit_SocialRulesAreIndependent(t *testing.T) {
 
-	// Looks wrong: Inherit appends onto the parent's slice. When that slice has spare capacity,
-	// every child writes its own rules into the same memory, and the last child to inherit wins.
+	// Spare capacity in the parent's slice is what would let both children append into the same memory
 	parent := NewTemplate("parent", nil)
 	parent.SocialRules = append(make(translate.Pipeline, 0, 8), pinModelPipeline(t, "parent-1")...)
 
@@ -670,7 +669,7 @@ func TestTemplate_Inherit_SocialRulesShareBackingArray(t *testing.T) {
 	second.Inherit(&parent)
 
 	require.Equal(t, []string{"parent-1", "second-1"}, pinModelPipelineNames(second.SocialRules))
-	require.Equal(t, []string{"parent-1", "second-1"}, pinModelPipelineNames(first.SocialRules), "the first child's own rule was overwritten")
+	require.Equal(t, []string{"parent-1", "first-1"}, pinModelPipelineNames(first.SocialRules), "the first child keeps its own rule")
 }
 
 // TestTemplate_Inherit_Schema confirms the child's data schema gains the parent's properties.
@@ -845,7 +844,7 @@ func TestTemplateModelNames(t *testing.T) {
 
 	require.Equal(t, []string{
 		"Conversations", "Domain", "Followers", "Following", "Group", "Identity", "Inbox", "Notifications",
-		"Outbox", "Relay", "Rule", "SSO", "Search", "Settings", "Syndication", "Tag", "User",
+		"Outbox", "Relay", "Rule", "SSO", "Search", "Settings", "StarterPack", "Syndication", "Tag", "User",
 	}, registered)
 
 	// Each call returns a fresh slice

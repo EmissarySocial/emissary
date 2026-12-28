@@ -31,7 +31,7 @@ func preProcessorPriorities() map[string]int {
 
 		service.TaskGeocode:            64,
 		service.TaskFetchLinkPreview:   64,
-		"ImportItem":                   64,
+		TaskImportItems:                64,
 		"ReceiveActivityPub-Add":       64,
 		service.TaskReceiveReaction:    64,
 		"RepairStripeConnect":          64,
@@ -70,6 +70,7 @@ func preProcessorPriorities() map[string]int {
 		"PurgeErrors":              1024,
 		"PurgeDomeLog":             1024,
 		TaskProbeDormantHosts:      1024,
+		"PurgeNewsFeed":            1024,
 		"PurgeNotifications":       1024,
 		"PurgeStagedUploads":       1024,
 		"SendNotificationEmails":   1024,
@@ -93,11 +94,9 @@ func TestPreProcessor_PriorityTable(t *testing.T) {
 // TestPreProcessor_UnlistedNamesKeepTheSentinel pins the tasks that the consumer runs but the table does not list
 func TestPreProcessor_UnlistedNamesKeepTheSentinel(t *testing.T) {
 
-	// "ImportItems" is the name the consumer runs; the table lists "ImportItem", which nothing publishes.
-	// That looks wrong: an ImportItems task runs at the queue's default instead of 64.
 	names := []string{
 		"", "NotATask", "shuffle", "SHUFFLE", "Shuffle ", "\x00", "\xff",
-		"ImportItems", "AddToCollection", "CrawlContext", "CrawlUpReplyTree", "CrawlDownReplyTree",
+		"ImportItem", "AddToCollection", "CrawlContext", "CrawlUpReplyTree", "CrawlDownReplyTree",
 		"MoveUser", "PublishRealtimeMessage", "PurgeImports", "Rule-Cleanup",
 	}
 

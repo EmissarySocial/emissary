@@ -334,10 +334,9 @@ func TestTemplate_LoadTemplates_ReportsAndSkips(t *testing.T) {
 		require.Contains(t, reported, "Reading directory")
 	})
 
-	// The loader labels a failed email "Adding theme", the same as a failed theme.  This looks wrong.
-	t.Run("an email with no emailId is reported, under the theme's message", func(t *testing.T) {
+	t.Run("an email with no emailId is reported", func(t *testing.T) {
 		_, reported := check(t, fstest.MapFS{"_embed/bad/email-broken/email.hjson": svcbFile(`{subject: "Hello"}`)}, svcbLocation("bad"))
-		require.Contains(t, reported, "Adding theme")
+		require.Contains(t, reported, "Adding email")
 		require.Contains(t, reported, "emailId")
 	})
 
@@ -362,15 +361,15 @@ func TestTemplate_LoadTemplates_ReportsAndSkips(t *testing.T) {
 		require.Contains(t, reported, "Adding widget")
 	})
 
-	t.Run("a Template whose parent is missing is reported, and is still published", func(t *testing.T) {
+	t.Run("a Template whose parent is missing is reported, and is not published", func(t *testing.T) {
 		orphan := svcbDefinition(map[string]string{"extends": `["no-such-parent"]`})
 		services, reported := check(t, fstest.MapFS{"_embed/bad/tpl-orphan/template.hjson": svcbFile(orphan)}, svcbLocation("bad"))
 
 		require.Contains(t, reported, "Calculating Template inheritance")
 		require.Contains(t, reported, "parentId: no-such-parent")
 
-		// Inheritance failed, and validation did not, so the Template goes live without its parent
-		require.Equal(t, []string{"tpl-basic", "tpl-orphan"}, services.templates.Names())
+		// The Templates already live keep serving
+		require.Equal(t, []string{"tpl-basic"}, services.templates.Names())
 	})
 
 	t.Run("a Template that fails validation publishes none of its load", func(t *testing.T) {
