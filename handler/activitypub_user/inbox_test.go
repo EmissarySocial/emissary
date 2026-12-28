@@ -131,12 +131,14 @@ func TestPostInbox_UnsignedDelivery(t *testing.T) {
 		require.Empty(t, fixture.server.revived, "an unverified host is not revived")
 	})
 
-	t.Run("an unsigned Delete of a post is refused like any other", func(t *testing.T) {
+	t.Run("an unsigned Delete of a post that this server never stored is accepted and dropped", func(t *testing.T) {
 		deletion := mapof.Any{"type": "Delete", "actor": "https://gone.example/users/1", "object": "https://gone.example/notes/2"}
-		err, _ := fixture.deliver(t, fixture.session, deletion, false)
+		err, recorder := fixture.deliver(t, fixture.session, deletion, false)
 
-		require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
-		require.Equal(t, "Receiving ActivityPub request", derp.Message(err))
+		require.NoError(t, err)
+		require.Equal(t, http.StatusAccepted, recorder.Code)
+		require.Empty(t, fixture.inbox(t), "nothing is stored")
+		require.Empty(t, fixture.server.revived, "an unverified host is not revived")
 	})
 }
 
@@ -288,7 +290,7 @@ func TestPostInbox_LaterFailures(t *testing.T) {
 		err, recorder := fixture.deliver(t, failing, fixture.directMessage("1"), true)
 
 		require.ErrorIs(t, err, errHndForced)
-		require.Equal(t, "Validating ActivityPub request", derp.Message(err))
+		require.Equal(t, "Receiving ActivityPub request", derp.Message(err))
 		require.Equal(t, []string{fixture.actorID()}, fixture.server.revived, "the host is revived before the gate runs")
 		require.Empty(t, recorder.Body.String())
 		require.Empty(t, fixture.inbox(t))
@@ -409,7 +411,7 @@ func TestInbox_SaveActivity(t *testing.T) {
 
 		err := inbox_SaveActivity(context, streams.NewDocument(fixture.directMessage("1")), streams.NewDocument(fixture.directMessage("1")).Object(), model.RuleDisposition{})
 		require.ErrorIs(t, err, errHndForced)
-		require.Equal(t, "Saving direct message", derp.Message(err))
+		require.Equal(t, "Saving activity to inbox", derp.Message(err))
 		require.Empty(t, fixture.inbox(t))
 	})
 }
@@ -443,6 +445,7 @@ func TestInbox_ObjectID(t *testing.T) {
 func TestGetInboxCollection(t *testing.T) {
 
 	fixture := hndNewInboxFixture(t)
+	fixture.user.IsOwner = true // The owner may always use MLS
 	context, _ := fixture.context(fixture.session)
 
 	// One private note, one private MLS message, and one public note
@@ -453,6 +456,7 @@ func TestGetInboxCollection(t *testing.T) {
 
 	public := fixture.directMessage("public")
 	public["to"] = []any{vocab.NamespaceActivityStreamsPublic}
+	public["object"].(mapof.Any)["to"] = []any{vocab.NamespaceActivityStreamsPublic}
 
 	for _, value := range []mapof.Any{private, mls, public} {
 		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), streams.NewDocument(value).Object(), model.RuleDisposition{}))
@@ -491,6 +495,7 @@ func TestGetInboxCollection(t *testing.T) {
 
 	t.Run("another User sees none of them", func(t *testing.T) {
 		other := model.NewUser()
+		other.IsOwner = true
 		other.ProfileURL = fixture.factory.Host() + "/@" + other.UserID.Hex()
 
 		for _, handler := range []func(*steranko.Context, *service.Factory, data.Session, *model.User) error{GetInboxCollection, GetInboxCollection_DirectMessages, GetInboxCollection_DirectMessages_MLS} {
@@ -502,6 +507,15 @@ func TestGetInboxCollection(t *testing.T) {
 			require.Equal(t, float64(0), body["totalItems"])
 			require.NotContains(t, body, "orderedItems")
 		}
+	})
+
+	t.Run("a User the Domain bars from MLS is refused the MLS collection", func(t *testing.T) {
+		barred := fixture.user
+		barred.IsOwner = false
+
+		ctx, _ := hndContext(http.MethodGet, "/@alice/pub/inbox/direct-messages/mls", "", "")
+		err := GetInboxCollection_DirectMessages_MLS(ctx, fixture.factory, fixture.session, &barred)
+		require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
 	})
 }
 

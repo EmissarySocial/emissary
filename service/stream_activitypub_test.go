@@ -643,8 +643,9 @@ func TestStream_CalcContext(t *testing.T) {
 		require.Empty(t, stream.Context)
 	})
 
-	// checkErr defines one failed method while a new context is stored, and the message it is wrapped in
-	checkErr := func(name string, fault string, wantMessage string) {
+	// checkErr defines one failed method while a new context is stored, the message it is wrapped in,
+	// and how many collections were stored before it failed
+	checkErr := func(name string, fault string, wantMessage string, wantStored int) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			stream := public()
@@ -657,13 +658,14 @@ func TestStream_CalcContext(t *testing.T) {
 			require.Equal(t, "service.Stream.CalcContext", derp.Location(err))
 			require.Equal(t, wantMessage, derp.Message(err))
 
-			// This looks wrong: the Stream keeps the address of a collection that was never stored
-			require.NotEmpty(t, stream.Context)
+			// RULE: The Stream names a collection only when that collection was stored
+			require.Len(t, contexts(stream), wantStored)
+			require.Equal(t, wantStored == 1, stream.Context != "")
 		})
 	}
 
-	checkErr("a failed collection save", "Collection.Save", "Saving context collection")
-	checkErr("a failed item save", "CollectionItem.Save", "Adding Stream to context collection")
+	checkErr("a failed collection save", "Collection.Save", "Saving context collection", 0)
+	checkErr("a failed item save", "CollectionItem.Save", "Adding Stream to context collection", 1)
 }
 
 // TestStream_Replies verifies how a reply is recorded in, and removed from, its parent's Replies collection

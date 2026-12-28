@@ -432,7 +432,7 @@ func TestOutbox_DeliverDeleteQuoteAuthorization_EmptyArguments(t *testing.T) {
 	remove := svcbOneSend(t, tasks)
 	require.Equal(t, "#delete", remove[vocab.PropertyID])
 	require.Equal(t, "", remove[vocab.PropertyActor])
-	require.Equal(t, []string{vocab.NamespacePublic}, remove[vocab.PropertyTo])
+	require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic}, remove[vocab.PropertyTo])
 	require.Equal(t, []string{""}, remove[vocab.PropertyCC])
 }
 
@@ -454,7 +454,7 @@ func TestDeleteQuoteAuthorizationActivity_NilAuthorization(t *testing.T) {
 
 	require.Equal(t, "#delete", remove[vocab.PropertyID])
 	require.Empty(t, remove[vocab.PropertyObject])
-	require.Equal(t, []string{vocab.NamespacePublic, "https://remote.example/users/bob"}, remove[vocab.PropertyTo])
+	require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic, "https://remote.example/users/bob"}, remove[vocab.PropertyTo])
 }
 
 // FuzzAcceptQuoteActivity checks that the Accept is built from any strings without a panic, and names what it was given
@@ -497,9 +497,9 @@ func FuzzDeleteQuoteAuthorizationActivity(f *testing.F) {
 		require.Equal(t, []string{followersURL}, remove[vocab.PropertyCC])
 
 		if quoterURL == "" {
-			require.Equal(t, []string{vocab.NamespacePublic}, remove[vocab.PropertyTo])
+			require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic}, remove[vocab.PropertyTo])
 		} else {
-			require.Equal(t, []string{vocab.NamespacePublic, quoterURL}, remove[vocab.PropertyTo])
+			require.Equal(t, []string{vocab.NamespaceActivityStreamsPublic, quoterURL}, remove[vocab.PropertyTo])
 		}
 	})
 }

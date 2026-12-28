@@ -307,14 +307,12 @@ func TestActivityStream_QueryByContext(t *testing.T) {
 		require.Empty(t, documents)
 	})
 
-	t.Run("a database that cannot be reached is reported, and answers with nothing", func(t *testing.T) {
-		capture := captureReports(t)
+	t.Run("a database that cannot be reached is an error", func(t *testing.T) {
 		unwired := NewActivityStream()
 
 		documents, err := unwired.QueryByContext(t.Context(), primitive.NilObjectID, thread, 0, 10)
-		require.NoError(t, err, "the failure is reported, never returned")
+		require.Error(t, err, "a lost database never reads as an empty thread")
 		require.Empty(t, documents)
-		require.Len(t, capture.reported(), 1)
 	})
 }
 

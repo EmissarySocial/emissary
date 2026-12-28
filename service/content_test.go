@@ -341,26 +341,23 @@ func TestContent_ApplyLinks(t *testing.T) {
 
 	check("an https URL is linked",
 		"see https://example.com/page now",
-		`see <a href="https://example.com/page" target="_blank" rel="noopener noreferrer">https://example.com/page</a> now`)
+		`see <a href="https://example.com/page" rel="nofollow">https://example.com/page</a> now`)
 
 	check("an http URL is linked",
 		"http://example.com",
-		`<a href="http://example.com" target="_blank" rel="noopener noreferrer">http://example.com</a>`)
+		`<a href="http://example.com" rel="nofollow">http://example.com</a>`)
 
 	check("two URLs are each linked",
 		"http://a.example https://b.example",
-		`<a href="http://a.example" target="_blank" rel="noopener noreferrer">http://a.example</a> <a href="https://b.example" target="_blank" rel="noopener noreferrer">https://b.example</a>`)
+		`<a href="http://a.example" rel="nofollow">http://a.example</a> <a href="https://b.example" rel="nofollow">https://b.example</a>`)
 
-	// The match runs to the next whitespace, so a closing tag that touches the URL is swallowed.
-	// This looks wrong: the link's href and its text both end in "</p>".
-	check("a URL that touches a closing tag takes the tag with it",
+	check("a URL that touches a closing tag ends there",
 		"<p>https://example.com</p>",
-		`<p><a href="https://example.com</p>" target="_blank" rel="noopener noreferrer">https://example.com</p></a>`)
+		`<p><a href="https://example.com" rel="nofollow">https://example.com</a></p>`)
 
-	// A URL that is already a link is wrapped a second time, which also looks wrong.
-	check("an existing link is wrapped again",
+	check("an existing link is not wrapped again",
 		`<a href="https://example.com">x</a>`,
-		`<a href="<a href="https://example.com">x</a>" target="_blank" rel="noopener noreferrer">https://example.com">x</a></a>`)
+		`<a href="https://example.com" rel="nofollow">x</a>`)
 }
 
 // FuzzContent_Format checks that no format panics on any source, and that the result never contains a script element

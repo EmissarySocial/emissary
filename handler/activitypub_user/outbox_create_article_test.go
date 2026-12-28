@@ -116,7 +116,7 @@ func TestOutboxCreateArticle_Publishes(t *testing.T) {
 	require.Equal(t, fixture.user.UserID, object.UserID)
 	require.Equal(t, objectURL, object.Value[vocab.PropertyID])
 	require.Equal(t, "A Title", object.Value[vocab.PropertyName])
-	require.Equal(t, []string{"https://remote.example/@bob"}, []string(object.Permissions))
+	require.Equal(t, []string{"https://remote.example/@bob", fixture.actorURL()}, []string(object.Permissions), "the author may read their own Object")
 
 	item := model.NewOutboxItem()
 	require.NoError(t, fixture.database.Collection("OutboxItem").FindOne(context.Background(), bson.M{}).Decode(&item))
@@ -147,7 +147,7 @@ func TestOutboxCreateArticle_Refusals(t *testing.T) {
 		require.Zero(t, fixture.count(t, "OutboxItem"))
 	})
 
-	t.Run("an Article sent as another actor is forbidden, after its Object was saved", func(t *testing.T) {
+	t.Run("an Article sent as another actor is forbidden, and stores nothing", func(t *testing.T) {
 		fixture := hndNewOutboxFixture(t)
 		value := fixture.article()
 		value[vocab.PropertyActor] = "https://example.com/@" + model.NewUser().UserID.Hex()
@@ -158,9 +158,7 @@ func TestOutboxCreateArticle_Refusals(t *testing.T) {
 		require.Equal(t, "Creating addressed object", derp.Message(err))
 		require.Empty(t, fixture.recorder.Header().Get("Location"))
 		require.Zero(t, fixture.count(t, "OutboxItem"))
-
-		// The plain session keeps the Object; in production the request's transaction rolls it back
-		require.Equal(t, int64(1), fixture.count(t, "Object"))
+		require.Zero(t, fixture.count(t, "Object"))
 	})
 
 	t.Run("an Article whose actor is on another server is refused", func(t *testing.T) {

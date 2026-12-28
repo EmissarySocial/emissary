@@ -350,7 +350,7 @@ func TestObject_IsAllowed(t *testing.T) {
 	check("lower case public is not Public", []string{"public"}, "", false)
 }
 
-// TestObject_CreateAddressed_OtherActor pins that an activity from another actor fails after its Object was saved
+// TestObject_CreateAddressed_OtherActor pins that an activity from another actor is refused, and saves no Object
 func TestObject_CreateAddressed_OtherActor(t *testing.T) {
 
 	_, session, _ := svcbNewSession(t)
@@ -364,16 +364,15 @@ func TestObject_CreateAddressed_OtherActor(t *testing.T) {
 	require.Empty(t, objectURL)
 	require.Empty(t, activityURL)
 
-	// The Object is saved before the outbox refuses the activity.  Outside a transaction it stays.
 	count, err := objectService.Count(session, exp.Equal("userId", userID))
 	require.NoError(t, err)
-	require.Equal(t, int64(1), count)
+	require.Zero(t, count)
 }
 
 // TestObject_CreateAddressed_Types pins that only a Note tells the sender's other apps about a new direct message
 func TestObject_CreateAddressed_Types(t *testing.T) {
 
-	// check creates one addressed object of the given type, and returns the realtime tasks it queued
+	// check creates one addressed object of the given type, and counts the "message sent" tasks it queued
 	check := func(name string, objectType string, expectedTasks int) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
@@ -393,7 +392,7 @@ func TestObject_CreateAddressed_Types(t *testing.T) {
 
 			nudges := make([]mapof.Any, 0)
 			for _, task := range tasks.Drain() {
-				if task.Name == "PublishRealtimeMessage" {
+				if task.Arguments["topic"] == realtime.TopicDirectMessageSent {
 					nudges = append(nudges, task.Arguments)
 				}
 			}
@@ -406,7 +405,7 @@ func TestObject_CreateAddressed_Types(t *testing.T) {
 			stored := slices.Collect(objects)
 			require.Len(t, stored, 1)
 			require.Equal(t, "https://example.org/contexts/1", stored[0].Context)
-			require.Equal(t, []string{"https://example.org/@bob"}, []string(stored[0].Permissions))
+			require.Equal(t, []string{"https://example.org/@bob", "https://example.com/@" + userID.Hex()}, []string(stored[0].Permissions))
 			require.Equal(t, objectURL, stored[0].Value.GetString(vocab.PropertyID))
 
 			if expectedTasks == 1 {

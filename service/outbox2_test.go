@@ -1219,7 +1219,7 @@ func TestOutbox2_PutUserActivity_Loopback(t *testing.T) {
 
 		activityURL, err := service.PutUserActivity(session, userID, selfAddressed())
 		require.NoError(t, err)
-		require.Equal(t, []string{"Delivery:FanOut"}, session.taskNames())
+		require.Contains(t, session.taskNames(), "Delivery:FanOut")
 
 		inboxActivity := model.NewInboxActivity()
 		require.NoError(t, session.Collection("Inbox").Load(exp.Equal("userId", userID), &inboxActivity))
@@ -1236,9 +1236,20 @@ func TestOutbox2_PutUserActivity_Loopback(t *testing.T) {
 		require.Equal(t, activityURL, inboxActivity.RawActivity[vocab.PropertyID])
 	})
 
-	t.Run("an activity addressed to someone else is not", func(t *testing.T) {
+	t.Run("a message addressed to someone else is stored there too, as the sender's own copy", func(t *testing.T) {
 		before := countInbox()
 		activity := selfAddressed()
+		activity.SetProperty(vocab.PropertyTo, []any{"https://remote.example/@bob"})
+
+		_, err := service.PutUserActivity(session, userID, activity)
+		require.NoError(t, err)
+		require.Equal(t, before+1, countInbox())
+	})
+
+	t.Run("any other activity addressed to someone else is not", func(t *testing.T) {
+		before := countInbox()
+		activity := selfAddressed()
+		activity.SetProperty(vocab.PropertyType, vocab.ActivityTypeLike)
 		activity.SetProperty(vocab.PropertyTo, []any{"https://remote.example/@bob"})
 
 		_, err := service.PutUserActivity(session, userID, activity)
@@ -1316,7 +1327,7 @@ func TestOutbox2_Publish_OnceByURL(t *testing.T) {
 	require.Empty(t, session.taskNames())
 	require.Equal(t, int64(1), countOutbox2(t, session))
 
-	// This looks wrong: a deleted row with the same URL also counts as published, because the lookup skips notDeleted
+	// A deleted row with the same URL does not count as published, and makes way for the new one
 	deletedURL := "https://example.com/likes/deleted"
 	svcaSaveOutboxItem(t, session, model.ActorTypeUser, userID, func(item *model.OutboxItem) {
 		item.URL = deletedURL
@@ -1328,7 +1339,8 @@ func TestOutbox2_Publish_OnceByURL(t *testing.T) {
 	third, err := service.Publish(session, model.ActorTypeUser, userID, again, model.NewPermissions())
 	require.NoError(t, err)
 	require.Equal(t, deletedURL, third)
-	require.Empty(t, session.taskNames())
+	require.Equal(t, []string{"Delivery:FanOut"}, session.taskNames())
+	require.Equal(t, int64(2), countOutbox2(t, session))
 
 	t.Run("a failed lookup stores nothing", func(t *testing.T) {
 		session.fail("OutboxItem.Count")
@@ -1544,13 +1556,12 @@ func TestOutbox2_DatabaseErrors(t *testing.T) {
 		require.Equal(t, "service.Outbox2.removeAll", derp.Location(err))
 	})
 
-	t.Run("DeleteByActor reports a failed delete, and still succeeds", func(t *testing.T) {
+	t.Run("DeleteByActor returns every failed delete", func(t *testing.T) {
 		session := svcaMongo(t)
 		svcaSaveOutboxItem(t, session, model.ActorTypeUser, actorID, nil)
 		svcaSaveOutboxItem(t, session, model.ActorTypeUser, actorID, nil)
 
-		// This looks wrong: the caller is told the outbox is empty while both rows remain
-		require.NoError(t, service.DeleteByActor(session.fail("OutboxItem.HardDelete"), model.ActorTypeUser, actorID))
+		require.Error(t, service.DeleteByActor(session.fail("OutboxItem.HardDelete"), model.ActorTypeUser, actorID))
 
 		session.heal()
 		count, err := service.Count(session, exp.Equal("actorId", actorID))

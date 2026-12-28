@@ -908,15 +908,14 @@ func TestResponse_Reads(t *testing.T) {
 		require.True(t, derp.IsNotFound(test.service.LoadByActorAndObject(test.session, "", svcbPostURL, vocab.ActivityTypeLike, &loaded)))
 	})
 
-	// The pipeline has no test for deleted rows or for type, so it counts both
-	t.Run("CountByContent groups every Response to the object by its content", func(t *testing.T) {
+	t.Run("CountByContent groups the live Responses of one type by their content", func(t *testing.T) {
 		counts, err := test.service.CountByContent(test.session, svcbPostURL, vocab.ActivityTypeLike)
 		require.NoError(t, err)
-		require.Equal(t, mapof.Int{"👍": 1, "": 1, "🎉": 1}, counts)
+		require.Equal(t, mapof.Int{"👍": 1, "🎉": 1}, counts)
 
 		counts, err = test.service.CountByContent(test.session, "https://example.org/notes/3", vocab.ActivityTypeLike)
 		require.NoError(t, err)
-		require.Equal(t, mapof.Int{"": 1}, counts, "a deleted Response is still counted")
+		require.Empty(t, counts, "a deleted Response is not counted")
 
 		counts, err = test.service.CountByContent(test.session, "https://example.org/notes/none", vocab.ActivityTypeLike)
 		require.NoError(t, err)
