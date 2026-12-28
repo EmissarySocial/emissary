@@ -1,0 +1,18 @@
+{{- $document := . -}}
+{{- $image := $document.ImageOrIcon -}}
+
+<!-- Click to play: nothing loads from the provider until the reader asks, and Play swaps this for the player -->
+<div class="inbox-player margin-top-lg clickable" role="button" tabindex="0" aria-label="Play"
+	hx-get="/@me/newsfeed/player?url={{$document.URL | urlquery}}"
+	hx-trigger="click, keyup[key=='Enter']"
+	hx-target="this"
+	hx-swap="outerHTML"
+	hx-push-url="false">
+	{{- if $image.HasDimensions -}}
+		<img src="{{$image.URL}}" alt="{{$image.Summary}}" width="{{$image.Width}}" height="{{$image.Height}}" loading="lazy" class="inbox-player-poster">
+	{{- else if $image.NotNil -}}
+		<img src="{{$image.URL}}" alt="{{$image.Summary}}" loading="lazy" class="inbox-player-poster" style="aspect-ratio:16/9;">
+	{{- end -}}
+	<span class="inbox-player-button" aria-hidden="true">{{iconFilled "play-circle"}}</span>
+	<span class="inbox-player-loading htmx-indicator" aria-hidden="true"><span class="spin">{{icon "loading"}}</span></span>
+</div>

@@ -1,5 +1,7 @@
 package build
 
+import "time"
+
 // ActionMethod enumerates the HTTP methods that can be performed on Actions
 type ActionMethod uint8
 
@@ -14,6 +16,9 @@ const feedMaxItems = 60
 
 // maxTreeDepth is the most ancestors NextAfterParent climbs before giving up
 const maxTreeDepth = 32
+
+// inboxPlayerTimeout bounds the page read behind a click on Play, the oEmbed hop included
+const inboxPlayerTimeout = 20 * time.Second
 
 // notificationTabAll is the "type" query param of the All tab, which lists every notification type
 const notificationTabAll = "ALL"

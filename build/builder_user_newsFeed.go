@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"math"
 	"net/http"
@@ -712,6 +713,84 @@ func (w Inbox) AmFollowing(url string) model.Following {
 // receives nothing, so its items offer no Reply, Boost, or Like.
 func (w Inbox) IsFeedItem(url string) bool {
 	return service.IsFeedItem(w.ActivityStream(url))
+}
+
+// LinkIDs returns the IDs of the posts that link to the web page at this URL and that the viewer
+// may read, oldest first: every public post in the cache, and the viewer's own.
+func (w Inbox) LinkIDs(linkedURL string) sliceof.String {
+
+	const location = "build.Inbox.LinkIDs"
+
+	result := sliceof.NewString()
+
+	// RULE: An anonymous viewer has no inbox, so reads no linking posts
+	if w._user == nil {
+		return result
+	}
+
+	activityService := w._factory.ActivityStream()
+
+	for _, document := range activityService.QueryLinks(w._request.Context(), linkedURL, w._user.ProfileURL) {
+		result = append(result, document.ID())
+	}
+
+	// RULE: The outbox task caches a share after its save commits, so the viewer's own Streams
+	// are read too, and a share posted a moment ago is listed before the cache holds it
+	streams, err := w._factory.Stream().QuerySharesByUser(w._session, w._user.UserID, linkedURL)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Querying the viewer's own shares", linkedURL))
+		return result
+	}
+
+	for _, stream := range streams {
+		if objectID := stream.ActivityPubURL(); !result.Contains(objectID) {
+			result = append(result, objectID)
+		}
+	}
+
+	return result
+}
+
+// MayPlay returns TRUE when the browse modal offers to play the page at this link, in place of its picture
+func (w Inbox) MayPlay(link string, isFeedItem bool) bool {
+	return w._factory.LinkPreview().MayPlay(w._request.Context(), w._session, link, isFeedItem)
+}
+
+// Player returns the preview of the page at this link with its player known, reading the page when it is not.
+// A page that cannot be read returns a preview with no player.
+func (w Inbox) Player(link string) model.LinkPreview {
+
+	const location = "build.Inbox.Player"
+
+	ctx, cancel := context.WithTimeout(w._request.Context(), inboxPlayerTimeout)
+	defer cancel()
+
+	preview, err := w._factory.LinkPreview().LoadPlayer(ctx, link)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Loading player", link))
+	}
+
+	return preview
+}
+
+// FeedItemPreview returns the preview of the page that a feed item links to, reading the page when no
+// fresh record has it.  Anything that is not a feed item returns an empty preview, so a visitor
+// cannot use this to make the server read a page of their choosing.
+func (w Inbox) FeedItemPreview(itemID string) model.LinkPreview {
+
+	document := w.ActivityStream(itemID)
+
+	if !service.IsFeedItem(document) {
+		return model.LinkPreview{}
+	}
+
+	if !service.IsLinkPreviewURL(document.URL()) {
+		return model.LinkPreview{}
+	}
+
+	return w.Player(document.URL())
 }
 
 // CanReplyTo returns TRUE unless the document's interactionPolicy refuses this User's reply (REPLY-CONTROLS §3.2).

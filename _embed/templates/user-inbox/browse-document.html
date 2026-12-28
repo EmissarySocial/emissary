@@ -29,20 +29,37 @@
 
 		<div id="id_{{$document.Metadata.HashedID}}_content" class="content">
 
-			{{- if $document.HasContent -}}
-				{{- $document.Content | htmlMinimal -}}
-			{{- else if $document.HasSummary -}}
-				{{- $document.Summary -}}
+			<!-- A page with a player shows it in place of its picture and attachments -->
+			{{- if $builder.MayPlay $document.URL $isFeedItem -}}
+				{{- template "browse-player" $document -}}
+			{{- else if not (hasImage $document.Content) -}}
+				{{- template "browse-attachments" $document -}}
+
+				<!-- A feed item with no picture or attachment borrows its page's picture and summary -->
+				{{- if and $isFeedItem (not $document.ImageOrIcon.NotNil) (not $document.Attachment.NotEmpty) -}}
+					{{- $describe := not (or $document.HasContent $document.HasSummary) -}}
+					<div hx-get="/@me/newsfeed/link-preview?id={{$document.ID | urlquery}}{{if $describe}}&describe=true{{end}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></div>
+				{{- end -}}
 			{{- end -}}
 
-			{{- if not (hasImage $document.Content) -}}
-				{{- template "browse-attachments" $document -}}
+			{{- if $document.HasContent -}}
+				<div class="margin-vertical">{{- $document.Content | htmlMinimal -}}</div>
+			{{- else if $document.HasSummary -}}
+				<div class="margin-vertical">{{- $document.Summary -}}</div>
 			{{- end -}}
 
 		</div>
 		<div class="margin-top-lg text-xs">
-			<!-- The Reply or Notes button is selected while its panel is open below this card -->
-			{{- if eq "reply" $panel -}}
+			<!-- The Reply, Share, or Notes button is selected while its panel is open below this card -->
+			<!-- A feed item takes no replies, so it offers Share in Reply's place (see AGENTS.md) -->
+			{{- if $isFeedItem -}}
+				{{- if eq "" $document.URL -}}
+				{{- else if eq "share" $panel -}}
+					<button class="turboclick selected" hx-target="main" hx-swap="outerHTML" hx-get="/@me/newsfeed/browse-share?url={{$document.ID | urlquery}}">{{icon "share"}} Share</button>
+				{{- else -}}
+					<button class="turboclick" hx-target="main" hx-swap="outerHTML" hx-get="/@me/newsfeed/browse-share?url={{$document.ID | urlquery}}">{{icon "share"}} Share</button>
+				{{- end -}}
+			{{- else if eq "reply" $panel -}}
 				{{- if $builder.CanReplyTo $document.ID -}}
 					<button class="turboclick selected" hx-target="main" hx-swap="outerHTML" hx-get="/@me/newsfeed/browse-reply?url={{$document.ID | urlquery}}">{{icon "reply"}} Reply</button>
 				{{- end -}}

@@ -79,6 +79,7 @@ type Factory interface {
 	Icons() icon.Provider
 	MediaServer() mediaserver.MediaServer
 	ModelService(data.Object) service.ModelService
+	LinkPreview() service.LinkPreview
 	Locator() *service.Locator
 	LookupProvider(*http.Request, data.Session, primitive.ObjectID) form.LookupProvider
 	OAuthClient() *service.OAuthClient
