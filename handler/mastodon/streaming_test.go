@@ -163,7 +163,9 @@ func TestAppendStreamingEvent(t *testing.T) {
 // TestStreamingSubscriptions_EdgeCases covers repeats, unknown names, and use from many goroutines
 func TestStreamingSubscriptions_EdgeCases(t *testing.T) {
 
-	subs := newStreamingSubscriptions(m2User())
+	reader := m2User()
+	reader.Scope = "read"
+	subs := newStreamingSubscriptions(reader)
 
 	// Unsubscribing from something never subscribed, and subscribing twice, are both harmless
 	subs.set("never", false)
@@ -173,12 +175,11 @@ func TestStreamingSubscriptions_EdgeCases(t *testing.T) {
 	require.False(t, subs.has("never"))
 	require.False(t, subs.has(""))
 
-	// Any name is kept, including ones the server never sends on
-	subs.set("", true)
-	subs.set("hashtag:local", true)
-	require.True(t, subs.has(""))
-	require.True(t, subs.has("hashtag:local"))
-	require.False(t, subs.has("HASHTAG:LOCAL"), "names are matched as written")
+	// RULE: A name the server never sends on is ignored, and names are matched as written
+	for _, name := range []string{"", "hashtag:local", "USER"} {
+		subs.set(name, true)
+		require.False(t, subs.has(name), "%q", name)
+	}
 
 	var waitGroup sync.WaitGroup
 
@@ -258,10 +259,12 @@ func TestStreaming(t *testing.T) {
 
 	alice, aliceAuth := site.user(t, "alice")
 	_, bobAuth := site.user(t, "bob")
+	aliceAuth.Scope = "read"
+	bobAuth.Scope = "read"
 
 	// subscribed returns a set of subscriptions to these streams
 	subscribed := func(streams ...string) *streamingSubscriptions {
-		subs := newStreamingSubscriptions(m2User())
+		subs := newStreamingSubscriptions(aliceAuth)
 		for _, stream := range streams {
 			subs.set(stream, true)
 		}
@@ -509,17 +512,14 @@ func TestStreaming(t *testing.T) {
 			})))
 		})
 
-		t.Run("a good token on a connection that cannot be taken over", func(t *testing.T) {
-
-			t.Skip("BUG: GetStreaming panics (\"Hijack failed\") when the connection cannot be hijacked, as on HTTP/2")
+		t.Run("a good token on a connection that cannot be taken over is refused", func(t *testing.T) {
 
 			// A recorder cannot be hijacked, which is also true of every HTTP/2 connection
 			request := httptest.NewRequest(http.MethodGet, "/api/v1/streaming?access_token="+token, nil)
 			request.Host = site.host
 
-			require.NotPanics(t, func() {
-				_ = handler(echo.New().NewContext(request, httptest.NewRecorder()))
-			})
+			err := handler(echo.New().NewContext(request, httptest.NewRecorder()))
+			require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
 		})
 
 		t.Run("a good token on a request that is not a websocket is refused by the handshake", func(t *testing.T) {

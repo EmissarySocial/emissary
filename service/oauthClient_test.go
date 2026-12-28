@@ -385,7 +385,7 @@ func TestOAuthClient_Reads(t *testing.T) {
 		svcbRequireFault(t, err)
 		require.NotNil(t, clients)
 
-		_, err = service.QueryByUserID(svcbFailing(session, "OAuthClient.Query"), primitive.NewObjectID())
+		_, err = service.QueryByUserID(svcbFailing(session, "OAuthUserToken.Query"), primitive.NewObjectID())
 		svcbRequireFault(t, err)
 
 		_, err = service.Iterator(svcbFailing(session, "OAuthClient.Iterator"), exp.All())
@@ -599,14 +599,13 @@ func TestOAuthClient_ValidateClientSecret_Edges(t *testing.T) {
 		require.True(t, derp.IsNotFound(err), "%v", err)
 	})
 
-	// A URL client has no secret, and this method compares without model.OAuthClient.ValidateSecret's
-	// empty-secret rule, so an empty secret matches it.  This looks wrong.
-	t.Run("a client with no secret accepts an empty secret", func(t *testing.T) {
+	// RULE: A URL client has no secret, and an empty secret never matches it
+	t.Run("a client with no secret refuses every secret", func(t *testing.T) {
 		public := newURLClient("https://app.example.com/client.json", cimd.Metadata{}, false)
 		require.NoError(t, service.Save(session, &public, "test"))
 
-		require.NoError(t, service.ValidateClientSecret(session, public.ClientID, ""))
-		require.Error(t, public.ValidateSecret(""), "the model's own check refuses the same secret")
+		require.Error(t, service.ValidateClientSecret(session, public.ClientID, ""))
+		require.Error(t, public.ValidateSecret(""))
 		require.True(t, derp.IsBadRequest(service.ValidateClientSecret(session, public.ClientID, "anything")))
 	})
 }

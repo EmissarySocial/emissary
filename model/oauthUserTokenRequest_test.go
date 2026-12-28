@@ -154,14 +154,13 @@ func TestOAuthUserTokenRequest_Validate(t *testing.T) {
 		require.NoError(t, request.Validate(client))
 	})
 
-	t.Run("an empty client_id matches a client that has no URL", func(t *testing.T) {
+	t.Run("an empty client_id is refused, even for a client that has no URL", func(t *testing.T) {
 
-		// Looks wrong: an empty client_id equals the client's empty ClientURL, so the check passes.
 		client := newClient()
 		request := newRequest(client)
 		request.ClientID = ""
 
-		require.NoError(t, request.Validate(client))
+		require.True(t, derp.IsBadRequest(request.Validate(client)))
 	})
 
 	t.Run("an empty client_id is refused when the client has a URL", func(t *testing.T) {

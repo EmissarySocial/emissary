@@ -663,7 +663,7 @@ func (site *m1Site) token(t *testing.T, user model.User, scope string) string {
 	client := model.NewOAuthClient()
 	client.Name = "Test Client"
 	client.RedirectURIs = []string{"urn:ietf:wg:oauth:2.0:oob"}
-	client.Scopes = []string{"read", "write", "follow", "push"}
+	client.Scopes = []string{"read", "read:accounts", "write", "follow", "push"}
 	require.NoError(t, site.factory.OAuthClient().Save(session, &client, "Seeded by a test"))
 
 	grant, err := site.factory.OAuthUserToken().CreateFromUser(session, &user, client.ClientID, scope)

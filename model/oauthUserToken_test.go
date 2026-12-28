@@ -400,15 +400,19 @@ func TestNewOAuthUserToken(t *testing.T) {
 	require.Empty(t, first.RedirectURI())
 }
 
-// TestOAuthUserToken_ID confirms ID and Code both return the hex form of the token's ID.
+// TestOAuthUserToken_ID confirms ID returns the hex form of the token's ID, and Code is empty until one is minted.
 func TestOAuthUserToken_ID(t *testing.T) {
 
 	token := OAuthUserToken{OAuthUserTokenID: objectID("0123456789abcdef01234567")}
 	require.Equal(t, "0123456789abcdef01234567", token.ID())
-	require.Equal(t, "0123456789abcdef01234567", token.Code())
+	require.Empty(t, token.Code())
 
 	require.Equal(t, "000000000000000000000000", OAuthUserToken{}.ID())
-	require.Equal(t, "000000000000000000000000", OAuthUserToken{}.Code())
+	require.Empty(t, OAuthUserToken{}.Code())
+
+	// A minted code names the grant, and carries a secret of its own
+	require.NoError(t, token.InitCode())
+	require.True(t, strings.HasPrefix(token.Code(), "0123456789abcdef01234567."))
 }
 
 // TestOAuthUserToken_AccessLister confirms a token has one state, no author, and belongs to its User.
@@ -426,8 +430,8 @@ func TestOAuthUserToken_AccessLister(t *testing.T) {
 	require.False(t, token.IsMyself(primitive.NewObjectID()))
 	require.False(t, token.IsMyself(primitive.NilObjectID))
 
-	// Looks wrong: unlike the other models, a zero ID matches a token whose UserID is also zero.
-	require.True(t, OAuthUserToken{}.IsMyself(primitive.NilObjectID))
+	// A zero ID matches nobody, even a token whose UserID is also zero
+	require.False(t, OAuthUserToken{}.IsMyself(primitive.NilObjectID))
 }
 
 // TestOAuthUserToken_RolesToGroupIDs confirms magic roles map to their groups and the User stands in for "self".

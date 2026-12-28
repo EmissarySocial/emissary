@@ -42,8 +42,7 @@ func TestPostApplication(t *testing.T) {
 		require.Len(t, application.ClientSecret, 64)
 		require.Equal(t, application.ID, application.ClientID, "a registered app is named by its record ID")
 
-		// The scopes are split on single spaces, so a doubled space stores an empty scope
-		require.Equal(t, []string{"read", "write:statuses", "", "push"}, []string(application.Scopes))
+		require.Equal(t, []string{"read", "write:statuses", "push"}, []string(application.Scopes), "a doubled space adds no empty scope")
 
 		// Confirm the stored record is marked as a Mastodon app
 		clientID, err := primitive.ObjectIDFromHex(application.ID)
@@ -66,23 +65,23 @@ func TestPostApplication(t *testing.T) {
 		require.Equal(t, http.StatusUnprocessableEntity, derp.ErrorCode(err))
 	})
 
-	t.Run("several redirect addresses on separate lines are refused", func(t *testing.T) {
+	t.Run("several redirect addresses are given one per line", func(t *testing.T) {
 
-		// This looks wrong: Mastodon takes one address per line, but the string is stored as a single address
-		_, err := handler(model.Authorization{}, txn.PostApplication{
+		application, err := handler(model.Authorization{}, txn.PostApplication{
 			Host:         site.host,
 			ClientName:   "Two",
 			RedirectURIs: "one://a\ntwo://b",
 			Scopes:       "read",
 		})
-		require.Equal(t, http.StatusUnprocessableEntity, derp.ErrorCode(err))
+		require.NoError(t, err)
+		require.Equal(t, []string{"one://a", "two://b"}, application.RedirectURIs)
 	})
 
-	t.Run("no scopes at all stores one empty scope", func(t *testing.T) {
+	t.Run("no scopes at all means read", func(t *testing.T) {
 		application, err := handler(model.Authorization{}, txn.PostApplication{Host: site.host, ClientName: "No Scopes"})
 		require.NoError(t, err)
-		require.Equal(t, []string{""}, []string(application.Scopes))
-		require.Equal(t, []string{""}, application.RedirectURIs, "an absent address is stored as one empty address")
+		require.Equal(t, []string{"read"}, []string(application.Scopes))
+		require.Empty(t, application.RedirectURIs)
 		require.Equal(t, "", application.RedirectURI)
 	})
 }
@@ -110,10 +109,13 @@ func TestGetApplication_VerifyCredentials(t *testing.T) {
 		m0RequireMisdirected(t, err)
 	})
 
-	t.Run("the token's own app", func(t *testing.T) {
+	t.Run("the token's own app, without its secret", func(t *testing.T) {
 		application, err := handler(model.Authorization{ClientID: clientID}, txn.GetApplication_VerifyCredentials{Host: site.host})
 		require.NoError(t, err)
-		require.Equal(t, created, application)
+
+		expected := created
+		expected.ClientSecret = ""
+		require.Equal(t, expected, application)
 	})
 
 	t.Run("a token with no app", func(t *testing.T) {

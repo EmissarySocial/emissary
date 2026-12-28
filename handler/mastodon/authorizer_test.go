@@ -103,20 +103,20 @@ func TestRequireGrant_Details(t *testing.T) {
 
 	t.Run("a forbidden grant is not a revoke", func(t *testing.T) {
 		loader := func(primitive.ObjectID, primitive.ObjectID) error { return derp.Forbidden("test", "no") }
-		err := requireGrant(model.Authorization{OAuthUserTokenID: grantID}, loader)
+		err := requireGrant(model.Authorization{UserID: primitive.NewObjectID(), OAuthUserTokenID: grantID}, loader)
 		require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
 	})
 
-	t.Run("a token with a grant and no User is checked against the zero User", func(t *testing.T) {
+	t.Run("a token with a grant and no User is refused without loading anything", func(t *testing.T) {
 
-		var askedUser primitive.ObjectID
-		loader := func(userID primitive.ObjectID, _ primitive.ObjectID) error {
-			askedUser = userID
+		loader := func(primitive.ObjectID, primitive.ObjectID) error {
+			t.Fatal("no grant should be loaded")
 			return nil
 		}
 
-		require.NoError(t, requireGrant(model.Authorization{OAuthUserTokenID: grantID}, loader))
-		require.True(t, askedUser.IsZero(), "nothing here refuses a token that names no User")
+		err := requireGrant(model.Authorization{OAuthUserTokenID: grantID}, loader)
+		require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
+		require.Equal(t, "Bearer token names no User", derp.Message(err))
 	})
 }
 
@@ -295,12 +295,14 @@ func TestAuthorizer_Live(t *testing.T) {
 // TestAuthorizer_DatabaseFailure confirms a lost domain database is not mistaken for a revoked grant
 func TestAuthorizer_DatabaseFailure(t *testing.T) {
 
-	live := m2NewDisconnectedLive(t)
+	live := m2NewLive(t)
 
-	// The signing keys live in the common database, which is still connected
+	// Sign a token first, because the signing keys live in the database that is about to be lost
 	claims := model.Authorization{UserID: primitive.NewObjectID(), OAuthUserTokenID: primitive.NewObjectID()}
 	token, err := live.factory.JWT().NewToken(&claims)
 	require.NoError(t, err)
+
+	live.m2Disconnect(t)
 
 	authorization, err := Authorizer(live.server)(m2BearerRequest(live.host, "Bearer "+token))
 

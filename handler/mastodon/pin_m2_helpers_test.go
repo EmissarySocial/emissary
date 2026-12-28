@@ -197,6 +197,16 @@ func m2NewDisconnectedLive(t *testing.T) m2Live {
 	t.Helper()
 
 	live := m2NewLive(t)
+	live.m2Disconnect(t)
+
+	return live
+}
+
+// m2Disconnect closes the domain's database connection, and waits until its queries fail
+func (live m2Live) m2Disconnect(t *testing.T) {
+
+	t.Helper()
+
 	live.factory.Close()
 
 	// Close disconnects in the background, so wait until a query fails
@@ -213,8 +223,6 @@ func m2NewDisconnectedLive(t *testing.T) m2Live {
 		_, err = live.factory.Rule().Query(session, exp.All())
 		return err != nil
 	}, 30*time.Second, 20*time.Millisecond, "the domain database never disconnected")
-
-	return live
 }
 
 // m2User returns the Authorization of a signed-in User who owns nothing yet

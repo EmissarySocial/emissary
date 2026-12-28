@@ -955,15 +955,16 @@ func TestOAuthUserToken_CustomQueries(t *testing.T) {
 		return service.LoadByID(session, primitive.NewObjectID(), grant.OAuthUserTokenID, loaded)
 	})
 
-	// BUG: LoadByUserAndScope passes one string to an "in" criteria, and MongoDB refuses "$in" with no array
-	t.Run("LoadByUserAndScope fails on MongoDB for every scope", func(t *testing.T) {
-		for _, scope := range []string{"profile", "write", "admin", ""} {
-			loaded := model.NewOAuthUserToken()
-			err := service.LoadByUserAndScope(session, grant.UserID, scope, &loaded)
-			require.Error(t, err, "scope %q", scope)
-			require.False(t, derp.IsNotFound(err), "scope %q", scope)
-			require.Contains(t, derp.RootMessage(err), "$in needs an array")
-		}
+	check("LoadByUserAndScope finds a grant by its only scope", other.OAuthUserTokenID, func(loaded *model.OAuthUserToken) error {
+		return service.LoadByUserAndScope(session, grant.UserID, "profile", loaded)
+	})
+
+	check("LoadByUserAndScope finds a grant by one scope of several", grant.OAuthUserTokenID, func(loaded *model.OAuthUserToken) error {
+		return service.LoadByUserAndScope(session, grant.UserID, "write", loaded)
+	})
+
+	checkMissing("LoadByUserAndScope refuses a scope that was never granted", func(loaded *model.OAuthUserToken) error {
+		return service.LoadByUserAndScope(session, grant.UserID, "admin", loaded)
 	})
 
 	check("LoadByClientAndID finds the client's grant", grant.OAuthUserTokenID, func(loaded *model.OAuthUserToken) error {
@@ -1070,9 +1071,6 @@ func TestOAuthUserToken_CreateFromUser(t *testing.T) {
 	check("commas separate scopes", "read,push", []string{"read", "push"})
 	check("a repeated scope is kept once", "read read", []string{"read"})
 
-	// This looks wrong: a scope the client never registered is granted as asked
-	check("a scope outside the client's own is granted", "admin:write", []string{"admin:write"})
-
 	t.Run("an unknown client is refused", func(t *testing.T) {
 		grant, err := service.CreateFromUser(session, &user, primitive.NewObjectID(), "read")
 		require.True(t, derp.IsNotFound(err))
@@ -1080,12 +1078,14 @@ func TestOAuthUserToken_CreateFromUser(t *testing.T) {
 		require.Equal(t, model.OAuthUserToken{}, grant)
 	})
 
-	t.Run("a scope the schema refuses fails the save", func(t *testing.T) {
-		grant, err := service.CreateFromUser(session, &user, client.ClientID, strings.Repeat("s", 200))
-		require.Error(t, err)
-		require.Equal(t, "service.OAuthUserToken.CreateFromUser", derp.Location(err))
-		require.Equal(t, "Saving grant", derp.Message(err))
-		require.Equal(t, model.OAuthUserToken{}, grant)
+	t.Run("a scope outside the client's own is refused", func(t *testing.T) {
+		for _, scope := range []string{"admin:write", "read admin:write", strings.Repeat("s", 200)} {
+			grant, err := service.CreateFromUser(session, &user, client.ClientID, scope)
+			require.True(t, derp.IsBadRequest(err), "scope %q", scope)
+			require.Equal(t, "service.OAuthUserToken.CreateFromUser", derp.Location(err))
+			require.Equal(t, "Invalid scope", derp.Message(err))
+			require.Equal(t, model.OAuthUserToken{}, grant)
+		}
 	})
 
 	t.Run("a signing key that cannot be made is an error", func(t *testing.T) {
@@ -1305,7 +1305,7 @@ func TestRefreshGrant_Failures(t *testing.T) {
 		require.Equal(t, 1, stored.Generation)
 	})
 
-	t.Run("a failed signature is reported after the rotation is stored", func(t *testing.T) {
+	t.Run("a failed signature is reported before the rotation is stored", func(t *testing.T) {
 		service, session, grant, secret := issued(t)
 		oldToken := grant.RefreshToken
 		service.jwtService = svcaBrokenJWT()
@@ -1316,10 +1316,10 @@ func TestRefreshGrant_Failures(t *testing.T) {
 		require.Equal(t, oldToken, grant.RefreshToken, "no new refresh token is handed out")
 		require.Equal(t, sliceof.String{"read", "write"}, grant.Scopes)
 
-		// This looks wrong: the stored secret rotated, and the client was never given the new one
+		// The client's current refresh token still works
 		stored := model.NewOAuthUserToken()
 		require.NoError(t, service.LoadByID(session, grant.UserID, grant.OAuthUserTokenID, &stored))
-		require.Equal(t, 2, stored.Generation)
+		require.Equal(t, 1, stored.Generation)
 	})
 }
 
@@ -1369,12 +1369,10 @@ func TestOAuthUserToken_JWT(t *testing.T) {
 		require.Equal(t, "", claims["S"])
 	})
 
-	t.Run("a negative lifetime never expires", func(t *testing.T) {
-		// This looks wrong: a negative lifetime reads as "no expiry", not "already expired"
+	t.Run("a negative lifetime is refused", func(t *testing.T) {
 		token, err := service.JWT(grantID, userID, "read", -time.Hour)
-		require.NoError(t, err)
-		claims, _ := parse(t, token)
-		require.NotContains(t, claims, "exp")
+		require.Error(t, err)
+		require.Empty(t, token)
 	})
 
 	t.Run("zero IDs are signed as they are", func(t *testing.T) {
