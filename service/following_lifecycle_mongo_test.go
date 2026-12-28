@@ -330,6 +330,46 @@ func TestRangePollableTrace_SelectsByStatusAndDate(t *testing.T) {
 	require.True(t, selected[model.FollowingStatusImportPending])
 }
 
+// TestRangePollableFeed_SelectsOneFeedsDueFollowers runs the feed task's real query, which polls
+// the due followers of one feed together and leaves every other Following to its own task
+func TestRangePollableFeed_SelectsOneFeedsDueFollowers(t *testing.T) {
+
+	fixture := newLifecycleFixture(t)
+	overdue := time.Now().Unix() - 60
+	notDue := time.Now().Unix() + lifecycleDay
+
+	const feedURL = "https://feed.example/rss"
+
+	// seedFeed stores one Following of the given feed
+	seedFeed := func(status string, method string, nextPoll int64, profileURL string) primitive.ObjectID {
+		following := fixture.load(t, fixture.seed(t, status, method, nextPoll))
+		following.ProfileURL = profileURL
+		require.NoError(t, fixture.session.Collection("Following").Save(&following, "Fixture"))
+		return following.FollowingID
+	}
+
+	first := seedFeed(model.FollowingStatusSuccess, model.FollowingMethodPoll, overdue, feedURL)
+	second := seedFeed(model.FollowingStatusFailure, model.FollowingMethodPoll, overdue, feedURL)
+
+	// None of these is polled by the feed's task
+	seedFeed(model.FollowingStatusSuccess, model.FollowingMethodPoll, notDue, feedURL)
+	seedFeed(model.FollowingStatusSuccess, model.FollowingMethodPoll, overdue, "https://other.example/rss")
+	seedFeed(model.FollowingStatusSuccess, model.FollowingMethodActivityPub, overdue, feedURL)
+	seedFeed(model.FollowingStatusDoResume, model.FollowingMethodPoll, overdue, feedURL)
+	seedFeed(model.FollowingStatusGone, model.FollowingMethodPoll, overdue, feedURL)
+
+	followings, err := fixture.service.RangePollableFeed(fixture.session, feedURL)
+	require.NoError(t, err)
+
+	selected := []primitive.ObjectID{}
+
+	for following := range followings {
+		selected = append(selected, following.FollowingID)
+	}
+
+	require.ElementsMatch(t, []primitive.ObjectID{first, second}, selected)
+}
+
 /******************************************
  * Trace: an inbound Move
  ******************************************/

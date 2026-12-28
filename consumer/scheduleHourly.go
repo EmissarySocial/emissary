@@ -26,10 +26,8 @@ func ScheduleHourly(serverFactory ServerFactory) queue.Result {
 		// write to the shared database at once.
 		q.NewTask("Shuffle", mapof.Any{"hostname": factory.Hostname()}, queue.WithDelaySeconds(hourlyOffsetSeconds(factory.Hostname())))
 
-		// Schedule "PollFollowing-Index" tasks every four hours, starting at 1am.
-		if isHour(4, 1) {
-			q.NewTask("PollFollowing-Index", mapof.Any{"hostname": factory.Hostname()})
-		}
+		// Find the Following records that are due to be polled
+		q.NewTask("PollFollowing-Index", mapof.Any{"hostname": factory.Hostname()})
 	}
 
 	return queue.Success()

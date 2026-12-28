@@ -32,8 +32,8 @@ func TestFollowingBackoff(t *testing.T) {
 		require.Equal(t, want, followingBackoff(errorCount), "errorCount %d", errorCount)
 	}
 
-	// Every failure past the cap holds at 256 minutes, which is just over the four-hour
-	// PollFollowing-Index sweep -- so a permanent failure is skipped by most sweeps.
+	// Every failure past the cap holds at 256 minutes, which is over four hourly
+	// PollFollowing-Index sweeps -- so a permanent failure is skipped by most sweeps.
 	require.Equal(t, 256*time.Minute, followingBackoff(10))
 	require.Equal(t, 256*time.Minute, followingBackoff(100))
 	require.Equal(t, 256*time.Minute, followingBackoff(1_000_000))
@@ -61,7 +61,7 @@ func TestFollowingBackoff(t *testing.T) {
 
 // TestNextPollDate pins the cadence half of the polling schedule. This is the date that both
 // poll outcomes now write, and it is the ONLY thing standing between a Following and being
-// re-selected by every four-hour PollFollowing-Index sweep (BUG-148).
+// re-selected by every hourly PollFollowing-Index sweep (BUG-148).
 func TestNextPollDate(t *testing.T) {
 
 	const hour = int64(60 * 60)
