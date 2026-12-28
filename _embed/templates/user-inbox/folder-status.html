@@ -1,0 +1,31 @@
+<!-- The loading note for the open folder, which polls while anything loads. ?loading= is the count it last showed (see AGENTS.md). -->
+{{- $folders := .FoldersWithSelection "FOLDER" -}}
+{{- $folderID := $folders.SelectedID -}}
+{{- $count := $folders.LoadingCount $folderID -}}
+{{- $shown := .QueryParam "loading" -}}
+
+{{- if gt $count 0 -}}
+<div id="folder-status"
+	hx-get="/@me/newsfeed/folder-status?folderId={{$folderID.Hex}}&loading={{$count}}"
+	hx-trigger="load delay:4s"
+	hx-target="this"
+	hx-swap="outerHTML"
+	hx-push-url="false">
+{{- else -}}
+<div id="folder-status">
+{{- end -}}
+
+	{{- if gt $count 0 -}}
+		<div class="card padding-sm margin-bottom flex-row flex-align-center text-sm text-gray" role="status">
+			<span class="spin">{{icon "loading"}}</span>
+			<span>Loading posts from {{$count}} new {{if eq 1 $count}}source{{else}}sources{{end}}. They will appear here when they arrive.</span>
+		</div>
+	{{- end -}}
+
+	<!-- When the count reaches zero the page redraws, with its posts and the sidebar's spinners -->
+	{{- if ne "" $shown -}}
+		{{- if and (eq 0 $count) (ne "0" $shown) -}}
+			<div script="init send refreshPage to window"></div>
+		{{- end -}}
+	{{- end -}}
+</div>

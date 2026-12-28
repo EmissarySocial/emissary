@@ -32,13 +32,12 @@
 
 <form class="sortable" hx-post="/@me/newsfeed/folder-sort" hx-push-url="false" hx-trigger="end" hx-swap="none">
 
-	{{- $list := . -}}
 	{{- range .Folders -}}
 		{{- $folderID := .FolderID.Hex -}}
 		<a href="/@me/newsfeed/folder?folderId={{$folderID}}" hx-boost="true" hx-target="main" hx-swap="innerHTML transition:true show:none" hx-push-url="true" class="turboclick menu-item ellipsis hover-trigger folder {{if eq $selectedID .FolderID}}selected{{end}}">
 			<span>
 				<!-- A folder whose new follows are still loading spins in place of its icon -->
-				{{- if $list.IsLoading .FolderID -}}
+				{{- if .IsLoading -}}
 					<span class="spin" title="Loading new posts">{{- icon "loading" -}}</span>
 				{{- else if eq $selectedID .FolderID -}}
 					{{- iconFilled .Icon -}}

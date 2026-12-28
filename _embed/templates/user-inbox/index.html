@@ -13,6 +13,12 @@
 	{{- $isWelcome = .Inbox.Top1.Slice.IsEmpty -}}
 {{- end -}}
 
+<!-- RULE: a folder whose new follows are still loading says so instead of welcoming (see AGENTS.md). -->
+{{- $isLoading := $folders.IsLoading $folders.SelectedID -}}
+{{- if $isLoading -}}
+	{{- $isWelcome = false -}}
+{{- end -}}
+
 <div class="app width-100%" script="init send SelectNav(id:'inbox')">
 
 	<link rel="stylesheet" href="/.templates/user-inbox/stylesheet">
@@ -83,8 +89,10 @@
 		</div>
 		{{- end -}}
 
+		{{- template "folder-status" . -}}
+
 		<div 
-			hx-get="/@me/newsfeed/list?folderId={{$folderID}}&origin.followingId={{$followingID}}{{if $isWelcome}}&welcome={{if $selectedFolder}}folder{{else}}inbox{{end}}{{end}}"
+			hx-get="/@me/newsfeed/list?folderId={{$folderID}}&origin.followingId={{$followingID}}{{if $isWelcome}}&welcome={{if $selectedFolder}}folder{{else}}inbox{{end}}{{end}}{{if $isLoading}}&loading=true{{end}}"
 			hx-trigger="revealed"
 			hx-target="this"
 			hx-swap="outerHTML"

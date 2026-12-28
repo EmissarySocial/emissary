@@ -78,7 +78,10 @@
 
 	{{- else -}}
 
-		{{- if eq "" (.QueryParam "remote") -}}
+		{{- if eq "true" (.QueryParam "loading") -}}
+			<!-- The folder's loading note says what is happening -->
+			<div style="height:100dvh"></div>
+		{{- else if eq "" (.QueryParam "remote") -}}
 			{{- if eq "inbox" (.QueryParam "welcome") -}}
 				{{- template "newsfeed-welcome-inbox" . -}}
 			{{- else if eq "folder" (.QueryParam "welcome") -}}

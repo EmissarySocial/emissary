@@ -113,6 +113,12 @@
 										<div class="margin-vertical">
 											<img src="{{$image.Href}}" alt="{{$image.Summary}}" loading="lazy" class="rounded width-100% max-width-512" style="{{if $image.HasDimensions}}aspect-ratio:{{$image.AspectRatio}}{{end}}"/>
 										</div>
+									{{- else if not (hasImage $document.Content) -}}
+										<!-- A feed item with no picture borrows its page's, once the card scrolls into view -->
+										{{- if $inboxBuilder.IsFeedItem $document.ID -}}
+											{{- $describe := not (or $document.HasContent $document.HasSummary) -}}
+											<div hx-get="/@me/newsfeed/link-preview?id={{$document.ID | urlquery}}{{if $describe}}&describe=true{{end}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></div>
+										{{- end -}}
 									{{- end -}}
 
 								</div>
@@ -152,7 +158,10 @@
 
 {{- else -}}
 
-	{{- if eq "" (.QueryParam "remote") -}}
+	{{- if eq "true" (.QueryParam "loading") -}}
+		<!-- The folder's loading note says what is happening -->
+		<div style="height:100vw"></div>
+	{{- else if eq "" (.QueryParam "remote") -}}
 
 		{{- if eq "inbox" (.QueryParam "welcome") -}}
 			{{- template "newsfeed-welcome-inbox" . -}}
