@@ -324,6 +324,7 @@ var iconSVGs = map[string]string{
 	"cc0":              iconCC0,
 	"public-domain":    iconPublicDomain,
 	"crown":            iconCrown,
+	"spinner":          iconSpinner,
 }
 
 // iconCopyright is the copyright symbol
@@ -492,4 +493,16 @@ const iconBluesky = `<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor"
 
 const iconCrown = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" fill-rule="evenodd" class="bi bi-crown" viewBox="0 0 16 16" style="height:1.2em;">
   <path d="M2.33 12h11.37l1.5-9.32-.1-.08-4 4.52L8 1.17 4.89 7.12.943 2.6l-.17.08zm2.78-3.12L8 3.33l2.9 5.55 2.8-3.23-.9 5.35H3.17l-.89-5.35zM2.75 13h10.5a.5.5 0 0 1 0 1H2.75a.5.5 0 0 1 0-1z"/>
+</svg>`
+
+// iconSpinner is an eight-line loading spinner with a fading trail, animated by the .spinner class
+const iconSpinner = `<svg class="spinner" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true">
+<path d="M12 2.5v4"/>
+<path d="M12 2.5v4" opacity="0.15" transform="rotate(45 12 12)"/>
+<path d="M12 2.5v4" opacity="0.27" transform="rotate(90 12 12)"/>
+<path d="M12 2.5v4" opacity="0.38" transform="rotate(135 12 12)"/>
+<path d="M12 2.5v4" opacity="0.5" transform="rotate(180 12 12)"/>
+<path d="M12 2.5v4" opacity="0.62" transform="rotate(225 12 12)"/>
+<path d="M12 2.5v4" opacity="0.73" transform="rotate(270 12 12)"/>
+<path d="M12 2.5v4" opacity="0.85" transform="rotate(315 12 12)"/>
 </svg>`

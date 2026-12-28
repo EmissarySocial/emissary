@@ -80,6 +80,31 @@
 }
 
 /******************************************
+ * Line Spinner
+ *
+ * Animates {{icon "spinner"}}, whose SVG carries the
+ * .spinner class.  steps(8) moves its eight lines 45
+ * degrees every 125ms, so each lands where the next was.
+ ******************************************/
+
+@keyframes spinner-step {
+	to {transform: rotate(360deg);}
+}
+
+svg.spinner {
+	vertical-align: -0.125em;
+	animation: spinner-step 1s steps(8) infinite;
+}
+
+/* RULE: !important outranks 02-accessibility.css's universal reduced-motion rule, which
+   would freeze the spinner.  A slower step still shows that something is loading */
+@media (prefers-reduced-motion: reduce) {
+	svg.spinner {
+		animation: spinner-step 3s steps(8) infinite !important;
+	}
+}
+
+/******************************************
  * Flash Highlight
  *
  * Points the reader at one element for a moment, through
