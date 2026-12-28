@@ -186,8 +186,11 @@ func (service *Following) Save(session data.Session, following *model.Following,
 		return derp.Wrap(err, location, "Setting Folder", following)
 	}
 
+	// A move changes the loading count of the Folder it leaves and the one it joins
+	folderChanged := following.FolderID.IsChanged()
+
 	// RULE: IF the Folder changed, then move related inbox items into it
-	if following.FolderID.IsChanged() {
+	if folderChanged {
 		if err := service.newsFeedService.UpdateNewsFeedFolders(session, following.UserID, following.FollowingID, following.FolderID.Value()); err != nil {
 			return derp.Wrap(err, location, "Updating NewsFeed Folders")
 		}
@@ -203,6 +206,12 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// Notify the user that their Following list has been changed
 	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
+
+	// Recount both Folders after a move
+	if folderChanged {
+		service.recountLoading(session, following.UserID, following.FolderID.Original())
+		service.recountLoading(session, following.UserID, following.FolderID.Value())
+	}
 
 	// RULE: If the record is showing the user a problem, saving it retries (D5).  A NEW record
 	// connects for the first time; FAILURE, PAUSED, and GONE reconnect because a save from any
@@ -263,6 +272,9 @@ func (service *Following) Delete(session data.Session, following *model.Followin
 	if err := service.folderService.CalculateUnreadCount(session, following.UserID, following.FolderID.Value()); err != nil {
 		return derp.Wrap(err, location, "Calculating Unread count")
 	}
+
+	// A deleted Following no longer counts as loading
+	service.recountLoading(session, following.UserID, following.FolderID.Value())
 
 	return nil
 }
@@ -401,37 +413,6 @@ func (service *Following) QueryByFolder(session data.Session, userID primitive.O
 	criteria := exp.Equal("userId", userID).AndEqual("folderId", folderID)
 	err := service.collection(session).Query(&result, notDeleted(criteria), option.Fields(model.FollowingSummaryFields()...), option.SortAsc("label"))
 	return result, err
-}
-
-// followingLoadingWindow is how long a new Following may take to load its first posts before it is treated as stalled
-const followingLoadingWindow = 10 * time.Minute
-
-// CountLoadingByFolder returns how many of a User's Followings are loading their first posts, by Folder.
-// A Following that started loading more than followingLoadingWindow ago has stalled, and is not counted.
-func (service *Following) CountLoadingByFolder(session data.Session, userID primitive.ObjectID) (map[primitive.ObjectID]int, error) {
-
-	const location = "service.Following.CountLoadingByFolder"
-
-	// SetStatusLoading stamps LastPolled with the moment loading began
-	since := time.Now().Add(-followingLoadingWindow).Unix()
-
-	criteria := exp.Equal("userId", userID).
-		AndEqual("status", model.FollowingStatusLoading).
-		AndGreaterOrEqual("lastPolled", since)
-
-	loading := make([]model.FollowingSummary, 0)
-
-	if err := service.collection(session).Query(&loading, notDeleted(criteria), option.Fields("_id", "folderId")); err != nil {
-		return nil, derp.Wrap(err, location, "Querying loading Followings", userID)
-	}
-
-	result := make(map[primitive.ObjectID]int, len(loading))
-
-	for _, summary := range loading {
-		result[summary.FolderID]++
-	}
-
-	return result, nil
 }
 
 // QueryByFolderAndExp returns a slice of all following for a given user
@@ -687,18 +668,22 @@ func (service *Following) Move(session data.Session, following *model.Following,
 // SetStatusLoading updates a Following record with the "Loading" status
 func (service *Following) SetStatusLoading(session data.Session, following *model.Following) error {
 
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
+
 	// Update Following state
 	following.Status = model.FollowingStatusLoading
 	following.StatusMessage = ""
 	following.LastPolled = time.Now().Unix()
 
-	// Save the Following to the database (no other busines rules)
-	if err := service.collection(session).Save(following, "Updating status"); err != nil {
+	// A load begins only once the actor has loaded, so earlier failures no longer count,
+	// and errorCount counts only this load's stalls
+	following.ErrorCount = 0
+
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
 		return derp.Wrap(err, "service.Following.SetStatusLoading", "Saving Following", following)
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	return nil
 }
@@ -707,18 +692,18 @@ func (service *Following) SetStatusLoading(session data.Session, following *mode
 // until its first poll ends, so its Folder shows that posts are on the way.
 func (service *Following) SetStatusPolling(session data.Session, following *model.Following) error {
 
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
+
 	// Update Following state
 	following.Status = model.FollowingStatusLoading
 	following.Method = model.FollowingMethodPoll
 	following.StatusMessage = ""
 
-	// Save the Following to the database (no other busines rules)
-	if err := service.collection(session).Save(following, "Updating status"); err != nil {
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
 		return derp.Wrap(err, "service.Following.SetStatusPolling", "Saving Following", following)
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	return nil
 }
@@ -727,6 +712,9 @@ func (service *Following) SetStatusPolling(session data.Session, following *mode
 // resets the error count to zero.
 func (service *Following) SetStatusSuccess(session data.Session, following *model.Following) error {
 
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
+
 	// Update Following state
 	following.Status = model.FollowingStatusSuccess
 	following.StatusMessage = ""
@@ -734,13 +722,10 @@ func (service *Following) SetStatusSuccess(session data.Session, following *mode
 	following.NextPoll = nextPollDate(following, following.LastPolled)
 	following.ErrorCount = 0
 
-	// Save the Following to the database (no other busines rules)
-	if err := service.collection(session).Save(following, "Updating status"); err != nil {
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
 		return derp.Wrap(err, "service.Following.SetStatusSuccess", "Saving Following", following)
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	return nil
 }
@@ -816,6 +801,9 @@ func (service *Following) SetStatusPollSuccess(session data.Session, following *
 // given wait.  A feed uses it, because each feed sets an interval of its own.
 func (service *Following) SetStatusPollSuccessAfter(session data.Session, following *model.Following, wait time.Duration) error {
 
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
+
 	// Update Following state
 	following.Status = model.FollowingStatusSuccess
 	following.StatusMessage = ""
@@ -823,13 +811,10 @@ func (service *Following) SetStatusPollSuccessAfter(session data.Session, follow
 	following.LastPolled = time.Now().Unix()
 	following.NextPoll = following.LastPolled + int64(wait/time.Second)
 
-	// Save the Following to the database (no other busines rules)
-	if err := service.collection(session).Save(following, "Updating status"); err != nil {
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
 		return derp.Wrap(err, "service.Following.SetStatusPollSuccessAfter", "Saving Following", following.FollowingID.Hex())
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	// Another day, another successful poll
 	return nil
@@ -837,6 +822,9 @@ func (service *Following) SetStatusPollSuccessAfter(session data.Session, follow
 
 // SetStatusGone marks a Following whose actor the remote server has declared deleted
 func (service *Following) SetStatusGone(session data.Session, following *model.Following, statusMessage string) error {
+
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
 
 	// RULE: NextPoll is deliberately NOT touched.  GONE is excluded from polling by STATUS in
 	// RangePollable, never by a far-future date -- a rule must be a rule, not an arithmetic
@@ -846,13 +834,10 @@ func (service *Following) SetStatusGone(session data.Session, following *model.F
 	following.StatusMessage = truncateStatusMessage(statusMessage)
 	following.ErrorCount = following.ErrorCount + 1
 
-	// Save the Following to the database (no other busines rules)
-	if err := service.collection(session).Save(following, "Updating status"); err != nil {
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
 		return derp.Wrap(err, "service.Following.SetStatusGone", "Saving Following", following)
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	// He's dead, Jim
 	return nil
@@ -861,6 +846,9 @@ func (service *Following) SetStatusGone(session data.Session, following *model.F
 // SetStatusPollFailure records a poll that failed, and escalates to PAUSED once the source has
 // been failing long enough that polling should back off.
 func (service *Following) SetStatusPollFailure(session data.Session, following *model.Following, statusMessage string) error {
+
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
 
 	now := time.Now().Unix()
 
@@ -881,13 +869,10 @@ func (service *Following) SetStatusPollFailure(session data.Session, following *
 		following.NextPoll = now + pausedRecheckSeconds
 	}
 
-	// Save the Following to the database (no other busines rules)
-	if err := service.collection(session).Save(following, "Updating status"); err != nil {
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
 		return derp.Wrap(err, "service.Following.SetStatusPollFailure", "Saving Following", following)
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	// Try, try again
 	return nil
@@ -912,6 +897,9 @@ func followingBackoff(errorCount int) time.Duration {
 // count, and schedules a soon-but-escalating retry.
 func (service *Following) SetStatusFailure(session data.Session, following *model.Following, statusMessage string) error {
 
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
+
 	// Update Following state
 	following.Status = model.FollowingStatusFailure
 	following.StatusMessage = truncateStatusMessage(statusMessage)
@@ -921,13 +909,10 @@ func (service *Following) SetStatusFailure(session data.Session, following *mode
 	// But do not change "LastPolled" because that is the last time we were successful
 	following.NextPoll = time.Now().Add(followingBackoff(following.ErrorCount)).Unix()
 
-	// Save the Following to the database (no other busines rules)
-	if err := service.collection(session).Save(following, "Updating status"); err != nil {
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
 		return derp.Wrap(err, "service.Following.SetStatusFailure", "Saving Following", following)
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	return nil
 }
@@ -937,6 +922,9 @@ func (service *Following) SetStatusFailure(session data.Session, following *mode
 func (service *Following) Block(session data.Session, following *model.Following) error {
 
 	const location = "service.Following.Block"
+
+	// The Folder is recounted only when this changes whether the Following is loading
+	wasLoading := (following.Status == model.FollowingStatusLoading)
 
 	// A Following that is already blocked has nothing more to block
 	if following.Status == model.FollowingStatusBlocked {
@@ -950,13 +938,10 @@ func (service *Following) Block(session data.Session, following *model.Following
 	following.Status = model.FollowingStatusBlocked
 	following.StatusMessage = "You blocked this account"
 
-	// Save the Following to the database (no other business rules)
-	if err := service.collection(session).Save(following, "Blocked by rule"); err != nil {
+	// Save the Following, and recount its Folder if it started or stopped loading
+	if err := service.saveStatus(session, following, wasLoading, "Blocked by rule"); err != nil {
 		return derp.Wrap(err, location, "Saving Following", following)
 	}
-
-	// Notify the user that their Following list has been changed
-	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(following.UserID)
 
 	return nil
 }

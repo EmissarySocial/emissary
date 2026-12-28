@@ -21,6 +21,41 @@ func NewFolderList() FolderList {
 	}
 }
 
+// LoadingCount returns how many Followings in a Folder are loading their first posts.
+// The zero ID is "My Inbox", which counts every Folder.
+func (list FolderList) LoadingCount(folderID primitive.ObjectID) int {
+
+	total := 0
+
+	for _, folder := range list.Folders {
+
+		// RULE: "My Inbox" counts every Folder, and any other ID counts only its own
+		if folderID.IsZero() || (folder.FolderID == folderID) {
+			total += folder.LoadingCount
+		}
+	}
+
+	return total
+}
+
+// IsLoading returns TRUE if any Following in a Folder is loading its first posts
+func (list FolderList) IsLoading(folderID primitive.ObjectID) bool {
+
+	for _, folder := range list.Folders {
+
+		// RULE: "My Inbox" checks every Folder, and any other ID checks only its own
+		if !folderID.IsZero() && (folder.FolderID != folderID) {
+			continue
+		}
+
+		if folder.LoadingCount > 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Selected returns the currently selected folder
 func (list FolderList) Selected() Folder {
 

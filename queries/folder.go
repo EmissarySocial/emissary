@@ -43,3 +43,27 @@ func FolderSetUnreadCount(collection data.Collection, userID primitive.ObjectID,
 	// Woot.
 	return nil
 }
+
+// FolderSetLoadingCount sets the number of Followings in a Folder that are loading their first posts
+func FolderSetLoadingCount(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, loadingCount int) error {
+
+	const location = "queries.FolderSetLoadingCount"
+
+	// Guarantee that we're using MongoDB
+	collection := mongoCollection(session.Collection("Folder"))
+
+	if collection == nil {
+		return derp.Internal(location, "Collection must be a MongoDB collection")
+	}
+
+	// RULE: One field, never a whole-record save, which would overwrite an edit made meanwhile
+	filter := bson.M{"_id": folderID, "userId": userID}
+	update := bson.M{"$set": bson.M{"loadingCount": loadingCount}}
+
+	if _, err := collection.UpdateOne(session.Context(), filter, update); err != nil {
+		return derp.Wrap(err, location, "Updating folder `loadingCount`", userID, folderID)
+	}
+
+	// Count von Count approves
+	return nil
+}

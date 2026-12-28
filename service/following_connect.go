@@ -5,11 +5,9 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/asrules"
-	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/uri"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -135,17 +133,10 @@ func (service *Following) connect(session data.Session, following *model.Followi
 		return false, derp.Wrap(err, location, "Setting `Following` status to `Loading`", following)
 	}
 
-	// Prep arguments to send to queue consumers
-	queueArgs := mapof.Any{
-		"hostname":    service.hostname,
-		"userId":      following.UserID.Hex(),
-		"followingId": following.FollowingID.Hex(),
-	}
-
-	// Try to connect to push services (now, only ActivityPub).  Published post-commit:
-	// the task references this Following record, so it must not run until the enclosing
-	// transaction has committed (otherwise the worker's session cannot see the row).
-	postcommit.Publish(session, service.queue, "ConnectPushService", queueArgs)
+	// Try to connect to push services (now, only ActivityPub), and check the load once it has
+	// had time to finish.  Both are published post-commit: the tasks reference this Following
+	// record, so they must not run until the enclosing transaction has committed.
+	service.queueLoad(session, following)
 
 	// Kool-Aid man says "ooooohhh yeah!"
 	return false, nil
