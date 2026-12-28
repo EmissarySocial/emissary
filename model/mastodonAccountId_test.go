@@ -54,7 +54,6 @@ func TestRemoteAccountID_RoundTrip(t *testing.T) {
 	check("a URL with a port", "http://localhost:8080/@carol")
 	check("a URL with unicode in the path", "https://example.com/@dévé")
 	check("a very long URL", "https://example.com/"+strings.Repeat("a", 10_000))
-	check("an acct URI", "acct:alice@example.com")
 }
 
 // TestEncodeRemoteAccountID confirms the encoded form is the prefix plus unpadded URL-safe base64.
@@ -103,14 +102,13 @@ func TestDecodeRemoteAccountID_Rejects(t *testing.T) {
 	checkRejected("leading whitespace", raw(" https://example.com/"))
 }
 
-// TestDecodeRemoteAccountID_AcceptsAnyScheme pins that any absolute URL decodes, whatever its scheme.
-func TestDecodeRemoteAccountID_AcceptsAnyScheme(t *testing.T) {
+// TestDecodeRemoteAccountID_RefusesOtherSchemes confirms that only an http or https URL with a host decodes.
+func TestDecodeRemoteAccountID_RefusesOtherSchemes(t *testing.T) {
 
-	// Looks wrong: nothing limits the scheme, so "javascript:" and "mailto:" decode as actor URLs.
-	for _, value := range []string{"mailto:alice@example.com", "javascript:alert(1)", "x:", "https:"} {
+	for _, value := range []string{"acct:alice@example.com", "mailto:alice@example.com", "javascript:alert(1)", "ftp://example.com/alice", "x:", "https:"} {
 		decoded, ok := DecodeRemoteAccountID(EncodeRemoteAccountID(value))
-		require.True(t, ok, value)
-		require.Equal(t, value, decoded)
+		require.False(t, ok, value)
+		require.Empty(t, decoded, value)
 	}
 }
 
@@ -201,7 +199,7 @@ func TestRemoteActorAccount_CreatedAt(t *testing.T) {
 	require.True(t, parsed.After(before) && parsed.Before(after), "created at %s", account.CreatedAt)
 }
 
-// FuzzRemoteAccountID confirms encode/decode round trips an absolute URL and refuses everything else.
+// FuzzRemoteAccountID confirms encode/decode round trips a web URL and refuses everything else.
 func FuzzRemoteAccountID(f *testing.F) {
 
 	f.Add("https://mastodon.social/users/alice")
@@ -215,9 +213,9 @@ func FuzzRemoteAccountID(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, value string) {
 
-		// Encoding then decoding returns the value, and succeeds only for an absolute URL
+		// Encoding then decoding returns the value, and succeeds only for a web URL with a host
 		parsed, err := url.Parse(value)
-		wantOK := (err == nil) && parsed.IsAbs()
+		wantOK := (err == nil) && (parsed.Scheme == "https" || parsed.Scheme == "http") && (parsed.Host != "")
 
 		for _, pair := range []struct {
 			encode func(string) string

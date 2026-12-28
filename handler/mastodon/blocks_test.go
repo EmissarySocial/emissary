@@ -110,14 +110,13 @@ func TestGetBlocks(t *testing.T) {
 		require.Equal(t, "", accounts[0].Username)
 		require.Equal(t, model.MastodonDate(time.UnixMilli(plain.CreateDate)), accounts[0].CreatedAt)
 
-		// This looks wrong: the caller's own block stops their client loading the actor, even from the
-		// cache, so a blocked remote actor is always listed by its address alone
+		// A blocked remote actor is still described by the cache
 		require.Equal(t, model.EncodeRemoteAccountID(cached), accounts[1].ID)
-		require.Equal(t, cached, accounts[1].URL)
+		require.Equal(t, "https://other.test/@cached", accounts[1].URL)
 		require.Equal(t, "cached", accounts[1].Username)
 		require.Equal(t, "cached@other.test", accounts[1].Acct)
-		require.Equal(t, "", accounts[1].DisplayName)
-		require.Equal(t, "", accounts[1].Note)
+		require.Equal(t, "Cached Actor", accounts[1].DisplayName)
+		require.Equal(t, "From the cache", accounts[1].Note)
 
 		// A User on this server is described by their own record
 		require.Equal(t, bob.UserID.Hex(), accounts[2].ID)

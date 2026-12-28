@@ -163,7 +163,7 @@ func TestAccountIDs(t *testing.T) {
 		}
 	})
 
-	t.Run("resolveAccountURL returns a User's address, a decoded address, or a bare absolute address", func(t *testing.T) {
+	t.Run("resolveAccountURL returns a User's address, a decoded address, or a bare web address", func(t *testing.T) {
 		check := func(id string, expected string) {
 			t.Helper()
 			address, err := resolveAccountURL(site.factory, session, id)
@@ -176,15 +176,10 @@ func TestAccountIDs(t *testing.T) {
 		check(model.EncodeRemoteAccountID(remoteURL), remoteURL)
 		check(model.EncodeRemoteAccountID(alice.ProfileURL), alice.ProfileURL)
 		check(remoteURL, remoteURL)
-
-		// Any absolute address passes, whatever its scheme. This looks wrong for a value later fetched or followed.
-		check("mailto:amy@remote.example", "mailto:amy@remote.example")
-		check("javascript:alert(1)", "javascript:alert(1)")
-		check("x:", "x:")
 	})
 
 	t.Run("resolveAccountURL refuses anything else as a 404", func(t *testing.T) {
-		for _, id := range []string{"", "alice", "12345", primitive.NewObjectID().Hex(), "u_", "u_!!!", "u_" + "bm90LWEtdXJs", "/relative", "//remote.example/users/amy", "http://[::1", "\xff"} {
+		for _, id := range []string{"", "alice", "12345", primitive.NewObjectID().Hex(), "u_", "u_!!!", "u_" + "bm90LWEtdXJs", "/relative", "//remote.example/users/amy", "http://[::1", "\xff", "mailto:amy@remote.example", "javascript:alert(1)", "x:"} {
 			address, err := resolveAccountURL(site.factory, session, id)
 			require.True(t, derp.IsNotFound(err), "%q", id)
 			require.Equal(t, "handler.mastodon_resolveAccountURL", derp.Location(err))
@@ -451,18 +446,16 @@ func TestAccountReads(t *testing.T) {
 		require.Equal(t, "amy", account.Username)
 	})
 
-	t.Run("lookup maps whatever document it is given, actor or not", func(t *testing.T) {
-		// This looks wrong: a Note is answered as an account
-		account, err := GetAccount_Lookup(site.server)(m1Auth(alice), txn.GetAccount_Lookup{Host: site.host, Acct: notAnActor})
+	t.Run("lookup finds a local User by a bare username", func(t *testing.T) {
+		account, err := GetAccount_Lookup(site.server)(m1Auth(alice), txn.GetAccount_Lookup{Host: site.host, Acct: "alice"})
 		require.NoError(t, err)
-		require.Equal(t, model.EncodeRemoteAccountID(notAnActor), account.ID)
-		require.Empty(t, account.Username)
+		require.Equal(t, alice.UserID.Hex(), account.ID)
 	})
 
-	t.Run("lookup answers 502 for anything it cannot load, a local username included", func(t *testing.T) {
-		for _, acct := range []string{"", m1DeadURL, "not a handle", "alice", "@ghost@127.0.0.1:1"} {
+	t.Run("lookup answers 404 for anything that is not an actor or cannot be loaded", func(t *testing.T) {
+		for _, acct := range []string{"", notAnActor, m1DeadURL, "not a handle", "nobody", "@ghost@127.0.0.1:1"} {
 			account, err := GetAccount_Lookup(site.server)(m1Auth(alice), txn.GetAccount_Lookup{Host: site.host, Acct: acct})
-			require.Equal(t, http.StatusBadGateway, derp.ErrorCode(err), "%q", acct)
+			require.Equal(t, http.StatusNotFound, derp.ErrorCode(err), "%q", acct)
 			require.Equal(t, object.Account{}, account)
 		}
 	})
@@ -495,10 +488,9 @@ func TestAccountReads(t *testing.T) {
 		_, err := GetAccount_VerifyCredentials(closed.server)(m1Auth(alice), txn.GetAccount_VerifyCredentials{Host: closed.host})
 		m1RequireFailure(t, err, "Unrecognized User")
 
-		// This looks wrong: a database failure is answered as "no such account"
 		_, err = GetAccount(closed.server)(m1Auth(alice), txn.GetAccount{Host: closed.host, ID: alice.UserID.Hex()})
-		m1RequireFailure(t, err, "Unrecognized account")
-		require.True(t, derp.IsNotFound(err))
+		m1RequireFailure(t, err, "Loading user")
+		require.False(t, derp.IsNotFound(err), "a database failure is not a missing account")
 
 		accounts, err := GetAccounts(closed.server)(m1Auth(alice), txn.GetAccounts{Host: closed.host, IDs: []string{alice.UserID.Hex()}})
 		require.NoError(t, err)
@@ -506,7 +498,7 @@ func TestAccountReads(t *testing.T) {
 	})
 }
 
-// TestAccountSearch covers the type-ahead search of local Users and of the caller's follows
+// TestAccountSearch covers the type-ahead search of local Users and the people the caller follows
 func TestAccountSearch(t *testing.T) {
 
 	site := m1NewSite(t)
@@ -538,12 +530,12 @@ func TestAccountSearch(t *testing.T) {
 		return m1AccountNames(accounts)
 	}
 
-	t.Run("public local usernames are matched by prefix, in any letter case", func(t *testing.T) {
-		require.ElementsMatch(t, []string{"anna", "annabel", "ANNIKA"}, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann"}))
-		require.ElementsMatch(t, []string{"anna", "annabel", "ANNIKA"}, search(m1Auth(viewer), txn.GetAccount_Search{Q: "@ANN  "}), "a leading @ and trailing spaces are dropped")
-
-		// The @ is trimmed before the spaces, so a space in front of it leaves the @ in the query
-		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: "  @ANN"}))
+	t.Run("followed people and public local Users are matched by the start of a name, in any letter case", func(t *testing.T) {
+		everyone := []string{"amy", "annotator", "anna", "annabel", "ANNIKA"}
+		require.ElementsMatch(t, everyone, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann"}))
+		require.ElementsMatch(t, everyone, search(m1Auth(viewer), txn.GetAccount_Search{Q: "@ANN  "}), "a leading @ and trailing spaces are dropped")
+		require.ElementsMatch(t, everyone, search(m1Auth(viewer), txn.GetAccount_Search{Q: "  @ANN"}), "leading spaces are dropped too")
+		require.ElementsMatch(t, []string{"anna", "annabel", "ANNIKA"}, search(model.Authorization{}, txn.GetAccount_Search{Q: "ann"}), "an anonymous caller follows nobody")
 		require.ElementsMatch(t, []string{"anna", "annabel"}, search(model.Authorization{}, txn.GetAccount_Search{Q: "anna"}), "an anonymous caller may search")
 		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: "nna"}), "only a prefix matches")
 		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: "annsecret"}), "a private User is never found")
@@ -557,12 +549,12 @@ func TestAccountSearch(t *testing.T) {
 
 	t.Run("the limit and offset page the matches", func(t *testing.T) {
 		all := search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann"})
-		require.Len(t, all, 3)
+		require.Len(t, all, 5)
 
 		require.Equal(t, all[:1], search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Limit: 1}))
 		require.Equal(t, all[1:], search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Offset: 1}))
 		require.Equal(t, all[1:2], search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Limit: 1, Offset: 1}))
-		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Offset: 3}))
+		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Offset: 5}))
 		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Offset: 1 << 30}))
 		require.Equal(t, all, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Limit: -5, Offset: -5}), "negative values mean the defaults")
 		require.Equal(t, all, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Limit: 1 << 30}))
@@ -579,11 +571,12 @@ func TestAccountSearch(t *testing.T) {
 		require.Len(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: "ann", Following: true, Limit: 1}), 1)
 	})
 
-	t.Run("an exact address or handle is resolved when the prefix search leaves room", func(t *testing.T) {
-		require.Equal(t, []string{"amy"}, search(m1Auth(viewer), txn.GetAccount_Search{Q: amyURL}))
+	t.Run("an exact address or handle is resolved when the name search leaves room", func(t *testing.T) {
+		require.Equal(t, []string{"amy"}, search(m1Auth(viewer), txn.GetAccount_Search{Q: amyURL, Resolve: true}))
+		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: amyURL}), "a remote address is fetched only on request")
 		require.Equal(t, []string{"anna"}, search(m1Auth(viewer), txn.GetAccount_Search{Q: "anna@" + site.host}), "a handle on this domain is a local User")
-		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: m1DeadURL}), "a miss is no result, not an error")
-		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: amyURL, Offset: 1}))
+		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: m1DeadURL, Resolve: true}), "a miss is no result, not an error")
+		require.Empty(t, search(m1Auth(viewer), txn.GetAccount_Search{Q: amyURL, Resolve: true, Offset: 1}))
 
 		// A followed account found by address is not listed twice
 		require.Equal(t, []string{"amy"}, search(m1Auth(viewer), txn.GetAccount_Search{Q: "amy", Following: true}))
@@ -591,10 +584,10 @@ func TestAccountSearch(t *testing.T) {
 
 	t.Run("searchAccounts reports a failed query", func(t *testing.T) {
 		_, err := searchAccounts(t.Context(), site.factory, site.deadSession(t), m1Auth(viewer), site.host, "ann", false, true, false, 10, 0)
-		m1RequireFailure(t, err, "Querying users")
+		m1RequireFailure(t, err, "Querying accounts")
 
 		_, err = searchAccounts(t.Context(), site.factory, site.deadSession(t), m1Auth(viewer), site.host, "ann", true, true, false, 10, 0)
-		m1RequireFailure(t, err, "Querying followings")
+		m1RequireFailure(t, err, "Querying accounts")
 	})
 
 	t.Run("a closed database fails the search", func(t *testing.T) {
@@ -732,17 +725,13 @@ func TestAccountStatuses(t *testing.T) {
 		require.Equal(t, pageInfo.MaxID, pageInfo.MinID)
 	})
 
-	t.Run("tagged lists only posts with that hashtag, with or without the number sign", func(t *testing.T) {
-		for _, tag := range []string{"Gardening", "#Gardening"} {
+	t.Run("tagged lists only posts with that hashtag, in any letter case, with or without the number sign", func(t *testing.T) {
+		for _, tag := range []string{"Gardening", "#Gardening", "gardening"} {
 			statuses, _ := list(m1Auth(bob), txn.GetAccount_Statuses{ID: alice.UserID.Hex(), Tagged: tag})
 			require.Equal(t, []string{tagged.StreamID.Hex()}, m1StatusIDs(statuses), tag)
 		}
 
-		// This looks wrong: with no SearchTag on record, a lower-case name misses the tag as it was written
-		statuses, _ := list(m1Auth(bob), txn.GetAccount_Statuses{ID: alice.UserID.Hex(), Tagged: "gardening"})
-		require.Empty(t, statuses)
-
-		statuses, _ = list(m1Auth(bob), txn.GetAccount_Statuses{ID: alice.UserID.Hex(), Tagged: "Unused"})
+		statuses, _ := list(m1Auth(bob), txn.GetAccount_Statuses{ID: alice.UserID.Hex(), Tagged: "Unused"})
 		require.Empty(t, statuses)
 
 		statuses, _ = list(m1Auth(bob), txn.GetAccount_Statuses{ID: alice.UserID.Hex(), Tagged: "#"})
@@ -1011,13 +1000,12 @@ func TestAccountFollowLists(t *testing.T) {
 		require.Equal(t, []string{"bo", "amy"}, m1AccountNames(accounts))
 		require.Equal(t, "Bo Follower", accounts[0].DisplayName)
 		require.Equal(t, model.EncodeRemoteAccountID(boURL), accounts[0].ID)
-		require.Equal(t, toot.PageInfo{}, pageInfo, "the list has no cursors")
+		require.Equal(t, toot.PageInfo{MinID: "2000"}, pageInfo, "a page that is not full has nothing older to point to")
 
-		// The limit is applied before followers with no profile are dropped, so a page can come back short.
-		// Here the single newest follower is the email subscriber, and the page is empty.
+		// Followers with no profile, like the newer email subscriber, never use up the limit
 		accounts, _, err = followers(m1Auth(alice), txn.GetAccount_Followers{Host: site.host, ID: alice.ProfileURL, Limit: 1})
 		require.NoError(t, err)
-		require.Empty(t, accounts)
+		require.Equal(t, []string{"bo"}, m1AccountNames(accounts))
 
 		followers, _, err := ownFollowers(site.factory, session, bob.UserID, exp.All(), 20)
 		require.NoError(t, err)
@@ -1049,8 +1037,13 @@ func TestAccountFollowLists(t *testing.T) {
 
 		accounts, pageInfo, err := following(m1Auth(alice), txn.GetAccount_Following{Host: site.host, ID: alice.UserID.Hex(), Limit: 1})
 		require.NoError(t, err)
-		require.Equal(t, toot.PageInfo{}, pageInfo)
-		require.Len(t, accounts, 3, "the limit is not applied to the caller's own list")
+		require.Len(t, accounts, 1)
+		require.NotEmpty(t, pageInfo.MaxID, "a full page has a cursor to the next one")
+		require.Equal(t, pageInfo.MaxID, pageInfo.MinID)
+
+		accounts, _, err = following(m1Auth(alice), txn.GetAccount_Following{Host: site.host, ID: alice.UserID.Hex()})
+		require.NoError(t, err)
+		require.Len(t, accounts, 3)
 
 		byID := map[string]object.Account{}
 		for _, account := range accounts {
@@ -1289,14 +1282,16 @@ func TestAccountRelationships(t *testing.T) {
 		m1RequireFailure(t, err, "Unrecognized Account")
 	})
 
-	t.Run("blocking or muting an account that cannot be reached is refused", func(t *testing.T) {
-		ghostID := model.EncodeRemoteAccountID("http://127.0.0.1:1/users/unreachable")
+	t.Run("an account that cannot be reached can still be blocked or muted", func(t *testing.T) {
+		blockedID := model.EncodeRemoteAccountID("http://127.0.0.1:1/users/unreachable")
+		result, err := PostAccount_Block(site.server)(m1Auth(alice), txn.PostAccount_Block{Host: site.host, ID: blockedID})
+		require.NoError(t, err)
+		require.True(t, result.Blocking)
 
-		_, err := PostAccount_Block(site.server)(m1Auth(alice), txn.PostAccount_Block{Host: site.host, ID: ghostID})
-		m1RequireFailure(t, err, "Saving rule")
-
-		_, err = PostAccount_Mute(site.server)(m1Auth(alice), txn.PostAccount_Mute{Host: site.host, ID: ghostID})
-		m1RequireFailure(t, err, "Saving rule")
+		mutedID := model.EncodeRemoteAccountID("http://127.0.0.1:1/users/unreachable-too")
+		result, err = PostAccount_Mute(site.server)(m1Auth(alice), txn.PostAccount_Mute{Host: site.host, ID: mutedID})
+		require.NoError(t, err)
+		require.True(t, result.Muting)
 	})
 
 	t.Run("a relationship shows who follows the caller, and a block of the account's whole server", func(t *testing.T) {
@@ -1378,16 +1373,16 @@ func TestAccountRelationships(t *testing.T) {
 		require.True(t, derp.IsNotFound(site.factory.Follower().LoadByActor(session, alice.UserID, emailURL, &follower)))
 	})
 
-	t.Run("a caller with a follower but no User record loses the follower and then fails", func(t *testing.T) {
+	t.Run("a caller with a follower but no User record fails, and keeps the follower", func(t *testing.T) {
 		phantom := model.User{UserID: primitive.NewObjectID()}
 		site.follower(t, phantom, boURL, "Bo", "@bo@remote.example")
 
-		// The follower is removed before the User is loaded to sign the Reject
+		// RULE: The Reject is sent before the follower is deleted, so a failed Reject can be retried
 		_, err := removeFollower(m1Auth(phantom), txn.PostAccount_RemoveFromFollowers{Host: site.host, ID: boID})
 		m1RequireFailure(t, err, "Loading user")
 
 		follower := model.NewFollower()
-		require.True(t, derp.IsNotFound(site.factory.Follower().LoadByActor(session, phantom.UserID, boURL, &follower)))
+		require.NoError(t, site.factory.Follower().LoadByActor(session, phantom.UserID, boURL, &follower))
 	})
 
 	t.Run("an ID that is no account is a 404", func(t *testing.T) {
@@ -1615,7 +1610,7 @@ func TestPatchAccount_UpdateCredentials(t *testing.T) {
 	})
 }
 
-// TestPostAccount covers registering an account through the API
+// TestPostAccount confirms that no account is ever registered through the API
 func TestPostAccount(t *testing.T) {
 
 	site := m1NewSite(t)
@@ -1659,58 +1654,14 @@ func TestPostAccount(t *testing.T) {
 	require.NoError(t, site.factory.Domain().Save(session, &domain, "Opened by a test"))
 	require.True(t, site.factory.Domain().HasRegistrationForm())
 
-	t.Run("the terms must be agreed to", func(t *testing.T) {
-		refused := request("disagrees")
-		refused.Agreement = false
-
-		_, err := register(auth, refused)
-		require.True(t, derp.IsForbidden(err))
-		require.Equal(t, "You must agree to the terms of service", derp.Message(err))
-
-		_, found := userNamed("disagrees")
-		require.False(t, found)
-	})
-
-	t.Run("a signup creates the User and answers with a working token", func(t *testing.T) {
+	t.Run("a domain with a registration form sends every signup to the website", func(t *testing.T) {
 		token, err := register(auth, request("newcomer"))
-		require.NoError(t, err, m1ErrorText(err))
-		require.Equal(t, "Bearer", token.TokenType)
-		require.Equal(t, "read", token.Scope)
-		require.NotEmpty(t, token.AccessToken)
-		require.NotEmpty(t, token.RefreshToken)
+		require.True(t, derp.IsForbidden(err))
+		require.Equal(t, "Please sign up on the website: "+site.factory.Host()+"/register", derp.Message(err))
+		require.Equal(t, object.Token{}, token)
 
-		user, found := userNamed("newcomer")
-		require.True(t, found)
-		require.Equal(t, "newcomer@example.com", user.EmailAddress)
-		require.Equal(t, "en", user.Locale)
-		require.Equal(t, "I like it here", user.SignupNote)
-		require.NotEmpty(t, user.Password)
-		require.NotEqual(t, "correct horse battery staple", user.Password, "the password is stored hashed")
-
-		// The token signs the new User in
-		authorization, err := Authorizer(site.server)(site.request(http.MethodGet, "/api/v1/accounts/verify_credentials", token.AccessToken))
-		require.NoError(t, err, m1ErrorText(err))
-		require.Equal(t, user.UserID, authorization.UserID)
-	})
-
-	t.Run("a signup with no email address is refused", func(t *testing.T) {
-		missing := request("noemail")
-		missing.Email = ""
-
-		_, err := register(auth, missing)
-		m1RequireFailure(t, err, "Saving user")
-
-		_, found := userNamed("noemail")
+		_, found := userNamed("newcomer")
 		require.False(t, found)
-	})
-
-	t.Run("a signup from an app that is not registered saves the User and then fails", func(t *testing.T) {
-		_, err := register(model.Authorization{ClientID: primitive.NewObjectID()}, request("orphan"))
-		m1RequireFailure(t, err, "Creating OAuth token")
-
-		// This looks wrong: outside a transaction, the account exists with no way for the app to use it
-		_, found := userNamed("orphan")
-		require.True(t, found)
 	})
 
 	t.Run("an unknown host is refused", func(t *testing.T) {

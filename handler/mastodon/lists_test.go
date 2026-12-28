@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
@@ -175,11 +176,11 @@ func m0TestListsBadRequests(t *testing.T, site *m0Site) {
 			for _, id := range []string{"", "not-hex", "zzzzzzzzzzzzzzzzzzzzzzzz", missing + "00", "https://other.test/list", "\x00"} {
 				err := call(site.server, site.host, id)
 				require.Error(t, err, "%q", id)
-				require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err), "a garbled ID %q is reported as a server error", id)
+				require.True(t, derp.IsNotFound(err), "a garbled ID %q names no list", id)
 			}
 
 			// The ID is checked before the host
-			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(call(site.server, m0UnknownHost, "not-hex")))
+			require.True(t, derp.IsNotFound(call(site.server, m0UnknownHost, "not-hex")))
 			m0RequireMisdirected(t, call(site.server, m0UnknownHost, missing))
 			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(call(broken.server, broken.host, missing)))
 		})
@@ -210,9 +211,8 @@ func m0TestListsBadRequests(t *testing.T, site *m0Site) {
 		_, err := PostList(site.server)(alice, txn.PostList{Host: m0UnknownHost, Title: "x"})
 		m0RequireMisdirected(t, err)
 
-		// This looks wrong: a database failure while saving is answered as the caller's mistake
 		_, err = PostList(broken.server)(alice, txn.PostList{Host: broken.host, Title: "x"})
-		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
 	})
 
 	t.Run("an anonymous caller creates a list that nobody owns", func(t *testing.T) {
@@ -235,7 +235,10 @@ func m0TestListsBadRequests(t *testing.T, site *m0Site) {
 		m0RequireMisdirected(t, err)
 
 		_, err = PostList_Accounts(site.server)(alice, txn.PostList_Accounts{Host: site.host, ID: "not-hex", AccountIDs: []string{"x"}})
-		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+		require.True(t, derp.IsNotFound(err))
+
+		_, err = DeleteList_Accounts(site.server)(alice, txn.DeleteList_Accounts{Host: site.host, ID: "not-hex", AccountIDs: []string{"x"}})
+		require.True(t, derp.IsNotFound(err))
 
 		// With no accounts to move, a list that does not exist is never looked for
 		_, err = PostList_Accounts(site.server)(alice, txn.PostList_Accounts{Host: site.host, ID: missing})
@@ -275,6 +278,7 @@ func m0TestListsAccounts(t *testing.T, site *m0Site) {
 	firstID, _ := primitive.ObjectIDFromHex(first.ID)
 
 	followingAda := site.m0Following(t, alice.UserID, firstID, ada, "Ada")
+	time.Sleep(5 * time.Millisecond) // The page is sorted by create date, so no two may match
 	followingGrace := site.m0Following(t, alice.UserID, firstID, grace, "Grace")
 
 	// accountsIn returns the URLs of the accounts in one of Alice's lists
@@ -289,22 +293,24 @@ func m0TestListsAccounts(t *testing.T, site *m0Site) {
 		return urls
 	}
 
-	t.Run("a list's accounts, in label order", func(t *testing.T) {
+	t.Run("a list's accounts, newest first", func(t *testing.T) {
 		accounts, pageInfo, err := GetList_Accounts(site.server)(alice, txn.GetList_Accounts{Host: site.host, ID: first.ID})
 		require.NoError(t, err)
 		require.Len(t, accounts, 2)
 
-		require.Equal(t, followingAda.FollowingID.Hex(), accounts[0].ID, "the account is named by its Following record, not the account")
-		require.Equal(t, ada, accounts[0].URL)
-		require.Equal(t, ada+"/icon.png", accounts[0].Avatar)
-		require.Equal(t, "", accounts[0].Username, "only the ID, URL and avatar are filled in")
-		require.Equal(t, "", accounts[0].CreatedAt, "apps that require a creation date get none")
+		require.Equal(t, model.EncodeRemoteAccountID(grace), accounts[0].ID)
+		require.Equal(t, grace, accounts[0].URL)
+		require.Equal(t, grace+"/icon.png", accounts[0].Avatar)
+		require.Equal(t, "Grace", accounts[0].DisplayName)
+		require.Equal(t, "grace", accounts[0].Username)
+		require.Equal(t, "grace@other.test", accounts[0].Acct)
+		require.Equal(t, model.MastodonDate(time.UnixMilli(followingGrace.CreateDate)), accounts[0].CreatedAt)
 		require.Equal(t, site.factory.Host()+"/.themes/global/resources/emissary/default-header.png", accounts[0].Header)
-		require.Equal(t, followingGrace.FollowingID.Hex(), accounts[1].ID)
+		require.Equal(t, model.EncodeRemoteAccountID(ada), accounts[1].ID)
 
-		// This looks wrong: the cursors are create dates, but the page is sorted by label
-		require.Equal(t, strconv.FormatInt(followingAda.CreateDate, 10), pageInfo.MinID)
-		require.Equal(t, strconv.FormatInt(followingGrace.CreateDate, 10), pageInfo.MaxID)
+		// The cursors are create dates
+		require.Equal(t, strconv.FormatInt(followingGrace.CreateDate, 10), pageInfo.MinID)
+		require.Equal(t, strconv.FormatInt(followingAda.CreateDate, 10), pageInfo.MaxID)
 	})
 
 	t.Run("another User sees no accounts in it", func(t *testing.T) {
@@ -376,8 +382,12 @@ func m0TestListsAccounts(t *testing.T, site *m0Site) {
 		require.NoError(t, err)
 		require.Empty(t, accountsIn(t, alice, second.ID))
 
-		// The list named in the request is never read, so the account leaves whichever list it is in
-		_, err = DeleteList_Accounts(site.server)(alice, txn.DeleteList_Accounts{Host: site.host, ID: "not-even-hex", AccountIDs: []string{grace}})
+		// An account that sits in a different list stays where it is
+		_, err = DeleteList_Accounts(site.server)(alice, txn.DeleteList_Accounts{Host: site.host, ID: second.ID, AccountIDs: []string{grace}})
+		require.NoError(t, err)
+		require.Equal(t, []string{grace}, accountsIn(t, alice, first.ID))
+
+		_, err = DeleteList_Accounts(site.server)(alice, txn.DeleteList_Accounts{Host: site.host, ID: first.ID, AccountIDs: []string{grace}})
 		require.NoError(t, err)
 		require.Empty(t, accountsIn(t, alice, first.ID))
 

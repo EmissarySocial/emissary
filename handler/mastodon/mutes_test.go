@@ -69,10 +69,7 @@ func TestGetMutes(t *testing.T) {
 		require.Equal(t, "ghost", accounts[0].Username, "an unreachable actor is still listed, from its address alone")
 		require.Equal(t, model.EncodeRemoteAccountID(m1DeadURL), accounts[0].ID)
 		require.Equal(t, "dave", accounts[1].Username)
-
-		// The caller's own mute stops their client reading the actor, so only the address is shown.
-		// This looks wrong: a reachable muted account is listed without its name or picture.
-		require.Empty(t, accounts[1].DisplayName)
+		require.Equal(t, "Remote dave", accounts[1].DisplayName)
 		require.Equal(t, model.EncodeRemoteAccountID(daveURL), accounts[1].ID)
 		require.Equal(t, bob.UserID.Hex(), accounts[2].ID)
 

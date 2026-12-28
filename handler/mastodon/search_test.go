@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/toot/object"
@@ -65,10 +66,10 @@ func TestGetSearch_BlankQuery(t *testing.T) {
 // TestResolveOneAccount_NotAHandleOrAddress confirms partial text is refused before anything is looked up
 func TestResolveOneAccount_NotAHandleOrAddress(t *testing.T) {
 
-	for _, query := range []string{"", "alice", "@alice", "alice smith@example.com", "alice@example.com\tx", "a@b@c", "@a@b@c", "ftp://example.com/alice", "example.com/alice", "HTTPS://example.com/alice", "@"} {
+	for _, query := range []string{"", "alice", "@alice", "alice smith@example.com", "alice@example.com\tx", "a@b@c", "@a@b@c", "ftp://example.com/alice", "example.com/alice", "@"} {
 
-		// A nil factory panics if it is used, so this also proves nothing is looked up
-		account, found := resolveOneAccount(t.Context(), nil, nil, m2User(), "social.example", query, true)
+		// The empty factory has no database and the session is nil, so a lookup would panic
+		account, found := resolveOneAccount(t.Context(), new(service.Factory), nil, m2User(), "social.example", query, true)
 
 		require.False(t, found, "query %q", query)
 		require.Equal(t, object.Account{}, account, "query %q", query)
@@ -269,9 +270,9 @@ func TestGetSearch_Live(t *testing.T) {
 		check("okapi", 20, 0)
 		check("##zebra", 20, 0, "zebraallowed", "ZebraFeatured")
 
-		// Punctuation is stripped from the prefix, leaving nothing, and an empty prefix matches every approved tag
-		check(".*", 20, 0, "zebraallowed", "ZebraFeatured")
-		check("!", 1, 0, "zebraallowed")
+		// Punctuation is stripped from the prefix, and an empty prefix matches nothing
+		check(".*", 20, 0)
+		check("!", 1, 0)
 	})
 
 	t.Run("a tag's history counts this week's local posts", func(t *testing.T) {
@@ -362,7 +363,7 @@ func TestResolveOneAccount_Remote(t *testing.T) {
 	})
 }
 
-// FuzzSearchWindow confirms any limit and offset become a limit from 1 to the maximum and an offset of zero or more
+// FuzzSearchWindow confirms a limit lands from 1 to the maximum, and an offset too large to page is refused
 func FuzzSearchWindow(f *testing.F) {
 
 	f.Add(int64(0), 0)
@@ -373,7 +374,14 @@ func FuzzSearchWindow(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, limit int64, offset int) {
 
-		gotLimit, gotOffset, _ := searchWindow(limit, offset)
+		gotLimit, gotOffset, ok := searchWindow(limit, offset)
+		require.Equal(t, offset <= searchMaxOffset, ok)
+
+		if !ok {
+			require.Zero(t, gotLimit)
+			require.Zero(t, gotOffset)
+			return
+		}
 
 		require.GreaterOrEqual(t, gotLimit, int64(1))
 		require.LessOrEqual(t, gotLimit, int64(searchMaxLimit))
@@ -403,7 +411,7 @@ func FuzzResolveOneAccount_Shape(f *testing.F) {
 			return
 		}
 
-		account, found := resolveOneAccount(t.Context(), nil, nil, model.Authorization{}, "social.example", query, true)
+		account, found := resolveOneAccount(t.Context(), new(service.Factory), nil, model.Authorization{}, "social.example", query, true)
 		require.False(t, found)
 		require.Equal(t, object.Account{}, account)
 	})

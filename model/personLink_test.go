@@ -221,7 +221,7 @@ func TestPersonLink_GetJSONLD(t *testing.T) {
 	}, full.GetJSONLD())
 }
 
-// TestPersonLink_GetURL_Edges pins that only "userId" resolves, so every other name parses an empty string.
+// TestPersonLink_GetURL_Edges confirms that the three URL fields resolve, and that any other name is nil.
 func TestPersonLink_GetURL_Edges(t *testing.T) {
 
 	person := PersonLink{
@@ -231,18 +231,19 @@ func TestPersonLink_GetURL_Edges(t *testing.T) {
 		IconURL:    "https://example.com/icon.png",
 	}
 
-	// Looks wrong: GetStringOK knows only "userId", so the URL fields come back as an empty URL.
-	for _, name := range []string{"profileUrl", "inboxUrl", "iconUrl", "unknown", ""} {
+	for name, expected := range map[string]string{
+		"profileUrl": "https://example.com/@alice",
+		"inboxUrl":   "https://example.com/inbox",
+		"iconUrl":    "https://example.com/icon.png",
+	} {
 		result := person.GetURL(name)
 		require.NotNil(t, result, "name %q", name)
-		require.Equal(t, "", result.String(), "name %q", name)
+		require.Equal(t, expected, result.String(), "name %q", name)
 	}
 
-	// "userId" resolves to the hex ID, which parses as a relative path
-	result := person.GetURL("userId")
-	require.NotNil(t, result)
-	require.Equal(t, "000000000000000000000001", result.Path)
-	require.False(t, result.IsAbs())
+	for _, name := range []string{"userId", "unknown", ""} {
+		require.Nil(t, person.GetURL(name), "name %q", name)
+	}
 }
 
 // TestPersonLinkProfileURL confirms the function form returns the ProfileURL field.
