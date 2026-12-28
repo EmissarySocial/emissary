@@ -11,16 +11,6 @@ import (
 	"github.com/benpate/toot/object"
 )
 
-// documentAuthorURL returns the address of a post's author, taken from attributedTo or else actor.
-func documentAuthorURL(document streams.Document) string {
-
-	if authorURL := document.AttributedTo().ID(); authorURL != "" {
-		return authorURL
-	}
-
-	return document.ActorID()
-}
-
 // remoteReplyIDs returns the status ID and the author's account ID of the post a document replies to,
 // or the status ID alone when the parent cannot be read.
 func remoteReplyIDs(client streams.Client, factory *service.Factory, session data.Session, document streams.Document) (string, string) {
@@ -46,7 +36,7 @@ func remoteReplyIDs(client streams.Client, factory *service.Factory, session dat
 		return model.EncodeRemoteStatusID(parentURL), ""
 	}
 
-	authorURL := documentAuthorURL(parentDocument)
+	authorURL := model.DocumentAuthorURL(parentDocument)
 
 	if authorURL == "" {
 		return model.EncodeRemoteStatusID(parentURL), ""
@@ -125,6 +115,11 @@ func remoteAncestorsOf(client streams.Client, factory *service.Factory, session 
 			return tootStream(factory, session, &stream), stream.InReplyTo, true
 		}
 
+		// A direct message comes from the User's own inbox
+		if status, parentURL, found := directMessageStatusForURL(client, factory, session, auth, url, accounts); found {
+			return status, parentURL, true
+		}
+
 		// Any other post is read from its own server
 		document, err := client.Load(url, ascache.WithStaleAllowed())
 
@@ -132,7 +127,7 @@ func remoteAncestorsOf(client streams.Client, factory *service.Factory, session 
 			return object.Status{}, "", false
 		}
 
-		status := documentToStatus(document, accountForActor(client, factory, session, auth, documentAuthorURL(document), accounts))
+		status := documentToStatus(document, accountForActor(client, factory, session, auth, model.DocumentAuthorURL(document), accounts))
 		applyRemoteReply(&status, client, factory, session, document)
 		applyLinkCard(factory, session, &status)
 

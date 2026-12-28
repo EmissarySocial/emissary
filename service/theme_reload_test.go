@@ -81,3 +81,21 @@ func newReloadTestThemes(t *testing.T) *Theme {
 
 	return &service
 }
+
+// TestTheme_Reload_InheritanceLoop confirms themes that extend each other skip the loop
+// instead of recursing forever, and still inherit from their other parents
+func TestTheme_Reload_InheritanceLoop(t *testing.T) {
+
+	service := newReloadTestThemes(t)
+
+	page := fstest.MapFS{"page.html": {Data: []byte(`<main>{{.}}</main>`)}}
+	require.NoError(t, service.Add("self", page, []byte(`{extends:["self", "global"]}`)))
+	require.NoError(t, service.Add("ping", page, []byte(`{extends:["pong", "global"]}`)))
+	require.NoError(t, service.Add("pong", page, []byte(`{extends:["ping"]}`)))
+
+	require.NotPanics(t, service.calculateAllInheritance)
+
+	for _, themeID := range []string{"self", "ping", "pong"} {
+		require.NotNil(t, service.themePrep[themeID].HTMLTemplate.Lookup("user-signin"), "%s must still inherit from global", themeID)
+	}
+}

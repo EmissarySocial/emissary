@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
@@ -172,6 +173,51 @@ func TestDomainURLs_RequireHostname(t *testing.T) {
 	})
 }
 
+// TestDomain_SetHost pins that a stamped host, port included, begins every derived URL (BUG-006063)
+func TestDomain_SetHost(t *testing.T) {
+
+	t.Run("StampedHostKeepsThePort", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.IconID = primitive.NewObjectID()
+		writableDomain.SetHost("http://localhost:8080")
+
+		require.Equal(t, "http://localhost:8080", writableDomain.Host())
+		require.Equal(t, "http://localhost:8080/.domain/attachments/"+writableDomain.IconID.Hex(), writableDomain.IconURL())
+		require.Equal(t, "http://localhost:8080/.themes/global/resources/emissary/Emissary-Icon-Black.svg", writableDomain.ImageURL())
+		require.Equal(t, "http://localhost:8080/.domain/attachments/"+writableDomain.IconID.Hex(), writableDomain.Summary().IconURL)
+	})
+
+	t.Run("UnstampedHostIsGuessedFromTheHostname", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+
+		require.Equal(t, "http://localhost", writableDomain.Host())
+	})
+
+	t.Run("CloneKeepsTheStampedHost", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.SetHost("http://localhost:8080")
+
+		require.Equal(t, "http://localhost:8080", writableDomain.Clone().Host())
+	})
+
+	t.Run("ReadThroughTheVirtualFields", func(t *testing.T) {
+		writableDomain := NewWritableDomain()
+		writableDomain.Hostname = "localhost"
+		writableDomain.SetHost("http://localhost:8080")
+
+		iconURL, ok := writableDomain.GetStringOK("iconUrl")
+		require.True(t, ok)
+		require.Equal(t, writableDomain.IconURL(), iconURL)
+
+		imageURL, ok := writableDomain.GetStringOK("imageUrl")
+		require.True(t, ok)
+		require.Equal(t, writableDomain.ImageURL(), imageURL)
+	})
+}
+
 // Every map and slice field starts out allocated, including any field added to Domain later, so a
 // record built from the constructor never needs a nil guard before a write.
 func TestNewDomain_InitializesEveryMapAndSlice(t *testing.T) {
@@ -306,4 +352,66 @@ func TestDomain_Clone_SharesNestedValues(t *testing.T) {
 	clone.Connections["stripe"].Data["mode"] = "edited"
 
 	require.Equal(t, "edited", original.Connections["stripe"].Data["mode"])
+}
+
+// TestDomain_UserCanMLS pins the MLS mode for every kind of User: the owner always passes,
+// ALL lets everyone in, GROUPS only listed members, and NONE or an unknown mode nobody else.
+func TestDomain_UserCanMLS(t *testing.T) {
+
+	listedGroup := primitive.NewObjectID()
+	otherGroup := primitive.NewObjectID()
+
+	owner := &User{IsOwner: true}
+	member := &User{GroupIDs: id.Slice{otherGroup, listedGroup}}
+	outsider := &User{GroupIDs: id.Slice{otherGroup}}
+	noGroups := &User{}
+
+	check := func(mode string, groupIDs sliceof.String, user *User, expected bool) {
+		t.Helper()
+		readOnlyDomain := NewDomain()
+		readOnlyDomain.MLSMode = mode
+		readOnlyDomain.MLSGroupIDs = groupIDs
+		require.Equal(t, expected, readOnlyDomain.UserCanMLS(user), "mode %q, groups %v", mode, groupIDs)
+	}
+
+	listed := sliceof.String{listedGroup.Hex()}
+
+	// No User is never allowed, in any mode
+	check(DomainMLSModeAll, nil, nil, false)
+	check(DomainMLSModeGroups, listed, nil, false)
+	check(DomainMLSModeNone, nil, nil, false)
+
+	// The owner is always allowed, even when the mode is NONE
+	check(DomainMLSModeAll, nil, owner, true)
+	check(DomainMLSModeGroups, nil, owner, true)
+	check(DomainMLSModeNone, nil, owner, true)
+	check("", nil, owner, true)
+
+	// ALL allows everyone
+	check(DomainMLSModeAll, nil, member, true)
+	check(DomainMLSModeAll, nil, outsider, true)
+	check(DomainMLSModeAll, nil, noGroups, true)
+
+	// GROUPS allows only members of a listed Group
+	check(DomainMLSModeGroups, listed, member, true)
+	check(DomainMLSModeGroups, listed, outsider, false)
+	check(DomainMLSModeGroups, listed, noGroups, false)
+	check(DomainMLSModeGroups, sliceof.String{otherGroup.Hex(), listedGroup.Hex()}, outsider, true)
+
+	// GROUPS with no Groups listed allows nobody but the owner
+	check(DomainMLSModeGroups, nil, member, false)
+	check(DomainMLSModeGroups, sliceof.String{}, member, false)
+
+	// A malformed Group ID is skipped, not matched, and does not hide a valid one after it
+	check(DomainMLSModeGroups, sliceof.String{"", "not-an-id"}, member, false)
+	check(DomainMLSModeGroups, sliceof.String{"not-an-id", listedGroup.Hex()}, member, true)
+
+	// The Group list counts only in GROUPS mode
+	check(DomainMLSModeNone, listed, member, false)
+
+	// NONE, a blank mode, and an unknown mode all deny everyone but the owner
+	check(DomainMLSModeNone, nil, member, false)
+	check("", nil, member, false)
+	check("all", nil, member, false)
+	check("EVERYONE", nil, member, false)
 }

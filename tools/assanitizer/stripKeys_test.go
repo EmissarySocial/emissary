@@ -78,10 +78,10 @@ func TestCloneThenStripKeys_LeavesOriginalIntact(t *testing.T) {
 		},
 	}
 
-	cloned, err := property.Map(original).Clone()
+	clone, err := property.Map(original).Clone()
 	require.NoError(t, err)
 
-	stripped := cloned.Map()
+	stripped := clone.Map()
 	StripKeys(stripped, vocab.PropertyBTo, vocab.PropertyBCC)
 
 	// The copy is clean...

@@ -12,7 +12,7 @@
 			{{- else if eq "" $actor.IconURL -}}
 				<div class="circle width-48"></div>
 			{{- else -}}
-				<img src="{{$actor.IconURL}}" class="circle width-48">
+				<img src="{{$actor.IconURL}}" alt="" class="circle width-48">
 			{{- end -}}
 		</div>
 		<div hx-get="/@me/settings/follower?followerId={{.FollowerID.Hex}}&amp;url={{$actor.ProfileURL | urlquery}}" class="width-100% turboclick">
@@ -38,5 +38,5 @@
 
 {{- else if $followers.IsLength 12 -}}
 	{{- $last := $followers.Last -}}
-	<div hx-get="/@me/settings/followers-list?search={{$search}}&name=GT:{{$last.Actor.Name}}" hx-target="this" hx-trigger="revealed" hx-swap="outerHTML" hx-push-url="false"></div>
+	<div hx-get="/@me/settings/followers-list?search={{$search}}&name=GT:{{$last.Actor.Name}}" hx-target="this" hx-trigger="intersect once" hx-swap="outerHTML" hx-push-url="false"></div>
 {{- end -}}

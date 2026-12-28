@@ -151,7 +151,7 @@ func ruleCleanup_newsfeed(factory *service.Factory, session data.Session, userID
 		// TAG rules can only match through the document's hashtags, which the NewsItem does not
 		// store -- so read the locally-cached document (a database read, never a fetch)
 		if !slices.Contains(keys, matchKey) && isTagRule {
-			if document, exists := ruleCleanup_cachedDocument(factory, newsItem.URL); exists {
+			if document, exists := ruleCleanup_cachedDocument(factory, userID, newsItem.URL); exists {
 				keys = append(keys, model.DocumentMatchKeys(document)...)
 			}
 		}
@@ -215,7 +215,7 @@ func ruleCleanup_collectionItems(factory *service.Factory, session data.Session,
 		// ACTOR rules: attribute via the locally-cached activity (a database read, never a fetch)
 		if keys := model.DomainMatchKeys(item.URI); !slices.Contains(keys, matchKey) {
 
-			document, exists := ruleCleanup_cachedDocument(factory, item.URI)
+			document, exists := ruleCleanup_cachedDocument(factory, userID, item.URI)
 
 			if !exists {
 				continue
@@ -324,12 +324,13 @@ func ruleCleanup_restoreFollowers(factory *service.Factory, session data.Session
 	return nil
 }
 
-// ruleCleanup_cachedDocument reads a document from the LOCAL ActivityStream cache by URL. It
+// ruleCleanup_cachedDocument reads a document from the LOCAL ActivityStream cache by URL, as the User. It
 // never fetches from the network (D7) -- a cache miss simply reports the document as absent.
-func ruleCleanup_cachedDocument(factory *service.Factory, url string) (streams.Document, bool) {
+func ruleCleanup_cachedDocument(factory *service.Factory, userID primitive.ObjectID, url string) (streams.Document, bool) {
 
 	values := factory.ActivityStream().Range(
 		context.Background(),
+		userID,
 		exp.Equal("urls", url),
 		option.MaxRows(1),
 	)

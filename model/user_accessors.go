@@ -8,6 +8,9 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// UsernameMaxLength is the most characters a User's username can hold
+const UsernameMaxLength = 32
+
 // UserSchema returns the rosetta schema that describes a User
 func UserSchema() schema.Element {
 
@@ -26,7 +29,7 @@ func UserSchema() schema.Element {
 			"links":                  schema.Array{Items: PersonLinkSchema(), MaxLength: 6},
 			"profileUrl":             schema.String{Format: "url"},
 			"emailAddress":           schema.String{Format: "email", Required: true},
-			"username":               schema.String{MaxLength: 32, Format: "username", Required: true},
+			"username":               schema.String{MaxLength: UsernameMaxLength, Format: "username", Required: true},
 			"locale":                 schema.String{},
 			"signupNote":             schema.String{MaxLength: 256},
 			"stateId":                schema.String{},
@@ -121,9 +124,6 @@ func (user *User) GetPointer(name string) (any, bool) {
 	case "isPublic":
 		return &user.IsPublic, true
 
-	case "isIndexable":
-		return &user.IsIndexable, true
-
 	case "followerCount":
 		return &user.FollowerCount, true
 
@@ -214,6 +214,9 @@ func (user *User) GetBoolOK(name string) (bool, bool) {
 
 	case "isBridgeBluesky":
 		return user.IsBridgeBluesky.Value(), true
+
+	case "isIndexable":
+		return user.IsIndexable.Value(), true
 
 	default:
 		return false, false
@@ -309,6 +312,10 @@ func (user *User) SetBool(name string, value bool) bool {
 
 	case "isBridgeBluesky":
 		user.IsBridgeBluesky.Set(value)
+		return true
+
+	case "isIndexable":
+		user.IsIndexable.Set(value)
 		return true
 	}
 

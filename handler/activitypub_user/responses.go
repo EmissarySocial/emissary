@@ -61,7 +61,7 @@ func GetResponseCollection(ctx *steranko.Context, factory *service.Factory, sess
 // GetResponse serves a single Response record owned by a User
 func GetResponse(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
-	const location = "handler.activitypub.ActivityPub_GetUserResponse"
+	const location = "handler.activitypub.GetResponse"
 
 	// Collect ResponseID from URL
 	responseID, err := primitive.ObjectIDFromHex(ctx.Param("response"))

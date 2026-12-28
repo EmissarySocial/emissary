@@ -27,14 +27,15 @@ services:
 
   # The setup tool creates/modifies the server configuration,
   # although you probably won't have to use it much for this demo.
-  # It runs on http://localhost:8888
+  # It runs on http://localhost:8888, and only this machine can reach it,
+  # because the setup tool has no password. Use an SSH tunnel to reach it remotely.
   setup:
     container_name: emissary_demo_setup
     build:
       context: .
       dockerfile: ./.docker/demo-dockerfile
     ports:
-      - "8888:8888"
+      - "127.0.0.1:8888:8888"
     environment:
       - EMISSARY_CONFIG=file:///data/config/config.json
     command: ["--setup", "--port", "8888"]
@@ -47,19 +48,27 @@ services:
       - config:/data/config
 
   # This mongo database stores data for the Emissary site.
-  # You can connect to it using any MongoDB client.
+  # You can connect to it from this machine using any MongoDB client, at
+  # mongodb://localhost:27017/?directConnection=true. Only this machine can
+  # reach it, because the database has no password.
   #
   # Emissary writes inside MongoDB transactions, which are only supported on a
   # replica set (never a standalone mongod). We run mongod with --replSet and use
   # the healthcheck to run rs.initiate() exactly once, forming a single-node
   # replica set. The member is advertised as "mongodb:27017" so it is reachable
   # by the other containers over the compose network.
+  #
+  # MongoDB is pinned to 7.0 because 8.x refuses to start on Linux kernels
+  # 6.19 through 7.0.13, which Docker Desktop ships (SERVER-125742, BUG-004244).
+  # A volume written by a newer MongoDB stops 7.0 with exit 62, so run
+  # `docker compose down -v` after changing this version. If the demo does not
+  # start, `docker logs emissary_demo_database` shows why.
   mongodb:
     container_name: emissary_demo_database
-    image: "mongo:latest"
+    image: "mongo:7.0"
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo:/data/db
     healthcheck:

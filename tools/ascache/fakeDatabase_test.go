@@ -8,6 +8,7 @@ import (
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // The stock data-mock server cannot back these tests: its HardDelete is unimplemented (which aborts
@@ -139,22 +140,22 @@ func (collection *fakeCollection) HardDelete(criteria exp.Expression) error {
 
 // Delete removes a Value outright.  The cache's soft-delete path is not under test.
 func (collection *fakeCollection) Delete(object data.Object, note string) error {
-	return derp.NotImplemented("ascache.fakeCollection.Delete", "Not needed by these tests")
+	return derp.NotImplemented("ascache.fakeCollection.Delete", "Delete is not needed by these tests")
 }
 
 // Count satisfies data.Collection.  Unused by the cache read/write path.
 func (collection *fakeCollection) Count(criteria exp.Expression, options ...option.Option) (int64, error) {
-	return 0, derp.NotImplemented("ascache.fakeCollection.Count", "Not needed by these tests")
+	return 0, derp.NotImplemented("ascache.fakeCollection.Count", "Count is not needed by these tests")
 }
 
 // Query satisfies data.Collection.  Unused by the cache read/write path.
 func (collection *fakeCollection) Query(target any, criteria exp.Expression, options ...option.Option) error {
-	return derp.NotImplemented("ascache.fakeCollection.Query", "Not needed by these tests")
+	return derp.NotImplemented("ascache.fakeCollection.Query", "Query is not needed by these tests")
 }
 
 // Iterator satisfies data.Collection.  Unused by the cache read/write path.
 func (collection *fakeCollection) Iterator(criteria exp.Expression, options ...option.Option) (data.Iterator, error) {
-	return nil, derp.NotImplemented("ascache.fakeCollection.Iterator", "Not needed by these tests")
+	return nil, derp.NotImplemented("ascache.fakeCollection.Iterator", "Iterator is not needed by these tests")
 }
 
 // contextErr reports whether this collection's context has expired or been cancelled.
@@ -174,10 +175,14 @@ func (collection *fakeCollection) contextErr() error {
 }
 
 // matchURLs returns a matcher for the two `urls` predicates the cache issues: an EQUAL from
-// loadByURL, and an IN from removeDuplicates.  Both mean "this value answers to that URL".
+// loadForActor, and an IN from removeDuplicates.  Both mean "this value answers to that URL".
 func matchURLs(value Value) exp.MatcherFunc {
 
 	return func(predicate exp.Predicate) bool {
+
+		if predicate.Field == "actorId" {
+			return matchActor(value, predicate)
+		}
 
 		if predicate.Field != "urls" {
 			return false
@@ -203,4 +208,21 @@ func matchURLs(value Value) exp.MatcherFunc {
 
 		return false
 	}
+}
+
+// matchActor answers the `actorId` predicates the cache issues: an EQUAL for one owner's rows,
+// and an IN for the rows an actor may read.
+func matchActor(value Value, predicate exp.Predicate) bool {
+
+	switch predicate.Operator {
+
+	case exp.OperatorEqual:
+		return predicate.Value == value.ActorID
+
+	case exp.OperatorIn:
+		actors, ok := predicate.Value.([]primitive.ObjectID)
+		return ok && slices.Contains(actors, value.ActorID)
+	}
+
+	return false
 }

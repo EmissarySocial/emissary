@@ -218,7 +218,7 @@ func addFollowersToPublic(addressing mapof.Any, followersURL string) {
 
 	// RULE: Followers learn of a Delete only when the original was theirs to see. Adding them to
 	// a private activity would tell every follower the id of a post they never received.
-	if !slices.ContainsFunc(recipients, isPublicURI) {
+	if !slices.ContainsFunc(recipients, streams.IsPublicIRI) {
 		return
 	}
 
@@ -253,7 +253,7 @@ func addressIDs(activity mapof.Any, name string) []string {
 	// RULE: Public goes out as the full IRI, the only spelling every receiver reads as public. Rows
 	// stored before OUTBOX2-OMNIBUS O6 say "Public", and a Delete or Undo copies its addressing from them.
 	for index, recipient := range recipients {
-		if isPublicURI(recipient) {
+		if streams.IsPublicIRI(recipient) {
 			recipients[index] = vocab.NamespaceActivityStreamsPublic
 		}
 	}

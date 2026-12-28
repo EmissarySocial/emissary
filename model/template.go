@@ -37,7 +37,7 @@ type Template struct {
 	Sort               int                  `json:"sort"               bson:"sort"`               // Sort order used in management UI.
 	ChildSortType      string               `json:"childSortType"      bson:"childSortType"`      // SortType used to display children
 	ShareWithChildren  bool                 `json:"shareWithChildren"  bson:"shareWithChildren"`  // TRUE if Streams using this Template stamp their sharing (Groups, Circles, Products, and ReplyPolicy) on every child Stream
-	ChildSortDirection string               `json:"childSortDirection" bson:"childSortDirection"` // Sort direction "asc" or "desc" (Default is ascending)
+	ChildSortDirection string               `json:"childSortDirection" bson:"childSortDirection"` // Sort direction "ASC" or "DESC", in any case (Default is ascending)
 	DefaultChildren    []mapof.Any          `json:"defaultChildren"    bson:"defaultChildren"`    // Dataset of Streams to create beneath each new User (in an outbox Template) or each added Stream that uses this Template.
 	OutboxMap          mapof.String         `json:"outboxMap"          bson:"outboxMap"`          // Map of ActivityPub object types to the Template IDs that an outbox Template uses for new objects
 	WidgetLocations    sliceof.String       `json:"widget-locations"   bson:"widgetLocations"`    // List of locations where widgets can be placed.  Common values are: "TOP", "BOTTOM", "LEFT", "RIGHT"
@@ -152,6 +152,11 @@ func (template Template) IsZero() bool {
 // Streams whose Template has one of the provided roles
 func (template *Template) CanBeContainedBy(templateRoles ...string) bool {
 
+	// NILCHECK: Template cannot be nil
+	if template == nil {
+		return false
+	}
+
 	// Otherwise, this template MUSt list the potential parent Stream's *role* in its ContainedBy list
 	for _, templateRole := range templateRoles {
 		if slice.Contains(template.ContainedBy, templateRole) {
@@ -174,6 +179,11 @@ func (template *Template) IsValidWidgetLocation(location string) bool {
 
 // IsValidRole returns TRUE if the provided roleID is valid for this Template
 func (template *Template) IsValidRole(roleID string) bool {
+
+	// NILCHECK: Template cannot be nil
+	if template == nil {
+		return false
+	}
 
 	switch roleID {
 
@@ -297,9 +307,31 @@ func (template *Template) Inherit(parent *Template) {
 		template.OutboxMap = parent.OutboxMap
 	}
 
-	// Apply SocialRules
+	// Apply SocialRules.  Concat always allocates, where append would write into spare
+	// capacity in the parent's list that its other children share.
 	if len(parent.SocialRules) > 0 {
-		template.SocialRules = append(parent.SocialRules, template.SocialRules...)
+		template.SocialRules = slices.Concat(parent.SocialRules, template.SocialRules)
+	}
+
+	// A template whose JSON says "states": null (and so on) decodes with nil maps, so make them first
+	if template.Datasets == nil {
+		template.Datasets = make(DatasetMap, len(parent.Datasets))
+	}
+
+	if template.SearchOptions == nil {
+		template.SearchOptions = make(templatemap.Map, len(parent.SearchOptions))
+	}
+
+	if template.AccessRoles == nil {
+		template.AccessRoles = make(mapof.Object[Role], len(parent.AccessRoles))
+	}
+
+	if template.States == nil {
+		template.States = make(mapof.Object[State], len(parent.States))
+	}
+
+	if template.Actions == nil {
+		template.Actions = make(mapof.Object[Action], len(parent.Actions))
 	}
 
 	// Inherit Datasets from the parent
@@ -337,6 +369,11 @@ func (template *Template) Inherit(parent *Template) {
 		}
 	}
 
+	// RULE: Both sides need compiled HTML before there are any templates to copy across
+	if template.HTMLTemplate == nil || parent.HTMLTemplate == nil {
+		return
+	}
+
 	// Inherit HTMLTemplates from the parent.
 	for _, templateName := range parent.HTMLTemplate.Templates() {
 		if template.HTMLTemplate.Lookup(templateName.Name()) == nil {
@@ -351,6 +388,13 @@ func (template *Template) Inherit(parent *Template) {
 // IsSearch returns TRUE if this is Template is a search engine
 func (template Template) IsSearch() bool {
 	return template.TemplateRole == "search"
+}
+
+// IsChildSortDescending returns TRUE if this Template lists its children in descending order
+func (template Template) IsChildSortDescending() bool {
+
+	// Case-insensitive, because the default is benpate/data's "ASC" while older templates write "desc"
+	return strings.EqualFold(template.ChildSortDirection, option.SortDirectionDescending)
 }
 
 // IsSubscribable returns TRUE if this Template has at-least-one role that requires a product
@@ -396,12 +440,18 @@ func (template Template) PrivilegedRoles() []Role {
 
 // HasOEmbed returns TRUE if this Template has an OEmbed template
 func (template Template) HasOEmbed() bool {
-	return template.HTMLTemplate.Lookup("oembed") != nil
+	return template.GetOEmbed() != nil
 }
 
 // GetOEmbed returns the OEmbed template for this Template
 // If no OEmbed template is found, then nil is returned
 func (template Template) GetOEmbed() *template.Template {
+
+	// A Template that was never compiled has no HTML at all
+	if template.HTMLTemplate == nil {
+		return nil
+	}
+
 	return template.HTMLTemplate.Lookup("oembed")
 }
 
@@ -440,11 +490,12 @@ var templateModelRegistry = map[string]templateModel{
 	"Following":   {schema: DomainSchema, newObject: newObjectPointer(NewWritableDomain)},
 	"Syndication": {schema: DomainSchema, newObject: newObjectPointer(NewWritableDomain)},
 
-	"Group":    {schema: GroupSchema, newObject: newObjectPointer(NewGroup)},
-	"Identity": {schema: IdentitySchema, newObject: newObjectPointer(NewIdentity)},
-	"Relay":    {schema: RelaySchema, newObject: newObjectPointer(NewRelay)},
-	"Rule":     {schema: RuleSchema, newObject: newObjectPointer(NewRule)},
-	"Tag":      {schema: SearchTagSchema, newObject: newObjectPointer(NewSearchTag)},
+	"Group":       {schema: GroupSchema, newObject: newObjectPointer(NewGroup)},
+	"Identity":    {schema: IdentitySchema, newObject: newObjectPointer(NewIdentity)},
+	"Relay":       {schema: RelaySchema, newObject: newObjectPointer(NewRelay)},
+	"Rule":        {schema: RuleSchema, newObject: newObjectPointer(NewRule)},
+	"StarterPack": {schema: StarterPackSchema, newObject: newObjectPointer(NewStarterPack)},
+	"Tag":         {schema: SearchTagSchema, newObject: newObjectPointer(NewSearchTag)},
 }
 
 // templateModelStreamDefault is the entry used for "Stream", "None", the empty string,

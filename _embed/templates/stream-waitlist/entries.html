@@ -1,0 +1,42 @@
+<div class="page">
+
+	{{- template "edit-menubar" . -}}
+
+	{{- $count := (.Children.Where "templateId" "waitlist-entry").Count -}}
+
+	{{- if $count -}}
+
+		<div class="text-gray margin-vertical">Total: {{$count}}</div>
+
+		<table class="table">
+			<thead>
+				<tr>
+					<th>#</th>
+					<th>Name</th>
+					<th>Email</th>
+					<th>Fediverse</th>
+					<th>Status</th>
+					<th>Joined</th>
+				</tr>
+			</thead>
+			<tbody>
+				{{- template "entries-list" . -}}
+			</tbody>
+		</table>
+
+	{{- else -}}
+
+		<div class="align-center text-gray margin-vertical-xl">No one has joined this waitlist yet.</div>
+
+	{{- end -}}
+
+	<!-- Reloads the list on refreshPage, after an entry is edited. -->
+	<div
+		hx-get="/{{.StreamID}}/entries"
+		hx-trigger="refreshPage from:window"
+		hx-target="main"
+		hx-swap="innerHTML"
+		hx-push-url="false">
+	</div>
+
+</div>

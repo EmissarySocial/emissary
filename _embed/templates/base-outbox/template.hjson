@@ -8,6 +8,13 @@
 	category: Base
 	// Outbox, so its forms validate against UserSchema. No templateRole keeps it unselectable
 	model: Outbox
+	// confirm_password is read by require-password and never stored; declaring it keeps the email form's field in the schema
+	schema: {
+		type: object
+		properties: {
+			confirm_password: {type:"string"}
+		}
+	}
 
 	states: {
 		default: {
@@ -34,13 +41,19 @@
 			steps:[
 				{
 					do:"edit"
-					options:["endpoint:/@me/settings-general-form", "cancel-button:hide"]
+					options:["endpoint:/@me/settings-general-form", "cancel-button:hide", "verified:{{.HasVerifiedEmail}}"]
 					form:{
 						type:layout-vertical
 						children:[
 							{type:"text", path:"displayName", label:"Name", description:"Displayed wherever someone sees your profile. (PUBLIC)"}
 							{type:"text", path:"username", label:"Username", description:"How others will identify you online. (PUBLIC)", options:{autocomplete:"off", validator:"/.validate/user/username"}}
-							{type:"text", path:"emailAddress", label:"Email Address", description:"Used to sign in and support your account. Not shared. (PRIVATE)"}
+							// The address is read-only here and changes in the settings-email modal; a readOnly element is never written, and the empty label keeps the Change link level with the address (BUG-006025)
+							{type:"layout-horizontal", children:[
+								{type:"text", path:"emailAddress", label:"Email Address", readOnly:true}
+								{type:"html", description:"<label>&nbsp;</label><a href='#' hx-get='/@me/settings-email' hx-push-url='false'>Change</a>"}
+							]}
+							{type:"html", description:"<div class='text-sm gray40'>Used to sign in and support your account. Not shared. (PRIVATE)</div>"}
+							{type:"html", description:"<div><span class='text-red'>Not verified.</span> <a href='/signin/verify-email'>Send a verification email</a> to use the purchases and memberships that belong to this address.</div>", options:{"hide-if-option":"verified"}}
 							{type:"textarea", path:"statusMessage", label:"About Me", description:"Displayed on your profile page. Markdown is allowed. (PUBLIC)", options:{rows:12, showLimit:true}}
 							{type:"text", path:"location", label:"Location", description:"City, State, or whatever you want. (PUBLIC)"}
 							{type:"text", path:"data.tags", label:"Hashtags", description:"Enter #Hashtags separated by spaces.  (PUBLIC)"}
@@ -50,6 +63,32 @@
 				{do:"save"}
 				{do:"search-index"}
 				{do:"inline-save-button"}
+			]
+		}
+
+		// The email address changes in this modal, behind the General form's Change link: it needs the password, and a new address is unverified until a mailed link is followed (BUG-006025)
+		settings-email: {
+			roles:["self"]
+			steps:[
+				{do:"as-modal", steps:[
+					{
+						do:"edit"
+						options:["verified:{{.HasVerifiedEmail}}"]
+						form:{
+							type:layout-vertical
+							label:"<i class='bi bi-envelope'></i> Change Email Address"
+							children:[
+								{type:"html", description:"<div class='text-green'>Verified. Your current address can use the purchases and memberships that belong to it.</div>", options:{"show-if-option":"verified"}}
+								{type:"html", description:"<div class='text-red'>Not verified. <a href='/signin/verify-email'>Send a verification email</a> to use the purchases and memberships that belong to your current address.</div>", options:{"hide-if-option":"verified"}}
+								{type:"text", path:"emailAddress", label:"Email Address", description:"Used to sign in and support your account. Not shared. A new address is not verified until you follow the link we send to it.", options:{autocomplete:"email", required:true}}
+								{type:"password", path:"confirm_password", label:"Your Password", description:"Enter your current password to confirm this change.", options:{autocomplete:"current-password", required:true}}
+							]
+						}
+					}
+					{do:"require-password", method:"post"}
+					{do:"save"}
+				]}
+				{do:"refresh-page"}
 			]
 		}
 
@@ -120,6 +159,14 @@
 					]
 				}}
 				{do:"save", comment:"Links updated by me"}
+			]
+		}
+
+		// The profile's public RSS, Atom, or JSON feed, which WebFinger links to for every User
+		feed: {
+			roles:["anonymous"]
+			steps:[
+				{do:"view-feed"}
 			]
 		}
 

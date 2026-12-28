@@ -82,23 +82,90 @@ func setStatusBookmarked(serverFactory *server.Factory, auth model.Authorization
 
 	postURL := resolveStatusURL(factory, session, auth, statusID)
 
-	if parsed, err := url.Parse(postURL); err != nil || parsed.Host == "" {
+	// A deleted post has no address left to resolve, but its bookmark can still be removed
+	if !bookmarked && !hasWebHost(postURL) {
+		if deletedURL, ok := deletedBookmarkURL(factory, session, auth, statusID); ok {
+			postURL = deletedURL
+		}
+	}
+
+	if !hasWebHost(postURL) {
 		return object.Status{}, derp.NotFound(location, "Status not found", statusID)
 	}
 
-	status, err := statusForBookmarkURL(factory, session, auth, postURL)
-
-	if err != nil {
-		return object.Status{}, derp.Wrap(err, location, "Loading status", statusID)
+	loadStatus := func() (object.Status, error) {
+		return statusForBookmarkURL(factory, session, auth, postURL)
 	}
 
-	if bookmarked {
-		err = factory.Bookmark().Set(session, auth.UserID, postURL)
-	} else {
-		err = factory.Bookmark().Unset(session, auth.UserID, postURL)
+	saveBookmark := func() error {
+		if bookmarked {
+			return factory.Bookmark().Set(session, auth.UserID, postURL)
+		}
+		return factory.Bookmark().Unset(session, auth.UserID, postURL)
 	}
 
+	return applyBookmark(statusID, postURL, bookmarked, loadStatus, saveBookmark, location)
+}
+
+// hasWebHost returns TRUE if the value is a URL with a host
+func hasWebHost(value string) bool {
+	parsed, err := url.Parse(value)
+	return err == nil && parsed.Host != ""
+}
+
+// deletedBookmarkURL returns the address of a deleted post that the User bookmarked, found by the
+// post's status ID
+func deletedBookmarkURL(factory *service.Factory, session data.Session, auth model.Authorization, statusID string) (string, bool) {
+
+	// Read the ID inside the status ID, which may be a boost's
+	id, err := primitive.ObjectIDFromHex(unwrapBoostID(statusID))
+
 	if err != nil {
+		return "", false
+	}
+
+	// Collect the addresses this ID had, as a feed item or as a post on this server
+	addresses := make([]string, 0, 2)
+
+	newsItem := model.NewNewsItem()
+	if err := factory.NewsFeed().LoadByIDIncludingDeleted(session, auth.UserID, id, &newsItem); err == nil {
+		addresses = append(addresses, newsItem.URL)
+	}
+
+	stream := model.NewStream()
+	if err := factory.Stream().LoadByIDIncludingDeleted(session, id, &stream); err == nil {
+		addresses = append(addresses, stream.ActivityPubURL())
+	}
+
+	// RULE: Only an address the User has bookmarked is used, so no deleted post's address is revealed
+	for _, address := range addresses {
+		bookmark := model.NewBookmark()
+		if err := factory.Bookmark().LoadByUserAndURL(session, auth.UserID, address, &bookmark); err == nil {
+			return address, true
+		}
+	}
+
+	// Gone, and not bookmarked either
+	return "", false
+}
+
+// applyBookmark saves or removes a bookmark and returns the post's Status, using the provided loader and saver
+func applyBookmark(statusID string, postURL string, bookmarked bool, loadStatus func() (object.Status, error), saveBookmark func() error, location string) (object.Status, error) {
+
+	status, err := loadStatus()
+
+	if err != nil {
+
+		// RULE: Bookmarking needs a post the caller can see
+		if bookmarked {
+			return object.Status{}, derp.Wrap(err, location, "Loading status", statusID)
+		}
+
+		// RULE: Removing your own bookmark does not, so a post that is gone can still be unbookmarked
+		status = object.Status{ID: statusID, URI: postURL, URL: postURL}
+	}
+
+	if err := saveBookmark(); err != nil {
 		return object.Status{}, derp.Wrap(err, location, "Saving bookmark", statusID)
 	}
 
@@ -185,6 +252,11 @@ func isBookmarked(factory *service.Factory, session data.Session, userID primiti
 // markBookmarked sets Bookmarked on every status (matched by its URI) that the User has
 // bookmarked, with a single query for the whole list.
 func markBookmarked(factory *service.Factory, session data.Session, userID primitive.ObjectID, statuses []object.Status) {
+
+	// RULE: An anonymous caller has no bookmarks
+	if userID.IsZero() {
+		return
+	}
 
 	urls := make([]string, 0, len(statuses))
 

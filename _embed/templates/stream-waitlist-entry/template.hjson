@@ -1,0 +1,106 @@
+{
+	templateId: waitlist-entry
+	templateRole: waitlist-entry
+	category: Special
+	model: Stream
+	containedBy: ["waitlist"]
+	label: Waitlist Entry
+	description: "One person who joined a waitlist.  The waitlist page creates these; they are not added by hand."
+	icon: person-card
+	sort: 62
+
+	datasets: {
+		status: [
+			{value:"WAITING", label:"Waiting"}
+			{value:"INVITED", label:"Invited"}
+			{value:"JOINED", label:"Joined"}
+			{value:"DECLINED", label:"Declined"}
+		]
+	}
+
+	schema: {
+		type: "object"
+		properties: {
+			label: {type:"string", format:"text", maxLength:128, required:true}
+			data: {type:"object", properties: {
+				email: {type:"string", format:"email", maxLength:255, required:true}
+				fediverse: {type:"string", format:"text", maxLength:255}
+				status: {type:"string", enum:["WAITING", "INVITED", "JOINED", "DECLINED"], required:true}
+				notes: {type:"string", format:"text", maxLength:8192}
+			}}
+		}
+	}
+
+	states: {
+		default: {
+			label: "Default"
+			description: "Visible only to domain owners"
+		}
+	}
+
+	actions: {
+		// RULE: create is anonymous because the waitlist's join action runs it for visitors (see AGENTS.md)
+		create: {
+			roles: ["anonymous"]
+			steps: [
+				// RULE: create never runs on a saved entry, which only a domain owner may change (see AGENTS.md)
+				{do:"require", condition:"{{.IsNew}}"}
+				{do:"set-data", from-form:["label", "data.email", "data.fediverse"], values:{data.status:"WAITING"}}
+				{do:"save", comment:"Joined the waitlist"}
+			]
+		}
+
+		// RULE: view names only "owner", which keeps every entry out of public lists and search (see AGENTS.md)
+		view: {
+			roles: ["owner"]
+			steps: [
+				{do:"forward-to", method:"get", url:"/{{.ParentID}}/entries"}
+			]
+		}
+
+		edit: {
+			roles: ["owner"]
+			steps: [
+				{do:"as-modal", steps: [
+					{
+						do: "edit"
+						form: {
+							label: "Waitlist Entry"
+							type: "layout-tabs"
+							children: [
+								{
+									type: "layout-vertical"
+									label: "Details"
+									children: [
+										{type:"text", path:"label", label:"Name", options:{required:true}}
+										{type:"text", path:"data.email", label:"Email Address", options:{required:true, autocomplete:"off"}}
+										{type:"text", path:"data.fediverse", label:"Fediverse Handle"}
+										{type:"select", path:"data.status", label:"Status", options:{provider:"waitlist-entry.status"}}
+									]
+								}
+								{
+									type: "layout-vertical"
+									label: "Notes"
+									children: [
+										{type:"textarea", path:"data.notes", description:"Private notes about this person.  Only domain owners can see them.", options:{rows:10}}
+									]
+								}
+							]
+						}
+						options: ["delete:/{{.StreamID}}/delete"]
+					}
+				]}
+				{do:"save", comment:"Entry updated"}
+				{do:"refresh-page"}
+			]
+		}
+
+		delete: {
+			roles: ["owner"]
+			steps: [
+				{do:"delete", title:"Remove '{{.Label}}'?", message:"This person will be removed from the waitlist.  There is NO UNDO."}
+				{do:"forward-to", url:"/{{.ParentID}}/entries"}
+			]
+		}
+	}
+}

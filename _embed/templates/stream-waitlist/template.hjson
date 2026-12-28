@@ -1,0 +1,187 @@
+{
+	templateId: waitlist
+	templateRole: waitlist
+	category: Special
+	model: Stream
+	containedBy: ["top", "folder", "article"]
+	extends: ["base-widget-editor"]
+	childSortType: createDate
+	bundles: {
+		stylesheet: {
+			content-type:"text/css"
+		}
+	}
+	label: Waitlist
+	description: "Collects names and email addresses from people who want to join."
+	icon: person-add
+	sort: 61
+
+	schema: {
+		type: "object"
+		properties: {
+			token: {type:"string", format:"token", maxLength:64}
+			label: {type:"string", format:"text", maxLength:128}
+			icon: {type:"string", format:"token", maxLength:64}
+			summary: {type:"string", format:"text", maxLength:2048}
+			data: {type:"object", properties: {
+				promptContent: {type:"string", format:"unsafe-any", maxLength:8192}
+				buttonLabel: {type:"string", format:"text", maxLength:64, required:true}
+				successMessage: {type:"string", format:"unsafe-any", maxLength:2048, required:true}
+				width: {type:"string", enum:["FULL", "LARGE", "MEDIUM", "SMALL"], default:"MEDIUM"}
+			}}
+		}
+	}
+
+	states: {
+		default: {
+			label: "Default"
+			description: "Visible only to Authors and Owners"
+		}
+		published: {
+			label: "Published"
+			description: "The waitlist is live and accepting signups"
+		}
+	}
+
+	roles: {
+		editor: {
+			label: "Editor"
+			description: "Can make changes to this waitlist page, but cannot see who joined."
+		}
+	}
+
+	actions: {
+		create: {
+			roles: ["author", "editor"]
+			steps: [
+				{do:"set-data", values: {
+					label: "Join the Waitlist"
+					data.promptContent: "We are not quite ready yet.  Leave your name and email address, and we will let you know when your spot opens up."
+					data.buttonLabel: "Join the Waitlist"
+					data.successMessage: "You are on the list.  We will email you as soon as your spot opens up."
+				}}
+				{do:"save"}
+				{do:"forward-to", url:"/{{.StreamID}}/edit"}
+			]
+		}
+
+		view: {
+			roles: ["author", "editor"]
+			stateRoles: {
+				"published": ["anonymous"]
+			}
+			steps: [
+				{do:"view-html"}
+			]
+		}
+
+		// RULE: join mirrors "view", so the waitlist accepts signups exactly when the page is visible (see AGENTS.md)
+		join: {
+			roles: ["author"]
+			stateRoles: {
+				"published": ["anonymous"]
+			}
+			steps: [
+				{do:"forward-to", method:"get", url:"/{{.StreamID}}"}
+				{do:"add-stream", style:"inline", location:"child", template:"waitlist-entry"}
+				{do:"view-html", method:"post", file:"success"}
+			]
+		}
+
+		// RULE: entries hold visitors' email addresses, so only domain owners may list them (see AGENTS.md)
+		entries: {
+			roles: ["owner"]
+			steps: [
+				{do:"view-html"}
+			]
+		}
+
+		entries-list: {
+			roles: ["owner"]
+			steps: [
+				{do:"view-html"}
+			]
+		}
+
+		edit: {
+			roles: ["author", "editor"]
+			steps: [
+				{do:"view-html"}
+			]
+		}
+
+		edit-form: {
+			roles: ["author", "editor"]
+			steps: [
+				{
+					do: "edit"
+					form: {
+						type: "layout-tabs"
+						children: [
+							{
+								type: "layout-vertical"
+								label: "Page Setup"
+								children: [
+									{type:"text", path:"label", label:"Page Title", description:"Displays in website navigation, and at the top of the page."}
+									{type:"text", path:"token", label:"Token", description:"The address of this page on your website, such as waitlist.  Must be unique.", options:{autocomplete:"off", validator:"/.validate/stream/token?streamId={{.ID}}"}}
+									{type:"select-icons", path:"icon", label:"Icon", description:"Displays beside the page title in website navigation.", options:{provider:"navigation-icons"}}
+								]
+							}
+							{
+								type: "layout-vertical"
+								label: "Content"
+								children: [
+									{type:"textarea", path:"data.promptContent", label:"Prompt", description:"Shown to visitors above the signup form.  Markdown is allowed.", options:{rows:12}}
+									{type:"text", path:"data.buttonLabel", label:"Button Label", description:"The words on the signup button.", options:{required:true}}
+								]
+							}
+							{
+								type: "layout-vertical"
+								label: "Confirmation"
+								children: [
+									{type:"textarea", path:"data.successMessage", description:"Replaces the form once a visitor joins.  Markdown is allowed.", options:{rows:12}}
+								]
+							}
+						]
+					}
+					options: [
+						"id:edit-form"
+						"submit-button:hide"
+						"cancel-button:hide"
+						"endpoint:/{{.StreamID}}/edit-form"
+					]
+				}
+				{do:"save-and-publish", state:"published"}
+				{do:"refresh-page"}
+				{do:"inline-save-button", form:"edit-form"}
+			]
+		}
+
+		widgets: {
+			roles: ["author", "editor"]
+			steps: [
+				{do:"set-data", from-form:["data.width"]}
+				{do:"sort-widgets"}
+				{do:"save", comment:"Widgets updated"}
+				{do:"view-html", method:"both"}
+			]
+		}
+
+		widget: {
+			roles: ["author", "editor"]
+			steps: [
+				{do:"edit-widget"}
+				{do:"save", comment:"Widget updated"}
+			]
+		}
+
+		delete: {
+			roles: ["author", "editor"]
+			steps: [
+				{do:"unpublish", state:"default"}
+				{do:"delete", title:"Delete '{{.Label}}'?", message:"This waitlist and everyone who joined it will be permanently removed.  There is NO UNDO."}
+				{do:"forward-to", url:"/{{.ParentID}}"}
+			]
+		}
+	}
+}

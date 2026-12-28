@@ -51,7 +51,7 @@
 
 				{{- $streamImage := $stream.Image -}}
 				{{- if $streamImage.NotNil -}}
-					<div class="margin-vertical"><img src="{{$streamImage.Href}}" alt="{{$streamImage.Summary}}" class="width-100%"></div>
+					<div class="margin-vertical"><img src="{{$streamImage.Href}}" alt="{{$streamImage.AltText}}" class="width-100%"></div>
 				{{- end -}}
 
 				<div class="margin-bottom">{{$stream.Content | htmlMinimal}}</div>

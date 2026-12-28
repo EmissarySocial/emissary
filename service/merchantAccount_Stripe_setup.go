@@ -8,6 +8,7 @@ import (
 	"github.com/benpate/remote/options"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/uri"
+	"github.com/stripe/stripe-go/v78"
 )
 
 // stripe_Connect ensures that the Stripe webhook is configured for this MerchantAccount
@@ -41,9 +42,11 @@ func (service *MerchantAccount) stripe_Connect(merchantAccount *model.MerchantAc
 	webhookResult := mapof.NewAny()
 	txn := remote.Post("https://api.stripe.com/v1/webhook_endpoints").
 		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion()).
 		With(stripeapi.ConnectedAccount(connectedAccountID)).
 		Query("url", endpoint).
 		Query("description", uri.Hostname(service.host)+" supscription updates").
+		Query("api_version", stripe.APIVersion).
 		Query("enabled_events[]", "checkout.session.completed").
 		Query("enabled_events[]", "customer.product.created").
 		Query("enabled_events[]", "customer.product.deleted").

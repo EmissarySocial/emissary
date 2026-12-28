@@ -1,6 +1,4 @@
 <!-- The Notes page: the User's private notes, newest first, filtered by ?type=actor|document. -->
-{{- $isMobile := .IsMobile -}}
-{{- $isDesktop := not $isMobile -}}
 {{- $type := .QueryParam "type" -}}
 {{- $isActors := eq $type "actor" -}}
 {{- $isDocuments := eq $type "document" -}}
@@ -11,17 +9,18 @@
 	<link rel="stylesheet" href="/.templates/user-inbox/stylesheet">
 
 	<!-- Sidebar Content -->
-	{{- if $isDesktop -}}
-		{{- template "newsfeed-sidebar" . -}}
-	{{- end -}}
+	{{- template "newsfeed-sidebar" . -}}
 
 	<!-- Main App Content -->
 	<div class="app-content">
 
-		<div role="tablist" class="pills margin-bottom-lg" style="width:auto;">
-			<a role="tab" href="/@me/newsfeed/annotations" class="turboclick" aria-selected="{{$isAll}}">{{icon "bookmark"}} All</a>
-			<a role="tab" href="/@me/newsfeed/annotations?type=actor" class="turboclick" aria-selected="{{$isActors}}">{{icon "person"}} People</a>
-			<a role="tab" href="/@me/newsfeed/annotations?type=document" class="turboclick" aria-selected="{{$isDocuments}}">{{icon "file"}} Posts</a>
+		<div class="flex-row flex-align-center margin-bottom-lg">
+			<a class="turboclick mobile-show margin-right-sm" href="/@me/newsfeed/mobile" aria-label="Newsfeed Menu">{{icon "back"}}</a>
+			<div role="tablist" class="pills" style="width:auto;">
+				<a role="tab" href="/@me/newsfeed/annotations" class="turboclick" aria-selected="{{$isAll}}">{{icon "bookmark"}} All</a>
+				<a role="tab" href="/@me/newsfeed/annotations?type=actor" class="turboclick" aria-selected="{{$isActors}}">{{icon "person"}} People</a>
+				<a role="tab" href="/@me/newsfeed/annotations?type=document" class="turboclick" aria-selected="{{$isDocuments}}">{{icon "file"}} Posts</a>
+			</div>
 		</div>
 
 		<div

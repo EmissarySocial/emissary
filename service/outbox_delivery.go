@@ -16,6 +16,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/EmissarySocial/hannibal"
+	"github.com/EmissarySocial/hannibal/delivery"
 	"github.com/EmissarySocial/hannibal/sender"
 	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/EmissarySocial/hannibal/vocab"
@@ -87,12 +88,7 @@ func (delivery followerDelivery) deliver(session data.Session, actorType string,
 	}
 
 	// Filter and deliver to each recipient in turn
-	for follower := range recipients {
-
-		// RULE: The addressees include the activity's own actor and Public, and neither is a recipient
-		if (follower.Actor.ProfileURL == actorURL) || isPublicURI(follower.Actor.ProfileURL) {
-			continue
-		}
+	for follower := range deliveryRecipients(actorURL, recipients) {
 
 		// Resolve the recipient's host from InboxURL, falling back to ProfileURL, because
 		// addressees carry only a ProfileURL and would otherwise be dropped on a localhost domain (D8).
@@ -148,6 +144,43 @@ func (delivery followerDelivery) deliver(session data.Session, actorType string,
 	return nil
 }
 
+// deliveryRecipients returns each recipient once, skipping the sending actor and the Public address,
+// as hannibal's outbox.Actor.Send does
+func deliveryRecipients(actorURL string, recipients iter.Seq[model.Follower]) iter.Seq[model.Follower] {
+
+	return func(yield func(model.Follower) bool) {
+
+		// Email Followers keep their address in ProfileURL, so one key serves both methods
+		sent := make(map[string]struct{})
+
+		for follower := range recipients {
+
+			recipientURL := follower.Actor.ProfileURL
+
+			// RULE: The sender never receives its own activity
+			if recipientURL == actorURL {
+				continue
+			}
+
+			// RULE: The Public address names an audience, not an inbox, in any of its spellings
+			if (delivery.Recipient{URL: recipientURL}).IsPublic() {
+				continue
+			}
+
+			// RULE: A recipient named more than once receives one copy
+			if _, alreadySent := sent[recipientURL]; alreadySent {
+				continue
+			}
+
+			sent[recipientURL] = struct{}{}
+
+			if !yield(follower) {
+				return
+			}
+		}
+	}
+}
+
 // deliverActivityPub queues one retryable OutboxSendToSingleRecipient task that delivers the
 // serialized activity to a single ActivityPub follower.
 func (delivery followerDelivery) deliverActivityPub(session data.Session, actorURL string, follower *model.Follower, body string) {
@@ -191,6 +224,11 @@ func (delivery followerDelivery) resolveInboxURL(profileURL string) string {
 	const location = "service.followerDelivery.resolveInboxURL"
 
 	if profileURL == "" {
+		return ""
+	}
+
+	// RULE: A service built without an ActivityStream service cannot load anything
+	if delivery.activityService == nil {
 		return ""
 	}
 

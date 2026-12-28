@@ -15,5 +15,13 @@
 				{do:"view-html"}
 			]
 		}
+
+		// The rebuild's progress, which index.html loads and status.html polls while it runs
+		status: {
+			roles:["owner"]
+			steps:[
+				{do:"view-html"}
+			]
+		}
 	}
 }

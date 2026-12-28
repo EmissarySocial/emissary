@@ -1,20 +1,20 @@
 package stripe
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/steranko"
 	"github.com/rs/zerolog/log"
 	"github.com/stripe/stripe-go/v78"
 	"github.com/stripe/stripe-go/v78/client"
-	"github.com/stripe/stripe-go/v78/webhook"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // signupMaxBodyBytes caps the webhook body that PostSignupWebhook reads, matching handler/stripe.go
@@ -23,7 +23,7 @@ const signupMaxBodyBytes = 65535
 // PostSignupWebhook receives and verifies a Stripe subscription webhook, then applies it to the signing-up User
 func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session data.Session, readOnlyDomain *model.Domain) error {
 
-	const location = "handler.stripe.PostWebhook"
+	const location = "handler.stripe.PostSignupWebhook"
 
 	//////////////////////////////////////
 	// 1. PREPARE AND VALIDATE THE REQUEST
@@ -54,9 +54,9 @@ func PostSignupWebhook(ctx *steranko.Context, factory *service.Factory, session 
 		return derp.Wrap(err, location, "Reading request body")
 	}
 
-	// Verify the WebHook signature
+	// Verify the WebHook signature, whatever API version the endpoint uses
 	signatureHeader := ctx.Request().Header.Get("Stripe-Signature")
-	event, err := webhook.ConstructEvent(payload, signatureHeader, secret)
+	event, err := stripeapi.ConstructEvent(payload, signatureHeader, secret)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Verifying webhook signature")
@@ -91,16 +91,22 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 
 	const location = "handler.stripe.finishWebhook"
 
-	// Get the subscription from the event details
-	subscription := stripe.Subscription{}
+	// Read only the subscription's ID from the event, which every API version shares
+	eventObject, err := stripeapi.ParseEventObject(event)
 
-	if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
-		return derp.Wrap(err, location, "Unmarshalling event data", event.ID)
+	if err != nil {
+		return derp.Wrap(err, location, "Reading subscription from event")
 	}
 
-	// This is the price that was paid, but it doesn't include the metadata we need.
-	// So, use the API to look up the subscriptionID first.
+	// RULE: Reload the subscription from Stripe, in the API version that stripe-go decodes
+	subscription, err := loadStripeSubscription(restrictedKey, eventObject.ID)
 
+	if err != nil {
+		return derp.Wrap(err, location, "Loading subscription", eventObject.ID)
+	}
+
+	// This is the price that was paid, but it doesn't include the metadata we need,
+	// so the product is loaded from the Stripe API below.
 	price := getSubscriptionPrice(&subscription)
 
 	if price == nil {
@@ -127,10 +133,14 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 		}
 
 		// Add the user to the designated groups
-		addGroups(factory, session, &user, price.Product, "add_groups")
+		if err := addGroups(factory.Group(), session, &user, price.Product, "add_groups"); err != nil {
+			return derp.Wrap(err, location, "Adding groups", subscription.ID)
+		}
 
 		// Remove the user from the designated groups
-		removeGroups(factory, session, &user, price.Product, "remove_groups")
+		if err := removeGroups(factory.Group(), session, &user, price.Product, "remove_groups"); err != nil {
+			return derp.Wrap(err, location, "Removing groups", subscription.ID)
+		}
 
 		// Set the user to "public" (if indicated by the Product metadata)
 		setPublic(&user, price.Product, true)
@@ -149,7 +159,9 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 		}
 
 		// Since this subscription is no longer active, remove the user from the designated groups
-		removeGroups(factory, session, &user, price.Product, "add_groups")
+		if err := removeGroups(factory.Group(), session, &user, price.Product, "add_groups"); err != nil {
+			return derp.Wrap(err, location, "Revoking groups", subscription.ID)
+		}
 
 		// Set the user to "private" (if indicated by the Product metadata)
 		setPublic(&user, price.Product, false)
@@ -164,48 +176,88 @@ func finishWebhook(factory *service.Factory, session data.Session, restrictedKey
 	return nil
 }
 
-// addGroups adds groups to the User's list, as specified by the Product metadata
-func addGroups(factory *service.Factory, session data.Session, user *model.User, product *stripe.Product, token string) {
+// addGroups adds the User to each Group named in the Product's metadata under the provided key
+func addGroups(groupService *service.Group, session data.Session, user *model.User, product *stripe.Product, key string) error {
+
+	const location = "handler.stripe.addGroups"
 
 	if user == nil {
-		return
+		return nil
 	}
 
-	if product == nil {
-		return
+	groupIDs, err := productGroupIDs(groupService, session, product, key)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading groups", key)
 	}
 
-	groupService := factory.Group()
-	groupIDs := strings.Split(product.Metadata[token], ",")
-
-	for _, groupToken := range groupIDs {
-		group := model.NewGroup()
-		if err := groupService.LoadByToken(session, groupToken, &group); err == nil {
-			user.AddGroup(group.GroupID)
-		}
+	for _, groupID := range groupIDs {
+		user.AddGroup(groupID)
 	}
+
+	return nil
 }
 
-// removeGroups removes groups from the User's list, as specified by the Product metadata
-func removeGroups(factory *service.Factory, session data.Session, user *model.User, product *stripe.Product, token string) {
+// removeGroups removes the User from each Group named in the Product's metadata under the provided key
+func removeGroups(groupService *service.Group, session data.Session, user *model.User, product *stripe.Product, key string) error {
+
+	const location = "handler.stripe.removeGroups"
 
 	if user == nil {
-		return
+		return nil
 	}
+
+	groupIDs, err := productGroupIDs(groupService, session, product, key)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Loading groups", key)
+	}
+
+	for _, groupID := range groupIDs {
+		user.RemoveGroup(groupID)
+	}
+
+	return nil
+}
+
+// productGroupIDs returns the IDs of the Groups whose tokens a Product's metadata lists under
+// the provided key, skipping any token that names no Group
+func productGroupIDs(groupService *service.Group, session data.Session, product *stripe.Product, key string) ([]primitive.ObjectID, error) {
+
+	const location = "handler.stripe.productGroupIDs"
 
 	if product == nil {
-		return
+		return nil, nil
 	}
 
-	groupService := factory.Group()
-	groupIDs := strings.Split(product.Metadata[token], ",")
+	result := make([]primitive.ObjectID, 0)
 
-	for _, groupToken := range groupIDs {
-		group := model.NewGroup()
-		if err := groupService.LoadByToken(session, groupToken, &group); err == nil {
-			user.RemoveGroup(group.GroupID)
+	for token := range strings.SplitSeq(product.Metadata[key], ",") {
+
+		// RULE: Skip an empty token, which a missing key or a stray comma leaves.
+		// LoadByToken refuses one too, but would otherwise match every Group saved without a token.
+		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
 		}
+
+		// Locate the Group by its token or ID
+		group := model.NewGroup()
+		if err := groupService.LoadByToken(session, token, &group); err != nil {
+
+			// A token that names no Group is a typo in the Stripe dashboard, and is skipped
+			if derp.IsNotFound(err) {
+				continue
+			}
+
+			// Any other error is returned, so that Stripe sends the event again
+			return nil, derp.Wrap(err, location, "Loading group", token)
+		}
+
+		result = append(result, group.GroupID)
 	}
+
+	return result, nil
 }
 
 // setPublic sets the User's "IsPublic" flag to the specified value (if indicated by the Product metadata)
@@ -283,6 +335,43 @@ func loadOrCreateUser(userService *service.User, session data.Session, apiKey st
 	return derp.Wrap(err, "handler.stripe.loadOrCreateUser", "Loading user record")
 }
 
+// stripeBackends routes this package's Stripe API calls.  Nil uses Stripe's own API; only tests set it.
+var stripeBackends *stripe.Backends
+
+// newStripeClient returns a Stripe API client that uses the provided key
+func newStripeClient(apiKey string) *client.API {
+
+	stripeClient := client.API{}
+	stripeClient.Init(apiKey, stripeBackends)
+
+	return &stripeClient
+}
+
+// loadStripeSubscription loads a Stripe subscription from the Stripe API, using its ID
+func loadStripeSubscription(apiKey string, subscriptionID string) (stripe.Subscription, error) {
+
+	const location = "handler.stripe.loadStripeSubscription"
+
+	if subscriptionID == "" {
+		return stripe.Subscription{}, derp.BadRequest(location, "Subscription ID must not be empty")
+	}
+
+	// Load the Subscription
+	params := stripe.SubscriptionParams{}
+	value, err := newStripeClient(apiKey).Subscriptions.Get(subscriptionID, &params)
+
+	if err != nil {
+		return stripe.Subscription{}, derp.Wrap(err, location, "Loading subscription from Stripe API", subscriptionID)
+	}
+
+	if value == nil {
+		return stripe.Subscription{}, derp.Internal(location, "Stripe API returned no subscription", subscriptionID)
+	}
+
+	// Fresh from the source
+	return *value, nil
+}
+
 // loadStripeCustomer fills in a Stripe customer record from the Stripe API, using its ID
 func loadStripeCustomer(apiKey string, customer *stripe.Customer) error {
 
@@ -296,13 +385,9 @@ func loadStripeCustomer(apiKey string, customer *stripe.Customer) error {
 		return derp.BadRequest(location, "Customer.ID must not be empty")
 	}
 
-	// Create an API client
-	stripeClient := client.API{}
-	stripeClient.Init(apiKey, nil)
-
 	// Load the Customer
 	params := stripe.CustomerParams{}
-	value, err := stripeClient.Customers.Get(customer.ID, &params)
+	value, err := newStripeClient(apiKey).Customers.Get(customer.ID, &params)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Loading customer from Stripe API")
@@ -328,13 +413,9 @@ func loadStripeProduct(apiKey string, product *stripe.Product) error {
 		return derp.BadRequest(location, "Product.ID must not be empty")
 	}
 
-	// Create an API client
-	stripeClient := client.API{}
-	stripeClient.Init(apiKey, nil)
-
 	// Load the Product
 	params := stripe.ProductParams{}
-	value, err := stripeClient.Products.Get(product.ID, &params)
+	value, err := newStripeClient(apiKey).Products.Get(product.ID, &params)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Loading product from Stripe API")

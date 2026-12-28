@@ -7,8 +7,8 @@
 
 	<div class="margin-vertical-lg">
 		<div class="align-center">
-			<img src="/.themes/global/resources/emissary/Emissary-Icon-Black.svg" class="dark-mode-hide width-96">
-			<img src="/.themes/global/resources/emissary/Emissary-Icon-White.svg" class="dark-mode-show width-96">
+			<img src="/.themes/global/resources/emissary/Emissary-Icon-Black.svg" alt="" class="dark-mode-hide width-96">
+			<img src="/.themes/global/resources/emissary/Emissary-Icon-White.svg" alt="" class="dark-mode-show width-96">
 			<h1 class="margin-vertical-lg">Let's Set Up Your Emissary</h1>
 		</div>
 
@@ -21,35 +21,36 @@
 	<div class="width-480 margin-horizontal-auto margin-vertical-lg">
 
 		{{- if gt (len $themes) 1 -}}
-			<div class="checkbutton" hx-get="/admin/domain/themes">
-				<div class="align-left">
-					<div>Your Website Theme:</div>
-					<div class="text-lg bold">{{$theme.Label}}</div>
-				</div>
-			</div>
+			<button type="button" class="checkbutton" hx-get="/admin/domain/themes">
+				<span class="block align-left">
+					<span class="block">Your Website Theme:</span>
+					<span class="block text-lg bold">{{$theme.Label}}</span>
+				</span>
+			</button>
 			<hr>
 		{{- end -}}
 
 		{{- range $theme.StartupTasks -}}
-			<div class="checkbutton" hx-get="{{.Href}}">
-				<div class="text-lg flex-align-self-start margin-none margin-right-sm" style="width:1em;">
+			<!-- RULE: each task is a real button with a spoken status (TestStartupChecklist_IsAccessible). -->
+			<button type="button" class="checkbutton" hx-get="{{.Href}}">
+				<span class="block text-lg flex-align-self-start margin-none margin-right-sm" style="width:1em;">
 					<!-- RULE: a task is done once it is recorded, or once the connection it names is active (see README.md). -->
 					{{- $connection := index $connections .Value -}}
 					{{- if or ($startupTasks.Contains .Value) $connection.Active -}}
-						<i class="bi bi-check-circle-fill text-green"></i>
+						<i class="bi bi-check-circle-fill text-green" role="img" aria-label="Done"></i>
 					{{- else -}}
-						<i class="bi bi-circle-fill text-light-gray"></i>
+						<i class="bi bi-circle-fill text-light-gray" role="img" aria-label="Not done"></i>
 					{{- end -}}
-				</div>
-				<div>
-					<div class="bold">{{.Label}}</div>
-					<div class="text-sm text-gray">{{.Description}}</div>
-				</div>
-			</div>
+				</span>
+				<span class="block">
+					<span class="block bold">{{.Label}}</span>
+					<span class="block text-sm text-gray">{{.Description}}</span>
+				</span>
+			</button>
 		{{- end -}}
 
 		<div class="padding-vertical-lg">
-			<button hx-post="/startup/complete" class="primary"><i class="bi bi-check"></i> Finish This Checklist</button>
+			<button hx-post="/startup/complete" class="primary"><i class="bi bi-check" aria-hidden="true"></i> Finish This Checklist</button>
 		</div>
 
 	</div>

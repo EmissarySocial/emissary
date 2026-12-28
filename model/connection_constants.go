@@ -27,6 +27,9 @@ const ConnectionTypeNetwork = "NETWORK"
 // ConnectionTypeImage represents a connection that can be used to generate images
 const ConnectionTypeImage = "IMAGE"
 
+// ConnectionTypeTranslate represents a connection that machine-translates posts into other languages
+const ConnectionTypeTranslate = "TRANSLATE"
+
 // ConnectionTypeUserPayment represents a connection that can take payments for users
 const ConnectionTypeUserPayment = "USER-PAYMENT"
 
@@ -66,6 +69,10 @@ const ConnectionProviderGiphy = "GIPHY"
 // ConnectionProviderStripeConnect represents an API connection to the https://stripe.com service
 // for processing payments, using the Stripe Connect / OAuth authentication.
 const ConnectionProviderStripeConnect = "STRIPE-CONNECT"
+
+// ConnectionProviderTranslate represents an API connection to a machine-translation service,
+// such as DeepL or LibreTranslate.
+const ConnectionProviderTranslate = "TRANSLATE"
 
 // ConnectionProviderUnsplash represents an API connection to the https://unsplash.com service
 // for generating photographs.

@@ -3,18 +3,21 @@ package mastodon
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/service/translator"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
+	"github.com/rivo/uniseg"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -33,6 +36,11 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 		// RULE: Emissary has no polls, so a post with one is refused rather than published without it
 		if len(transaction.Poll.Options) > 0 {
 			return object.Status{}, errPollsNotSupported(location)
+		}
+
+		// RULE: A post longer than the limit this server advertises is refused, as Mastodon refuses it
+		if err := checkStatusLength(transaction.Status, transaction.SpoilerText, location); err != nil {
+			return object.Status{}, err
 		}
 
 		// Get the factory for this domain
@@ -84,7 +92,7 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 		// p_-encoded remote URL, or a Stream's hex ID -- none of which validates as a URI on
 		// their own; resolveStatusURL converts it back to the post's actual URL first.
 		stream.InReplyTo = resolveStatusURL(factory, session, authorization, transaction.InReplyToID)
-		stream.Label = transaction.SpoilerText
+		applyContentWarning(&stream, transaction.SpoilerText, transaction.Sensitive)
 
 		// Add the content into the stream. Clients post plain text, which the TEXT format keeps as the source.
 		contentService := factory.Content()
@@ -110,13 +118,9 @@ func PostStatus(serverFactory *server.Factory) func(model.Authorization, txn.Pos
 	}
 }
 
-// indexStatus brings the search index in line with a Stream, as the web pipeline's search-index step does.
+// indexStatus queues the search index task for a Stream, as the web pipeline's search-index step does.
 func indexStatus(factory *service.Factory, session data.Session, stream *model.Stream) {
-
-	// Reported, not returned: the post is already saved, and failing here would invite a duplicate retry
-	if err := factory.SearchResult().Sync(session, factory.Stream().SearchResult(stream)); err != nil {
-		derp.Report(derp.Wrap(err, "handler.mastodon.indexStatus", "Syncing search index", stream.URL))
-	}
+	factory.SearchResult().QueueIndexStream(session, stream.StreamID)
 }
 
 // https://docs.joinmastodon.org/methods/statuses/#get
@@ -129,16 +133,84 @@ func GetStatus(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 	return func(authorization model.Authorization, t txn.GetStatus) (object.Status, error) {
 
+		// RULE: Mastodon serves public statuses without a token, so an anonymous caller is
+		// handled apart from the signed-in paths, which reach other servers and the caller's feed.
+		if authorization.NotAuthenticated() {
+			return getPublicStatus(serverFactory, t.Host, t.ID, location)
+		}
+
 		if postURL, ok := model.DecodeRemoteStatusID(t.ID); ok {
 			return getRemoteStatus(serverFactory, authorization, t.Host, postURL, location)
 		}
 
-		if localID, err := primitive.ObjectIDFromHex(t.ID); err == nil {
+		// A boost wrapper's ID ("b" + NewsItemID) answers with the boosted post
+		if localID, err := primitive.ObjectIDFromHex(unwrapBoostID(t.ID)); err == nil {
 			return getLocalStatus(serverFactory, authorization, t.Host, localID, location)
 		}
 
 		return getStatusByStreamURL(serverFactory, authorization, t.ID, location)
 	}
+}
+
+// getPublicStatus answers an anonymous caller, as Mastodon does for a public status.
+//
+// RULE: Only a published local Stream, named by its own ID, is served. An encoded remote URL or a
+// permalink would make this server fetch or look up what the caller names, and a Stream that is
+// missing, unpublished, or not viewable answers "not found" so its existence is not revealed.
+func getPublicStatus(serverFactory *server.Factory, host string, id string, location string) (object.Status, error) {
+
+	factory, session, cancel, err := statusSession(serverFactory, host, location)
+
+	if err != nil {
+		return object.Status{}, err
+	}
+
+	defer cancel()
+
+	stream := model.NewStream()
+
+	if err := loadPublicStream(factory, session, id, &stream, location); err != nil {
+		return object.Status{}, err
+	}
+
+	return tootStream(factory, session, &stream), nil
+}
+
+// loadPublicStream loads the Stream that an anonymous caller names by its own ID, or answers
+// "not found" when it is not a Stream ID, does not exist, is not in the outbox, or may not be viewed.
+func loadPublicStream(factory *service.Factory, session data.Session, id string, stream *model.Stream, location string) error {
+
+	streamID, err := primitive.ObjectIDFromHex(id)
+
+	if err != nil {
+		return derp.NotFound(location, "Status not found", id)
+	}
+
+	if err := factory.Stream().LoadByID(session, streamID, stream); err != nil {
+
+		if derp.IsNotFound(err) {
+			return derp.NotFound(location, "Status not found", id)
+		}
+
+		return derp.Wrap(err, location, "Loading stream", id)
+	}
+
+	if !stream.IsPublished() {
+		return derp.NotFound(location, "Status not found", id)
+	}
+
+	anonymous := model.NewAuthorization()
+
+	if err := userCanStream(factory, session, &anonymous, stream, "view"); err != nil {
+
+		if derp.IsForbidden(err) {
+			return derp.NotFound(location, "Status not found", id)
+		}
+
+		return derp.Wrap(err, location, "Viewing stream", id)
+	}
+
+	return nil
 }
 
 // getRemoteStatus resolves a status reached some other way than the feed (a profile's
@@ -226,7 +298,7 @@ func resolveStatusURL(factory *service.Factory, session data.Session, authorizat
 		return postURL
 	}
 
-	localID, err := primitive.ObjectIDFromHex(id)
+	localID, err := primitive.ObjectIDFromHex(unwrapBoostID(id))
 
 	if err != nil {
 		return id
@@ -318,36 +390,41 @@ func DeleteStatus(serverFactory *server.Factory) func(model.Authorization, txn.D
 func PostStatus_Translate(serverFactory *server.Factory) func(model.Authorization, txn.PostStatus_Translate) (object.Translation, error) {
 
 	const location = "handler.mastodon.PostStatus_Translate"
+	getStatus := GetStatus(serverFactory)
 
 	return func(auth model.Authorization, t txn.PostStatus_Translate) (object.Translation, error) {
 
-		// Get the Stream from the URL
-		factory, _, stream, err := getStreamFromURL(serverFactory, t.ID)
+		// RULE: Translations cost the server money, so only signed-in users may ask for one
+		if !auth.IsAuthenticated() {
+			return object.Translation{}, derp.Unauthorized(location, "Sign in to translate posts")
+		}
+
+		// Load the status the same way GetStatus does, which also checks that this user may see it
+		status, err := getStatus(auth, txn.GetStatus{Host: t.Host, ID: t.ID})
 
 		if err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Loading stream")
+			return object.Translation{}, derp.Wrap(err, location, "Loading status", t.ID)
 		}
 
 		// Get a database session for this request
-		session, cancel, err := factory.Session(time.Minute)
+		factory, session, cancel, err := statusSession(serverFactory, t.Host, location)
 
 		if err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Creating session")
+			return object.Translation{}, err
 		}
 
 		defer cancel()
 
-		// Validate that this user is allowed to view this Stream
-		if err := userCanStream(factory, session, &auth, &stream, "view"); err != nil {
-			return object.Translation{}, derp.Wrap(err, location, "Viewing stream")
+		// Translate it with this Domain's vendor
+		result, err := translateStatus(status, t.Lang, func(texts []string, source string, target string) (translator.Result, error) {
+			return factory.Translate().Translate(session, texts, source, target)
+		})
+
+		if err != nil {
+			return object.Translation{}, derp.Wrap(err, location, "Translating status", t.ID)
 		}
 
-		result := object.Translation{
-			Content:                stream.Content.HTML,
-			DetectedSourceLanguage: "xx",
-			Provider:               "No Translation Available.",
-		}
-
+		// Bonjour, monde
 		return result, nil
 	}
 }
@@ -487,28 +564,24 @@ func reloadedStreamStatus(factory *service.Factory, session data.Session, auth m
 func statusForPostURL(factory *service.Factory, session data.Session, auth model.Authorization, postURL string, location string) (object.Status, error) {
 
 	client := factory.ActivityStream().UserClient(auth.UserID)
-	post, err := client.Load(postURL, ascache.WithStaleAllowed())
 
-	if err != nil {
-		return object.Status{}, derp.Wrap(err, location, "Loading post", postURL)
-	}
-
-	authorURL := post.AttributedTo().ID()
-
-	if authorURL == "" {
-		authorURL = post.ActorID()
-	}
-
-	account, found := loadAccount(client, factory, session, authorURL)
+	// A direct message comes from the User's own inbox, and any other post from its own server
+	status, _, found := directMessageStatusForURL(client, factory, session, auth, postURL, newAccountMemo())
 
 	if !found {
-		account = model.RemoteActorAccount(authorURL, "", "", time.Time{}, factory.Host())
+
+		post, err := client.Load(postURL, ascache.WithStaleAllowed())
+
+		if err != nil {
+			return object.Status{}, derp.Wrap(err, location, "Loading post", postURL)
+		}
+
+		status = documentToStatus(post, accountForActor(client, factory, session, auth, model.DocumentAuthorURL(post), newAccountMemo()))
+		applyRemoteReply(&status, client, factory, session, post)
+		applyLinkCard(factory, session, &status)
 	}
 
-	status := documentToStatus(post, account)
-	applyRemoteReply(&status, client, factory, session, post)
-	applyLinkCard(factory, session, &status)
-
+	// Mark what the User has already done with this post
 	responseService := factory.Response()
 	response := model.NewResponse()
 
@@ -546,7 +619,7 @@ func PostStatus_Mute(serverFactory *server.Factory) func(model.Authorization, tx
 		newsFeedService := factory.NewsFeed()
 		message := model.NewNewsItem()
 
-		if err := newsFeedService.LoadByURL(session, auth.UserID, t.ID, &message); err != nil {
+		if err := loadNewsItemByStatusID(factory, session, auth.UserID, t.ID, &message); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Retrieving message")
 		}
 
@@ -586,13 +659,13 @@ func PostStatus_Unmute(serverFactory *server.Factory) func(model.Authorization, 
 		newsFeedService := factory.NewsFeed()
 		message := model.NewNewsItem()
 
-		if err := newsFeedService.LoadByURL(session, auth.UserID, t.ID, &message); err != nil {
+		if err := loadNewsItemByStatusID(factory, session, auth.UserID, t.ID, &message); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Retrieving message")
 		}
 
-		// Mark the message as Muted
+		// Mark the message as Unmuted
 		if err := newsFeedService.MarkUnmuted(session, &message); err != nil {
-			return object.Status{}, derp.Wrap(err, location, "Muting message")
+			return object.Status{}, derp.Wrap(err, location, "Unmuting message")
 		}
 
 		return message.Toot(factory.Host()), nil
@@ -661,6 +734,8 @@ func setStatusPinned(serverFactory *server.Factory, auth model.Authorization, ho
 // Stream.Toot hands out) or, failing that, its URL.
 func loadStreamByStatusID(factory *service.Factory, session data.Session, statusID string, stream *model.Stream) error {
 
+	statusID = unwrapBoostID(statusID)
+
 	if streamID, err := primitive.ObjectIDFromHex(statusID); err == nil {
 		return factory.Stream().LoadByID(session, streamID, stream)
 	}
@@ -678,6 +753,11 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 		// RULE: Emissary has no polls, so an edit that adds one is refused rather than saved without it
 		if len(t.Poll.Options) > 0 {
 			return object.Status{}, errPollsNotSupported(location)
+		}
+
+		// RULE: An edit is held to the same length as a new post
+		if err := checkStatusLength(t.Status, t.SpoilerText, location); err != nil {
+			return object.Status{}, err
 		}
 
 		// RULE: t.ID is whatever this API handed the client back for the status (a Stream's
@@ -703,6 +783,12 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 			return object.Status{}, derp.Wrap(err, location, "Editing stream")
 		}
 
+		// RULE: A Stream with no author is a site page, not a status.  Refused before any change, so it is
+		// never rewritten as plain text or republished as the caller's own post
+		if err := requireStatusAuthor(&stream, location); err != nil {
+			return object.Status{}, err
+		}
+
 		// RULE: Rebuild via contentService.New, not just .Raw -- .HTML is what every reader
 		// (tootStream, the web page, federation) actually renders.
 
@@ -710,8 +796,7 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 		// was. Writing their text into an EditorJS or Markdown body would corrupt it.
 		contentService := factory.Content()
 		stream.Content = contentService.New(model.ContentFormatText, t.Status)
-		stream.Label = t.SpoilerText
-		// t.Sensitive
+		applyContentWarning(&stream, t.SpoilerText, t.Sensitive)
 		// t.Language
 
 		// Make the status's media exactly the list the client sent, in that order.  A request with
@@ -727,7 +812,7 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 		// The edit is dated just before its save, which is how the streaming API knows the two.
 		stream.EditDate = time.Now().Unix()
 
-		if err := saveStatusEdit(factory, session, auth, &stream); err != nil {
+		if err := saveStatusEdit(factory, session, &stream); err != nil {
 			return object.Status{}, derp.Wrap(err, location, "Saving edit", t.ID)
 		}
 
@@ -739,7 +824,7 @@ func PutStatus(serverFactory *server.Factory) func(model.Authorization, txn.PutS
 
 // saveStatusEdit saves an edited Stream, republishing it when it is already published so its
 // followers receive an Update, as an edit on the website does
-func saveStatusEdit(factory *service.Factory, session data.Session, auth model.Authorization, stream *model.Stream) error {
+func saveStatusEdit(factory *service.Factory, session data.Session, stream *model.Stream) error {
 
 	const location = "handler.mastodon.saveStatusEdit"
 
@@ -750,13 +835,13 @@ func saveStatusEdit(factory *service.Factory, session data.Session, auth model.A
 		return streamService.Save(session, stream, "Edited via Mastodon API")
 	}
 
-	// RULE: Publish credits the post to the User it is given, so it gets the author, not
+	// RULE: Publish credits the post to the User it is given, so it gets the author, never
 	// the caller, who may be a domain owner moderating someone else's post
-	authorID := stream.AttributedTo.UserID
-
-	if authorID.IsZero() {
-		authorID = auth.UserID
+	if err := requireStatusAuthor(stream, location); err != nil {
+		return err
 	}
+
+	authorID := stream.AttributedTo.UserID
 
 	author := model.NewUser()
 
@@ -862,11 +947,48 @@ func GetStatus_Source(serverFactory *server.Factory) func(model.Authorization, t
 		result := object.StatusSource{
 			ID:          stream.StreamID.Hex(),
 			Text:        stream.Content.Raw,
-			SpoilerText: stream.Label,
+			SpoilerText: stream.ContentWarning(),
 		}
 
 		return result, nil
 	}
+}
+
+// requireStatusAuthor returns a 422 for a Stream that names no author, which the Mastodon API cannot edit
+func requireStatusAuthor(stream *model.Stream, location string) error {
+
+	if stream.AttributedTo.UserID.IsZero() {
+		return derp.BadRequest(location, "This post has no author, so it cannot be edited here", stream.StreamID, derp.WithCode(http.StatusUnprocessableEntity))
+	}
+
+	return nil
+}
+
+// statusURLPattern finds the web addresses in a post, which count as a fixed length
+var statusURLPattern = regexp.MustCompile(`https?://[^\s<>"]+`)
+
+// statusMentionPattern finds "@user@domain" mentions, whose domain does not count toward the length
+var statusMentionPattern = regexp.MustCompile(`(@[\p{L}\p{N}_.-]+)@[\p{L}\p{N}.-]+\.[\p{L}]+`)
+
+// statusLength counts a post's text and content warning the way Mastodon does: every web address
+// counts as instanceCharactersPerURL, and a mention counts only its "@user" part
+func statusLength(text string, spoilerText string) int {
+
+	text = statusURLPattern.ReplaceAllString(text, strings.Repeat("x", instanceCharactersPerURL))
+	text = statusMentionPattern.ReplaceAllString(text, "$1")
+
+	// Count what the reader sees as one character (an emoji, a flag, an accented letter) as one
+	return uniseg.GraphemeClusterCount(text) + uniseg.GraphemeClusterCount(spoilerText)
+}
+
+// checkStatusLength refuses a post longer than the limit this server advertises
+func checkStatusLength(text string, spoilerText string, location string) error {
+
+	if length := statusLength(text, spoilerText); length > instanceMaxCharacters {
+		return derp.BadRequest(location, "Text is too long", length, instanceMaxCharacters, derp.WithCode(http.StatusUnprocessableEntity))
+	}
+
+	return nil
 }
 
 // errPollsNotSupported is the 422 that a post or edit with a poll gets

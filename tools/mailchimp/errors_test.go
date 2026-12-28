@@ -9,35 +9,51 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestDescribeError_SurvivesWrapping guards the reason a User reads on the settings form
-func TestDescribeError_SurvivesWrapping(t *testing.T) {
+// TestDescribeError_KeepsStatusAndSentence guards the two things the connect task reads from a
+// failed setup call
+func TestDescribeError_KeepsStatusAndSentence(t *testing.T) {
 
-	// build.inlineErrorMessage reads the ROOT message of a 422 chain and the OUTERMOST
-	// message of anything else. These errors travel up through a service and a pipeline
-	// step, each of which wraps -- so the sentence has to sit at the root to survive.
+	// The status chooses the connection's state, and the root message is the sentence the
+	// settings page shows.  Both have to survive the service's own wrapper.
+	for _, statusCode := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests} {
+
+		server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+			response.WriteHeader(statusCode)
+		}))
+
+		err := testClient(server.URL).Ping()
+		server.Close()
+
+		require.Error(t, err)
+
+		wrapped := derp.Wrap(err, "service.UserConnection.Connect", "Unable to connect to Mailchimp")
+
+		require.Equal(t, statusCode, derp.ErrorCode(wrapped), "the status must outlive its wrappers")
+		require.Contains(t, derp.RootMessage(wrapped), "Mailchimp", "the sentence must outlive its wrappers")
+		require.NotContains(t, derp.RootMessage(wrapped), "Unable to", "the root is the sentence, not the wrapper")
+	}
+}
+
+// TestDescribeError_RateLimitIsRetried confirms a 429 reads as one, so the queue waits rather
+// than giving up
+func TestDescribeError_RateLimitIsRetried(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
-		response.WriteHeader(http.StatusUnauthorized)
+		response.WriteHeader(http.StatusTooManyRequests)
 	}))
 
 	defer server.Close()
 
-	err := testClient(server.URL).Ping()
-
-	require.Error(t, err)
-
-	wrapped := derp.Wrap(err, "service.UserConnection.Save", "Unable to connect to Mailchimp")
-
-	require.True(t, derp.IsValidation(wrapped), "a fixable input error must read as a validation error")
-	require.Contains(t, derp.RootMessage(wrapped), "API key", "the reason must outlive its wrappers")
+	isTooMany, _ := derp.IsTooManyRequests(testClient(server.URL).Ping())
+	require.True(t, isTooMany)
 }
 
-// TestDescribeError_TransientFailuresAreNotValidation confirms a failure the User cannot
-// fix does not pose as a form error
-func TestDescribeError_TransientFailuresAreNotValidation(t *testing.T) {
+// TestDescribeError_TransientFailuresAreNotClientErrors confirms a failure the User cannot fix
+// does not pose as one they can
+func TestDescribeError_TransientFailuresAreNotClientErrors(t *testing.T) {
 
 	// A 500 from Mailchimp is not the User's input being wrong, so it keeps its cause and
-	// reads as a generic failure rather than as an instruction they cannot act on.
+	// reads as a failure the queue retries, rather than as an instruction they cannot act on.
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		response.WriteHeader(http.StatusInternalServerError)
@@ -48,7 +64,7 @@ func TestDescribeError_TransientFailuresAreNotValidation(t *testing.T) {
 	err := testClient(server.URL).Ping()
 
 	require.Error(t, err)
-	require.False(t, derp.IsValidation(err))
+	require.False(t, derp.IsClientError(err))
 }
 
 // TestValidateAPIKey_MessageIsTheRoot confirms an entry check reads through a wrapper
@@ -58,4 +74,20 @@ func TestValidateAPIKey_MessageIsTheRoot(t *testing.T) {
 
 	require.True(t, derp.IsValidation(wrapped))
 	require.Contains(t, derp.RootMessage(wrapped), "required")
+}
+
+// TestDescribeError_OtherRefusalsAreNotRetried confirms a request Mailchimp refuses outright
+// reads as a client error, so the connect task records it instead of retrying it forever
+func TestDescribeError_OtherRefusalsAreNotRetried(t *testing.T) {
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusBadRequest)
+	}))
+
+	defer server.Close()
+
+	err := testClient(server.URL).Ping()
+
+	require.Error(t, err)
+	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
 }

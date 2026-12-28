@@ -175,7 +175,7 @@ func (service *Locator) GetActor(session data.Session, actorType string, actorID
 // It reads no database, so the routing is unit-testable on its own.
 func (service *Locator) PublicKeyID(actorType string, actorID primitive.ObjectID) (string, error) {
 
-	const location = "service.locator.PublicKeyID"
+	const location = "service.Locator.PublicKeyID"
 
 	switch actorType {
 
@@ -209,7 +209,7 @@ func (service *Locator) PublicKeyID(actorType string, actorID primitive.ObjectID
 // GetPrivateKey returns the key ID and private key that the named Actor signs with
 func (service *Locator) GetPrivateKey(session data.Session, actorType string, actorID primitive.ObjectID) (publicKeyID string, privateKey crypto.PrivateKey, err error) {
 
-	const location = "service.locator.GetPrivateKey"
+	const location = "service.Locator.GetPrivateKey"
 
 	// The advertised keyId is this actor's own, whatever key material it signs with.
 	publicKeyID, err = service.PublicKeyID(actorType, actorID)

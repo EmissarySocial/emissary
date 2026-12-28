@@ -50,10 +50,17 @@ func (provider fakeProvider) Disconnect(_ *model.Connection, _ mapof.String) err
 	return nil
 }
 
-// addWebhookSecret is a Connect that does what StripeConnect's does: it writes a new webhook and its secret
+// addWebhookSecret is a Connect that does what StripeConnect's does: it writes a new webhook, its events, and its secret
 func addWebhookSecret(connection *model.Connection, _ mapof.String, _ string) error {
 	connection.Data.SetString("webhook", "we_new")
+	connection.Data.SetString(providers.StripeConnectWebhookEventsKey, providers.StripeConnectWebhookEvents())
 	connection.Vault.SetString("webhookSecret", "whsec_new")
+	return nil
+}
+
+// updateWebhookEvents is a Connect that does what StripeConnect's does for a webhook that has its secret
+func updateWebhookEvents(connection *model.Connection, _ mapof.String, _ string) error {
+	connection.Data.SetString(providers.StripeConnectWebhookEventsKey, providers.StripeConnectWebhookEvents())
 	return nil
 }
 
@@ -145,6 +152,7 @@ func TestConnection_StripeConnectNeedsRepair(t *testing.T) {
 	withWebhook := func(vault model.Vault) model.Connection {
 		connection := newStripeConnectConnection(vault)
 		connection.Data.SetString("webhook", "we_old")
+		connection.Data.SetString(providers.StripeConnectWebhookEventsKey, providers.StripeConnectWebhookEvents())
 		return connection
 	}
 
@@ -166,6 +174,18 @@ func TestConnection_StripeConnectNeedsRepair(t *testing.T) {
 	t.Run("SecretIsStored", func(t *testing.T) {
 		connection := withWebhook(newSealedVault(t, "webhookSecret", "whsec_old"))
 		require.False(t, newRepairCheckService("https://example.com", connection).StripeConnectNeedsRepair())
+	})
+
+	t.Run("EventsAreOutOfDate", func(t *testing.T) {
+		connection := withWebhook(newSealedVault(t, "webhookSecret", "whsec_old"))
+		connection.Data.SetString(providers.StripeConnectWebhookEventsKey, "checkout.session.completed")
+		require.True(t, newRepairCheckService("https://example.com", connection).StripeConnectNeedsRepair())
+	})
+
+	t.Run("EventsWereNeverRecorded", func(t *testing.T) {
+		connection := withWebhook(newSealedVault(t, "webhookSecret", "whsec_old"))
+		delete(connection.Data, providers.StripeConnectWebhookEventsKey)
+		require.True(t, newRepairCheckService("https://example.com", connection).StripeConnectNeedsRepair())
 	})
 
 	t.Run("SecretIsMissing", func(t *testing.T) {
@@ -214,6 +234,27 @@ func TestConnection_RepairStripeConnect(t *testing.T) {
 		repaired, err = connectionService.RepairStripeConnect(session)
 		require.NoError(t, err)
 		require.False(t, repaired)
+	})
+
+	t.Run("UpdatesOutOfDateEvents", func(t *testing.T) {
+
+		connectionService, domainService, session := newTestConnectionService(t)
+		useFakeStripeConnect(connectionService, fakeProvider{connect: updateWebhookEvents})
+
+		outdated := newStripeConnectConnection(newSealedVault(t, "webhookSecret", "whsec_old"))
+		outdated.Data.SetString("webhook", "we_old")
+		storeConnection(t, domainService, session, outdated)
+		require.True(t, connectionService.StripeConnectNeedsRepair())
+
+		repaired, err := connectionService.RepairStripeConnect(session)
+		require.NoError(t, err)
+		require.False(t, repaired, "no secret was replaced, so nothing needs reconciling")
+
+		stored := loadStoredConnection(t, domainService, session, model.ConnectionProviderStripeConnect)
+		require.Equal(t, "we_old", stored.Data.GetString("webhook"))
+		require.Equal(t, providers.StripeConnectWebhookEvents(), stored.Data.GetString(providers.StripeConnectWebhookEventsKey))
+		require.Equal(t, "whsec_old", openStoredVault(t, stored.Vault, "webhookSecret"), "the secret survives the update")
+		require.False(t, connectionService.StripeConnectNeedsRepair())
 	})
 
 	t.Run("NothingToRepair", func(t *testing.T) {

@@ -57,6 +57,7 @@ type Stream struct {
 	permissionService     *Permission
 	searchResultService   *SearchResult
 	searchTagService      *SearchTag
+	tagFollowService      *TagFollow
 	streamSourceService   *StreamSource
 	templateService       *Template
 	followerService       *Follower
@@ -101,6 +102,7 @@ func (service *Stream) Refresh(factory *Factory) {
 	service.ruleService = factory.Rule()
 	service.searchResultService = factory.SearchResult()
 	service.searchTagService = factory.SearchTag()
+	service.tagFollowService = factory.TagFollow()
 	service.streamSourceService = factory.StreamSource()
 	service.templateService = factory.Template()
 	service.userService = factory.User()
@@ -176,7 +178,7 @@ func (service *Stream) Startup(session data.Session, theme *model.Theme) error {
 		// NOT pre-validate, because Validate rejects any value that would be rewritten --
 		// and freshly-rendered article HTML is always rewritten by the "html" sanitizer.
 		if err := service.Save(session, &stream, "Created by Startup"); err != nil {
-			return derp.Wrap(err, location, "Saving startup stream", stream)
+			return derp.Wrap(err, location, "Saving startup stream", stream.Token.Value())
 		}
 
 		created[stream.Token.Value()] = stream
@@ -574,7 +576,7 @@ func (service *Stream) DeleteMany(session data.Session, criteria exp.Expression,
 
 	for stream := model.NewStream(); it.Next(&stream); stream = model.NewStream() {
 		if err := service.Delete(session, &stream, note); err != nil {
-			return derp.Wrap(err, location, "Deleting stream", stream)
+			return derp.Wrap(err, location, "Deleting stream", stream.StreamID.Hex())
 		}
 	}
 
@@ -588,7 +590,7 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 
 	// Delete this Stream
 	if err := service.collection(session).Delete(stream, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Stream from database", stream, note)
+		return derp.Wrap(err, location, "Deleting Stream from database", stream.StreamID.Hex(), note)
 	}
 
 	// RULE: Tell followers and syndication targets who received this Stream that it is gone,
@@ -596,11 +598,8 @@ func (service *Stream) Delete(session data.Session, stream *model.Stream, note s
 	// only if followers still hold the Stream (BUG-241).
 	service.queueOutbox(session, stream, false)
 
-	// RULE: Remove this Stream from the search index.  Keyed by URL, never by SearchResultID:
-	// the index is a projection of the Stream, so it holds no ID that a Stream can name.
-	if err := service.searchResultService.DeleteByURL(session, stream.URL); err != nil {
-		derp.Report(derp.Wrap(err, location, "Deleting search result", stream.StreamID.Hex(), note))
-	}
+	// RULE: Remove this Stream from the search index, once the delete commits
+	service.searchResultService.QueueIndexStream(session, stream.StreamID)
 
 	// RULE: Delete all related Children
 	if err := service.DeleteByParent(session, stream.StreamID, note); err != nil {
@@ -705,7 +704,7 @@ func (service *Stream) SaveWithoutOutbox(session data.Session, stream *model.Str
 // save adds/updates a Stream in the database, and queues its outbox task as the mode asks
 func (service *Stream) save(session data.Session, stream *model.Stream, note string, mode outboxMode) error {
 
-	const location = "service.Stream.Save"
+	const location = "service.Stream.save"
 
 	// NILCHECK: Service cannot be nil
 	if service == nil {
@@ -828,6 +827,12 @@ func (service *Stream) save(session data.Session, stream *model.Stream, note str
 
 	// RULE: Calculate privileges for this stream
 	service.calcPrivilegeIDs(stream)
+
+	// RULE: A change to what the author wrote on a published Stream is an edit, dated after
+	// Normalize and calcOutbox so that it compares stored values with stored values
+	if err := calcEditDate(stream, time.Now()); err != nil {
+		return derp.Wrap(err, location, "Calculating edit date", stream.StreamID)
+	}
 
 	// Try to save the Stream to the database
 	if err := service.collection(session).Save(stream, note); err != nil {
@@ -1002,7 +1007,7 @@ func (service *Stream) RangeByParentIDs(session data.Session, parentID primitive
 // RangeByPrivileges iterates over every Stream that grants a role to any of the provided Privileges
 func (service *Stream) RangeByPrivileges(session data.Session, privileges ...primitive.ObjectID) (iter.Seq[model.Stream], error) {
 
-	const location = "service.Stream.RangeByPrivilege"
+	const location = "service.Stream.RangeByPrivileges"
 
 	// RULE: PrivilegeID is required
 	if len(privileges) == 0 {
@@ -1207,6 +1212,18 @@ func (service *Stream) LoadByID(session data.Session, streamID primitive.ObjectI
 	return service.Load(session, exp.Equal("_id", streamID), result)
 }
 
+// LoadByIDIncludingDeleted returns the Stream with the provided ID, even one that has been deleted
+func (service *Stream) LoadByIDIncludingDeleted(session data.Session, streamID primitive.ObjectID, result *model.Stream) error {
+
+	const location = "service.Stream.LoadByIDIncludingDeleted"
+
+	if err := service.collection(session).Load(exp.Equal("_id", streamID), result); err != nil {
+		return derp.Wrap(err, location, "Loading Stream", streamID)
+	}
+
+	return nil
+}
+
 // LoadByURL returns a single `Stream` that matches the provided URL
 func (service *Stream) LoadByURL(session data.Session, streamURL string, result *model.Stream) error {
 
@@ -1247,7 +1264,7 @@ func (service *Stream) LoadNavigationByID(session data.Session, streamID primiti
 // LoadPrevSibling loads the child ranked just before the provided rank, wrapping around to the last
 func (service *Stream) LoadPrevSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
-	const location = "service.stream.LoadPreviousSibling"
+	const location = "service.Stream.LoadPrevSibling"
 
 	if rank == 0 {
 		return service.LoadLastSibling(session, parentID, result)
@@ -1276,7 +1293,7 @@ func (service *Stream) LoadLastSibling(session data.Session, parentID primitive.
 // LoadNextSibling loads the child ranked just after the provided rank, wrapping around to the first
 func (service *Stream) LoadNextSibling(session data.Session, parentID primitive.ObjectID, rank int, result *model.Stream) error {
 
-	const location = "service.stream.LoadNextSibling"
+	const location = "service.Stream.LoadNextSibling"
 
 	criteria := exp.Equal("parentId", parentID).AndGreaterThan("rank", rank)
 
@@ -1301,7 +1318,7 @@ func (service *Stream) LoadFirstSibling(session data.Session, parentID primitive
 // LoadWithOptions loads the first Stream that matches the provided criteria and query options
 func (service *Stream) LoadWithOptions(session data.Session, criteria exp.Expression, result *model.Stream, options ...option.Option) error {
 
-	const location = "service.stream.LoadWithOptions"
+	const location = "service.Stream.LoadWithOptions"
 
 	it, err := service.List(session, criteria, options...)
 
@@ -1383,12 +1400,12 @@ func (service *Stream) SetLocationChild(template *model.Template, stream *model.
 	parentTemplate, err := service.templateService.Load(parent.TemplateID)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Invalid Parent Template", parent)
+		return derp.Wrap(err, location, "Invalid Parent Template", parent.StreamID.Hex(), parent.TemplateID)
 	}
 
 	// RULE: Template must be allowed in the Parent
 	if !template.CanBeContainedBy(parentTemplate.TemplateRole) {
-		return derp.BadRequest(location, "Template cannot be contained by parent", template, parent)
+		return derp.BadRequest(location, "Template cannot be contained by parent", template.TemplateID, parentTemplate.TemplateRole, parent.StreamID.Hex())
 	}
 
 	// Set values in the Stream
@@ -1425,6 +1442,17 @@ func (service *Stream) SetAttributedTo(user *model.User) {
 	if err := queries.SetAttributedTo(session.Context(), collection, user.PersonLink()); err != nil {
 		derp.Report(derp.Wrap(err, location, "Setting attributedTo"))
 	}
+}
+
+// ClearAttributedTo removes a deleted User's ID from every Stream that survives them, keeping the byline
+func (service *Stream) ClearAttributedTo(session data.Session, userID primitive.ObjectID) error {
+
+	// The queries fallback, because one statement must change every Stream the User wrote
+	if err := queries.ClearAttributedTo(session.Context(), service.collection(session), userID); err != nil {
+		return derp.Wrap(err, "service.Stream.ClearAttributedTo", "Clearing attributedTo", userID)
+	}
+
+	return nil
 }
 
 // DeleteByParent deletes all streams that are children of the provided parentID
@@ -1977,7 +2005,7 @@ func (service *Stream) applyHashtagLinks(template *model.Template, stream *model
 // NotifyInReplyTo sends an SSE notification to any stream that is referenced in the "inReplyTo" field of a Stream
 func (service *Stream) NotifyInReplyTo(session data.Session, inReplyTo string) {
 
-	const location = "service.Stream.notifyInReplyTo"
+	const location = "service.Stream.NotifyInReplyTo"
 
 	// If this is not a reply, then skip
 	if inReplyTo == "" {
@@ -2030,7 +2058,7 @@ func (service *Stream) MoveByUserID(session data.Session, userID primitive.Objec
 	for stream := range streams {
 
 		if err := service.Move(session, &stream, movedTo); err != nil {
-			return derp.Wrap(err, location, "Moving Stream", stream)
+			return derp.Wrap(err, location, "Moving Stream", stream.StreamID.Hex())
 		}
 	}
 
@@ -2108,52 +2136,69 @@ func (service *Stream) Move(session data.Session, stream *model.Stream, movedTo 
  * SearchResulter Interface
  ******************************************/
 
-// SearchResult returns a SearchResult object that represents this Stream in the search index
-func (service *Stream) SearchResult(stream *model.Stream) model.SearchResult {
+// SearchResult returns the search index entry for the provided Stream: a live record for a
+// searchable Stream, or a delete marker for everyone else.  ownerSearchable reports whether the
+// Stream's author allows their content in search (see User.IsSearchable).
+func (service *Stream) SearchResult(stream *model.Stream, ownerSearchable bool) model.SearchResult {
 
 	result := model.NewSearchResult()
+	result.URL = stream.URL
+	result.Local = true
+	result.SourceDomain = service.Hostname()
+	result.ObjectID = stream.StreamID
+	result.OwnerID = stream.AttributedTo.UserID
 
-	// RULE: A deleted Stream is not searchable. One that is on the site and not in the
+	// RULE: A deleted Stream is not searchable.  One that is on the site and not in the
 	// outbox, as an article is, still is.
-	if stream.DeleteDate == 0 {
-
-		// Only create a search result if the stream is visible by ALL people
-		if stream.DefaultAllowAnonymous() {
-
-			// Try to generate the searchResult.FullText using the Template for this Stream
-			if template, err := service.templateService.Load(stream.TemplateID); err == nil {
-
-				// If SearchOptions are not empty, then Streams using this Template are searchable
-				if len(template.SearchOptions) > 0 {
-
-					result.URL = stream.URL
-					result.Tags = slice.Map(model.TagNames(stream.Tags, vocab.LinkTypeHashtag), model.ToToken)
-					result.Type = firstOf(template.SearchOptions.Execute("type", stream), template.SocialRole)
-					result.Name = firstOf(template.SearchOptions.Execute("name", stream), stream.Label)
-					result.AttributedTo = firstOf(template.SearchOptions.Execute("attributedTo", stream), stream.AttributedTo.Name)
-					result.Summary = firstOf(template.SearchOptions.Execute("summary", stream), stream.Summary)
-					result.IconURL = firstOf(template.SearchOptions.Execute("iconUrl", stream), stream.IconURL)
-					result.Text = template.SearchOptions.Execute("text", stream)
-					result.Date = stream.StartDate.Time
-					result.Local = true
-
-					if stream.Location.NotZero() {
-						result.Location = stream.Location.GeoPoint()
-					}
-
-					if tagString := template.SearchOptions.Execute("tags", stream); tagString != "" {
-						tags := strings.Split(tagString, " ")
-						result.Tags = append(result.Tags, tags...)
-					}
-
-					return result
-				}
-			}
-		}
+	if stream.IsDeleted() {
+		return searchResultRemoved(result)
 	}
 
-	// Fall through means this Stream is not searchable
-	result.URL = stream.URL
+	// RULE: A Stream whose author has opted out of search is not searchable
+	if !ownerSearchable {
+		return searchResultRemoved(result)
+	}
+
+	// RULE: Only a Stream that everyone may view is searchable
+	if !stream.DefaultAllowAnonymous() {
+		return searchResultRemoved(result)
+	}
+
+	// RULE: Only a Template with SearchOptions makes its Streams searchable
+	template, err := service.templateService.Load(stream.TemplateID)
+
+	if err != nil {
+		return searchResultRemoved(result)
+	}
+
+	if len(template.SearchOptions) == 0 {
+		return searchResultRemoved(result)
+	}
+
+	// Populate the SearchResult from the Template's SearchOptions
+	result.Tags = slice.Map(model.TagNames(stream.Tags, vocab.LinkTypeHashtag), model.ToToken)
+	result.Type = firstOf(template.SearchOptions.Execute("type", stream), template.SocialRole)
+	result.Name = firstOf(template.SearchOptions.Execute("name", stream), stream.Label)
+	result.AttributedTo = firstOf(template.SearchOptions.Execute("attributedTo", stream), stream.AttributedTo.Name)
+	result.Summary = firstOf(template.SearchOptions.Execute("summary", stream), stream.Summary)
+	result.IconURL = firstOf(template.SearchOptions.Execute("iconUrl", stream), stream.IconURL)
+	result.Text = template.SearchOptions.Execute("text", stream)
+	result.Date = stream.StartDate.Time
+
+	if stream.Location.NotZero() {
+		result.Location = stream.Location.GeoPoint()
+	}
+
+	if tagString := template.SearchOptions.Execute("tags", stream); tagString != "" {
+		tags := strings.Split(tagString, " ")
+		result.Tags = append(result.Tags, tags...)
+	}
+
+	return result
+}
+
+// searchResultRemoved marks the provided SearchResult as a delete marker, so that Sync removes it
+func searchResultRemoved(result model.SearchResult) model.SearchResult {
 	result.DeleteDate = time.Now().Unix()
 	return result
 }

@@ -287,8 +287,8 @@ func TestWebURLOrEmpty(t *testing.T) {
 	require.Equal(t, "HTTPS://A.TEST/x", webURLOrEmpty("HTTPS://A.TEST/x"))
 }
 
-// TestSameDomain confirms hosts are compared without their case or port
-func TestSameDomain(t *testing.T) {
+// TestSameDomain_Edges confirms hosts are compared without their case or port
+func TestSameDomain_Edges(t *testing.T) {
 
 	require.True(t, sameDomain("example.com", "example.com"))
 	require.True(t, sameDomain("EXAMPLE.com:443", "example.COM"))

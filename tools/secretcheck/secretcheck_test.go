@@ -121,16 +121,35 @@ func requireForms(t *testing.T, err error, secret string, expected ...string) {
 // TestFind_Unencodable verifies that an error no encoder accepts is reported, not ignored
 func TestFind_Unencodable(t *testing.T) {
 
-	forms, err := Find(unencodableError{Channel: make(chan int)}, "s3cr3t")
+	forms, err := Find(unencodableError{}, "s3cr3t")
 
 	require.Error(t, err)
 	require.Nil(t, forms)
 }
 
-// TestFind_UnencodableDetail verifies that a derp detail no encoder accepts is checked as the
-// type name that derp and derp-mongo write in its place
+// TestFind_UnencodableDetail verifies that a detail no encoder accepts is checked in the form
+// the reporters keep, which is its type name
 func TestFind_UnencodableDetail(t *testing.T) {
-	requireForms(t, derp.Internal("test", "Bad detail", make(chan int)), "chan int", "json", "bson")
+	requireForms(t, derp.Internal("test", "Bad detail", func() {}), "func()", "json", "bson")
+	requireForms(t, derp.Internal("test", "Bad detail", func() {}), "s3cr3t")
+}
+
+// TestUnescapedJSON verifies that HTML characters are written as themselves, and numbers as written
+func TestUnescapedJSON(t *testing.T) {
+
+	result, err := UnescapedJSON(map[string]any{"url": "/a?b=1&c=<2>", "big": uint64(math.MaxUint64)})
+
+	require.NoError(t, err)
+	require.Equal(t, `{"big":18446744073709551615,"url":"/a?b=1&c=<2>"}`+"\n", string(result))
+}
+
+// TestUnescapedJSON_Unencodable verifies that a value with no JSON form is an error
+func TestUnescapedJSON_Unencodable(t *testing.T) {
+
+	result, err := UnescapedJSON(func() {})
+
+	require.Error(t, err)
+	require.Nil(t, result)
 }
 
 // TestFind_UnencodableAsBSON verifies that a detail only JSON accepts is checked in the form
@@ -177,9 +196,20 @@ func TestRequireAbsent_EmptySecret(t *testing.T) {
 func TestRequireAbsent_Unencodable(t *testing.T) {
 
 	recorder := &fatalRecorder{}
-	RequireAbsent(recorder, unencodableError{Channel: make(chan int)}, "s3cr3t")
+	RequireAbsent(recorder, unencodableError{}, "s3cr3t")
 
 	require.Contains(t, recorder.message, "unable to check")
+}
+
+// unencodableError is a non-derp error whose JSON form always fails
+type unencodableError struct{}
+
+// Error returns a fixed message
+func (err unencodableError) Error() string { return "unencodable" }
+
+// MarshalJSON implements json.Marshaler by failing
+func (err unencodableError) MarshalJSON() ([]byte, error) {
+	return nil, errors.New("no JSON form")
 }
 
 // plainError is a non-derp error whose unexported message encodes to nothing
@@ -187,12 +217,6 @@ type plainError struct{ message string }
 
 // Error returns the message
 func (err plainError) Error() string { return err.message }
-
-// unencodableError is a non-derp error that JSON cannot encode, because a channel has no JSON form
-type unencodableError struct{ Channel chan int }
-
-// Error returns the message
-func (err unencodableError) Error() string { return "unencodable" }
 
 // TestRequireAbsent_DriverErrorPasses verifies that a clean chain holding a mongo driver error,
 // which BSON cannot encode as it is, is checked whole

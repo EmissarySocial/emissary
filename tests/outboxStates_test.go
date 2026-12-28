@@ -111,7 +111,7 @@ func TestOutboxStates_ArticlesStayOut(t *testing.T) {
 
 	loaded := loadGroup(t, templateGroups[0])
 
-	for _, templateID := range []string{"article-base", "article-html", "article-markdown", "article-remote", "contact-form", "redirect"} {
+	for _, templateID := range []string{"article-base", "article-html", "article-markdown", "article-remote", "contact-form", "redirect", "waitlist", "waitlist-entry"} {
 		t.Run(templateID, func(t *testing.T) {
 			template, err := loaded.Templates.Load(templateID)
 			require.NoError(t, err)
@@ -151,6 +151,7 @@ var openPageStates = map[string][]string{
 	"emissary": {
 		"contact-form:published",
 		"redirect:published",
+		"waitlist:published",
 	},
 	"atlas": {
 		"atlas-search:default",

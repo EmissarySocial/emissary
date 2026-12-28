@@ -58,7 +58,7 @@ func inbox_AcceptFollow(context Context, activity streams.Document) error {
 
 	// Save the `Following` record to the database
 	if err := followingService.SetStatusSuccess(context.session, &following); err != nil {
-		return derp.Wrap(err, location, "Saving `Following` document.", following)
+		return derp.Wrap(err, location, "Saving `Following` document.", following.FollowingID)
 	}
 
 	return nil

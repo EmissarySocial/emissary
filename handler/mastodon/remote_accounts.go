@@ -2,7 +2,6 @@ package mastodon
 
 import (
 	"encoding/base64"
-	"net/url"
 	"sync"
 	"time"
 
@@ -40,7 +39,8 @@ func remoteAccountList(client streams.Client, factory *service.Factory, session 
 // enough. It also returns the next page's URL, or "" when the collection is exhausted.
 func collectActorURLs(client streams.Client, collection streams.Document, cursor string, limit int64) ([]string, string) {
 
-	actorURLs := make([]string, 0, limit)
+	// A negative limit cannot size the list; the walk below still stops after one page
+	actorURLs := make([]string, 0, max(limit, 0))
 
 	// Load the collection if it is only a link
 	collection, ok := loadIfLink(client, collection)
@@ -104,7 +104,7 @@ func firstCollectionPage(client streams.Client, collection streams.Document, cur
 		}
 
 		// RULE: a cursor may only point back into the same server's collection, never at a different host.
-		if !sameHost(string(raw), collection.ID()) {
+		if !model.SameHost(string(raw), collection.ID()) {
 			return streams.NilDocument(), false
 		}
 
@@ -130,24 +130,6 @@ func loadIfLink(client streams.Client, document streams.Document) (streams.Docum
 
 	loaded, err := client.Load(document.ID(), ascache.WithStaleAllowed())
 	return loaded, err == nil
-}
-
-// sameHost returns TRUE if both addresses are web URLs on the same host.
-func sameHost(left string, right string) bool {
-
-	leftURL, err := url.Parse(left)
-
-	if err != nil || (leftURL.Scheme != "https" && leftURL.Scheme != "http") || leftURL.Host == "" {
-		return false
-	}
-
-	rightURL, err := url.Parse(right)
-
-	if err != nil {
-		return false
-	}
-
-	return leftURL.Host == rightURL.Host
 }
 
 // loadRemoteAccounts builds an account for each actor URL, in order. An actor that cannot be

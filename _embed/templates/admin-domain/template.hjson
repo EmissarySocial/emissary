@@ -29,7 +29,7 @@
 			roles:["owner"]
 			steps: [
 				{do: "view-html"}
-				{do: "edit", options:["{{if .NotDomainStartup}}cancel-button:hide{{end}}", "cancel-href:/startup"]}
+				{do: "edit", theme-form:true, options:["{{if .NotDomainStartup}}cancel-button:hide{{end}}", "cancel-href:/startup"]}
 				{do: "upload-attachments", fieldname:"iconUrl", attachment-path:"iconId", category:"Icon", maximum:1, accept-type:"image/*", rules:{types:["webp"]}}
 				{do: "upload-attachments", fieldname:"imageUrl", attachment-path:"imageId", category:"Image", maximum:1, accept-type:"image/*", rules:{types:["webp"]}}
 				{do: "save"}

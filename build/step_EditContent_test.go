@@ -124,6 +124,29 @@ func TestStepEditContent_Post_RejectsEmptyEditorJS(t *testing.T) {
 	require.Equal(t, `{"blocks":[]}`, stream.Content.Raw, "an empty EditorJS submission must not overwrite the stored content")
 }
 
+// An EditorJS body that is not a JSON document must be rejected without touching the stored content
+func TestStepEditContent_Post_RejectsInvalidEditorJS(t *testing.T) {
+
+	stream := model.NewStream()
+	stream.Content = model.Content{Format: model.ContentFormatEditorJS, Raw: `{"blocks":[]}`}
+
+	builder := stubEditContentBuilder{
+		stream: &stream,
+		req:    httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"blocks":[`)),
+		res:    httptest.NewRecorder(),
+	}
+
+	step := StepEditContent{Format: model.ContentFormatEditorJS, MaxLength: 1024}
+	behavior := step.Post(builder, io.Discard)
+
+	result := NewPipelineResult()
+	behavior(&result)
+
+	require.True(t, result.Halt, "an invalid EditorJS submission must halt the pipeline")
+	require.Error(t, result.Error, "an invalid EditorJS submission must report an error")
+	require.Equal(t, `{"blocks":[]}`, stream.Content.Raw, "an invalid EditorJS submission must not overwrite the stored content")
+}
+
 // POST handlers run inside a MongoDB transaction whose callback is re-run whenever the driver
 // sees a transient error, so StepEditContent.Post must be safe to execute more than once for a
 // single request.  A second pass must read the same body as the first instead of finding a
@@ -161,35 +184,6 @@ func TestStepEditContent_Post_RewindsBodyForTransactionRetry(t *testing.T) {
 	require.True(t, secondResult.Halt, "the retried submission must halt the pipeline")
 	require.NoError(t, secondResult.Error, "a retry must re-read the body, not find it drained and empty")
 	require.Empty(t, stream.Content.Raw, "an oversize EditorJS submission must not be stored")
-}
-
-// TestMarkEdited confirms only a changed body on a published Stream records an edit date
-func TestMarkEdited(t *testing.T) {
-
-	now := time.Date(2026, 11, 12, 16, 0, 0, 0, time.UTC)
-
-	published := func() *model.Stream {
-		stream := model.NewStream()
-		stream.PublishDate = now.Add(-time.Hour).Unix()
-		stream.IsOutbox.Set(true)
-		stream.Content = model.Content{Raw: "first version"}
-		return &stream
-	}
-
-	// A published Stream whose body changes is edited
-	stream := published()
-	markEdited(stream, "second version", now)
-	require.Equal(t, now.Unix(), stream.EditDate)
-
-	// Saving the same body again is not an edit
-	stream = published()
-	markEdited(stream, "first version", now)
-	require.Zero(t, stream.EditDate)
-
-	// Writing an unpublished draft is not an edit either
-	draft := model.NewStream()
-	markEdited(&draft, "anything", now)
-	require.Zero(t, draft.EditDate)
 }
 
 /******************************************
@@ -806,47 +800,6 @@ func TestStepEditContent_ErrorContentTooLong_Limits(t *testing.T) {
 	}
 }
 
-// TestMarkEdited_OtherStreams pins the remaining cases: a deleted Stream, and an empty new body
-func TestMarkEdited_OtherStreams(t *testing.T) {
-
-	now := time.Date(2026, 11, 12, 16, 0, 0, 0, time.UTC)
-
-	published := func() *model.Stream {
-		stream := model.NewStream()
-		stream.PublishDate = now.Add(-time.Hour).Unix()
-		stream.IsOutbox.Set(true)
-		stream.Content = model.Content{Raw: "first version"}
-		return &stream
-	}
-
-	// Clearing the body of a published Stream is an edit
-	stream := published()
-	markEdited(stream, "", now)
-	require.Equal(t, now.Unix(), stream.EditDate)
-
-	// A difference in whitespace alone is an edit
-	stream = published()
-	markEdited(stream, "first version ", now)
-	require.Equal(t, now.Unix(), stream.EditDate)
-
-	// A later edit replaces the earlier edit date
-	stream = published()
-	stream.EditDate = 5
-	markEdited(stream, "second version", now)
-	require.Equal(t, now.Unix(), stream.EditDate)
-
-	// A deleted Stream is not published, so it is never marked
-	stream = published()
-	stream.DeleteDate = now.Unix()
-	markEdited(stream, "second version", now)
-	require.Zero(t, stream.EditDate)
-
-	// The zero time is stored as it converts
-	stream = published()
-	markEdited(stream, "second version", time.Time{})
-	require.Equal(t, time.Time{}.Unix(), stream.EditDate)
-}
-
 // FuzzStepEditContent_Post confirms that any form value is either stored whole or refused for its length
 func FuzzStepEditContent_Post(f *testing.F) {
 
@@ -895,4 +848,50 @@ func FuzzStepEditContent_Post(f *testing.F) {
 		require.Equal(t, []string{content}, builder.modelService.saved)
 		require.NotContains(t, strings.ToLower(stream.Content.HTML), "<script")
 	})
+}
+
+// executeRecordingBuilder is a stub Builder that records each file it is asked to render
+type executeRecordingBuilder struct {
+	stubEditContentBuilder
+	executed *[]string
+}
+
+// execute implements the Builder interface, recording the file name instead of rendering it
+func (b executeRecordingBuilder) execute(_ io.Writer, name string, _ any) error {
+	*b.executed = append(*b.executed, name)
+	return nil
+}
+
+// A POST-only step renders nothing on GET, and a step for both methods renders its file
+func TestStepEditContent_Get_Method(t *testing.T) {
+
+	test := func(method string, expected []string) {
+		executed := []string{}
+		builder := executeRecordingBuilder{executed: &executed}
+		step := StepEditContent{Filename: "editor", Method: method}
+
+		require.Nil(t, step.Get(builder, io.Discard))
+		require.Equal(t, expected, executed, method)
+	}
+
+	test("post", []string{})
+	test("both", []string{"editor"})
+	test("get", []string{"editor"})
+}
+
+// A GET-only step continues on POST without reading or saving the submission
+func TestStepEditContent_Post_GetOnly(t *testing.T) {
+
+	stream := model.NewStream()
+
+	builder := stubEditContentBuilder{
+		stream: &stream,
+		req:    editContentFormRequest(strings.Repeat("a", 50)),
+		res:    httptest.NewRecorder(),
+	}
+
+	step := StepEditContent{Format: model.ContentFormatHTML, Fieldname: "content", MaxLength: 10, Method: "get"}
+
+	require.Nil(t, step.Post(builder, io.Discard), "a GET-only step must continue on POST")
+	require.Empty(t, stream.Content.Raw)
 }

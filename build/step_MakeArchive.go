@@ -25,7 +25,7 @@ func (step StepMakeArchive) Get(builder Builder, buffer io.Writer) PipelineBehav
 // Post removes the object from the database (likely using a soft-delete, though)
 func (step StepMakeArchive) Post(builder Builder, _ io.Writer) PipelineBehavior {
 
-	const location = "build.StepMakeArchive.Get"
+	const location = "build.StepMakeArchive.Post"
 
 	// Guarantee that we have a Stream builder
 	streamBuilder, isStreamBuilder := builder.(Stream)

@@ -25,10 +25,10 @@ func encryptAesgcm(p256dh string, auth string, payload []byte) (ciphertext []byt
 		return nil, nil, nil, derp.Wrap(err, location, "Decoding p256dh")
 	}
 
-	authSecret, err := decodeBase64URL(auth)
+	authSecret, err := decodePushAuthSecret(auth)
 
 	if err != nil {
-		return nil, nil, nil, derp.Wrap(err, location, "Decoding auth")
+		return nil, nil, nil, derp.Wrap(err, location, "Reading auth")
 	}
 
 	// A fresh key pair and salt for every message
@@ -123,6 +123,29 @@ func newAesgcmCipher(contentKey []byte) (cipher.AEAD, error) {
 	}
 
 	return cipher.NewGCM(block)
+}
+
+// pushAuthSecretSize is the length of a Web Push auth secret, in bytes (RFC 8291 §3.2)
+const pushAuthSecretSize = 16
+
+// decodePushAuthSecret decodes a base64url Web Push auth secret, refusing one that is not 16 bytes.
+// Errors never carry the secret itself.
+func decodePushAuthSecret(auth string) ([]byte, error) {
+
+	const location = "service.decodePushAuthSecret"
+
+	secret, err := decodeBase64URL(auth)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Push auth secret is not base64url", derp.WithBadRequest())
+	}
+
+	// RULE: An empty or short secret would encrypt pushes with a key anyone could derive
+	if len(secret) != pushAuthSecretSize {
+		return nil, derp.BadRequest(location, "Push auth secret must be 16 bytes", len(secret))
+	}
+
+	return secret, nil
 }
 
 // decodeBase64URL decodes base64url with or without padding

@@ -1,6 +1,9 @@
 package mastodon
 
 import (
+	"cmp"
+	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,11 +18,13 @@ import (
 	"github.com/benpate/toot/object"
 	"github.com/benpate/toot/txn"
 	"github.com/benpate/uri"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 const (
-	searchDefaultLimit = 20 // Mastodon's documented default page size for statuses and hashtags
-	searchMaxLimit     = 40 // Mastodon's documented maximum
+	searchDefaultLimit = 20   // Mastodon's documented default page size for statuses and hashtags
+	searchMaxLimit     = 40   // Mastodon's documented maximum
+	searchMaxOffset    = 1000 // Deepest page a client may ask for; anything past it is empty
 )
 
 // https://docs.joinmastodon.org/methods/search/
@@ -46,9 +51,16 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 		defer cancel()
 
-		if t.Type == "" || t.Type == "accounts" {
+		// RULE: Everything this search asks of other servers shares one time limit
+		ctx, cancelResolve := context.WithTimeout(context.Background(), searchResolveTimeout)
+		defer cancelResolve()
 
-			accounts, err := searchAccounts(factory, session, auth, t.Host, query, t.Following, t.Limit, t.Offset)
+		// RULE: Filters such as has:media describe posts, so they find no people or hashtags
+		filtered := len(model.ParseTextQuery(query).Filters) > 0
+
+		if (t.Type == "" || t.Type == "accounts") && !filtered {
+
+			accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, query, t.Following, t.Resolve, true, t.Limit, t.Offset)
 
 			if err != nil {
 				return result, derp.Wrap(err, location, "Searching accounts", query)
@@ -59,16 +71,26 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 
 		if t.Type == "" || t.Type == "statuses" {
 
-			statuses, err := searchStatuses(factory, session, auth, query, t.Limit, t.Offset)
+			statuses, err := searchStatuses(ctx, factory, session, auth, query, t.Limit, t.Offset)
 
 			if err != nil {
 				return result, derp.Wrap(err, location, "Searching statuses", query)
 			}
 
+			// A pasted link finds the post it names
+			if t.Resolve && t.Offset <= 0 {
+				if status, found := resolveOneStatus(ctx, factory, auth, query); found {
+
+					// The text search may have found the same post
+					statuses = slices.DeleteFunc(statuses, func(other object.Status) bool { return other.URI == status.URI })
+					statuses = append([]object.Status{status}, statuses...)
+				}
+			}
+
 			result.Statuses = statuses
 		}
 
-		if t.Type == "" || t.Type == "hashtags" {
+		if (t.Type == "" || t.Type == "hashtags") && !filtered {
 
 			hashtags, err := searchHashtags(factory, session, auth, t.Host, query, t.Limit, t.Offset)
 
@@ -84,61 +106,179 @@ func GetSearch(serverFactory *server.Factory) func(model.Authorization, txn.GetS
 }
 
 // searchWindow clamps a client's limit and offset to the page sizes Mastodon documents.
-func searchWindow(limit int64, offset int) (int64, int) {
+// ok is false when the offset is past searchMaxOffset, which always means an empty page.
+func searchWindow(limit int64, offset int) (int64, int, bool) {
 
 	if limit <= 0 {
 		limit = searchDefaultLimit
 	}
 
-	return min(limit, searchMaxLimit), max(offset, 0)
+	// RULE: The offset is the client's to choose, so bound it before it sizes anything
+	if offset > searchMaxOffset {
+		return 0, 0, false
+	}
+
+	return min(limit, searchMaxLimit), max(offset, 0), true
 }
 
-// searchStatuses finds indexed local posts matching the query, newest first, that the caller may view.
-func searchStatuses(factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int64, offset int) ([]object.Status, error) {
+// foundStatus is a post found by a search: a local post that is already built, or one still to build
+type foundStatus struct {
+	url    string
+	date   int64
+	status object.Status
+	build  func(data.Session) (object.Status, bool) // Builds the post, when it is not already built
+}
+
+// searchStatuses finds posts matching the query, newest first: local posts the caller may view, and the
+// caller's feed, bookmarks, likes, and mentions, plus cached posts by people who allow search indexing.
+func searchStatuses(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int64, offset int) ([]object.Status, error) {
 
 	const location = "handler.mastodon.searchStatuses"
 
-	limit, offset = searchWindow(limit, offset)
-	wanted := int(limit) + offset
+	// RULE: A page past the deepest one allowed is empty
+	limit, offset, ok := searchWindow(limit, offset)
 
-	// Accounts are indexed alongside posts, so leave them out here
-	search := build.NewSearchBuilder(factory.SearchTag(), factory.SearchResult(), factory.Rule(), auth.UserID, session, exp.NotEqual("type", "Person"), query)
-	rows, err := search.Top120().ByCreateDate().Reverse().Slice()
-
-	if err != nil {
-		return nil, derp.Wrap(err, location, "Querying search index", query)
-	}
-
-	statuses := make([]object.Status, 0, wanted)
-
-	for _, row := range rows {
-
-		if len(statuses) >= wanted {
-			break
-		}
-
-		// An index row can outlive the visibility it was created under, so check the Stream itself
-		stream := model.NewStream()
-
-		if err := factory.Stream().LoadByURL(session, row.URL, &stream); err != nil {
-			continue
-		}
-
-		if err := userCanStream(factory, session, &auth, &stream, "view"); err != nil {
-			continue
-		}
-
-		statuses = append(statuses, tootStream(factory, session, &stream))
-	}
-
-	markReacted(factory, session, auth.UserID, statuses)
-	markBookmarked(factory, session, auth.UserID, statuses)
-
-	if offset >= len(statuses) {
+	if !ok {
 		return []object.Status{}, nil
 	}
 
-	return statuses[offset:], nil
+	// Filters name people by handle, so find who they are once, for every kind of post
+	parsed := model.ParseTextQuery(query)
+	factory.User().ResolveAuthors(session, auth.UserID, &parsed)
+
+	// Search the posts on this server
+	found, err := searchLocalStatuses(factory, session, auth, parsed, int(limit)+offset)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Searching local posts", query)
+	}
+
+	// Without the feed, the posts on this server are still worth showing
+	newsItems, err := factory.NewsFeed().Search(ctx, session, auth.UserID, parsed)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Searching feed"))
+	}
+
+	for _, newsItem := range newsItems {
+		found = append(found, foundStatus{url: newsItem.URL, date: newsItem.PublishDate, build: func(session data.Session) (object.Status, bool) {
+			posts := newsItemsToPosts(factory, session, auth, []model.NewsItem{newsItem})
+			return posts[0], posts[0].URI != ""
+		}})
+	}
+
+	// Without the library, the other posts are still worth showing
+	library, err := searchLibrary(ctx, factory, session, auth, parsed)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Searching bookmarks, likes, and mentions"))
+	}
+
+	found = append(found, library...)
+
+	// Without other servers' posts, this server's are still worth showing
+	fediverse, err := searchFediverse(ctx, factory, session, auth, parsed)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Searching cached posts"))
+	}
+
+	// Only the requested page is built, because a post from another server may need its author fetched
+	statuses := buildStatuses(ctx, factory, statusPage(append(found, fediverse...), int(limit), offset))
+
+	// Mark what the caller has already done with each post
+	markReacted(factory, session, auth.UserID, statuses)
+	markBookmarked(factory, session, auth.UserID, statuses)
+
+	// Read all about it
+	return statuses, nil
+}
+
+// statusPage sorts posts newest first, drops repeats, and returns one page of them. The first copy of a
+// repeated post is the one kept.
+func statusPage(found []foundStatus, limit int, offset int) []foundStatus {
+
+	seen := make(map[string]bool, len(found))
+	unique := make([]foundStatus, 0, len(found))
+
+	for _, item := range found {
+		if !seen[item.url] {
+			seen[item.url] = true
+			unique = append(unique, item)
+		}
+	}
+
+	slices.SortStableFunc(unique, func(a, b foundStatus) int {
+		return cmp.Compare(b.date, a.date)
+	})
+
+	start := min(offset, len(unique))
+	return unique[start:min(start+limit, len(unique))]
+}
+
+// searchLocalStatuses finds local posts matching the query, newest first, building at most wanted of them
+func searchLocalStatuses(factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery, wanted int) ([]foundStatus, error) {
+
+	streams, err := searchLocalStreams(factory, session, auth, parsed)
+
+	if err != nil {
+		return nil, derp.Wrap(err, "handler.mastodon.searchLocalStatuses", "Searching local posts")
+	}
+
+	// Only the newest are needed, because these are listed with the feed's posts by date
+	result := make([]foundStatus, 0, min(wanted, len(streams)))
+
+	for index := range streams {
+
+		if len(result) >= wanted {
+			break
+		}
+
+		if status := tootStream(factory, session, &streams[index]); parsed.Fits(statusFacts(status)) {
+			result = append(result, foundStatus{url: streams[index].URL, date: streams[index].DisplayDate(), status: status})
+		}
+	}
+
+	return result, nil
+}
+
+// searchLocalStreams finds local posts whose words match the query, newest first: those in the search
+// index that the caller may view, and the caller's own, which need not be public.
+func searchLocalStreams(factory *service.Factory, session data.Session, auth model.Authorization, parsed model.TextQuery) ([]model.Stream, error) {
+
+	const location = "handler.mastodon.searchLocalStreams"
+
+	// Search the index, then the caller's own posts
+	indexed, err := build.SearchIndexedStreams(factory, session, auth, parsed)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Searching the index")
+	}
+
+	own, err := factory.Stream().SearchOwn(session, auth, parsed)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Searching the caller's own posts")
+	}
+
+	// RULE: A post found both ways is listed once
+	seen := make(map[primitive.ObjectID]bool, len(indexed)+len(own))
+	result := make([]model.Stream, 0, len(indexed)+len(own))
+
+	for _, stream := range append(own, indexed...) {
+		if !seen[stream.StreamID] {
+			seen[stream.StreamID] = true
+			result = append(result, stream)
+		}
+	}
+
+	// Put the newest first
+	slices.SortStableFunc(result, func(a, b model.Stream) int {
+		return cmp.Compare(b.DisplayDate(), a.DisplayDate())
+	})
+
+	// Fresh from the oven
+	return result, nil
 }
 
 // searchHashtags prefix-matches approved tags against the query, with each tag's recent local usage.
@@ -148,10 +288,10 @@ func searchHashtags(factory *service.Factory, session data.Session, auth model.A
 	const location = "handler.mastodon.searchHashtags"
 
 	// Work out which tags to look up
-	limit, offset = searchWindow(limit, offset)
+	limit, offset, ok := searchWindow(limit, offset)
 	prefix := strings.TrimPrefix(query, "#")
 
-	if prefix == "" || strings.ContainsAny(prefix, " \t") {
+	if !ok || prefix == "" || strings.ContainsAny(prefix, " \t") {
 		return []object.Tag{}, nil
 	}
 
@@ -195,47 +335,4 @@ func localTagHistory(factory *service.Factory, session data.Session, auth model.
 
 	// Seven days, one tally
 	return hashtagHistory(posts, now, hashtagHistoryDays)
-}
-
-// resolveOneAccount looks up a single account by exact webfinger handle (user@domain) or actor
-// URL -- a local User first, then a remote actor dereferenced live. found is false for anything
-// else, including a partial/type-ahead string.
-func resolveOneAccount(factory *service.Factory, session data.Session, auth model.Authorization, host string, query string) (object.Account, bool) {
-
-	query = strings.TrimPrefix(query, "@")
-
-	isHandle := strings.Count(query, "@") == 1 && !strings.ContainsAny(query, " \t")
-	isURL := strings.HasPrefix(query, "https://") || strings.HasPrefix(query, "http://")
-
-	if !isHandle && !isURL {
-		return object.Account{}, false
-	}
-
-	// A local user -- only when the query is a URL, or an explicit
-	// "username@<this domain>", so a remote "name@elsewhere" can never collide
-	// with a local account that happens to share the username.
-	localName := ""
-
-	if name, domain, found := strings.Cut(query, "@"); !found {
-		localName = query
-	} else if domain == host {
-		localName = name
-	}
-
-	if localName != "" {
-		user := model.NewUser()
-		if err := factory.User().LoadByUsername(session, localName, &user); err == nil {
-			return tootUser(factory, session, auth, &user), true
-		}
-	}
-
-	// A remote actor: dereference it. A miss is "no results", not an error.
-	client := factory.ActivityStream().UserClient(auth.UserID)
-	document, err := client.Load(query)
-
-	if err != nil || !document.IsActor() {
-		return object.Account{}, false
-	}
-
-	return mapDocumentToAccount(factory, session, document), true
 }

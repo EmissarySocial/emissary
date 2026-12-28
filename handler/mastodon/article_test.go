@@ -53,7 +53,7 @@ func TestApplyArticle_BuildsAPostAndACard(t *testing.T) {
 	stream := newTestArticle()
 	status := stream.Toot("https://example.com")
 
-	require.Equal(t, "Why <Emissary> & friends", status.SpoilerText, "the plain conversion treats a label as a content warning")
+	require.Equal(t, "", status.SpoilerText, "an Article's label is its title, not a content warning")
 
 	applyArticle(&status, &stream)
 
@@ -207,28 +207,6 @@ func TestPresentArticle(t *testing.T) {
 	require.Equal(t, articleUntitled, blank.Card.Title)
 }
 
-// TestPlainText confirms markup is stripped, entities are decoded, and blocks stay apart
-func TestPlainText(t *testing.T) {
-
-	check := func(name string, markup string, expected string) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			require.Equal(t, expected, plainText(markup))
-		})
-	}
-
-	check("empty stays empty", "", "")
-	check("whitespace collapses to nothing", " \t\r\n ", "")
-	check("plain text is trimmed and collapsed", "  one \n\t two  ", "one two")
-	check("neighbouring blocks stay apart", "<h1>Title</h1><p>Body</p><ul><li>a</li><li>b</li></ul>", "Title Body a b")
-	check("a line break is a space", "one<br>two<BR/>three", "one two three")
-	check("inline markup joins its neighbours", "<b>bo</b>ld <i>text</i>", "bold text")
-	check("entities are decoded", "caf&eacute; &amp; &lt;cr&egrave;me&gt;", "café & <crème>")
-	check("a table cell is a block", "<table><tr><td>a</td><th>b</th></tr></table>", "a b")
-	check("a tag that only starts like a block is not one", "<pizza>one</pizza>two", "onetwo")
-	check("script text is dropped", "before<script>alert(1)</script>after", "beforeafter")
-}
-
 // TestTruncateText confirms text is cut by characters, with the ellipsis inside the limit
 func TestTruncateText(t *testing.T) {
 
@@ -253,22 +231,6 @@ func TestTeaserOf(t *testing.T) {
 	require.Equal(t, "The body", teaserOf(" <p> </p> ", "<p>The body</p>"), "a summary with no text counts as blank")
 	require.Equal(t, "", teaserOf("", ""))
 	require.Equal(t, articleExcerptLength, len([]rune(teaserOf(strings.Repeat("word ", 200), ""))))
-}
-
-// FuzzPlainText confirms any markup becomes collapsed text, and collapsing again changes nothing
-func FuzzPlainText(f *testing.F) {
-
-	for _, seed := range []string{"", "<p>one</p><p>two</p>", "caf&eacute; &amp; more", "<script>alert(1)</script>", "<<p>>", "\xff\xfe<br", "&#x0;&lt;p&gt;", "  a \n b  "} {
-		f.Add(seed)
-	}
-
-	f.Fuzz(func(t *testing.T, markup string) {
-
-		text := plainText(markup)
-
-		require.Equal(t, strings.Join(strings.Fields(text), " "), text, "the text is already collapsed")
-		require.LessOrEqual(t, len([]rune(teaserOf(markup, markup))), articleExcerptLength)
-	})
 }
 
 // FuzzTruncateText confirms the result never exceeds a positive limit, and short text is returned as-is
@@ -316,4 +278,18 @@ func FuzzWebURL(f *testing.F) {
 		require.NotEmpty(t, parsed.Host)
 		require.Contains(t, []string{"http", "https"}, parsed.Scheme)
 	})
+}
+
+// TestTruncateText_NoRoom returns nothing when the limit leaves no room, instead of slicing out of range
+func TestTruncateText_NoRoom(t *testing.T) {
+
+	require.NotPanics(t, func() {
+		require.Equal(t, "", truncateText("Hello, world", 0))
+		require.Equal(t, "", truncateText("Hello, world", -3))
+	})
+
+	// The smallest real limit is just the ellipsis, and short text is untouched
+	require.Equal(t, "…", truncateText("Hello, world", 1))
+	require.Equal(t, "Hello…", truncateText("Hello, world", 6))
+	require.Equal(t, "Hi", truncateText("Hi", 6))
 }

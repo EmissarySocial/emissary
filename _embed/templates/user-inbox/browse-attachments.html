@@ -12,9 +12,9 @@
 		<div class="margin-top-lg">
 			<!-- RULE: Every image reserves its box before it loads (see AGENTS.md) -->
 			{{- if $image.HasDimensions -}}
-				<img src="{{$image.URL}}" alt="{{$image.Summary}}" width="{{$image.Width}}" height="{{$image.Height}}" loading="lazy" style="display:block; width:100%; height:auto; max-height:80vh; object-fit:cover;"/>
+				<img src="{{$image.URL}}" alt="{{$image.AltText}}" width="{{$image.Width}}" height="{{$image.Height}}" loading="lazy" style="display:block; width:100%; height:auto; max-height:80vh; object-fit:cover;"/>
 			{{- else -}}
-				<img src="{{$image.URL}}" alt="{{$image.Summary}}" loading="lazy" style="display:block; width:100%; aspect-ratio:16/9; object-fit:cover;"/>
+				<img src="{{$image.URL}}" alt="{{$image.AltText}}" loading="lazy" style="display:block; width:100%; aspect-ratio:16/9; object-fit:cover;"/>
 			{{- end -}}
 		</div>
 	{{- end -}}
@@ -29,14 +29,15 @@
 			transition my *opacity to 0 over 100ms then
 			hide me
 
-		on showImageDetail(url) from window
+		on showImageDetail(url, description) from window
 			set image to the first <img/> in me
 			set my *opacity to 0
 			set image.src to url
+			set image.alt to description
 			show me then
 			transition my *opacity to 1 over 200ms
 		">
-		<img class="width-100% margin-vertical">
+		<img alt="" class="width-100% margin-vertical">
 		<div class="pos-absolute-top-right text-xs hover-reveal">
 			<button>Hide</button>
 		</div>
@@ -47,20 +48,20 @@
 			{{- if hasPrefix $attachment.MediaType "image/" -}}
 				{{- if $attachment.HasDimensions -}}
 					<img src="{{$attachment.URL}}"
-						alt="{{$attachment.Summary}}"
+						alt="{{$attachment.AltText}}"
 						width="{{$attachment.Width}}"
 						height="{{$attachment.Height}}"
 						loading="lazy"
 						class="clickable"
 						style="width:100%; height:auto; max-height:240px; object-fit:cover;"
-						script="on click send showImageDetail(url:my src) to #id_{{$document.Metadata.HashedID}}_preview"/>
+						script="on click send showImageDetail(url:my src, description:my alt) to #id_{{$document.Metadata.HashedID}}_preview"/>
 				{{- else -}}
 					<img src="{{$attachment.URL}}"
-						alt="{{$attachment.Summary}}"
+						alt="{{$attachment.AltText}}"
 						loading="lazy"
 						class="clickable"
 						style="width:100%; aspect-ratio:16/9; object-fit:cover;"
-						script="on click send showImageDetail(url:my src) to #id_{{$document.Metadata.HashedID}}_preview"/>
+						script="on click send showImageDetail(url:my src, description:my alt) to #id_{{$document.Metadata.HashedID}}_preview"/>
 				{{- end -}}
 			{{- end -}}
 		{{- end -}}

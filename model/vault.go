@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"io"
+	"maps"
 	"slices"
 
 	"github.com/benpate/derp"
@@ -30,7 +31,7 @@ type Vault struct {
 	Encrypted mapof.String `json:"-" bson:"encrypted"` // Encrypted vault data (generated from plaintext when saved)
 	Nonces    mapof.String `json:"-" bson:"nonces"`    // Nonce used to encrypt each value, keyed the same as `Encrypted`
 	Nonce     string       `json:"-" bson:"nonce"`     // DEPRECATED. Shared nonce written by an earlier format; still read, never written.
-	plaintext mapof.String `json:"-" bson:"-"`
+	plaintext mapof.String `json:"-" bson:"-"`         // Values set since the last Encrypt, which drops them once sealed
 }
 
 // NewVault returns a fully initialized Vault object
@@ -41,6 +42,28 @@ func NewVault() Vault {
 		Nonces:    mapof.String{},
 		plaintext: mapof.String{},
 	}
+}
+
+// Clone returns a copy of this Vault that shares no map with the original
+func (vault Vault) Clone() Vault {
+
+	// maps.Clone keeps a nil map nil, so a decoded Vault clones as it was decoded
+	result := vault
+	result.Encrypted = maps.Clone(vault.Encrypted)
+	result.Nonces = maps.Clone(vault.Nonces)
+	result.plaintext = maps.Clone(vault.plaintext)
+
+	// Send in the clones
+	return result
+}
+
+// Sealed returns a copy of this Vault without its unsealed values, as the database stores it
+func (vault Vault) Sealed() Vault {
+
+	// Sharing the sealed maps is safe, because no Vault method writes into a map in place
+	result := vault
+	result.plaintext = nil
+	return result
 }
 
 // HasString returns TRUE if the vault has a value for the specified name
@@ -76,24 +99,22 @@ func (vault Vault) GetStringOK(name string) (string, bool) {
 // SetString sets the value for a specified name in the vault
 func (vault *Vault) SetString(name string, value string) bool {
 
-	// A `VaultObscuredValue` posted back from a form is the mask, not a new secret,
-	// so it is ignored rather than written over the stored value.
-	if vault.plaintext == nil {
-		vault.plaintext = mapof.NewString()
-	}
-
+	// RULE: Replace each map rather than write into it, because a struct copy of this Vault
+	// shares its maps with the original, which may be the cached Domain's (see AGENTS.md)
 	if value == "" {
-		delete(vault.plaintext, name)
-		delete(vault.Encrypted, name)
+		vault.plaintext = withoutKey(vault.plaintext, name)
+		vault.Encrypted = withoutKey(vault.Encrypted, name)
 
 		// The nonce is meaningless without the ciphertext it opened, so it goes too.
 		// Leaving it behind would accumulate orphans that outlive every value they described.
-		delete(vault.Nonces, name)
+		vault.Nonces = withoutKey(vault.Nonces, name)
 		return true
 	}
 
+	// A `VaultObscuredValue` posted back from a form is the mask, not a new secret,
+	// so it is ignored rather than written over the stored value.
 	if isEncryptable(value) {
-		vault.plaintext[name] = value
+		vault.plaintext = withKey(vault.plaintext, name, value)
 	}
 
 	return true
@@ -108,14 +129,10 @@ func (vault Vault) NeedsEncryption() bool {
 	return vault.hasEncryptableValues()
 }
 
-// Encrypt seals this Vault's plaintext values using the provided key
+// Encrypt seals this Vault's plaintext values using the provided key, then drops the plaintext
 func (vault *Vault) Encrypt(encryptionKey []byte) error {
 
-	const location = "model.vault.Encrypt"
-
-	if vault.plaintext == nil {
-		vault.plaintext = mapof.NewString()
-	}
+	const location = "model.Vault.Encrypt"
 
 	if vault.Encrypted == nil {
 		vault.Encrypted = mapof.NewString()
@@ -125,9 +142,10 @@ func (vault *Vault) Encrypt(encryptionKey []byte) error {
 		vault.Nonces = mapof.NewString()
 	}
 
-	// If there are no plaintext values, then there is nothing to encrypt,
-	// so lets save the work of setting up a block cipher and exit now.
+	// If there are no plaintext values, then there is nothing to encrypt, so drop the
+	// (empty) plaintext and exit before setting up a block cipher.
 	if !vault.hasEncryptableValues() {
+		vault.plaintext = nil
 		return nil
 	}
 
@@ -146,6 +164,11 @@ func (vault *Vault) Encrypt(encryptionKey []byte) error {
 	if err != nil {
 		return derp.Wrap(err, location, "Generating GCM cipher")
 	}
+
+	// RULE: Seal into fresh maps, and assign them only once every value is sealed, so no shared
+	// map is ever written and a failure leaves this Vault exactly as it was
+	encrypted := vault.Encrypted.Clone()
+	nonces := vault.Nonces.Clone()
 
 	// Encrypt all plaintext values in the vault
 	for property, value := range vault.plaintext {
@@ -168,9 +191,15 @@ func (vault *Vault) Encrypt(encryptionKey []byte) error {
 
 		ciphertext := aesgcm.Seal(nil, nonce, []byte(value), nil)
 
-		vault.Encrypted[property] = hex.EncodeToString(ciphertext)
-		vault.Nonces[property] = hex.EncodeToString(nonce)
+		encrypted[property] = hex.EncodeToString(ciphertext)
+		nonces[property] = hex.EncodeToString(nonce)
 	}
+
+	// Publish the sealed maps, and drop the values just sealed.  Assign nil and never clear(),
+	// because a struct copy of this Vault may share the plaintext map.
+	vault.Encrypted = encrypted
+	vault.Nonces = nonces
+	vault.plaintext = nil
 
 	return nil
 }
@@ -178,7 +207,7 @@ func (vault *Vault) Encrypt(encryptionKey []byte) error {
 // Decrypt opens the named values in this Vault using the provided key
 func (vault Vault) Decrypt(encryptionKey []byte, values ...string) (mapof.String, error) {
 
-	const location = "model.vault.Decrypt"
+	const location = "model.Vault.Decrypt"
 
 	result := make(mapof.String, len(values))
 
@@ -280,7 +309,7 @@ func (vault Vault) hasEncryptableValues() bool {
 // or the shared nonce that an older record wrote for every value
 func (vault Vault) nonceFor(aesgcm cipher.AEAD, property string) ([]byte, error) {
 
-	const location = "model.vault.nonceFor"
+	const location = "model.Vault.nonceFor"
 
 	// This never generates a nonce. Decryption is a read, and a missing nonce is a
 	// fact about the stored record, not something to invent a substitute for.
@@ -339,4 +368,30 @@ func isEncryptable(value string) bool {
 	}
 
 	return true
+}
+
+// withKey returns a copy of original that also holds name=value, leaving original unchanged
+func withKey(original mapof.String, name string, value string) mapof.String {
+
+	result := original.Clone()
+
+	if result == nil {
+		result = mapof.NewString()
+	}
+
+	result[name] = value
+	return result
+}
+
+// withoutKey returns original without name, copying it only when name is present
+func withoutKey(original mapof.String, name string) mapof.String {
+
+	// An absent key needs no change, so the map is returned as it is, nil included
+	if _, exists := original[name]; !exists {
+		return original
+	}
+
+	result := original.Clone()
+	delete(result, name)
+	return result
 }

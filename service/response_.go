@@ -350,10 +350,10 @@ func (service *Response) LoadByActorAndObject(session data.Session, actor string
 	return service.Load(session, criteria, response)
 }
 
-// CountByContent tallies the Responses to an object, grouped by their content
-func (service *Response) CountByContent(session data.Session, objectID string) (mapof.Int, error) {
+// CountByContent tallies the live Responses of one type to an object, grouped by their content
+func (service *Response) CountByContent(session data.Session, objectID string, responseType string) (mapof.Int, error) {
 	collection := service.collection(session)
-	return queries.CountResponsesByContent(collection, objectID)
+	return queries.CountResponsesByContent(collection, objectID, responseType)
 }
 
 /******************************************

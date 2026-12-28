@@ -165,3 +165,17 @@ func TestRuleValidator_NeverReturnsValid(t *testing.T) {
 		}
 	}
 }
+
+// mlsCreate returns a Create of an MLS message that is in hand and is not public
+func mlsCreate() mapof.Any {
+	return mapof.Any{
+		vocab.PropertyType:  vocab.ActivityTypeCreate,
+		vocab.PropertyActor: "https://example.com/@alice",
+		vocab.PropertyTo:    []any{"https://example.com/@bob"},
+		vocab.PropertyObject: map[string]any{
+			vocab.PropertyType:      "Note",
+			vocab.PropertyMediaType: vocab.MediaTypeMLS,
+			vocab.PropertyContent:   "SGVsbG8sIGNpcGhlcnRleHQh",
+		},
+	}
+}

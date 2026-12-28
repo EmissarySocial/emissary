@@ -495,6 +495,8 @@
 		} else if (count > limits.maximum) {
 			announce(zone, plural(count - limits.maximum, "file") + " over the limit")
 		}
+
+		clearGuardMessage(zone)
 	}
 
 	/** limitMessage returns why the zone's files cannot be saved, in the step's own words, or "" when their count is within its limits */
@@ -544,12 +546,37 @@
 
 		const span = form.querySelector("#htmx-response-message")
 
+		// Marked as this script's own, so that clearGuardMessage removes it and never the server's
 		if (span !== null) {
 			const text = document.createElement("span")
 			text.className = "text-red"
+			text.dataset.uploadMultipleGuard = "true"
 			text.textContent = message
 			span.replaceChildren(text)
 		}
+	}
+
+	/** clearGuardMessage removes the message guardSubmit left beside the Save once every widget in the form is within its limits */
+	function clearGuardMessage(zone) {
+
+		const form = zone.closest("form")
+
+		if (form === null) {
+			return
+		}
+
+		const span = form.querySelector("#htmx-response-message")
+
+		// RULE: Only the guard's own message is removed; a message the server sent stays until the next submit
+		if (span === null || span.querySelector("[data-upload-multiple-guard]") === null) {
+			return
+		}
+
+		if (Array.from(form.querySelectorAll("[data-upload-multiple]")).some((other) => limitMessage(other) !== "")) {
+			return
+		}
+
+		span.replaceChildren()
 	}
 
 	/** zonesSavedBy returns the widgets inside the form whose own request raised the event, or none for any other request */
@@ -728,8 +755,10 @@
 
 		releaseZone(zone)
 
-		// Focus moves only once the delete has settled and the zone is released
+		// A staged delete swaps in nothing, so no onLoad re-applies the limits; they are re-applied
+		// here, before focus moves, because focus may move to the plus the limits had hidden
 		if (ok && kind === "delete") {
+			applyLimits(zone)
 			focusAfterDelete(zone)
 		}
 	}
@@ -1068,19 +1097,33 @@
 
 		waitingForSortable.push(callback)
 
-		if (document.querySelector('script[src="' + SORTABLE_URL + '"]') !== null) {
+		// RULE: Another loader's copy may still be on its way, and only its own load event says when it lands (see AGENTS.md)
+		const existing = document.querySelector('script[src="' + SORTABLE_URL + '"]')
+
+		if (existing !== null) {
+			existing.addEventListener("load", runWaitingForSortable, { once: true })
 			return
 		}
 
 		const script = document.createElement("script")
 		script.src = SORTABLE_URL
 		script.addEventListener("load", function() {
-			const callbacks = waitingForSortable
-			waitingForSortable = []
-			callbacks.forEach((waiting) => waiting())
+			runWaitingForSortable()
 			window.dispatchEvent(new Event("sortableReady"))
 		})
 		document.head.appendChild(script)
+	}
+
+	/** runWaitingForSortable runs every row initializer that was waiting for Sortable, once it has arrived */
+	function runWaitingForSortable() {
+
+		if (!window.Sortable) {
+			return
+		}
+
+		const callbacks = waitingForSortable
+		waitingForSortable = []
+		callbacks.forEach((waiting) => waiting())
 	}
 
 	/** guardDrop keeps a file dropped outside every widget from replacing the page */

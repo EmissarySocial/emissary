@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
@@ -9,13 +11,26 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/steranko"
+	"github.com/labstack/echo/v4"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// GetValidateSignupCode validates a User.Username for uniqueness/availability
+// GetValidateSignupCode tells the invite-code registration form whether its code is correct
 func GetValidateSignupCode(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
+	return validateSignupCode(ctx, factory.Registration(), factory.DigitalDome(), factory.Domain().Cached())
+}
 
-	// This service can only validate the "secret" field
+// inviteCodeChecker is the part of the Registration service that checks an invite code
+type inviteCodeChecker interface {
+	CheckInviteCode(readOnlyDomain *model.Domain, code string) error
+}
+
+// validateSignupCode answers whether the requested invite code is correct, and counts a wrong code against the client
+func validateSignupCode(ctx echo.Context, checker inviteCodeChecker, blocker clientBlocker, readOnlyDomain *model.Domain) error {
+
+	const location = "handler.validateSignupCode"
+
+	// RULE: This service can only validate the "secret" field
 	if field := ctx.QueryParam("field"); field != "secret" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
@@ -23,15 +38,69 @@ func GetValidateSignupCode(ctx *steranko.Context, factory *service.Factory, sess
 		})
 	}
 
-	// Validate the secret code against the registration template
-	if readOnlyDomain := factory.Domain().Cached(); ctx.QueryParam("value") != readOnlyDomain.RegistrationData.GetString("secret") {
+	// Check the code against the Domain's invite-code form
+	if err := checker.CheckInviteCode(readOnlyDomain, ctx.QueryParam("value")); err != nil {
+
+		// RULE: A wrong code is a guess, so it counts toward the Dome's block on the client IP (BUG-006150).
+		// The Dome counts only returned errors, so this answer blocks explicitly and still sends JSON
+		if derp.IsForbidden(err) {
+			blocker.Block(ctx.Request())
+			return ctx.JSON(http.StatusForbidden, mapof.Any{
+				"valid":   false,
+				"message": derp.RootMessage(err),
+			})
+		}
+
+		return derp.Wrap(err, location, "Checking invite code")
+	}
+
+	// The code is correct
+	return ctx.JSON(http.StatusOK, mapof.Any{
+		"valid":   true,
+		"message": "",
+	})
+}
+
+// maxValidatePasswordBody bounds the body of a password check: a field name, a password, and their URL encoding.
+const maxValidatePasswordBody = 64 * 1024
+
+// QueryValidatePassword checks a proposed password against the server's password policy.
+// The password arrives in the body of a QUERY request, so it never appears in a URL.
+func QueryValidatePassword(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
+
+	const location = "handler.QueryValidatePassword"
+
+	// Read the form from the body ourselves, because ParseForm reads a body only for POST, PUT, and PATCH
+	body, err := io.ReadAll(io.LimitReader(ctx.Request().Body, maxValidatePasswordBody+1))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Reading request body")
+	}
+
+	if len(body) > maxValidatePasswordBody {
 		return ctx.JSON(http.StatusOK, mapof.Any{
 			"valid":   false,
-			"message": "",
+			"message": "Password is too long",
 		})
 	}
 
-	// If the username is allowed, then return a success
+	values, err := url.ParseQuery(string(body))
+
+	if err != nil {
+		return ctx.JSON(http.StatusBadRequest, mapof.Any{
+			"valid":   false,
+			"message": "Invalid request",
+		})
+	}
+
+	// RULE: Report the policy's own message, which names the requirement that failed
+	if err := factory.Steranko(session).ValidatePassword(values.Get("value")); err != nil {
+		return ctx.JSON(http.StatusOK, mapof.Any{
+			"valid":   false,
+			"message": derp.RootMessage(err),
+		})
+	}
+
 	return ctx.JSON(http.StatusOK, mapof.Any{
 		"valid":   true,
 		"message": "",

@@ -3,65 +3,42 @@ package upgrades
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/benpate/derp"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
-// version49SpreadSeconds is the span over which the resumed Followings are first polled (six
-// hours), so that one upgrade does not request every feed at once
-const version49SpreadSeconds = 6 * 60 * 60
-
-// Version49 asks every failed or paused Following of a feed to connect again, now that feeds can
-// be read, and names POLL on every Following whose method no longer exists.  It is safe to run
-// more than once.
+// Version49 moves the "Add to Group..." setting of the Free Registration and Invite Code forms from
+// registrationData.groupId, which nothing reads, to registrationData.addGroups (BUG-006145).
+// It is safe to run more than once, because a moved setting has no groupId.
 func Version49(ctx context.Context, session *mongo.Database) error {
 
 	const location = "queries.upgrades.Version49"
 
 	fmt.Println("... Version 49")
 
-	collection := session.Collection("Following")
-
-	// RULE: Only two methods remain.  A method from an older release would fail validation when the record is next saved.
-	retired := bson.M{"method": bson.M{"$nin": bson.A{"ACTIVITYPUB", "POLL", "", nil}}}
-
-	renamed, err := collection.UpdateMany(ctx, retired, bson.M{"$set": bson.M{"method": "POLL"}})
-
-	if (err != nil) || (renamed == nil) {
-		return derp.Wrap(err, location, "Renaming retired methods")
+	// RULE: Only the two forms that saved groupId, and never over an addGroups already set
+	filter := bson.M{
+		"_id":                        primitive.NilObjectID,
+		"registrationId":             bson.M{"$in": bson.A{"register-simple", "register-invite-code"}},
+		"registrationData.groupId":   bson.M{"$nin": bson.A{"", nil}},
+		"registrationData.addGroups": bson.M{"$in": bson.A{"", nil}},
 	}
 
-	// RULE: The poll connects a DO-RESUME record again before it reads anything, which finds the
-	// feed of a Following whose address is a web page.  An ActivityPub Following is left alone.
-	failed := bson.M{
-		"method":     bson.M{"$ne": "ACTIVITYPUB"},
-		"status":     bson.M{"$in": bson.A{"FAILURE", "PAUSED"}},
-		"deleteDate": 0,
+	update := bson.A{
+		bson.M{"$set": bson.M{"registrationData.addGroups": "$registrationData.groupId"}},
+		bson.M{"$unset": "registrationData.groupId"},
 	}
 
-	// Each record gets a random place in the span, which takes a pipeline update
-	resume := mongo.Pipeline{
-		{{Key: "$set", Value: bson.M{
-			"status":     "DO-RESUME",
-			"errorCount": 0,
-			"nextPoll": bson.M{"$toLong": bson.M{"$add": bson.A{
-				time.Now().Unix(),
-				bson.M{"$floor": bson.M{"$multiply": bson.A{bson.M{"$rand": bson.M{}}, version49SpreadSeconds}}},
-			}}},
-		}}},
+	result, err := session.Collection("Domain").UpdateMany(ctx, filter, update)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Moving the registration group setting")
 	}
 
-	resumed, err := collection.UpdateMany(ctx, failed, resume)
+	fmt.Println("...... moved " + fmt.Sprint(modifiedCount(result)) + " registration group settings")
 
-	if (err != nil) || (resumed == nil) {
-		return derp.Wrap(err, location, "Resuming failed Followings")
-	}
-
-	fmt.Println("...... renamed " + fmt.Sprint(renamed.ModifiedCount) + " methods, and resumed " + fmt.Sprint(resumed.ModifiedCount) + " Followings")
-
-	// It's alive!
 	return nil
 }

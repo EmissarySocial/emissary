@@ -976,3 +976,35 @@ func TestStream_ResponseCollections(t *testing.T) {
 		require.Equal(t, "Counting Replies collection", derp.Message(err))
 	})
 }
+
+// TestStream_CalcContext_ErrorsNameOnlyTheStreamID confirms that a Context collection that cannot be
+// saved or filled names the Stream by its ID
+func TestStream_CalcContext_ErrorsNameOnlyTheStreamID(t *testing.T) {
+
+	// newPublicStream returns a public Stream with no context, which is the one that CalcContext writes
+	newPublicStream := func() model.Stream {
+		stream := newPrivateStream()
+		stream.DefaultAllow = model.Permissions{model.MagicGroupIDAnonymous}
+		return stream
+	}
+
+	t.Run("saving the collection", func(t *testing.T) {
+		stream := newPublicStream()
+		service := &Stream{collectionService: &Collection{}}
+
+		err := service.CalcContext(brokenSession{}, &stream)
+		requireStreamNamedByID(t, err, stream.StreamID)
+		require.Equal(t, "Saving context collection", derp.Message(err))
+		require.Empty(t, stream.Context, "a collection that was never saved is not the Stream's context")
+	})
+
+	t.Run("adding the Stream", func(t *testing.T) {
+		stream := newPublicStream()
+		service := &Stream{collectionService: &Collection{collectionItemService: &CollectionItem{}}}
+		session := brokenSession{writable: map[string]bool{"Collection": true}}
+
+		err := service.CalcContext(session, &stream)
+		requireStreamNamedByID(t, err, stream.StreamID)
+		require.Equal(t, "Adding Stream to context collection", derp.Message(err))
+	})
+}

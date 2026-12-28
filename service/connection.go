@@ -1,8 +1,6 @@
 package service
 
 import (
-	"maps"
-
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
@@ -66,13 +64,11 @@ func (service *Connection) Load(session data.Session, criteria exp.Expression, r
 		return derp.NotFound(location, "No Connection found matching criteria", criteria)
 	}
 
-	// Clone the maps that callers write into, so an edit never reaches the published Domain record.
-	// The vault's unexported plaintext map is still shared (see AGENTS.md).
-	connection.Data = maps.Clone(connection.Data)
-	connection.Vault.Encrypted = maps.Clone(connection.Vault.Encrypted)
-	connection.Vault.Nonces = maps.Clone(connection.Vault.Nonces)
+	// Copy this connection into the target
+	if err := connection.Copy(result); err != nil {
+		return derp.Wrap(err, location, "Copying Connection")
+	}
 
-	*result = connection
 	return nil
 }
 
@@ -232,7 +228,7 @@ func (service *Connection) ObjectID(object data.Object) primitive.ObjectID {
 
 // ObjectQuery returns every Connection that matches the provided criteria. Implements the ModelService interface.
 func (service *Connection) ObjectQuery(session data.Session, result any, criteria exp.Expression, options ...option.Option) error {
-	return derp.NotImplemented("service.Connection.ObjectQuery", "Not Implemented")
+	return derp.NotImplemented("service.Connection.ObjectQuery", "Querying Connections by criteria is not implemented")
 }
 
 // ObjectLoad retrieves a single Connection as a data.Object. Implements the ModelService interface.

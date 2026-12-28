@@ -2,9 +2,9 @@
 	"cases": {
 		"registration:register-invite-code/edit-registration": {
 			"fields": [
+				"addGroups (select, schema.String)",
 				"confirmation (textarea, schema.String)",
 				"description (textarea, schema.String)",
-				"groupId (select, schema.String)",
 				"inboxTemplate (select, schema.String)",
 				"outboxTemplate (select, schema.String)",
 				"secret (text, schema.String)",
@@ -16,13 +16,17 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -31,13 +35,17 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -48,9 +56,9 @@
 				"hostile": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"confirmation": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
 						"description": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
-						"groupId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"secret": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (257 bytes, sha256 02495838eeca)",
@@ -61,9 +69,9 @@
 						"title": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",
@@ -77,9 +85,9 @@
 				"typical": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string Sample addGroups",
 						"confirmation": "string Sample confirmation",
 						"description": "string Sample description",
-						"groupId": "string Sample groupId",
 						"inboxTemplate": "string Sample inboxTemplate",
 						"outboxTemplate": "string Sample outboxTemplate",
 						"secret": "string Sample secret",
@@ -90,9 +98,9 @@
 						"title": "string Sample title"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",
@@ -107,9 +115,9 @@
 		},
 		"registration:register-simple/edit-registration": {
 			"fields": [
+				"addGroups (select, schema.String)",
 				"confirmation (textarea, schema.String)",
 				"description (textarea, schema.String)",
-				"groupId (select, schema.String)",
 				"inboxTemplate (select, schema.String)",
 				"outboxTemplate (select, schema.String)",
 				"secret (text, schema.String)",
@@ -121,13 +129,17 @@
 			],
 			"scenarios": {
 				"absent": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -136,13 +148,17 @@
 					}
 				},
 				"empty": {
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
+						"addGroups": "unreadable",
 						"confirmation": "unreadable",
 						"description": "unreadable",
-						"groupId": "unreadable",
 						"inboxTemplate": "unreadable",
 						"outboxTemplate": "unreadable",
-						"secret": "unreadable",
+						"secret": "string",
 						"terms1": "unreadable",
 						"terms2": "unreadable",
 						"terms3": "unreadable",
@@ -153,9 +169,9 @@
 				"hostile": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"confirmation": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
 						"description": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (8154 bytes, sha256 ae457bdff901)",
-						"groupId": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)",
 						"inboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"outboxTemplate": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 046860082884)",
 						"secret": "string \"\u003cscript\u003ealert(1)\u003c/script\u003e\u003cimg src=x oner\"... (257 bytes, sha256 02495838eeca)",
@@ -166,9 +182,9 @@
 						"title": "string \"alert(1)\\u202e xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (217 bytes, sha256 aa3ac482d008)"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",
@@ -182,9 +198,9 @@
 				"typical": {
 					"changes": {
 						"": "removed",
+						"addGroups": "string Sample addGroups",
 						"confirmation": "string Sample confirmation",
 						"description": "string Sample description",
-						"groupId": "string Sample groupId",
 						"inboxTemplate": "string Sample inboxTemplate",
 						"outboxTemplate": "string Sample outboxTemplate",
 						"secret": "string Sample secret",
@@ -195,9 +211,9 @@
 						"title": "string Sample title"
 					},
 					"types": {
+						"addGroups": "string",
 						"confirmation": "string",
 						"description": "string",
-						"groupId": "string",
 						"inboxTemplate": "string",
 						"outboxTemplate": "string",
 						"secret": "string",
@@ -220,6 +236,12 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editRegistration: Validating registration data",
+					"root": ": stripe_portal_url: Required property is missing",
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
 					"types": {
 						"stripe_portal_url": "unreadable",
 						"stripe_pricing_table": "unreadable",
@@ -229,22 +251,35 @@
 					}
 				},
 				"empty": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": stripe_portal_url: Value is required",
+					"types": {
+						"stripe_portal_url": "unreadable",
+						"stripe_pricing_table": "unreadable",
+						"stripe_publishable_key": "unreadable",
+						"stripe_restricted_key": "unreadable",
+						"stripe_webhook_secret": "unreadable"
+					}
 				},
 				"hostile": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": stripe_portal_url: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"stripe_portal_url": "unreadable",
+						"stripe_pricing_table": "unreadable",
+						"stripe_publishable_key": "unreadable",
+						"stripe_restricted_key": "unreadable",
+						"stripe_webhook_secret": "unreadable"
+					}
 				},
 				"typical": {
 					"changes": {
 						"": "removed",
+						"secret": "string (generated secret)",
 						"stripe_portal_url": "string https://example.com/stripe_portal_url",
 						"stripe_pricing_table": "string prctbl_aaaaaaaaaaaaaaaaaaaaaaaa",
 						"stripe_publishable_key": "string pk_live_a",
-						"stripe_restricted_key": "string rk_live_a",
+						"stripe_restricted_key": "string sk_live_a",
 						"stripe_webhook_secret": "string whsec_a"
 					},
 					"types": {
@@ -265,21 +300,35 @@
 			],
 			"scenarios": {
 				"absent": {
+					"error": "tests.editRegistration: Validating registration data",
+					"root": ": signup_url: Required property is missing",
+					"changes": {
+						"": "removed",
+						"secret": "string (generated secret)"
+					},
+					"types": {
+						"portal_url": "unreadable",
+						"secret": "string",
+						"signup_url": "unreadable"
+					}
+				},
+				"empty": {
+					"error": "tests.editRegistration: Setting values",
+					"root": ": secret: Value is required",
 					"types": {
 						"portal_url": "unreadable",
 						"secret": "unreadable",
 						"signup_url": "unreadable"
 					}
 				},
-				"empty": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
-				},
 				"hostile": {
-					"error": "schema.Schema.SetURLValues: Setting value",
-					"root": "varies with map order",
-					"orderDependent": true
+					"error": "tests.editRegistration: Setting values",
+					"root": ": portal_url: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"portal_url": "unreadable",
+						"secret": "unreadable",
+						"signup_url": "unreadable"
+					}
 				},
 				"typical": {
 					"changes": {
@@ -619,6 +668,74 @@
 				}
 			}
 		},
+		"template:admin-onboarding/index@theme=atlas-theme/0:edit": {
+			"fields": [
+				"starterPacks (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": starterPacks: Value must be a boolean",
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": starterPacks: Value must be a boolean",
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"typical": {
+					"changes": {
+						"starterPacks": "bool true"
+					},
+					"types": {
+						"starterPacks": "bool"
+					}
+				}
+			}
+		},
+		"template:admin-onboarding/index@theme=default/0:edit": {
+			"fields": [
+				"starterPacks (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": starterPacks: Value must be a boolean",
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": starterPacks: Value must be a boolean",
+					"types": {
+						"starterPacks": "bool"
+					}
+				},
+				"typical": {
+					"changes": {
+						"starterPacks": "bool true"
+					},
+					"types": {
+						"starterPacks": "bool"
+					}
+				}
+			}
+		},
 		"template:admin-relays/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"inboxUrl (text, schema.String)",
@@ -739,12 +856,14 @@
 				}
 			}
 		},
-		"template:admin-rules/add/0:as-modal.SubSteps/0:edit": {
+		"template:admin-rules/edit-actor/0:as-modal.SubSteps/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
+				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
-				"type (select, schema.String)"
+				"type (hidden, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
@@ -754,26 +873,32 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Value is required",
+					"root": ": type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"hostile": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Must be one of the specified values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
@@ -781,24 +906,30 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
+						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
 					},
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				}
 			}
 		},
-		"template:admin-rules/edit/0:as-modal.SubSteps/0:edit": {
+		"template:admin-rules/edit-domain/0:as-modal.SubSteps/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
+				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
-				"type (select, schema.String)"
+				"type (hidden, schema.String)"
 			],
 			"scenarios": {
 				"absent": {
@@ -808,26 +939,32 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"empty": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Value is required",
+					"root": ": type: Value is required",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
 				},
 				"hostile": {
 					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Type: Must be one of the specified values",
+					"root": ": type: Must be one of the specified values",
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
@@ -835,12 +972,82 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
+						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
 					},
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				}
+			}
+		},
+		"template:admin-rules/edit-tag/0:as-modal.SubSteps/1:edit": {
+			"fields": [
+				"action (radio-button-group-horizontal, schema.String)",
+				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
+				"summary (textarea, schema.String)",
+				"trigger (text, schema.String)",
+				"type (hidden, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"action": "string "
+					},
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Value is required",
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": type: Must be one of the specified values",
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
+						"trigger": "string",
+						"type": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
+						"summary": "string Sample summary",
+						"trigger": "string Sample trigger",
+						"type": "string DOMAIN"
+					},
+					"types": {
+						"action": "string",
+						"label": "string",
+						"reasonCode": "string",
+						"summary": "string",
 						"trigger": "string",
 						"type": "string"
 					}
@@ -927,6 +1134,104 @@
 					"types": {
 						"data.sso_active": "string",
 						"data.sso_secret": "string"
+					}
+				}
+			}
+		},
+		"template:admin-starterPacks/add/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"interests (text, schema.String)",
+				"rank (text, schema.Integer)",
+				"url (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value is required",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string sample",
+						"interestValues[1]": "string interests",
+						"interests": "string Sample interests",
+						"rank": "int32 7",
+						"url": "string https://example.com/url"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				}
+			}
+		},
+		"template:admin-starterPacks/edit/0:as-modal.SubSteps/1:edit": {
+			"fields": [
+				"interests (text, schema.String)",
+				"rank (text, schema.Integer)",
+				"url (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value is required",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Starter Pack Link: Value must have a valid protocol scheme (http or https only)",
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"interestValues": "removed",
+						"interestValues[0]": "string sample",
+						"interestValues[1]": "string interests",
+						"interests": "string Sample interests",
+						"rank": "int32 7",
+						"url": "string https://example.com/url"
+					},
+					"types": {
+						"interests": "string",
+						"rank": "int",
+						"url": "string"
 					}
 				}
 			}
@@ -2714,6 +3019,78 @@
 				}
 			}
 		},
+		"template:admin-tagRelays/index@theme=atlas-theme/0:edit": {
+			"fields": [
+				"tagRelayBuzz (toggle, schema.Boolean)",
+				"tagRelayTagsPub (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"typical": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				}
+			}
+		},
+		"template:admin-tagRelays/index@theme=default/0:edit": {
+			"fields": [
+				"tagRelayBuzz (toggle, schema.Boolean)",
+				"tagRelayTagsPub (toggle, schema.Boolean)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": tagRelayBuzz: Value must be a boolean",
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				},
+				"typical": {
+					"types": {
+						"tagRelayBuzz": "bool",
+						"tagRelayTagsPub": "bool"
+					}
+				}
+			}
+		},
 		"template:admin-tags/add/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"colors.0 (colorpicker, schema.String)",
@@ -3594,42 +3971,6 @@
 				}
 			}
 		},
-		"template:atlas-outbox/edit-template/0:as-modal.SubSteps/0:edit-template": {
-			"fields": [
-				"inboxTemplate (edit-template, schema.String)",
-				"outboxTemplate (edit-template, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"hostile": {
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"inboxTemplate": "string user-inbox",
-						"outboxTemplate": "string atlas-outbox"
-					},
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				}
-			}
-		},
 		"template:atlas-outbox/edit/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
@@ -4307,11 +4648,45 @@
 				}
 			}
 		},
+		"template:atlas-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Value is required",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:atlas-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -4321,7 +4696,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -4333,7 +4707,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -4348,7 +4721,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -4359,7 +4731,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -4367,7 +4738,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -5029,60 +5399,11 @@
 				}
 			}
 		},
-		"template:atlas-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:atlas-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Full Name: Value is required",
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:atlas-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -5420,11 +5741,45 @@
 				}
 			}
 		},
+		"template:base-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Value is required",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:base-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -5434,7 +5789,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -5446,7 +5800,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -5461,7 +5814,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -5472,7 +5824,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -5480,7 +5831,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -6610,42 +6960,6 @@
 				}
 			}
 		},
-		"template:user-outbox/edit-template/0:as-modal.SubSteps/0:edit-template": {
-			"fields": [
-				"inboxTemplate (edit-template, schema.String)",
-				"outboxTemplate (edit-template, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"empty": {
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"hostile": {
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"inboxTemplate": "string user-inbox",
-						"outboxTemplate": "string atlas-outbox"
-					},
-					"types": {
-						"inboxTemplate": "string",
-						"outboxTemplate": "string"
-					}
-				}
-			}
-		},
 		"template:user-outbox/edit/0:as-modal.SubSteps/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
@@ -7323,11 +7637,45 @@
 				}
 			}
 		},
+		"template:user-outbox/settings-email/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"confirm_password (password, not in schema)",
+				"emailAddress (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Value is required",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"types": {
+						"emailAddress": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"emailAddress": "string visitor@example.com"
+					},
+					"types": {
+						"emailAddress": "string"
+					}
+				}
+			}
+		},
 		"template:user-outbox/settings-general-form/0:edit": {
 			"fields": [
 				"data.tags (text, schema.String)",
 				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"location (text, schema.String)",
 				"statusMessage (textarea, schema.String)",
 				"username (text, schema.String)"
@@ -7337,7 +7685,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7349,7 +7696,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7364,7 +7710,6 @@
 					"types": {
 						"data.tags": "unreadable",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -7375,7 +7720,6 @@
 						"data": "removed",
 						"data.tags": "string Sample data.tags",
 						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
 						"location": "string Sample location",
 						"statusMessage": "string Sample statusMessage",
 						"username": "string visitor_name"
@@ -7383,7 +7727,6 @@
 					"types": {
 						"data.tags": "string",
 						"displayName": "string",
-						"emailAddress": "string",
 						"location": "string",
 						"statusMessage": "string",
 						"username": "string"
@@ -8045,60 +8388,11 @@
 				}
 			}
 		},
-		"template:user-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:user-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Full Name: Value is required",
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:user-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -8503,7 +8797,7 @@
 				"typical": {}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Otherwise/0:edit": {
 			"fields": [
 				"status (hidden, schema.String)"
 			],
@@ -8538,7 +8832,7 @@
 				}
 			}
 		},
-		"template:user-settings/following-edit/0:as-modal.SubSteps/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
+		"template:user-settings/following-edit/0:as-modal.SubSteps/0:if.Otherwise/0:with-following.SubSteps@with-following/1:if.Then/1:edit": {
 			"fields": [
 				"behavior (select, schema.String)",
 				"folderId (select, schema.String)",
@@ -8750,8 +9044,9 @@
 		},
 		"template:user-settings/rule-edit-actor/0:with-rule.SubSteps@with-rule/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
 				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
 				"type (hidden, schema.String)"
@@ -8764,6 +9059,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8775,6 +9071,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8786,6 +9083,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8794,6 +9092,7 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
 						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
@@ -8801,6 +9100,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8810,8 +9110,9 @@
 		},
 		"template:user-settings/rule-edit-domain/0:with-rule.SubSteps@with-rule/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
 				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
 				"type (hidden, schema.String)"
@@ -8824,6 +9125,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8835,6 +9137,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8846,6 +9149,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8854,6 +9158,7 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
 						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
@@ -8861,6 +9166,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8870,8 +9176,9 @@
 		},
 		"template:user-settings/rule-edit-tag/0:with-rule.SubSteps@with-rule/1:edit": {
 			"fields": [
-				"action (select, schema.String)",
+				"action (radio-button-group-horizontal, schema.String)",
 				"label (text, schema.String)",
+				"reasonCode (select, schema.String)",
 				"summary (textarea, schema.String)",
 				"trigger (text, schema.String)",
 				"type (hidden, schema.String)"
@@ -8884,6 +9191,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8895,6 +9203,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8906,6 +9215,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8914,6 +9224,7 @@
 				"typical": {
 					"changes": {
 						"action": "string BLOCK",
+						"reasonCode": "string Sample reasonCode",
 						"summary": "string Sample summary",
 						"trigger": "string Sample trigger",
 						"type": "string DOMAIN"
@@ -8921,6 +9232,7 @@
 					"types": {
 						"action": "string",
 						"label": "string",
+						"reasonCode": "string",
 						"summary": "string",
 						"trigger": "string",
 						"type": "string"
@@ -8969,6 +9281,140 @@
 						"isBridgeBluesky": "bool",
 						"isIndexable": "bool",
 						"isPublic": "bool"
+					}
+				}
+			}
+		},
+		"template:waitlist-entry/edit/0:as-modal.SubSteps/0:edit": {
+			"fields": [
+				"data.email (text, schema.String)",
+				"data.fediverse (text, schema.String)",
+				"data.notes (textarea, schema.String)",
+				"data.status (select, schema.String)",
+				"label (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Name: Value is required",
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Email Address: Invalid email Address",
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"data.email": "unreadable",
+						"data.fediverse": "unreadable",
+						"data.notes": "unreadable",
+						"data.status": "unreadable",
+						"label": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"data.email": "string visitor@example.com",
+						"data.fediverse": "string Sample data.fediverse",
+						"data.notes": "string Sample data.notes",
+						"data.status": "string WAITING",
+						"label": "string Sample label"
+					},
+					"types": {
+						"data.email": "string",
+						"data.fediverse": "string",
+						"data.notes": "string",
+						"data.status": "string",
+						"label": "string"
+					}
+				}
+			}
+		},
+		"template:waitlist/edit-form/0:edit": {
+			"fields": [
+				"data.buttonLabel (text, schema.String)",
+				"data.promptContent (textarea, schema.String)",
+				"data.successMessage (textarea, schema.String)",
+				"icon (select-icons, schema.String)",
+				"label (text, schema.String)",
+				"token (text, schema.String)"
+			],
+			"scenarios": {
+				"absent": {
+					"changes": {
+						"token": "removed"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"empty": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Button Label: Value is required",
+					"changes": {
+						"token": "removed"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"hostile": {
+					"error": "form.Form.SetURLValues: Unable to set form values",
+					"root": ": Token: Value must be a valid Token",
+					"changes": {
+						"label": "string \"alert(1)\\u202e\\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"... (90 bytes, sha256 9dbda0c95955)"
+					},
+					"types": {
+						"data.buttonLabel": "unreadable",
+						"data.promptContent": "unreadable",
+						"data.successMessage": "unreadable",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
+					}
+				},
+				"typical": {
+					"changes": {
+						"data.buttonLabel": "string Sample data.buttonLabel",
+						"data.promptContent": "string Sample data.promptContent",
+						"data.successMessage": "string Sample data.successMessage",
+						"icon": "string sample-token",
+						"label": "string Sample label",
+						"token": "string sample-token"
+					},
+					"types": {
+						"data.buttonLabel": "string",
+						"data.promptContent": "string",
+						"data.successMessage": "string",
+						"icon": "string",
+						"label": "string",
+						"token": "string"
 					}
 				}
 			}
@@ -9376,7 +9822,7 @@
 		"template:atlas-outbox/settings-image-delete/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:atlas-outbox/settings-images-form/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:atlas-outbox/settings-images-form/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:atlas-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:atlas-outbox/wizard-1/2:set-password": "not pinned: hashes and stores a password through the User service",
 		"template:atlas-post/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
 		"template:atlas-post/create/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:atlas-post/create/3:set-circle-sharing": "not pinned: reads circle IDs that must exist in the database",
@@ -9436,7 +9882,9 @@
 		"template:user-outbox/settings-image-delete/0:delete-attachments": "not pinned: deletes stored attachments; writes only an empty string",
 		"template:user-outbox/settings-images-form/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:user-outbox/settings-images-form/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
-		"template:user-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
-		"template:user-settings/password-form/1:set-password": "not pinned: hashes and stores a password through the User service"
+		"template:user-outbox/wizard-1/2:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:user-settings/password-form/1:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:waitlist/join/1:add-stream": "not pinned: sets with-data values rendered from templates, not POSTed fields",
+		"template:waitlist/widgets/1:sort-widgets": "not pinned: POST keys are widget IDs on a stored Stream"
 	}
 }

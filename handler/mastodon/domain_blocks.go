@@ -15,7 +15,7 @@ import (
 // https://docs.joinmastodon.org/methods/domain_blocks/
 func GetDomainBlocks(serverFactory *server.Factory) func(model.Authorization, txn.GetDomainBlocks) ([]string, toot.PageInfo, error) {
 
-	const location = "handler.mastodon.DomainRules"
+	const location = "handler.mastodon.GetDomainBlocks"
 
 	return func(auth model.Authorization, t txn.GetDomainBlocks) ([]string, toot.PageInfo, error) {
 
@@ -96,7 +96,7 @@ func PostDomainBlock(serverFactory *server.Factory) func(model.Authorization, tx
 // DeleteDomainBlock implements the Mastodon "unblock domain" endpoint
 func DeleteDomainBlock(serverFactory *server.Factory) func(model.Authorization, txn.DeleteDomainBlock) (struct{}, error) {
 
-	const location = "handler.mastodon.DeleteDomainRule"
+	const location = "handler.mastodon.DeleteDomainBlock"
 
 	return func(auth model.Authorization, t txn.DeleteDomainBlock) (struct{}, error) {
 

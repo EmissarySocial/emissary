@@ -18,10 +18,10 @@ type mobilePushPayload struct {
 // newMobilePushPayload builds the mobile app payload for a Notification
 func newMobilePushPayload(notification *model.Notification) mobilePushPayload {
 
-	// RULE: Clients decode notification_id as an integer and Emissary's IDs are hex, so this sends
-	// CreateDate instead. access_token stays empty: Emissary does not keep the bearer token.
+	// RULE: Clients decode notification_id as an integer and Emissary's IDs are hex, so this sends a
+	// number made from the ID itself. access_token stays empty: Emissary does not keep the bearer token.
 	return mobilePushPayload{
-		NotificationID:   notification.CreateDate,
+		NotificationID:   model.MobileNotificationID(notification.NotificationID),
 		NotificationType: notification.MastodonType(),
 		PreferredLocale:  "en",
 		Icon:             notification.Actor.IconURL,

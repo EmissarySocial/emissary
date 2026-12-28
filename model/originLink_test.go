@@ -35,3 +35,17 @@ func TestOriginLink_LabelKeepsAngleBrackets(t *testing.T) {
 	require.Equal(t, "NYT > Top Stories", origin.Label)
 	require.NoError(t, s.Validate(&origin))
 }
+
+// TestOriginLink_Hashtag verifies that a tag-follow origin passes the schema
+func TestOriginLink_Hashtag(t *testing.T) {
+
+	origin := NewOriginLink()
+	origin.Type = OriginTypeHashtag
+	origin.URL = "https://local.example/tags/Cats"
+	origin.Label = "#Cats"
+
+	s := schema.New(OriginLinkSchema())
+	err := s.Validate(&origin)
+	require.NoError(t, err)
+	require.Equal(t, "hash", origin.Icon())
+}

@@ -147,7 +147,7 @@ func TestFactory_ReloadKeepsQueueRunning(t *testing.T) {
 	databaseA := "emissary_servertest_queue_a_" + suffix
 	databaseB := "emissary_servertest_queue_b_" + suffix
 	logLevel := zerolog.GlobalLevel()
-	before := countQueueWorkers()
+	before := settledQueueWorkers(t)
 
 	factory := &Factory{}
 	factory.init(&stubStorage{}, embed.FS{})

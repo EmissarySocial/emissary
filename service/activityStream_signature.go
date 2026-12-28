@@ -134,7 +134,7 @@ func publicKeyWithOwner(load publicKeyLoader, document streams.Document, keyID s
 	}
 
 	// RULE: Only an owner on the key's own origin, so a key cannot aim this load at another server
-	if !uri.IsSameOrigin(ownerID, keyID) {
+	if uri.NotSameOrigin(ownerID, keyID) {
 		return result
 	}
 

@@ -8,13 +8,14 @@
 	.print-show {display:none;}
 	.screen-hide {display:none;}
 
+	/* !important, so an id rule such as `#menu-bar a` cannot show what these hide */
 	@media (width < 640px) {
-		.mobile-hide {display:none;}
-		.desktop-show {display:none;}
+		.mobile-hide {display:none !important;}
+		.desktop-show {display:none !important;}
 	}
 
 	@media (width >= 640px) {
-		.mobile-show {display:none;}
-		.desktop-hide {display:none;}
+		.mobile-show {display:none !important;}
+		.desktop-hide {display:none !important;}
 	}
 }

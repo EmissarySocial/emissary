@@ -12,11 +12,23 @@ Every link in [newsfeed-menu.html](newsfeed-menu.html) sets `hx-target`, `hx-swa
 
 ## The welcome is decided once, in index.html
 
-The one-row `.Inbox.Top1` query in [index.html](index.html) is the only test for an empty, unfiltered inbox or folder. When it is empty, index.html passes `?welcome=inbox` or `?welcome=folder` to the list, and [list.html](list.html) and [list-social.html](list-social.html) render [newsfeed-welcome-inbox.html](newsfeed-welcome-inbox.html) or [newsfeed-welcome-folder.html](newsfeed-welcome-folder.html). The welcome carries its own heading and Follow Someone button, so index.html drops its own: the button always, and the heading on desktop only, because on mobile the heading holds the back link to the folder menu. The welcome's follow link omits the folderId, so the follow modal defaults to the first folder.
+The one-row `.Inbox.Top1` query in [index.html](index.html) is the only test for an empty, unfiltered inbox or folder. When it is empty, index.html passes `?welcome=inbox` or `?welcome=folder` to the list, and [list.html](list.html) and [list-social.html](list-social.html) render [newsfeed-welcome-inbox.html](newsfeed-welcome-inbox.html) or [newsfeed-welcome-folder.html](newsfeed-welcome-folder.html). The welcome carries its own heading and Follow Someone button, so index.html drops its heading row at 640px and wider (the row carries `mobile-show`). The row stays on a phone, because it holds the back link to the folder menu, and in a selected folder, because it holds Filter and Folder Settings. The welcome's follow link omits the folderId, so the follow modal defaults to the first folder.
 
-## Hidden posts reveal through `?reveal=true`
+## The Filter and Folder Settings buttons sit in the heading row
 
-A post hidden by the viewer's rules renders as a placeholder. Inside a reply tree, clicking it re-renders the same view with `?reveal=true`, which lifts only that post's hide. In the list, the placeholder opens the `browse` modal instead, which shows its main post without a rule check, so only that post is revealed and each reply below stays gated on its own rules.
+[index.html](index.html) puts them at the end of the heading row, not in a float beside it. Qwertylicious makes `.app .app-content` a flex column, and a flex container ignores `float`, so a floated button bar becomes its own row above the back link on a phone.
+
+## A hidden profile is told its next step, not offered a Follow
+
+A User whose profile is hidden cannot follow people (BUG-159), so `.UserIsPublic` decides what the inbox offers. For that User, both welcomes show [newsfeed-hidden.html](newsfeed-hidden.html) in place of the Follow pitch and button. index.html shows the same notice as a card above a list that is not a welcome, and the menu's Follow Someone renders disabled. The dot in [newsfeed-menu.html](newsfeed-menu.html) is a `model.FolderList`, so the flag travels on it, as `HasUnreadNotifications` does. Every other Follow link still opens `following-search` in user-settings, which shows the same explanation, so a new Follow link needs no check of its own.
+
+## Hidden posts reveal through `?reveal=true`, one post at a time
+
+Every view that draws a live post checks `Metadata.IsRuleHidden` and draws a placeholder for a hidden one, because asrules returns a post hidden by its content in full, with only the verdict stamped on it. Clicking a placeholder loads the view again with `?reveal=true`, and `Common.ActivityStream` lifts the hide only for the URL in `?url=`, so the hidden posts drawn around it stay hidden. A revealed post keeps its verdict, so the template decides from the request, not the document: [browse-parent.html](browse-parent.html) draws the post loaded from `?url=` and shows it when hidden only under `?reveal=true`, and [browse-ancestor.html](browse-ancestor.html) draws each parent, which is never revealed. A parent refused before its fetch is an empty document with no `inReplyTo`, so the climb ends at its placeholder; a parent hidden by its content was loaded, so the climb continues above it. qwertylicious' `qwerty-inbox` has its own copies of these templates.
+
+## Every view of a post draws its LABEL chips
+
+A post that a LABEL rule matches arrives with the labels in `Metadata.Labels`, and nothing marks it unless the view draws `Labels.Annotations` through `label-chips`. A new view of a post draws them too. Until BUG-004374 the only view that drew them was the `message` modal, so removing that modal left LABEL rules showing nothing. `TestUserInbox_ShowsLabelAnnotations` in [service/template_inboxLabels_test.go](../../../service/template_inboxLabels_test.go) covers the Social list, `browse-document`, and `browse-tree-reply`.
 
 ## Every way into a post opens `browse`
 
@@ -65,3 +77,9 @@ An image whose `width` and `height` are known is drawn with both as attributes, 
 A feed receives nothing, so a feed item has no Reply. [browse-document.html](browse-document.html) offers **Share** in its place, which opens [browse-share.html](browse-share.html), and the `share` action posts an `outbox-share` Stream whose `sharedUrl` is the item's article, never the item's own `<feed>#<hash>` id, which no server answers. [browse-tree.html](browse-tree.html) lists the posts that link to that article under the item, in place of a replies collection the item does not have. `Inbox.LinkIDs` reads them from the ActivityStream cache's relation index, which every post with a `Link` attachment joins: FEP-8967 and Mastodon put a post's preview card there, and Lemmy a link post's address. So a Mastodon post whose card is the article is listed beside the viewer's own shares, and the list says "link" rather than "share" for that reason (Ben, 2026-12-26). Only public posts and the viewer's own are listed, because the cache holds every post a follower was sent, and nothing else checks who may read one (Ben, 2026-12-20).
 
 The viewer's own shares are also read from their Streams, because the outbox task writes a share into the cache only after its save commits, and `share` redirects back to the tree at once. Both URLs in the `share` action pass `.Permalink` through `urlquery`, because the item's id holds a `#` that would otherwise end the query string. The OS share menu button is labeled **Send**, so it is not confused with Share, and on a feed item it sends the article's address.
+
+## Older posts page by `createDate`, never by `readDate`
+
+[list-before.html](list-before.html) sorts each page of read posts by `createDate`, so its "Older than" link pages with `createDate=LT:`. A cursor on any other field repeats some posts and skips others for good. `readDate` cannot serve as either: it is in seconds, and `folder-read` marks a whole folder read in one second, so a strict `LT:` skips the rest of a tied group (BUG-006086).
+
+Every older page carries the `readDate=LT:` bound that the divider in [list.html](list.html) set, in Unix seconds (`.Now`), so a post read after the list loaded stays out. `folder-read` marks the new posts read a second after the page loads, and until BUG-006086 the bound was 1000 times too large, so the new posts appeared both above and below the divider.

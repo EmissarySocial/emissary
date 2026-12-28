@@ -26,7 +26,7 @@ func NewGeocodeTimezone(connectionService *Connection, hostname string) GeocodeT
 // and will return an error on any failure.
 func (service GeocodeTimezone) Geocode(session data.Session, address *geo.Address) error {
 
-	const location = "service.GeocodeTimezone.GeocodeTimezone"
+	const location = "service.GeocodeTimezone.GeocodeTimezone.Geocode"
 
 	// If the address already has a timezone, then don't fetch it again
 	if address.Timezone != "" {

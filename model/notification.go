@@ -260,3 +260,8 @@ func (notification Notification) MastodonType() string {
 		return ""
 	}
 }
+
+// HasMastodonType returns TRUE if Mastodon apps can show this Notification
+func (notification Notification) HasMastodonType() bool {
+	return notification.MastodonType() != ""
+}

@@ -14,7 +14,7 @@
 			</tbody>
 	{{- end -}}
 
-	<tbody hx-get="/admin/groups/list?label=gt:{{$groups.Last.Label}}" hx-trigger="revealed" hx-target="#groups" hx-swap="beforeend" hx-push-url="false">
+	<tbody hx-get="/admin/groups/list?label=gt:{{$groups.Last.Label}}" hx-trigger="intersect once" hx-target="#groups" hx-swap="beforeend" hx-push-url="false">
 		{{- range $groups -}}
 			<tr role="link" hx-get="/admin/groups/{{.GroupID.Hex}}/edit" class="clickable">
 				<td nowrap>

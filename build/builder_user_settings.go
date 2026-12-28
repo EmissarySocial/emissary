@@ -14,6 +14,7 @@ import (
 	"github.com/benpate/exp"
 	builder "github.com/benpate/exp-builder"
 	"github.com/benpate/form"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
@@ -66,7 +67,7 @@ func (w Settings) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.Settings.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.Settings.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!
@@ -191,6 +192,11 @@ func (w Settings) Username() string {
 	return w._user.Username
 }
 
+// HasPassword returns TRUE if the User whose settings are being built has set a password
+func (w Settings) HasPassword() bool {
+	return w._user.Password != ""
+}
+
 // FollowerCount returns the follower count of the Settings being built
 func (w Settings) FollowerCount() int {
 	return w._user.FollowerCount
@@ -209,6 +215,12 @@ func (w Settings) RuleCount() int {
 // DisplayName returns the display name of the Settings being built
 func (w Settings) DisplayName() string {
 	return w._user.DisplayName
+}
+
+// UserIsPublic returns TRUE if the profile of the User whose Settings page is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Settings) UserIsPublic() bool {
+	return w._user.IsPublic
 }
 
 // ProfileURL returns the profile URL of the Settings being built
@@ -377,6 +389,16 @@ func (w Settings) OAuthUserTokensForExports() (sliceof.MapOfAny, error) {
 
 // Rules returns a QueryBuilder for Rules owned by the current user
 func (w Settings) Rules() QueryBuilder[model.Rule] {
+	return w.rulesQuery(exp.Equal("userId", w.AuthenticatedID()))
+}
+
+// RulesWithServerWide returns a read-only QueryBuilder for the current user's Rules and the server-wide Rules
+func (w Settings) RulesWithServerWide() QueryBuilder[model.Rule] {
+	return w.rulesQuery(exp.In("userId", []primitive.ObjectID{w.AuthenticatedID(), primitive.NilObjectID}))
+}
+
+// rulesQuery returns a QueryBuilder for the Rules that match the owners criteria and the search in the URL
+func (w Settings) rulesQuery(owners exp.Expression) QueryBuilder[model.Rule] {
 
 	expressionBuilder := builder.NewBuilder().
 		String("search", builder.WithAlias("trigger"), builder.WithDefaultOpContains()).
@@ -384,12 +406,31 @@ func (w Settings) Rules() QueryBuilder[model.Rule] {
 
 	criteria := exp.And(
 		expressionBuilder.Evaluate(w._request.URL.Query()),
-		exp.Equal("userId", w.AuthenticatedID()),
+		owners,
 	)
 
-	result := NewQueryBuilder[model.Rule](w._factory.Rule(), w._session, criteria)
+	return NewQueryBuilder[model.Rule](w._factory.Rule(), w._session, criteria)
+}
 
-	return result
+// ServerWideRule returns the server-wide Rule with the specified token, or a new Rule if there is none
+func (w Settings) ServerWideRule(token string) model.Rule {
+
+	rule := model.NewRule()
+
+	ruleID, err := primitive.ObjectIDFromHex(token)
+
+	if err != nil {
+		return rule
+	}
+
+	if err := w._factory.Rule().LoadServerWideByID(w._session, ruleID, &rule); err != nil {
+		if !derp.IsNotFound(err) {
+			derp.Report(derp.Wrap(err, "build.Settings.ServerWideRule", "Loading server-wide Rule", token))
+		}
+		return model.NewRule()
+	}
+
+	return rule
 }
 
 // RuleByToken returns the Rule with the specified token
@@ -444,6 +485,15 @@ func (w Settings) MerchantAccounts() QueryBuilder[model.MerchantAccount] {
 		expressionBuilder.Evaluate(w._request.URL.Query()),
 		exp.Equal("userId", w._user.UserID),
 	)
+
+	return NewQueryBuilder[model.MerchantAccount](w._factory.MerchantAccount(), w._session, criteria)
+}
+
+// ConnectedMerchantAccounts returns a QueryBuilder for the current user's MerchantAccounts that have finished onboarding
+func (w Settings) ConnectedMerchantAccounts() QueryBuilder[model.MerchantAccount] {
+
+	criteria := exp.Equal("userId", w._user.UserID).
+		AndNotEqual("stateId", model.MerchantAccountStatePending)
 
 	return NewQueryBuilder[model.MerchantAccount](w._factory.MerchantAccount(), w._session, criteria)
 }
@@ -609,4 +659,44 @@ func (w Settings) HasRule(ruleType string, trigger string) model.Rule {
 // debug is a required part of the Builder interface
 func (w Settings) debug() {
 	log.Debug().Interface("object", w.object()).Msg("builder_Settings")
+}
+
+/******************************************
+ * Onboarding
+ ******************************************/
+
+// OnboardingInterests returns the interests that the welcome page offers
+func (w Settings) OnboardingInterests() []model.SearchTag {
+
+	result, err := w._factory.Onboarding().Interests(w._session)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, "build.Settings.OnboardingInterests", "Loading interests"))
+	}
+
+	return result
+}
+
+// OnboardingFollowedInterests returns the normalized values of the interests this User follows
+func (w Settings) OnboardingFollowedInterests() sliceof.String {
+
+	result, err := w._factory.Onboarding().FollowedInterests(w._session, w._user.UserID)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, "build.Settings.OnboardingFollowedInterests", "Loading followed interests", w._user.UserID))
+	}
+
+	return result
+}
+
+// OnboardingCollections returns the collections that match this User's interests
+func (w Settings) OnboardingCollections() []model.StarterPack {
+
+	result, err := w._factory.Onboarding().Collections(w._session, w._user.UserID)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, "build.Settings.OnboardingCollections", "Loading collections", w._user.UserID))
+	}
+
+	return result
 }

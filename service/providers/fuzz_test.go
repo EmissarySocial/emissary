@@ -33,8 +33,8 @@ func orderedManualConfigs() []form.Form {
 }
 
 // FuzzManualConfigSetURLValues posts one arbitrary field at one arbitrary provider's form.
-// Properties: the post never panics, it returns no error but a validation error, and no key
-// outside the form's own schema reaches the saved object.
+// Properties: the post never panics, it never returns an error, and no key outside the form's
+// own schema reaches the saved object.
 func FuzzManualConfigSetURLValues(f *testing.F) {
 
 	f.Add(0, "data.provider", "GEOAPIFY")
@@ -60,11 +60,11 @@ func FuzzManualConfigSetURLValues(f *testing.F) {
 
 		value := newTestFormValue()
 
-		// RULE: A value the schema refuses is reported as a validation error, never as anything else
+		// A refused value is a validation error and nothing else
 		if err := config.SetURLValues(&value, map[string][]string{
 			key: {postedValue},
 		}, testLookupProvider{}); err != nil {
-			require.True(t, derp.IsValidation(err), "only a validation error: %v", err)
+			require.True(t, derp.IsValidation(err), "%v", err)
 		}
 
 		requireOnlySchemaPaths(t, config, value, "data")

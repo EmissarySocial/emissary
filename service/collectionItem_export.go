@@ -24,7 +24,7 @@ func (service *CollectionItem) ExportDocument(session data.Session, userID primi
 
 	// Load the CollectionItem
 	collectionItem := model.NewCollectionItem()
-	if err := service.LoadByID(session, userID, collectionItemID, &collectionItem); err != nil {
+	if err := service.LoadByUserID(session, userID, collectionItemID, &collectionItem); err != nil {
 		return "", derp.Wrap(err, location, "Loading CollectionItem")
 	}
 

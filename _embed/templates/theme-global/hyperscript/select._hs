@@ -1,25 +1,46 @@
 behavior select(value, options, prefix)
 
+	-- RULE: a request value or JSON goes in data-value, data-options, and data-prefix, not in the arguments (BUG-299)
 	init
 
-		if options is not null then
-			for option in options
+		set selectValue to value
+		if no selectValue then
+			set selectValue to my @data-value
+		end
 
-				if prefix is not null then 
-					set option.value to prefix + option.value
+		set selectPrefix to prefix
+		if no selectPrefix then
+			set selectPrefix to my @data-prefix
+		end
+
+		set selectOptions to options
+		if no selectOptions then
+			set optionsJSON to my @data-options
+			if optionsJSON then
+				set selectOptions to JSON.parse(optionsJSON)
+			end
+		end
+
+		if selectOptions then
+			for option in selectOptions
+
+				set optionValue to option.value
+				if selectPrefix then
+					set optionValue to selectPrefix + option.value
 				end
-				
+
 				-- The label and value are data, so build a node rather than parsing them as HTML
-				make an Option from option.label, option.value called optionElement
+				make an Option from option.label, optionValue called optionElement
 				call me.add(optionElement)
 			end
 		end
 
-		if value is not ""
-			set selectedOption to first <option[value="${value}"]/> in me
-
-			if selectedOption is not null
-				set selectedOption.selected to true
+		-- Compare values instead of building a CSS selector, which a quote or ] would break
+		if selectValue then
+			for existingOption in my options
+				if existingOption.value is selectValue then
+					set existingOption.selected to true
+				end
 			end
 		end
 	end

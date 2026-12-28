@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"net/http"
+
 	"github.com/EmissarySocial/emissary/handler/mastodon"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
@@ -119,13 +121,14 @@ func Mastodon(serverFactory *server.Factory) toot.API[model.Authorization] {
 		GetFollowedTags: mastodon.GetFollowedTags(serverFactory),
 
 		// https://docs.joinmastodon.org/methods/instance/
-		GetInstance:                     mastodon.GetInstance(serverFactory),
-		GetInstance_Peers:               mastodon.GetInstance_Peers(serverFactory),
-		GetInstance_Activity:            mastodon.GetInstance_Activity(serverFactory),
-		GetInstance_Rules:               mastodon.GetInstance_Rules(serverFactory),
-		GetInstance_DomainBlocks:        mastodon.GetInstance_DomainBlocks(serverFactory),
-		GetInstance_ExtendedDescription: mastodon.GetInstance_ExtendedDescription(serverFactory),
-		GetInstance_V1:                  mastodon.GetInstance_V1(serverFactory),
+		GetInstance:                      mastodon.GetInstance(serverFactory),
+		GetInstance_Peers:                mastodon.GetInstance_Peers(serverFactory),
+		GetInstance_Activity:             mastodon.GetInstance_Activity(serverFactory),
+		GetInstance_Rules:                mastodon.GetInstance_Rules(serverFactory),
+		GetInstance_DomainBlocks:         mastodon.GetInstance_DomainBlocks(serverFactory),
+		GetInstance_ExtendedDescription:  mastodon.GetInstance_ExtendedDescription(serverFactory),
+		GetInstance_TranslationLanguages: mastodon.GetInstance_TranslationLanguages(serverFactory),
+		GetInstance_V1:                   mastodon.GetInstance_V1(serverFactory),
 
 		// https://docs.joinmastodon.org/methods/lists/
 		GetLists:            mastodon.GetLists(serverFactory),
@@ -256,4 +259,13 @@ func MastodonTrendsTags(serverFactory *server.Factory) echo.HandlerFunc {
 // MastodonSuggestionsV1 returns the older Mastodon follow-suggestions handler, which lists accounts (not in toot)
 func MastodonSuggestionsV1(serverFactory *server.Factory) echo.HandlerFunc {
 	return mastodon.GetSuggestions_V1(serverFactory)
+}
+
+// MastodonHost returns middleware that keeps every Mastodon request on the domain that the server trusts
+func MastodonHost(serverFactory *server.Factory) echo.MiddlewareFunc {
+
+	// A method value would dereference the Factory now, while routes register, instead of per request
+	return mastodon.WithTrustedHost(func(request *http.Request) string {
+		return serverFactory.Hostname(request)
+	})
 }

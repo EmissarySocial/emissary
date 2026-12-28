@@ -93,8 +93,27 @@ func (person PersonLink) GetJSONLD() mapof.Any {
 // "inboxUrl" and "iconUrl" should be passed to this
 // function. all others will return nil values
 func (person PersonLink) GetURL(name string) *url.URL {
-	value, _ := person.GetStringOK(name)
-	result, _ := url.Parse(value)
+
+	// Read the field itself, because GetStringOK only serves userId
+	var value string
+
+	switch name {
+	case "profileUrl":
+		value = person.ProfileURL
+	case "inboxUrl":
+		value = person.InboxURL
+	case "iconUrl":
+		value = person.IconURL
+	default:
+		return nil
+	}
+
+	result, err := url.Parse(value)
+
+	if err != nil {
+		return nil
+	}
+
 	return result
 }
 

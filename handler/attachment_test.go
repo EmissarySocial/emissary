@@ -54,7 +54,7 @@ func TestSetAttachmentHeaders_HTML(t *testing.T) {
 	require.Equal(t, "application/octet-stream", header.Get("Content-Type"))
 	require.Equal(t, "attachment; filename=poc.html", header.Get("Content-Disposition"))
 	require.Equal(t, "nosniff", header.Get("X-Content-Type-Options"))
-	require.Equal(t, "default-src 'none'; sandbox", header.Get("Content-Security-Policy"))
+	require.Equal(t, "default-src 'none'; sandbox; frame-ancestors 'self'", header.Get("Content-Security-Policy"))
 
 	// The bug itself: http.ServeContent would have typed this from the *request* URL.
 	require.NotContains(t, header.Get("Content-Type"), "text/html")

@@ -18,7 +18,7 @@
 	{{- if and (eq "" (.QueryParam "remote")) (eq "" (.QueryParam "welcome")) -}}
 
 		<div 
-			hx-get="/@me/newsfeed/list-before?folderId={{$folderID}}&origin.followingId={{$internalID}}&readDate=LT:{{.Now}}000"
+			hx-get="/@me/newsfeed/list-before?folderId={{$folderID}}&origin.followingId={{$internalID}}&readDate=LT:{{.Now}}"
 			hx-target="this"
 			hx-trigger="click once"
 			hx-swap="beforebegin"

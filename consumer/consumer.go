@@ -4,6 +4,8 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/hannibal/delivery"
 	"github.com/EmissarySocial/hannibal/sender"
+	"github.com/benpate/data"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 )
 
@@ -67,11 +69,14 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ImportStartup":
 		return WithImport(consumer.serverFactory, args, ImportStartup)
 
-	case "ImportItems":
+	case TaskImportItems:
 		return WithImport(consumer.serverFactory, args, ImportItems)
 
 	case service.MailingListAddMember:
 		return WithSession(consumer.serverFactory, args, MailingListAddMember)
+
+	case service.TaskUserConnectionConnect:
+		return WithSession(consumer.serverFactory, args, UserConnectionConnect)
 
 	case service.MailingListRemoveMember:
 		return WithSession(consumer.serverFactory, args, MailingListRemoveMember)
@@ -125,6 +130,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "PurgeImports":
 		return WithSession(consumer.serverFactory, args, PurgeImports)
 
+	case service.JWTPurgeTaskName:
+		return WithFactory(consumer.serverFactory, args, PurgeJWTKeys)
+
 	case "PurgeNotifications":
 		return WithSession(consumer.serverFactory, args, PurgeNotifications)
 
@@ -139,6 +147,16 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case "ReceiveActivityPub-Delete":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubDelete)
+
+	case service.TaskReceiveDeleteAccount:
+		return WithSession(consumer.serverFactory, args, func(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
+			return ReceiveActivityPubDeleteAccount(factory, session, args, isFinalAttempt(task))
+		})
+
+	case service.TaskReceiveDeleteObject:
+		return WithSession(consumer.serverFactory, args, func(factory *service.Factory, session data.Session, args mapof.Any) queue.Result {
+			return ReceiveActivityPubDeleteObject(factory, session, args, isFinalAttempt(task))
+		})
 
 	case "ReceiveActivityPub-Move":
 		return WithSession(consumer.serverFactory, args, ReceiveActivityPubMove)
@@ -182,8 +200,38 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "SendNotificationEmails":
 		return WithFactory(consumer.serverFactory, args, SendNotificationEmails)
 
+	case service.TaskSearchIndexRebuild:
+		return WithFactory(consumer.serverFactory, args, SearchIndexRebuild)
+
+	case service.TaskSearchIndexRemove:
+		return WithSession(consumer.serverFactory, args, SearchIndexRemove)
+
+	case service.TaskSearchIndexStream:
+		return WithSession(consumer.serverFactory, args, SearchIndexStream)
+
+	case service.TaskSearchIndexUser:
+		return WithSession(consumer.serverFactory, args, SearchIndexUser)
+
+	case service.TaskSearchIndexUserStreams:
+		return WithFactory(consumer.serverFactory, args, SearchIndexUserStreams)
+
 	case "SendSearchResult":
 		return WithSession(consumer.serverFactory, args, SendSearchResult)
+
+	case service.TaskDeliverToTagFollowers:
+		return WithSession(consumer.serverFactory, args, DeliverToTagFollowers)
+
+	case service.TaskSubscribeTagRelay:
+		return WithSession(consumer.serverFactory, args, SubscribeTagRelay)
+
+	case service.TaskUnsubscribeTagRelay:
+		return WithSession(consumer.serverFactory, args, UnsubscribeTagRelay)
+
+	case service.TaskSyncTagRelays:
+		return WithSession(consumer.serverFactory, args, SyncTagRelays)
+
+	case service.TaskBackfillTagFollow:
+		return WithSession(consumer.serverFactory, args, BackfillTagFollow)
 
 	case "SendSearchResult-SearchQuery":
 		return WithSession(consumer.serverFactory, args, SendSearchResult_SearchQuery)
@@ -194,6 +242,15 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "Shuffle":
 		return WithFactory(consumer.serverFactory, args, Shuffle)
 
+	case service.TaskSyncStarterPack:
+		return WithFactory(consumer.serverFactory, args, SyncStarterPack)
+
+	case "SyncStarterPacks":
+		return WithSession(consumer.serverFactory, args, SyncStarterPacks)
+
+	case service.TaskFollowStarterPackAccount:
+		return WithSession(consumer.serverFactory, args, FollowStarterPackAccount)
+
 	case service.TaskSyncStreamSource:
 		return WithSession(consumer.serverFactory, args, SyncStreamSource)
 
@@ -202,6 +259,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case service.EncryptionKeyUpgradeTaskName:
 		return WithFactory(consumer.serverFactory, args, EncryptionKeyUpgrade)
+
+	case service.JWTUpgradeTaskName:
+		return WithFactory(consumer.serverFactory, args, JWTUpgrade)
 
 	case service.StreamFillFingerprintsTaskName:
 		return WithSession(consumer.serverFactory, args, StreamFillFingerprints)

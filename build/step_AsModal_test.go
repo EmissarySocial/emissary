@@ -1,6 +1,7 @@
 package build
 
 import (
+	"net/http/httptest"
 	"testing"
 	"text/template"
 
@@ -35,4 +36,15 @@ func TestStepAsModal_Options(t *testing.T) {
 
 	require.Equal(t, []string{"class:", "id:notes"}, modal.options(asModalBuilder{isNew: true}))
 	require.Equal(t, []string{"class:large", "id:notes"}, modal.options(asModalBuilder{isNew: false}))
+}
+
+// TestWrapModal_Headers verifies that every modal retargets the <aside> and swaps with a view transition
+func TestWrapModal_Headers(t *testing.T) {
+
+	recorder := httptest.NewRecorder()
+	WrapModal(recorder, "<p>hello</p>", "class:medium")
+
+	require.Equal(t, "aside", recorder.Header().Get("HX-Retarget"))
+	require.Equal(t, "innerHTML transition:true", recorder.Header().Get("HX-Reswap"))
+	require.Equal(t, "false", recorder.Header().Get("HX-Push-Url"))
 }

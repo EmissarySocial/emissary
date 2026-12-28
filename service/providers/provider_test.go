@@ -109,6 +109,18 @@ func newTestConnection() model.Connection {
 	return connection
 }
 
+// requireRefusedWhen requires a validation error when refused is TRUE, and no error otherwise
+func requireRefusedWhen(t *testing.T, err error, refused bool) {
+	t.Helper()
+
+	if refused {
+		require.True(t, derp.IsValidation(err), "expected a refusal, got %v", err)
+		return
+	}
+
+	require.NoError(t, err)
+}
+
 // newTestFormValue returns the object shape that a Connection settings form edits
 func newTestFormValue() mapof.Any {
 	return mapof.Any{

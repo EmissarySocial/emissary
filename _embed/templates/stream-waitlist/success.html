@@ -1,0 +1,7 @@
+<!-- Replaces the signup form once the visitor has joined; a fragment, not a page. -->
+<div class="waitlist-success">
+
+	{{- $confirmation := .Data "successMessage" | string -}}
+	{{$confirmation | markdown}}
+
+</div>

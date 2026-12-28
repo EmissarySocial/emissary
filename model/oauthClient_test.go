@@ -92,11 +92,11 @@ func TestOAuthClient_Toot(t *testing.T) {
 	require.Equal(t, []string{"read", "write"}, application.Scopes)
 }
 
-// TestOAuthClient_MastodonAppJSON confirms the flag is stored under "mastodonApp" and kept off the schema
-func TestOAuthClient_MastodonAppJSON(t *testing.T) {
+// TestOAuthClient_MastodonAPIClientJSON confirms the flag is stored under "mastodonApp" and kept off the schema
+func TestOAuthClient_MastodonAPIClientJSON(t *testing.T) {
 
 	client := NewOAuthClient()
-	client.MastodonApp = true
+	client.MastodonAPIClient = true
 
 	encoded, err := json.Marshal(client)
 	require.Nil(t, err)
@@ -239,7 +239,7 @@ func TestNewOAuthClient(t *testing.T) {
 	require.Empty(t, first.RedirectURIs)
 	require.NotNil(t, first.Scopes)
 	require.Empty(t, first.Scopes)
-	require.False(t, first.MastodonApp)
+	require.False(t, first.MastodonAPIClient)
 	require.False(t, first.IsConfidential())
 }
 

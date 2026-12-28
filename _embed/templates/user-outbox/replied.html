@@ -20,7 +20,9 @@
 
 	<div class="app-content">
 
-		<div role="tablist" class="underlined">
+		{{- template "mobile-header" . -}}
+
+		<div role="tablist" class="underlined mobile-hide">
 			<a role="tab" hx-get="/@{{.UserID}}" class="turboclick">Posts</a>
 			<span role="tab" aria-selected="true">Replies</span>
 			<a role="tab" hx-get="/@{{.UserID}}/liked" class="turboclick">Likes</a>

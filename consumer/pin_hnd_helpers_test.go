@@ -110,7 +110,7 @@ func hndNewServer(t testing.TB, hostname string) *hndServer {
 	server.queue = queue.New(queue.WithConsumers(recorder), queue.WithStorage(recorder), queue.WithRunImmediatePriority(-1))
 	t.Cleanup(server.queue.Stop)
 
-	factory, err := service.NewFactory(server, config.Domain{Hostname: hostname}, "", nil, nil, nil, nil, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
+	factory, err := service.NewFactory(server, config.Domain{Hostname: hostname}, "", nil, nil, nil, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(factory.Close)
 

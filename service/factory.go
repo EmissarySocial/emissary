@@ -101,6 +101,10 @@ type Factory struct {
 	searchDomainService     SearchDomain
 	searchQueryService      SearchQuery
 	searchTagService        SearchTag
+	starterPackService      StarterPack
+	onboardingService       Onboarding
+	tagFollowService        TagFollow
+	tagRelayService         TagRelay
 	searchResultService     SearchResult
 	streamService           Stream
 	streamArchiveService    StreamArchive
@@ -111,6 +115,7 @@ type Factory struct {
 	userConnectionService   UserConnection
 	userService             User
 	relayService            Relay
+	translateService        Translate
 
 	// real-time watchers
 	refreshContext   context.CancelFunc
@@ -122,7 +127,7 @@ type Factory struct {
 
 // NewFactory creates a new factory tied to a MongoDB database.  The common database, the task
 // queue, and the server email service are read through serverFactory, so none is a parameter.
-func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, jwtService *JWT, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
+func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, contentService *Content, registrationService *Registration, templateService *Template, themeService *Theme, widgetService *Widget, attachmentOriginals afero.Fs, attachmentCache afero.Fs, exportCache afero.Fs, httpCache *httpcache.HTTPCache, workingDirectory *mediaserver.WorkingDirectory) (*Factory, error) { // NOSONAR: this constructor really needs this many arguments.
 
 	const location = "domain.factory.NewFactory"
 	log.Info().Msg("Starting domain: " + domain.Hostname)
@@ -131,7 +136,6 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory := Factory{
 		serverFactory:       serverFactory,
 		contentService:      contentService,
-		jwtService:          jwtService,
 		registrationService: registrationService,
 		themeService:        themeService,
 		templateService:     templateService,
@@ -147,6 +151,11 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	}
 
 	factory.config.Hostname = domain.Hostname
+
+	// Each domain signs with keys in its own database, sealed with its master key, and names itself in every token.
+	// Every getter reads through the factory, so a reload never strands it.  The common database holds only legacy keys.
+	jwtService := NewJWT(factory.domainServer, factory.commonServer, factory.MasterKey, domain.Hostname, domain.DomainID)
+	factory.jwtService = &jwtService
 
 	// Create empty services, which Refresh populates.  This resolves circular dependencies, and lets
 	// service configurations reload separately from the services themselves.
@@ -195,6 +204,10 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.searchQueryService = NewSearchQuery()
 	factory.searchResultService = NewSearchResult()
 	factory.searchTagService = NewSearchTag()
+	factory.starterPackService = NewStarterPack()
+	factory.onboardingService = NewOnboarding()
+	factory.tagFollowService = NewTagFollow()
+	factory.tagRelayService = NewTagRelay()
 	factory.streamService = NewStream()
 	factory.streamArchiveService = NewStreamArchive()
 	factory.streamDraftService = NewStreamDraft()
@@ -203,6 +216,7 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 	factory.userConnectionService = NewUserConnection()
 	factory.userService = NewUser()
 	factory.relayService = NewRelay()
+	factory.translateService = NewTranslate(&factory.connectionService)
 
 	// Refresh the configuration with values that (may) change during the lifetime of the factory.
 	// A factory that fails here already runs a broker, and may hold a database client.  Errors
@@ -220,12 +234,30 @@ func NewFactory(serverFactory ServerFactory, domain config.Domain, port string, 
 // service to its dependencies.  It runs once from NewFactory and again on every config reload.
 func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afero.Fs, attachmentCache afero.Fs) error {
 
-	const location = "domain.factory.Refresh"
+	const location = "domain.Factory.Refresh"
 
 	// Track changes for additional steps below.  Both are computed BEFORE the new configuration
 	// is applied, because each compares the incoming values against the current ones.
 	hasDatabaseChanged := factory.dbConfigChanged(newConfig)            // nolint:scopeguard - this cached value is used below.
 	hasHostnameChanged := factory.config.Hostname != newConfig.Hostname // nolint:scopeguard - this cached value is used below.
+
+	// RULE: Connect to a changed database BEFORE applying anything, so a failed connection leaves
+	// this Factory on its old configuration, and the next Refresh tries again
+	var newServer mongodb.Server
+
+	if hasDatabaseChanged {
+
+		server, err := mongodb.New(newConfig.ConnectString, newConfig.DatabaseName, options.Client())
+
+		if err != nil {
+			return derp.Wrap(err, location, "Connecting to MongoDB (Server)", newConfig.Hostname, newConfig.DatabaseName)
+		}
+
+		newServer = server
+	}
+
+	// Keep the old configuration, to roll back to if the domain service cannot start
+	previousConfig := factory.config // nolint:scopeguard - captured before the new configuration is applied.
 
 	// Update the factory with the new configuration
 	factory.config = newConfig
@@ -235,6 +267,71 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.attachmentCache = attachmentCache
 
 	// Refresh all services
+	factory.refreshServices()
+
+	// The client that a reconnect replaces, closed once the watchers using it have stopped
+	var previous mongodb.Server
+
+	// If the database connect string has changed,
+	// then reconnect to the new database
+	if hasDatabaseChanged {
+		previous = factory.server
+		factory.server = newServer
+	}
+
+	// Start the domain service (load domain, stamp hostname, upgrade collections, reindex).
+	// This runs AFTER the reconnect above, because Start needs a session on whichever database
+	// the new configuration points at.
+	if shouldStartDomainService(newConfig, hasDatabaseChanged, hasHostnameChanged) {
+
+		// Start blanks the cached Domain record before it loads, so keep the one being replaced
+		previousDomain := factory.domainService.cache.Load()
+
+		if err := factory.domainService.Start(); err != nil {
+
+			// RULE: Roll back to the old configuration, database, and Domain record, so this domain
+			// keeps serving and the next Refresh tries again
+			factory.config = previousConfig
+			factory.domainService.cache.Store(previousDomain)
+
+			if hasDatabaseChanged {
+				factory.server = previous
+				go disconnectDatabase(newServer)
+			}
+
+			factory.refreshServices()
+
+			return derp.Wrap(err, location, "Starting domain service", newConfig.Hostname)
+		}
+	}
+
+	// REALTIME WATCHERS follow the database connection, so they restart only when it does.
+	if hasDatabaseChanged {
+
+		refreshContext := factory.newRefreshContext()
+
+		// Watch for updates to Import records
+		go queries.WatchImports(refreshContext, factory.server, factory.sseUpdateChannel)
+
+		// Watch for updates to Stream records
+		go queries.WatchStreams(refreshContext, factory.server, factory.sseUpdateChannel)
+
+		// Watch for updates to User records
+		go queries.WatchUsers(refreshContext, factory.server, factory.sseUpdateChannel)
+
+		// Watch for updates to the Domain record, which may be saved by another server
+		go queries.WatchDomain(refreshContext, factory.server, factory.domainService.publish)
+
+		// The old watchers are stopped, so only requests already in progress still use the
+		// previous client, and disconnectDatabase gives them time to finish.
+		go disconnectDatabase(previous)
+	}
+
+	return nil
+}
+
+// refreshServices re-links every service to this Factory's current configuration and dependencies
+func (factory *Factory) refreshServices() {
 	factory.activityStream.Refresh(factory)
 	factory.annotationService.Refresh(factory)
 	factory.attachmentService.Refresh(factory)
@@ -279,6 +376,10 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.searchQueryService.Refresh(factory)
 	factory.searchResultService.Refresh(factory)
 	factory.searchTagService.Refresh(factory)
+	factory.starterPackService.Refresh(factory)
+	factory.onboardingService.Refresh(factory)
+	factory.tagFollowService.Refresh(factory)
+	factory.tagRelayService.Refresh(factory)
 	factory.streamService.Refresh(factory)
 	factory.streamArchiveService.Refresh(factory)
 	factory.streamDraftService.Refresh(factory)
@@ -287,60 +388,6 @@ func (factory *Factory) Refresh(newConfig config.Domain, attachmentOriginals afe
 	factory.userConnectionService.Refresh(factory)
 	factory.userService.Refresh(factory)
 	factory.relayService.Refresh(factory)
-
-	// The client that a reconnect replaces, closed once the watchers using it have stopped
-	var previous mongodb.Server
-
-	// If the database connect string has changed,
-	// then reconnect to the new database
-	if hasDatabaseChanged {
-
-		// Use standard mongodb client options
-		opts := options.Client()
-
-		// Create a new server connection
-		server, err := mongodb.New(newConfig.ConnectString, newConfig.DatabaseName, opts)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Connecting to MongoDB (Server)", newConfig.Hostname, newConfig.DatabaseName)
-		}
-
-		previous = factory.server
-		factory.server = server
-	}
-
-	// Start the domain service (load domain, stamp hostname, upgrade collections, reindex).
-	// This runs AFTER the reconnect above, because Start needs a session on whichever database
-	// the new configuration points at.
-	if shouldStartDomainService(newConfig, hasDatabaseChanged, hasHostnameChanged) {
-		if err := factory.domainService.Start(); err != nil {
-			return derp.Wrap(err, location, "Starting domain service", newConfig.Hostname)
-		}
-	}
-
-	// REALTIME WATCHERS follow the database connection, so they restart only when it does.
-	if hasDatabaseChanged {
-
-		refreshContext := factory.newRefreshContext()
-
-		// Watch for updates to Import records
-		go queries.WatchImports(refreshContext, factory.server, factory.sseUpdateChannel)
-
-		// Watch for updates to Stream records
-		go queries.WatchStreams(refreshContext, factory.server, factory.sseUpdateChannel)
-
-		// Watch for updates to User records
-		go queries.WatchUsers(refreshContext, factory.server, factory.sseUpdateChannel)
-
-		// Watch for updates to the Domain record, which may be saved by another server
-		go queries.WatchDomain(refreshContext, factory.server, factory.domainService.publish)
-
-		// The old watchers are stopped, so only requests already in progress still use the
-		// previous client, and disconnectDatabase gives them time to finish.
-		go disconnectDatabase(previous)
-	}
-
-	return nil
 }
 
 // shouldStartDomainService reports whether Refresh must (re)start the Domain service: on a reconnect,
@@ -367,7 +414,7 @@ func shouldStartDomainService(newConfig config.Domain, hasDatabaseChanged bool, 
 }
 
 // Close releases everything this factory owns, and is safe to call more than once.  Services
-// shared with the server, such as JWT and templates, stay open.
+// shared with the server, such as templates, stay open.
 func (factory *Factory) Close() {
 
 	factory.closeOnce.Do(func() {
@@ -379,6 +426,9 @@ func (factory *Factory) Close() {
 		if factory.realtimeBroker != nil {
 			factory.realtimeBroker.Close()
 		}
+
+		// Stop the translation caches' cleanup
+		factory.translateService.Close()
 
 		// RULE: Never close sseUpdateChannel.  A request still in progress may send on it, and a
 		// send on a closed channel panics.  It is garbage collected with the factory.
@@ -466,8 +516,31 @@ func (factory *Factory) CommonDatabase() mongodb.Server {
 	return mongodb.NewServer(commonDatabase)
 }
 
+// commonServer returns the CURRENT shared database as a data.Server, or nil while it is disconnected
+func (factory *Factory) commonServer() data.Server {
+
+	// RULE: A nil interface, never the zero Server, so that a caller's nil check holds.
+	// The zero Server opens a session on a nil database, which panics at its first Collection.
+	if factory.serverFactory.CommonDatabase() == nil {
+		return nil
+	}
+
+	return factory.CommonDatabase()
+}
+
 // Server returns the connection to this domain's OWN database (not the shared common database)
 func (factory *Factory) Server() mongodb.Server {
+	return factory.server
+}
+
+// domainServer returns this domain's own database as a data.Server, or nil while it is not connected
+func (factory *Factory) domainServer() data.Server {
+
+	// RULE: A nil interface, never the zero Server, which opens a session on a nil database and panics
+	if factory.server.Database() == nil {
+		return nil
+	}
+
 	return factory.server
 }
 
@@ -567,6 +640,11 @@ func (factory *Factory) FeedReader() FeedReader {
 // Folder returns a fully populated Folder service
 func (factory *Factory) Folder() *Folder {
 	return &factory.folderService
+}
+
+// Translate returns this Domain's Translate service
+func (factory *Factory) Translate() *Translate {
+	return &factory.translateService
 }
 
 // GeocodeAddress returns a fully populated Geocode service
@@ -717,6 +795,26 @@ func (factory *Factory) SearchQuery() *SearchQuery {
 // SearchTag returns a fully populated SearchTag service
 func (factory *Factory) SearchTag() *SearchTag {
 	return &factory.searchTagService
+}
+
+// Onboarding returns a fully populated Onboarding service
+func (factory *Factory) Onboarding() *Onboarding {
+	return &factory.onboardingService
+}
+
+// StarterPack returns a fully populated StarterPack service
+func (factory *Factory) StarterPack() *StarterPack {
+	return &factory.starterPackService
+}
+
+// TagFollow returns a fully populated TagFollow service
+func (factory *Factory) TagFollow() *TagFollow {
+	return &factory.tagFollowService
+}
+
+// TagRelay returns a fully populated TagRelay service
+func (factory *Factory) TagRelay() *TagRelay {
+	return &factory.tagRelayService
 }
 
 // SendLocator returns a SendLocator bound to the provided session, which resolves outbound
@@ -888,7 +986,7 @@ func (factory *Factory) Icons() icon.Provider {
 	return Icons{}
 }
 
-// JWT returns an instance of the JWT Key Manager Service
+// JWT returns this domain's JWT service, which names this domain in every token it signs
 func (factory *Factory) JWT() *JWT {
 	return factory.jwtService
 }
@@ -911,6 +1009,12 @@ func (factory *Factory) MasterKey() string {
 // Queue returns the Queue service, which manages background jobs.  It reads through the server
 // factory on every call and is never captured (see AGENTS.md).
 func (factory *Factory) Queue() *queue.Queue {
+
+	// NILCHECK: A Factory built without a server factory has no queue, and postcommit.Publish accepts nil
+	if factory.serverFactory == nil {
+		return nil
+	}
+
 	return factory.serverFactory.Queue()
 }
 
@@ -928,19 +1032,20 @@ func (factory *Factory) Steranko(session data.Session) *steranko.Steranko {
 	return steranko.New(
 		factory.SterankoUserService(session),
 		factory.JWT(),
-		steranko.WithSigninService(factory.SterankoSigninService(session)),
+		steranko.WithSigninService(factory.SterankoSigninService()),
 		steranko.WithPasswordHasher(hash.BCrypt(12), hash.Plaintext{}),
 	)
 }
 
 // SterankoUserService returns a SterankoUserService adapter for the provided database session
 func (factory *Factory) SterankoUserService(session data.Session) SterankoUserService {
-	return NewSterankoUserService(factory.Identity(), factory.User(), factory.Email(), session)
+	return NewSterankoUserService(factory.Identity(), factory.User(), factory.Email(), factory.JWT(), session)
 }
 
-// SterankoSigninService returns a SterankoSigninService adapter for the provided database session
-func (factory *Factory) SterankoSigninService(session data.Session) SterankoSigninService {
-	return NewSterankoSigninService(factory, session)
+// SterankoSigninService returns a SterankoSigninService adapter, which keeps its signin attempts
+// outside of any request's transaction
+func (factory *Factory) SterankoSigninService() SterankoSigninService {
+	return NewSterankoSigninService(factory)
 }
 
 // LookupProvider returns the LookupProvider service for this UserID
@@ -1110,16 +1215,16 @@ func (factory *Factory) Model(name string) (ModelService, error) {
 	case "identity":
 		return factory.Identity(), nil
 
-	case "keyPackage":
+	case "keypackage":
 		return factory.KeyPackage(), nil
 
-	case "merchantAccount":
+	case "merchantaccount":
 		return factory.MerchantAccount(), nil
 
-	case "userConnection":
+	case "userconnection":
 		return factory.UserConnection(), nil
 
-	case "oauthUserToken":
+	case "oauthusertoken":
 		return factory.OAuthUserToken(), nil
 
 	case "privilege":
@@ -1239,6 +1344,7 @@ func (factory *Factory) Collections() []string {
 		"SearchQuery",
 		"SearchResult",
 		"SearchTag",
+		"StarterPack",
 		"Stream",
 		"StreamDraft",
 		"StreamOutbox",

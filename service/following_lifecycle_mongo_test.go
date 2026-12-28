@@ -19,7 +19,7 @@ import (
 // These tests trace whole requests from FOLLOWING-STATUS-LIFECYCLE.md against the local replica
 // set, because Save counts Followings with a raw MongoDB update that no fake collection accepts.
 
-// lifecycleFixture is a Following service wired to a real database, with one User and one Folder
+// lifecycleFixture is a Following service wired to a real database, with one public User and one Folder
 type lifecycleFixture struct {
 	service *Following
 	server  data.Server
@@ -50,6 +50,12 @@ func newLifecycleFixture(t *testing.T) lifecycleFixture {
 	folder := newTestFolder(userID, "Inbox", 1)
 	require.NoError(t, session.Collection("Folder").Save(&folder, "Fixture"))
 
+	// A hidden profile cannot follow actors, so the traces start from a public one (BUG-159)
+	user := model.NewUser()
+	user.UserID = userID
+	user.IsPublic = true
+	require.NoError(t, session.Collection("User").Save(&user, "Fixture"))
+
 	return lifecycleFixture{service: &service, server: server, session: session, userID: userID, folder: folder}
 }
 
@@ -59,9 +65,18 @@ func (fixture lifecycleFixture) refuseActors(t *testing.T, statusCode int) strin
 
 	t.Helper()
 
-	remote := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+	return fixture.serveActors(t, func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(statusCode)
-	}))
+	})
+}
+
+// serveActors gives the fixture a real ActivityStream client, and returns the address of a
+// local server that answers every Actor request with the given handler
+func (fixture lifecycleFixture) serveActors(t *testing.T, handler http.HandlerFunc) string {
+
+	t.Helper()
+
+	remote := httptest.NewServer(handler)
 	t.Cleanup(remote.Close)
 
 	activityService := NewActivityStream()

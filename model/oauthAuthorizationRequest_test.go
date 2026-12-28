@@ -1,9 +1,13 @@
 package model
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/benpate/derp"
+	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )
 
@@ -199,4 +203,28 @@ func TestOAuthAuthorizationRequest_IsDenied(t *testing.T) {
 	for _, decision := range []string{"", "allow", "DENY", " deny", "deny ", "true"} {
 		require.False(t, OAuthAuthorizationRequest{Decision: decision}.IsDenied(), "decision %q", decision)
 	}
+}
+
+// TestOAuthAuthorizationRequest_DashTagsDoNotBind binds the consent page's GET and the consent
+// form's POST. echo reads a `-` tag as a field named "-", so neither field may carry one (BUG-006285)
+func TestOAuthAuthorizationRequest_DashTagsDoNotBind(t *testing.T) {
+
+	bind := func(request *http.Request) OAuthAuthorizationRequest {
+		ctx := echo.New().NewContext(request, httptest.NewRecorder())
+		result := NewOAuthAuthorizationRequest()
+		require.NoError(t, ctx.Bind(&result))
+		return result
+	}
+
+	// The consent page reads `me` from the query, and never a decision
+	get := bind(httptest.NewRequest(http.MethodGet, "/oauth/authorize?me=https://ada.example.com/&-="+OAuthAuthorizationDecisionDeny, nil))
+	require.Equal(t, "https://ada.example.com/", get.Me)
+	require.Empty(t, get.Decision)
+
+	// The consent form posts a decision, and never `me`
+	post := httptest.NewRequest(http.MethodPost, "/oauth/authorize", strings.NewReader("decision=deny&-=https://mallory.example.com/&me=https://mallory.example.com/"))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	posted := bind(post)
+	require.Equal(t, OAuthAuthorizationDecisionDeny, posted.Decision)
+	require.Empty(t, posted.Me)
 }

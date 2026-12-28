@@ -95,7 +95,7 @@ func hndNewServer(t *testing.T, hostname string, commonDatabase *mongo.Database)
 
 	templateService := service.NewTemplate(service.NewFilesystem(nil), nil, nil, nil, nil, nil, nil)
 
-	factory, err := service.NewFactory(server, config.Domain{Hostname: hostname}, "", nil, nil, nil, templateService, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
+	factory, err := service.NewFactory(server, config.Domain{Hostname: hostname}, "", nil, nil, templateService, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(factory.Close)
 
@@ -285,7 +285,7 @@ func hndNewInboxFixture(t *testing.T) *hndInboxFixture {
 	templateService := service.NewTemplate(service.NewFilesystem(nil), nil, nil, nil, nil, nil, nil)
 	domain := config.Domain{Hostname: "localhost", ConnectString: hndMongoURI, DatabaseName: database.Name()}
 
-	factory, err := service.NewFactory(fixture.server, domain, "", nil, nil, nil, templateService, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
+	factory, err := service.NewFactory(fixture.server, domain, "", nil, nil, templateService, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(factory.Close)
 

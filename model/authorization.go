@@ -92,6 +92,24 @@ func (authorization Authorization) IsAccessToken() bool {
 	return authorization.APIUser || !authorization.OAuthUserTokenID.IsZero()
 }
 
+// IsAppToken returns TRUE if these claims name an OAuth client alone, with no User, Identity, or grant behind them
+func (authorization Authorization) IsAppToken() bool {
+
+	if !authorization.UserID.IsZero() {
+		return false
+	}
+
+	if !authorization.IdentityID.IsZero() {
+		return false
+	}
+
+	if !authorization.OAuthUserTokenID.IsZero() {
+		return false
+	}
+
+	return !authorization.ClientID.IsZero()
+}
+
 // AllGroupIDs returns a slice of groups that this authorization belongs to,
 // including the magic "Anonymous", and (if valid) "Authenticated" groups.
 func (authorization *Authorization) AllGroupIDs() []primitive.ObjectID {

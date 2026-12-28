@@ -1,0 +1,30 @@
+<!-- Profile header for phones: the sidebar replaces it at 640px and wider -->
+<!-- RULE: no microformat classes here, because the hidden sidebar already carries them (see AGENTS.md) -->
+<div class="mobile-show margin-bottom flex-row">
+	<div class="flex-shrink-0" style="width:80px;">
+		{{- if ne "" .ActivityPubIconURL -}}
+			<img class="circle width-64" src="{{.ActivityPubIconURL}}" alt="">
+		{{- else -}}
+			<div class="circle width-64 flex-center">{{icon "person"}}</div>
+		{{- end -}}
+	</div>
+	<div class="flex-grow" style="min-width:0;">
+		<div class="flex-row flex-align-center">
+			<div class="flex-grow" style="min-width:0;">
+				<div class="text-xl bold ellipsis">{{.DisplayName}}</div>
+				<div class="text-sm gray50 ellipsis">@{{.Username}}@{{.Hostname}}</div>
+			</div>
+			{{- if not .IsMyself -}}
+				<button type="button" class="primary text-sm nowrap" hx-get="/@{{.UserID}}/follow">{{icon "add-circle"}} Follow</button>
+			{{- end -}}
+		</div>
+		{{- $links := .Links -}}
+		{{- if $links.NotEmpty -}}
+			<div class="margin-top">
+				{{- range $links -}}
+					<div class="margin-top-xs ellipsis"><a rel="me noopener noreferrer" class="text-plain" href="{{.ProfileURL}}" target="_blank">{{icon "globe"}} {{.Name}}</a></div>
+				{{- end -}}
+			</div>
+		{{- end -}}
+	</div>
+</div>

@@ -11,27 +11,31 @@ func isNotFound(err error) bool {
 	return derp.ErrorCode(err) == http.StatusNotFound
 }
 
-// describeError converts a failed Mailchimp request into an error that a settings form
-// can show the User without rewording
+// describeError converts a failed Mailchimp request into an error that keeps Mailchimp's status,
+// with a sentence for the User at its root
 func describeError(err error, location string, message string) error {
 
-	// RULE: the four statuses below are the User's input being wrong, so each one answers
-	// with an instruction. They are 422s, which puts the sentence at the ROOT of the chain
-	// where `inlineErrorMessage` reads it -- a wrapper further up cannot replace it.
+	// RULE: the four statuses below are the User's input being wrong, or a wait, so each answers
+	// with a sentence at the ROOT of the chain, where the connect task reads it for the settings
+	// page. Each keeps its status, which chooses the connection's state and lets a 429 be retried.
 	switch statusCode := derp.ErrorCode(err); statusCode {
 
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return derp.Validation("Mailchimp did not accept this API key. Check that you copied all of it, and that it is still listed in your Mailchimp account.", statusCode, derp.WithLocation(location))
+		return derp.Internal(location, "Mailchimp did not accept this API key. Check that you copied all of it, and that it is still listed in your Mailchimp account.", derp.WithCode(statusCode))
 
 	case http.StatusNotFound:
-		return derp.Validation("Mailchimp has no account in this data center. Check the value at the start of your own Mailchimp web address, such as 'us6' in 'us6.admin.mailchimp.com'.", statusCode, derp.WithLocation(location))
+		return derp.NotFound(location, "Mailchimp has no account in this data center. Check the value at the start of your own Mailchimp web address, such as 'us6' in 'us6.admin.mailchimp.com'.")
 
 	case http.StatusTooManyRequests:
-		return derp.Validation("Mailchimp is rate limiting this account right now. Please wait a few minutes and try again.", statusCode, derp.WithLocation(location))
+		return derp.TooManyRequests(location, "Mailchimp is rate limiting this account right now, so Emissary will wait a few minutes and try again.")
 	}
 
-	// Anything else is Mailchimp's problem or the network's, not something the User can fix
-	// by editing this form, so it keeps its cause and reads as a generic failure.
+	// Mailchimp refused the request itself, which retrying will not change
+	if derp.IsClientError(err) {
+		return derp.Wrap(err, location, message)
+	}
+
+	// Anything else is Mailchimp's problem or the network's, so it keeps its cause and is retried
 	return derp.Wrap(err, location, message, derp.WithBadGateway())
 }
 
@@ -46,10 +50,8 @@ func describeMemberError(err error, location string, message string) error {
 		return derp.BadGateway(location, message)
 	}
 
-	// RULE: the status code is the whole point here, and `describeError` would erase it.
-	// `requeue` reads it to tell a rate limit (retry) from a bad request (give up), and
-	// `mailchimp_reportMemberError` reads 401/403 to tell a revoked key from a blip.
-	// The failed transaction is deliberately left out: it carries an Authorization header,
-	// and nobody who reads this path would benefit from the detail.
+	// RULE: keep the status code, which `requeue` and `mailchimp_reportMemberError` read, and
+	// drop the failed transaction: its URL contains the SubscriberHash, and its response body
+	// can quote the member's email address. The README has the details.
 	return derp.Internal(location, message, derp.WithCode(statusCode))
 }

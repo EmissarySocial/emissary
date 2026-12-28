@@ -178,7 +178,7 @@ func TestEditModelObject_OptionTemplates_Concurrent(t *testing.T) {
 			stream := newOptionTemplateStream()
 
 			// Report a mismatch rather than failing here, because require cannot run off the test goroutine
-			if result, err := form.Editor(schema.New(model.StreamSchema()), cached.getForm(optionTemplateBuilder{}), &stream, nil); (err != nil) || !strings.Contains(result, "streamId="+stream.ID()) {
+			if result, err := form.Editor(schema.New(model.StreamSchema()), cached.Form, &stream, nil); (err != nil) || !strings.Contains(result, "streamId="+stream.ID()) {
 				mismatches <- stream.ID()
 			}
 		})
@@ -192,23 +192,28 @@ func TestEditModelObject_OptionTemplates_Concurrent(t *testing.T) {
 	}
 }
 
-// TestEditModelObject_PropertyForm requires that a step without a form uses the Domain's
-// PropertyForm, and that a step with one ignores it
-func TestEditModelObject_PropertyForm(t *testing.T) {
+// TestEditModelObject_ThemeForm requires that a "theme-form" step uses the Domain's
+// PropertyForm, and that a step with its own form keeps it
+func TestEditModelObject_ThemeForm(t *testing.T) {
 
 	themeForm := form.Element{Type: "layout-vertical", Children: []form.Element{{Type: "text", Path: "label"}}}
 	builder := optionTemplatePropertyBuilder{propertyForm: themeForm}
 
-	require.Equal(t, themeForm, StepEditModelObject{}.getForm(builder))
+	element, err := StepEditModelObject{ThemeForm: true}.getForm(builder)
+	require.NoError(t, err)
+	require.Equal(t, themeForm, element)
 
 	cached := newOptionTemplateStep(t)
-	require.Equal(t, cached.Form, cached.getForm(builder))
+	element, err = cached.getForm(builder)
+	require.NoError(t, err)
+	require.Equal(t, cached.Form, element)
 }
 
-// TestEditModelObject_EmptyForm requires that a step with no form, and no PropertyForm to fall
-// back on, returns its empty form
-func TestEditModelObject_EmptyForm(t *testing.T) {
-	require.True(t, StepEditModelObject{}.getForm(optionTemplateBuilder{}).IsEmpty())
+// TestEditModelObject_ThemeForm_NeedsDomainBuilder requires that a "theme-form" step on a
+// builder with no PropertyForm fails instead of drawing an empty editor
+func TestEditModelObject_ThemeForm_NeedsDomainBuilder(t *testing.T) {
+	_, err := StepEditModelObject{ThemeForm: true}.getForm(optionTemplateBuilder{})
+	require.Error(t, err)
 }
 
 // newOptionTemplateStep parses an edit step shaped like the Stream templates that use option
@@ -249,7 +254,7 @@ func renderOptionTemplateStep(t *testing.T, cached StepEditModelObject, stream *
 
 	t.Helper()
 
-	result, err := form.Editor(schema.New(model.StreamSchema()), cached.getForm(optionTemplateBuilder{}), stream, nil)
+	result, err := form.Editor(schema.New(model.StreamSchema()), cached.Form, stream, nil)
 	require.NoError(t, err)
 	return result
 }
@@ -381,9 +386,89 @@ func TestEditModelObject_VisibilityForm_ExcludedUser(t *testing.T) {
 
 	require.Nil(t, editStep.Post(newVisibilityFormBuilder(&user, false, posted), nil))
 	require.True(t, user.IsPublic)
-	require.True(t, user.IsIndexable)
+	require.True(t, user.IsIndexable.Value())
 	require.False(t, user.IsBridgeBluesky.Bool())
 }
+
+// TestEditModelObject_VisibilityForm_HiddenProfile leaves the Bluesky toggle off for a User who
+// saves their profile as hidden, because Bridgy Fed cannot fetch a hidden profile (BUG-159)
+func TestEditModelObject_VisibilityForm_HiddenProfile(t *testing.T) {
+
+	widget.UseAll()
+	editStep := newVisibilityFormStep(t)
+
+	user := model.NewUser()
+	posted := url.Values{"isPublic": {"false"}, "isIndexable": {"true"}, "isBridgeBluesky": {"true"}}
+
+	require.Nil(t, editStep.Post(newVisibilityFormBuilder(&user, true, posted), nil))
+	require.False(t, user.IsPublic)
+	require.True(t, user.IsIndexable.Value())
+	require.False(t, user.IsBridgeBluesky.Bool())
+}
+
+// TestEditModelObject_QueryDoesNotJoinTheBody posts the Bandwagon album's create form back to its
+// own "?isFeatured=true" URL, and saves the toggle's posted value alone (BUG-006248)
+func TestEditModelObject_QueryDoesNotJoinTheBody(t *testing.T) {
+
+	widget.UseAll()
+
+	parsed, err := step.NewEditModelObject(mapof.Any{
+		"form": map[string]any{"type": "toggle", "path": "isFeatured"},
+	}, nil)
+	require.NoError(t, err)
+
+	editStep := StepEditModelObject(parsed)
+
+	{ // Switching the toggle off saves FALSE, though the URL says TRUE
+		stream := model.NewStream()
+		builder := newStreamFormBuilder(&stream, "/@me/add-album?isFeatured=true", url.Values{"isFeatured": {"false"}})
+		require.Nil(t, editStep.Post(builder, nil))
+		require.False(t, stream.IsFeatured)
+	}
+
+	{ // Leaving the toggle on saves TRUE
+		stream := model.NewStream()
+		builder := newStreamFormBuilder(&stream, "/@me/add-album?isFeatured=true", url.Values{"isFeatured": {"true"}})
+		require.Nil(t, editStep.Post(builder, nil))
+		require.True(t, stream.IsFeatured)
+	}
+
+	{ // A query value cannot fill a field the body leaves out
+		stream := model.NewStream()
+		builder := newStreamFormBuilder(&stream, "/@me/add-album?isFeatured=true", url.Values{})
+		require.Nil(t, editStep.Post(builder, nil))
+		require.False(t, stream.IsFeatured)
+	}
+}
+
+// newStreamFormBuilder returns a builder for one Stream, carrying a urlencoded POST of the
+// provided fields to the provided target, query string included
+func newStreamFormBuilder(stream *model.Stream, target string, fields url.Values) streamFormBuilder {
+
+	request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(fields.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	return streamFormBuilder{req: request, stream: stream}
+}
+
+// streamFormBuilder is a Builder for one Stream's edit form
+type streamFormBuilder struct {
+	Builder
+	req    *http.Request
+	stream *model.Stream
+}
+
+// request returns the POST being saved
+func (b streamFormBuilder) request() *http.Request { return b.req }
+
+// schema returns the Stream schema
+func (b streamFormBuilder) schema() schema.Schema { return schema.New(model.StreamSchema()) }
+
+// object returns the Stream being edited
+func (b streamFormBuilder) object() data.Object { return b.stream }
+
+// lookupProvider returns a provider with no lookups, because the form draws none
+func (b streamFormBuilder) lookupProvider() form.LookupProvider { return emptyLookupProvider{} }
 
 // newVisibilityFormStep parses an edit step shaped like user-settings' visibility-form, with any
 // extra options appended after the template's own
@@ -404,7 +489,7 @@ func newVisibilityFormStep(t *testing.T, extraOptions ...string) StepEditModelOb
 			"children": []any{
 				map[string]any{"type": "toggle", "path": "isPublic"},
 				map[string]any{"type": "toggle", "path": "isIndexable"},
-				map[string]any{"type": "toggle", "path": "isBridgeBluesky", "options": map[string]any{"show-if-option": "show-bluesky"}},
+				map[string]any{"type": "toggle", "path": "isBridgeBluesky", "options": map[string]any{"show-if-option": "show-bluesky", "show-if": "isPublic is true"}},
 			},
 		},
 	}, nil)

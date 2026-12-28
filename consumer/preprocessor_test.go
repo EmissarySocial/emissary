@@ -108,6 +108,16 @@ func TestPreProcessor_UnlistedNamesKeepTheSentinel(t *testing.T) {
 	}
 }
 
+// TestPreProcessor_ImportItems gives the import task its stored, low priority, so it is written to the
+// database rather than run from memory
+func TestPreProcessor_ImportItems(t *testing.T) {
+
+	task := queue.Task{Name: TaskImportItems, Priority: -1}
+
+	require.NoError(t, PreProcessor(&task))
+	require.Equal(t, 64, task.Priority)
+}
+
 // TestPreProcessor_KeepsAChosenPriority confirms that only the -1 sentinel is replaced
 func TestPreProcessor_KeepsAChosenPriority(t *testing.T) {
 

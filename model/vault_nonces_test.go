@@ -59,7 +59,9 @@ func TestVault_NonceIsPerEncryption(t *testing.T) {
 	firstNonce := vault.Nonces["key"]
 	firstCiphertext := vault.Encrypted["key"]
 
-	// Seal the identical value again
+	// Seal the identical value again.  Encrypt dropped the plaintext, so it is set again,
+	// as a form posts it when an administrator types the same secret twice.
+	vault.SetString("key", "the-same-value")
 	require.NoError(t, vault.Encrypt(encryptionKey))
 
 	require.NotEqual(t, firstNonce, vault.Nonces["key"], "re-encryption must mint a new nonce")
@@ -79,11 +81,12 @@ func TestVault_NonceNeverRepeatsAcrossManySaves(t *testing.T) {
 	seen := make(map[string]bool, 200)
 
 	vault := NewVault()
-	vault.SetString("alpha", "value-alpha")
-	vault.SetString("beta", "value-beta")
 
 	for i := 0; i < 100; i++ {
 
+		// Each save posts both values again, because Encrypt drops what it sealed
+		vault.SetString("alpha", "value-alpha")
+		vault.SetString("beta", "value-beta")
 		require.NoError(t, vault.Encrypt(encryptionKey))
 
 		for property, nonce := range vault.Nonces {
@@ -579,11 +582,9 @@ func TestVault_ObscuredValueIsNotStored(t *testing.T) {
 		require.Equal(t, "real-secret", decrypted["key"], "the placeholder must never become the stored value")
 	}
 
-	// SCENARIO 2: a vault still holding the plaintext it sealed a moment ago. The
-	// placeholder is still refused, so the real value is re-sealed -- with a FRESH nonce,
-	// which is why the ciphertext changes even though the secret did not. Under the old
-	// shared-nonce format this produced byte-identical ciphertext; producing new bytes
-	// on every save is the point of the change, not a regression.
+	// SCENARIO 2: the same vault that sealed the value a moment ago. Encrypt dropped the
+	// plaintext and the placeholder is refused, so nothing is re-sealed: the ciphertext and
+	// nonce stay as they were.
 	{
 		vault := NewVault()
 		vault.SetString("key", "real-secret")
@@ -595,8 +596,8 @@ func TestVault_ObscuredValueIsNotStored(t *testing.T) {
 		require.True(t, vault.SetString("key", VaultObscuredValue))
 		require.NoError(t, vault.Encrypt(encryptionKey))
 
-		require.NotEqual(t, firstCiphertext, vault.Encrypted["key"])
-		require.NotEqual(t, firstNonce, vault.Nonces["key"])
+		require.Equal(t, firstCiphertext, vault.Encrypted["key"])
+		require.Equal(t, firstNonce, vault.Nonces["key"])
 
 		decrypted, err := vault.Decrypt(encryptionKey)
 		require.NoError(t, err)

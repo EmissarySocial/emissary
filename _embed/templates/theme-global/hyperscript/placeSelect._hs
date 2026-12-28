@@ -22,7 +22,8 @@ behavior PlaceSelect
 		set the :search's value to "My Current Location"
 		set the :latitude's value to coords.latitude
 		set the :longitude's value to coords.longitude
-		
+		call :search.setCustomValidity("")
+
 		hide the :menu
 	end
 
@@ -30,6 +31,13 @@ behavior PlaceSelect
 		set the :formatted's value to ""
 		set the :latitude's value to ""
 		set the :longitude's value to ""
+
+		-- RULE: Text typed into a required place counts only once a place is chosen from the list
+		if :search.required and :search.value is not "" then
+			call :search.setCustomValidity("Choose a place from the list.")
+		else
+			call :search.setCustomValidity("")
+		end
 
 		if :search.value is "" then
 			hide the :menu
@@ -49,6 +57,7 @@ behavior PlaceSelect
 		set the :formatted's value to the place's innerText
 		set the :latitude's value to the place's @data-latitude
 		set the :longitude's value to the place's @data-longitude
+		call :search.setCustomValidity("")
 		hide the :menu
 	end
 

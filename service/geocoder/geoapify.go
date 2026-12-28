@@ -28,7 +28,7 @@ func NewGeoapify(apiKey string) Geoapify {
 // GeocodeAddress resolves a free-text address into a geo.Address. Implements the AddressGeocoder interface.
 func (geocoder Geoapify) GeocodeAddress(address string) (geo.Address, error) {
 
-	const location = "service.geocoder.Geoapify.GeocodeNetwork"
+	const location = "service.geocoder.Geoapify.GeocodeAddress"
 
 	// Request IP address location from Geoapify
 	response := mapof.NewAny()

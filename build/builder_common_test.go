@@ -104,3 +104,21 @@ func TestReportedBug_FormActionOnNonStandardPort(t *testing.T) {
 	require.Contains(t, formHTML, `hx-post="/@me/settings/general-form"`)
 	require.NotContains(t, formHTML, "http://localhost")
 }
+
+// TestCommon_revealsURL pins that a reveal applies only to the post named in `url`, so revealing a
+// hidden reply does not also reveal the hidden posts above or below it.
+func TestCommon_revealsURL(t *testing.T) {
+
+	const post = "https://remote.example.com/notes/1"
+	const parent = "https://remote.example.com/notes/0"
+
+	reveal := newTestCommon(t, "https://local.example.com/@me/newsfeed/browse-tree?url="+post+"&reveal=true", "local.example.com")
+	require.True(t, reveal.revealsURL(post))
+	require.False(t, reveal.revealsURL(parent))
+
+	plain := newTestCommon(t, "https://local.example.com/@me/newsfeed/browse-tree?url="+post, "local.example.com")
+	require.False(t, plain.revealsURL(post))
+
+	wrongValue := newTestCommon(t, "https://local.example.com/@me/newsfeed/browse-tree?url="+post+"&reveal=1", "local.example.com")
+	require.False(t, wrongValue.revealsURL(post))
+}

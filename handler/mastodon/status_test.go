@@ -716,14 +716,14 @@ func m0TestStatusWrites(t *testing.T, site *m0Site) {
 		stream := site.stream(t, post.ID)
 		stream.Label = "relabelled"
 
-		require.NoError(t, saveStatusEdit(site.factory, site.session(t), aliceAuth, &stream))
+		require.NoError(t, saveStatusEdit(site.factory, site.session(t), &stream))
 		require.Equal(t, "relabelled", site.stream(t, post.ID).Label)
 
 		// A failing database stops both the draft's save and the published post's republish
-		require.Error(t, saveStatusEdit(broken.factory, broken.session(t), aliceAuth, &stream))
+		require.Error(t, saveStatusEdit(broken.factory, broken.session(t), &stream))
 
 		draft := model.NewStream()
-		require.Error(t, saveStatusEdit(broken.factory, broken.session(t), aliceAuth, &draft))
+		require.Error(t, saveStatusEdit(broken.factory, broken.session(t), &draft))
 	})
 
 	t.Run("indexStatus reports a failure and returns", func(t *testing.T) {

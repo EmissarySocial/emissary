@@ -28,6 +28,8 @@
 								{
 									do:edit
 									form:{
+										label:"<i class='bi bi-plus-lg'></i> Add a Source"
+										description:"Content from followed sources will show up in your search index"
 										type:layout-vertical
 										children:[
 											{type:"text", path:"url", label:"Actor", placeholder:"@search@servername.social", required:true, validation:{type:"string", min:1, max:100}},

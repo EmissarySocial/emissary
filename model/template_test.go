@@ -282,8 +282,8 @@ func TestTemplate_IsZero(t *testing.T) {
 	require.True(t, Template{Actions: mapof.Object[Action]{}}.IsZero())
 }
 
-// TestTemplate_CanBeContainedBy confirms any one matching role is enough, and matching is exact.
-func TestTemplate_CanBeContainedBy(t *testing.T) {
+// TestTemplate_CanBeContainedBy_Edges confirms any one matching role is enough, and matching is exact.
+func TestTemplate_CanBeContainedBy_Edges(t *testing.T) {
 
 	template := NewTemplate("article", nil)
 	template.ContainedBy = sliceof.String{"folder", "outbox"}
@@ -327,8 +327,8 @@ func TestTemplate_IsValidWidgetLocation(t *testing.T) {
 	require.False(t, (&Template{}).IsValidWidgetLocation("TOP"))
 }
 
-// TestTemplate_IsValidRole confirms the five magic roles are always valid and others must be declared.
-func TestTemplate_IsValidRole(t *testing.T) {
+// TestTemplate_IsValidRole_Edges confirms the five magic roles are always valid and others must be declared.
+func TestTemplate_IsValidRole_Edges(t *testing.T) {
 
 	template := NewTemplate("article", nil)
 	template.AccessRoles["editor"] = Role{Label: "Editor"}
@@ -799,8 +799,8 @@ func TestTemplate_PrivilegedRoles(t *testing.T) {
 	require.Empty(t, Template{}.PrivilegedRoles())
 }
 
-// TestTemplate_OEmbed confirms an "oembed" template is found by that exact name.
-func TestTemplate_OEmbed(t *testing.T) {
+// TestTemplate_OEmbed_Edges confirms an "oembed" template is found by that exact name.
+func TestTemplate_OEmbed_Edges(t *testing.T) {
 
 	template := NewTemplate("article", nil)
 	require.False(t, template.HasOEmbed())
@@ -823,8 +823,8 @@ func TestTemplate_OEmbed(t *testing.T) {
 	require.Equal(t, "<b>&lt;x&gt;</b>", buffer.String())
 }
 
-// TestTemplate_OEmbed_ZeroValue exposes the nil dereference on a Template that has no HTML template.
-func TestTemplate_OEmbed_ZeroValue(t *testing.T) {
+// TestTemplate_OEmbed_ZeroValue_Edges exposes the nil dereference on a Template that has no HTML template.
+func TestTemplate_OEmbed_ZeroValue_Edges(t *testing.T) {
 	t.Skip("BUG: Template.HasOEmbed and GetOEmbed panic when HTMLTemplate is nil (template.go:399, template.go:405), as on any zero-value Template")
 
 	require.False(t, Template{}.HasOEmbed())

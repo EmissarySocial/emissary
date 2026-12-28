@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -21,7 +20,7 @@ import (
 
 /******************************************
  * actorRuleStore -- an in-memory data.Collection that matches model.Rule records on the fields
- * LoadByMatchKey queries: userId (IN), matchKey (equal), and the notDeleted() deleteDate guard.
+ * LoadByMatchKey queries: userId (equal), matchKey (equal), and the notDeleted() deleteDate guard.
  ******************************************/
 
 // actorRuleStore is an in-memory data.Collection of Rules, used by the tests in this file
@@ -83,7 +82,7 @@ func (c *actorRuleStore) Delete(data.Object, string) error { return derp.Interna
 // HardDelete implements the data.Collection interface. Unused by these tests.
 func (c *actorRuleStore) HardDelete(exp.Expression) error { return derp.Internal("test", "unused") }
 
-// matchesActorRule reports whether a Rule satisfies the userId IN / matchKey == criteria plus the
+// matchesActorRule reports whether a Rule satisfies the userId == / matchKey == criteria plus the
 // notDeleted() guard. Any unsupported field or operator conservatively counts as "no".
 func matchesActorRule(criteria exp.Expression, record model.Rule) bool {
 
@@ -92,8 +91,8 @@ func matchesActorRule(criteria exp.Expression, record model.Rule) bool {
 		switch predicate.Field {
 
 		case "userId":
-			values, ok := predicate.Value.([]primitive.ObjectID)
-			return ok && (predicate.Operator == exp.OperatorIn) && slices.Contains(values, record.UserID)
+			value, ok := predicate.Value.(primitive.ObjectID)
+			return ok && (predicate.Operator == exp.OperatorEqual) && (value == record.UserID)
 
 		case "matchKey":
 			value, ok := predicate.Value.(string)

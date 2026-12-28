@@ -114,7 +114,7 @@ func (tag Tag) Raw() any {
 	return tag
 }
 
-// Clone returns a deep copy of a value
+// Clone returns a copy of this value, which holds nothing that can be shared.
 func (tag Tag) Clone() (property.Value, error) {
 	return tag, nil
 }

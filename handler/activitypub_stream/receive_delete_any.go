@@ -33,6 +33,11 @@ func DeleteAny(context Context, activity streams.Document) error {
 		return derp.Wrap(err, location, "Validating object origin", activity.ActorID())
 	}
 
+	// An account's Delete of itself is not the Stream's to announce. PostInbox queues it.
+	if (activity.Type() == vocab.ActivityTypeDelete) && (activity.ActorID() == activity.Object().ID()) {
+		return nil
+	}
+
 	// Try to find the message in the cache
 	outboxService := context.factory.Outbox()
 	objectID := activity.Object().ID()

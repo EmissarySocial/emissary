@@ -2,6 +2,7 @@ package model
 
 import (
 	"github.com/benpate/data/journal"
+	"github.com/benpate/delta"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/mapof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -14,6 +15,7 @@ type MerchantAccount struct {
 	ConnectionID         primitive.ObjectID `json:"connectionId"         bson:"connectionId"`         // Unique ID of the Connection that this MerchantAccount uses to access the payment processor
 	UserID               primitive.ObjectID `json:"userId"               bson:"userId"`               // Unique ID of the user who owns the account with this payment processor
 	Type                 string             `json:"type"                 bson:"type"`                 // Internal identifier of the payment processor (STRIPE-CONNECT, etc.)
+	StateID              delta.String       `json:"stateId"              bson:"stateId"`              // One of the MerchantAccountState* constants; empty only on records saved before states existed
 	Name                 string             `json:"name"                 bson:"name"`                 // Human-friendly name for the payment processor account
 	Description          string             `json:"description"          bson:"description"`          // Human-friendly Description of the payment processor account
 	Vault                Vault              `json:"-"                    bson:"vault"`                // Vault data that is stored in the database (encrypted)
@@ -44,10 +46,17 @@ func (merchantAccount MerchantAccount) Fields() []string {
 	return []string{
 		"_id",
 		"type",
+		"stateId",
 		"name",
 		"description",
 		"liveMode",
 	}
+}
+
+// IsPending returns TRUE if onboarding at the payment provider has not finished.
+// An empty state is not pending: it belongs to a record saved before states existed (see model/AGENTS.md)
+func (merchantAccount MerchantAccount) IsPending() bool {
+	return merchantAccount.StateID.Value() == MerchantAccountStatePending
 }
 
 /******************************************

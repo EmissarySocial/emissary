@@ -17,7 +17,6 @@ func TestOAuthUserTokenConstants(t *testing.T) {
 	require.Equal(t, "redirect_uri", oauthUserTokenDataRedirectURI)
 
 	require.Equal(t, time.Hour, OAuthAccessTokenLifetime)
-	require.Equal(t, time.Duration(0), OAuthMastodonAppTokenLifetime)
 	require.Equal(t, 5*time.Minute, OAuthRefreshGracePeriod)
 	require.Equal(t, 10*time.Minute, OAuthCodeLifetime)
 

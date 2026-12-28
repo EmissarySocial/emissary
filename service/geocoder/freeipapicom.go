@@ -26,9 +26,7 @@ func (geocoder FREEIPAPICOM) GeocodeNetwork(ipAddress string) (point geo.Point, 
 
 	result := mapof.NewAny()
 
-	txn := remote.Get("https://free.freeipapi.com/api/json/" + ipAddress).Result(&result)
-
-	if err := txn.Send(); err != nil {
+	if err := geocoder.request(ipAddress, &result).Send(); err != nil {
 		return geo.NewPoint(0, 0), derp.Wrap(err, location, "Calling FREEIPAPICOM")
 	}
 
@@ -40,4 +38,17 @@ func (geocoder FREEIPAPICOM) GeocodeNetwork(ipAddress string) (point geo.Point, 
 	}
 
 	return geo.NewPoint(longitude, latitude), nil
+}
+
+// request builds the lookup for one IP address: a paid server with the key as a Bearer token
+// when one is set, and otherwise the free endpoint.
+func (geocoder FREEIPAPICOM) request(ipAddress string, result *mapof.Any) *remote.Transaction {
+
+	if geocoder.apiKey == "" {
+		return remote.Get("https://free.freeipapi.com/api/v1/json/" + ipAddress).Result(result)
+	}
+
+	return remote.Get("https://us.freeipapi.com/api/json/"+ipAddress).
+		Header("Authorization", "Bearer "+geocoder.apiKey).
+		Result(result)
 }

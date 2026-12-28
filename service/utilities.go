@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"html/template"
 	"io/fs"
 	"iter"
@@ -12,17 +15,18 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/data"
+	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/form"
 	"github.com/benpate/rosetta/list"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
-	"github.com/dlclark/metaphone3"
 	"github.com/rs/zerolog"
 	"github.com/tdewolff/minify/v2"
 	"github.com/tdewolff/minify/v2/html"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // RangeFunc converts a data.Iterator into a Go 1.23 RangeFunc (https://go.dev/blog/range-functions)
@@ -31,16 +35,22 @@ func RangeFunc[T any](it data.Iterator, new func() T) iter.Seq[T] {
 
 	return func(yield func(T) bool) {
 
-		defer derp.ReportFunc(it.Close)
-
+		// RULE: Check for nil before deferring Close, because a method value on a nil interface panics
 		if it == nil {
 			return
 		}
 
+		defer derp.ReportFunc(it.Close)
+
 		for value := new(); it.Next(&value); value = new() {
 			if !yield(value) {
-				break
+				return
 			}
+		}
+
+		// RULE: A record that will not decode ends Next early, so report it rather than lose it
+		if err := it.Error(); err != nil {
+			derp.Report(derp.Wrap(err, "service.RangeFunc", "Iterating records"))
 		}
 	}
 }
@@ -81,11 +91,9 @@ func textIndex(tokens ...string) sliceof.String {
 
 	// Split the value into words (strips hashtags and special characters)
 	result := make([]string, 0, len(tokens))
-	encoder := metaphone3.Encoder{}
 
 	for _, token := range tokens {
-		token, _ = encoder.Encode(token)
-		if token != "" {
+		if token = model.SearchIndexToken(token); token != "" {
 			result = append(result, token)
 		}
 	}
@@ -265,9 +273,44 @@ func ParseProfileURL_AsFollowing(hostname string, value string) (primitive.Objec
 	return userID, objectID, nil
 }
 
+// inTransaction returns TRUE if the session belongs to an open MongoDB transaction
+func inTransaction(session data.Session) bool {
+	return mongo.SessionFromContext(session.Context()) != nil
+}
+
+// withoutTransaction returns a context that carries no MongoDB transaction, and keeps the deadline,
+// cancellation, and values of the one provided
+func withoutTransaction(ctx context.Context) context.Context {
+
+	// NILCHECK: A nil context has nothing to keep
+	if ctx == nil {
+		return context.Background()
+	}
+
+	// Nothing to remove, so nothing to allocate
+	if mongo.SessionFromContext(ctx) == nil {
+		return ctx
+	}
+
+	// The driver ignores a nil session, so every query below this context runs outside the transaction
+	return mongo.NewSessionContext(ctx, nil)
+}
+
 // notDeleted ensures that a criteria expression does not include soft-deleted items.
 func notDeleted(criteria exp.Expression) exp.Expression {
 	return criteria.And(exp.Equal("deleteDate", 0))
+}
+
+// hasRecord returns TRUE if a live record in the collection matches the criteria, reading one ID at most
+func hasRecord(collection data.Collection, criteria exp.Expression) (bool, error) {
+
+	result := make([]model.IDOnly, 0, 1)
+
+	if err := collection.Query(&result, notDeleted(criteria), option.Fields("_id"), option.FirstRow()); err != nil {
+		return false, err
+	}
+
+	return len(result) > 0, nil
 }
 
 // loadHTMLTemplateFromFilesystem locates and parses a Template sub-directory within the filesystem path
@@ -467,14 +510,6 @@ func timeoutContext(seconds int) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second)
 }
 
-// iif is a generic inline-if helper function
-func iif[T any](condition bool, trueValue T, falseValue T) T {
-	if condition {
-		return trueValue
-	}
-	return falseValue
-}
-
 // canTrace returns TRUE if zerolog is configured to allow Trace logs
 // nolint:unused
 func canTrace() bool {
@@ -488,4 +523,20 @@ func canTrace() bool {
 // for instance: marshalling a JSON object for logging.
 func canLog(level zerolog.Level) bool {
 	return zerolog.GlobalLevel() <= level
+}
+
+// fingerprint returns a SHA-256 hash of the values, encoded together as one JSON array, which is
+// equal for equal values in the same order
+func fingerprint(values ...any) (string, error) {
+
+	const location = "service.fingerprint"
+
+	encoded, err := json.Marshal(values)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Marshalling values")
+	}
+
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:]), nil
 }

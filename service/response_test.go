@@ -910,15 +910,15 @@ func TestResponse_Reads(t *testing.T) {
 
 	// The pipeline has no test for deleted rows or for type, so it counts both
 	t.Run("CountByContent groups every Response to the object by its content", func(t *testing.T) {
-		counts, err := test.service.CountByContent(test.session, svcbPostURL)
+		counts, err := test.service.CountByContent(test.session, svcbPostURL, vocab.ActivityTypeLike)
 		require.NoError(t, err)
 		require.Equal(t, mapof.Int{"👍": 1, "": 1, "🎉": 1}, counts)
 
-		counts, err = test.service.CountByContent(test.session, "https://example.org/notes/3")
+		counts, err = test.service.CountByContent(test.session, "https://example.org/notes/3", vocab.ActivityTypeLike)
 		require.NoError(t, err)
 		require.Equal(t, mapof.Int{"": 1}, counts, "a deleted Response is still counted")
 
-		counts, err = test.service.CountByContent(test.session, "https://example.org/notes/none")
+		counts, err = test.service.CountByContent(test.session, "https://example.org/notes/none", vocab.ActivityTypeLike)
 		require.NoError(t, err)
 		require.Empty(t, counts)
 	})
@@ -983,7 +983,7 @@ func TestResponse_DatabaseErrors(t *testing.T) {
 	})
 
 	t.Run("CountByContent needs a MongoDB collection", func(t *testing.T) {
-		_, err := test.service.CountByContent(queryFails, svcbPostURL)
+		_, err := test.service.CountByContent(queryFails, svcbPostURL, vocab.ActivityTypeLike)
 		require.Error(t, err)
 	})
 }

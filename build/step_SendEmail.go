@@ -4,7 +4,6 @@ import (
 	"io"
 	"text/template"
 
-	"github.com/EmissarySocial/emissary/model"
 	modelStep "github.com/EmissarySocial/emissary/model/step"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
@@ -22,12 +21,12 @@ func (step StepSendEmail) Get(_ Builder, _ io.Writer) PipelineBehavior {
 }
 
 // Post sends the email named by this step
-func (step StepSendEmail) Post(builder Builder, _ io.Writer) PipelineBehavior {
+func (step StepSendEmail) Post(builder Builder, buffer io.Writer) PipelineBehavior {
 
 	// The built-in emails each mint a credential before they send, so they route
 	// through the User service instead of the generic path
 	if modelStep.IsBuiltInEmail(step.Email) {
-		return step.postBuiltIn(builder)
+		return step.postBuiltIn(builder, buffer)
 	}
 
 	return step.postTemplateEmail(builder)
@@ -56,7 +55,7 @@ func (step StepSendEmail) postTemplateEmail(builder Builder) PipelineBehavior {
 }
 
 // postBuiltIn sends one of the two emails that require a freshly minted credential
-func (step StepSendEmail) postBuiltIn(builder Builder) PipelineBehavior {
+func (step StepSendEmail) postBuiltIn(builder Builder, buffer io.Writer) PipelineBehavior {
 
 	const location = "build.StepSendEmail.postBuiltIn"
 
@@ -67,20 +66,47 @@ func (step StepSendEmail) postBuiltIn(builder Builder) PipelineBehavior {
 		return Halt().WithError(derp.Internal(location, "Invalid Builder", "Builder must be Admin/User"))
 	}
 
-	// Choose the reset window that matches the email being sent
-	duration := model.PasswordResetDurationReset
+	// Send the invitation or the password reset, each of which mints its own code
+	userService := builder.factory().User()
+	send := userService.SendPasswordResetEmail
 
 	if step.Email == "welcome" {
-		duration = model.PasswordResetDurationWelcome
+		send = userService.SendInvitationEmail
 	}
 
-	// Report-and-continue: these run from admin/self flows where the reset code is still issued,
-	// so a bounced email is logged rather than failing the surrounding action.  This is the
-	// opposite of postTemplateEmail, where nothing else records that the message existed.
-	if err := builder.factory().User().SendPasswordResetEmail(builder.session(), userBuilder._user, duration); err != nil {
-		derp.Report(derp.Wrap(err, location, "Sending email", step.Email, userBuilder._user.Username))
+	// RULE: a failed send is shown to the person who pressed the button, and is not a request error,
+	// because a returned error answers 500, which htmx discards without showing anything
+	sendError := send(builder.session(), userBuilder._user)
+
+	if sendError != nil {
+		derp.Report(derp.Wrap(sendError, location, "Sending email", step.Email, userBuilder._user.UserID))
 	}
 
 	// Banana
-	return nil
+	return writeBuiltInResult(buffer, sendError)
+}
+
+// writeBuiltInResult writes the outcome of a built-in send as inline-success or inline-error
+// do, and halts the pipeline when the send failed
+func writeBuiltInResult(buffer io.Writer, sendError error) PipelineBehavior {
+
+	const location = "build.writeBuiltInResult"
+
+	// RULE: the message is fixed text, because the send error can quote the recipient's address
+	if sendError != nil {
+
+		if err := writeInlineError(buffer, "The email could not be sent. Check this site's email settings."); err != nil {
+			return Halt().WithError(derp.Wrap(err, location, "Writing failure message"))
+		}
+
+		return Halt().AsInlineMessage()
+	}
+
+	// Deliver a success message to the browser
+	if err := writeInlineSuccess(buffer, "Email sent.", ""); err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Writing success message"))
+	}
+
+	// With great power comes great responsibility
+	return Continue().AsInlineMessage()
 }

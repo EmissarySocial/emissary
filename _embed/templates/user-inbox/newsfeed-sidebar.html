@@ -1,6 +1,6 @@
 <!-- News Feed sidebar.  It is redrawn only with the page around it (see AGENTS.md). -->
 {{- $folders := .FoldersWithSelection (first (.QueryParam "section") "FOLDER") -}}
 
-<div id="app-sidebar" class="expanded">
+<div id="app-sidebar" class="expanded mobile-hide">
 	{{- template "newsfeed-menu" $folders -}}
 </div>

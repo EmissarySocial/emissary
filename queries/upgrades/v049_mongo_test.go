@@ -3,87 +3,80 @@ package upgrades
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
-// TestVersion49 confirms that only failed and paused feed Followings are asked to connect again,
-// each within the span, that retired methods become POLL, and that a second run changes nothing
+// insertVersion49Domain stores the Domain record with the provided registration settings
+func insertVersion49Domain(t *testing.T, database *mongo.Database, registrationID string, registrationData bson.M) {
+
+	t.Helper()
+
+	record := bson.M{
+		"_id":              primitive.NilObjectID,
+		"label":            "Test Domain",
+		"registrationId":   registrationID,
+		"registrationData": registrationData,
+	}
+
+	_, err := database.Collection("Domain").InsertOne(context.Background(), record)
+	require.NoError(t, err)
+}
+
+// loadVersion49RegistrationData reads the Domain's registration settings back as a plain map
+func loadVersion49RegistrationData(t *testing.T, database *mongo.Database) bson.M {
+
+	t.Helper()
+
+	result := bson.M{}
+	err := database.Collection("Domain").FindOne(context.Background(), bson.M{"_id": primitive.NilObjectID}).Decode(&result)
+	require.NoError(t, err)
+
+	registrationData, isMap := result["registrationData"].(bson.M)
+	require.True(t, isMap)
+
+	return registrationData
+}
+
+// TestVersion49 confirms that the group setting moves from groupId to addGroups on the two forms that
+// saved it, that every other case is left alone, and that a second run changes nothing
 func TestVersion49(t *testing.T) {
 
-	database := newUpgradeTestDatabase(t)
 	ctx := context.Background()
-	collection := database.Collection("Following")
-	farFuture := time.Now().Add(90 * 24 * time.Hour).Unix()
 
-	// insert stores one Following with the given method, status, and delete date
-	insert := func(method any, status string, deleteDate int64) primitive.ObjectID {
-		t.Helper()
-		followingID := primitive.NewObjectID()
-		record := bson.M{"_id": followingID, "status": status, "nextPoll": farFuture, "errorCount": 7, "deleteDate": deleteDate}
-		if method != nil {
-			record["method"] = method
+	test := func(registrationID string, before bson.M, expected bson.M) {
+
+		database := newUpgradeTestDatabase(t)
+		insertVersion49Domain(t, database, registrationID, before)
+
+		for range 2 {
+			require.NoError(t, Version49(ctx, database))
+			require.Equal(t, expected, loadVersion49RegistrationData(t, database), registrationID)
 		}
-		_, err := collection.InsertOne(ctx, record)
-		require.NoError(t, err)
-		return followingID
 	}
 
-	// load reads one Following back as a plain map
-	load := func(followingID primitive.ObjectID) bson.M {
-		t.Helper()
-		result := bson.M{}
-		require.NoError(t, collection.FindOne(ctx, bson.M{"_id": followingID}).Decode(&result))
-		return result
-	}
+	// Both forms that saved groupId move it, and keep their other settings
+	test("register-simple", bson.M{"title": "Join", "groupId": "abc123"}, bson.M{"title": "Join", "addGroups": "abc123"})
+	test("register-invite-code", bson.M{"secret": "s3cret", "groupId": "abc123"}, bson.M{"secret": "s3cret", "addGroups": "abc123"})
 
-	paused := insert("POLL", "PAUSED", 0)
-	failed := insert("POLL", "FAILURE", 0)
-	retired := insert("WEBSUB", "PAUSED", 0)
-	unnamed := insert(nil, "FAILURE", 0)
+	// An empty addGroups is filled
+	test("register-simple", bson.M{"groupId": "abc123", "addGroups": ""}, bson.M{"addGroups": "abc123"})
 
-	healthy := insert("POLL", "SUCCESS", 0)
-	gone := insert("POLL", "GONE", 0)
-	blocked := insert("POLL", "BLOCKED", 0)
-	activityPub := insert("ACTIVITYPUB", "PAUSED", 0)
-	deleted := insert("POLL", "PAUSED", 1234)
-	retiredHealthy := insert("RSS-CLOUD", "SUCCESS", 0)
+	// An addGroups already set is never overwritten
+	test("register-simple", bson.M{"groupId": "abc123", "addGroups": "def456"}, bson.M{"groupId": "abc123", "addGroups": "def456"})
 
-	before := time.Now().Unix()
-	require.NoError(t, Version49(ctx, database))
-	after := time.Now().Unix()
+	// A blank groupId moves nothing
+	test("register-simple", bson.M{"groupId": ""}, bson.M{"groupId": ""})
 
-	// Each failed feed Following waits for a poll inside the span, as a whole number of seconds
-	for _, followingID := range []primitive.ObjectID{paused, failed, retired, unnamed} {
-		row := load(followingID)
-		require.Equal(t, "DO-RESUME", row["status"])
-		require.EqualValues(t, 0, row["errorCount"])
+	// Another form's groupId is not this setting
+	test("register-custom", bson.M{"groupId": "abc123"}, bson.M{"groupId": "abc123"})
+}
 
-		nextPoll, isLong := row["nextPoll"].(int64)
-		require.True(t, isLong, "nextPoll is stored as %T", row["nextPoll"])
-		require.GreaterOrEqual(t, nextPoll, before)
-		require.Less(t, nextPoll, after+version49SpreadSeconds)
-	}
-
-	// Everything else keeps its status and its schedule
-	for followingID, status := range map[primitive.ObjectID]string{healthy: "SUCCESS", gone: "GONE", blocked: "BLOCKED", activityPub: "PAUSED", deleted: "PAUSED", retiredHealthy: "SUCCESS"} {
-		row := load(followingID)
-		require.Equal(t, status, row["status"])
-		require.EqualValues(t, farFuture, row["nextPoll"])
-		require.EqualValues(t, 7, row["errorCount"])
-	}
-
-	// A retired method is renamed whatever the record's status, and the others are untouched
-	require.Equal(t, "POLL", load(retired)["method"])
-	require.Equal(t, "POLL", load(retiredHealthy)["method"])
-	require.Equal(t, "ACTIVITYPUB", load(activityPub)["method"])
-	require.NotContains(t, load(unnamed), "method")
-
-	// A second run finds nothing left to resume, so no schedule moves
-	schedule := load(paused)["nextPoll"]
-	require.NoError(t, Version49(ctx, database))
-	require.Equal(t, schedule, load(paused)["nextPoll"])
+// TestVersion49_EmptyDatabase runs without a Domain record
+func TestVersion49_EmptyDatabase(t *testing.T) {
+	database := newUpgradeTestDatabase(t)
+	require.NoError(t, Version49(context.Background(), database))
 }

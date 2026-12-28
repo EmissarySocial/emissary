@@ -23,7 +23,7 @@ func GetIntent_Like(ctx *steranko.Context, factory *service.Factory, session dat
 
 	// Collect values from the QueryString
 	var transaction camper.LikeIntent
-	if err := ctx.Bind(&transaction); err != nil {
+	if err := bindIntent(ctx, &transaction); err != nil {
 		return derp.Wrap(err, location, "Reading form data")
 	}
 
@@ -32,7 +32,7 @@ func GetIntent_Like(ctx *steranko.Context, factory *service.Factory, session dat
 	object, err := client.Load(transaction.Object)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Loading object", ctx.Request().URL.String(), ctx.Request().URL, transaction)
+		return derp.Wrap(err, location, "Loading object", transaction)
 	}
 
 	// Ask the User to confirm
@@ -119,7 +119,7 @@ func postIntent_Response(ctx *steranko.Context, factory *service.Factory, sessio
 
 	// Collect values from the Form post
 	var transaction camper.LikeIntent
-	if err := ctx.Bind(&transaction); err != nil {
+	if err := bindIntent(ctx, &transaction); err != nil {
 		return derp.Wrap(err, location, "Reading form data")
 	}
 

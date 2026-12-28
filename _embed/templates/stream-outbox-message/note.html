@@ -47,6 +47,7 @@
 				</div>
 				<div class="text-light-gray">
 					<span class="dt-published" datetime="{{.PublishDate | isoDate}}">{{ .PublishDate | humanizeTime }}</span>
+					{{- if .EditDate}} &middot; <span class="dt-updated" datetime="{{.EditDate | isoDate}}">edited {{.EditDate | humanizeTime}}</span>{{end}}
 				</div>
 			</div>
 		</div>

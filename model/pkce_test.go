@@ -108,9 +108,10 @@ func TestOAuthUserToken_VerifyPKCE(t *testing.T) {
 		})
 	}
 
-	// --- No stored challenge: PKCE does not apply, anything is accepted ---
+	// --- No stored challenge: only an absent verifier is accepted (RFC 9700 §4.8.2) ---
 	accepts("no challenge, no verifier", tokenWith("", ""), "")
-	accepts("no challenge, stray verifier ignored", tokenWith("", ""), validVerifier)
+	rejects("no challenge, verifier sent (downgrade)", tokenWith("", ""), validVerifier)
+	rejects("no challenge, malformed verifier sent", tokenWith("", ""), "x")
 
 	// --- S256 challenge stored ---
 	accepts("s256 correct verifier", tokenWith(s256(validVerifier), PKCEMethodS256), validVerifier)
@@ -269,8 +270,9 @@ func FuzzVerifyPKCE(f *testing.F) {
 		token.SetPKCEChallenge(challenge, method)
 		err := token.VerifyPKCE(presented)
 
-		// With nothing bound, only the absence of a panic is pinned here; RFC 9700 §4.8.2 is still open
+		// RULE: With nothing bound, only an absent verifier passes (RFC 9700 §4.8.2)
 		if challenge == "" {
+			require.Equal(t, presented == "", err == nil, "nothing bound, presented %q", presented)
 			return
 		}
 

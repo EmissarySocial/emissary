@@ -109,6 +109,11 @@ func (service *Following) SaveNewsItem(session data.Session, following *model.Fo
 		return nil
 	}
 
+	// RULE: A post that is not public is not crawled, because the crawl is not signed as this User
+	if document.NotPublic() {
+		return nil
+	}
+
 	// RULE: CrawlContext reads only "context" and "inReplyTo", so a post with neither,
 	// such as every feed item, would start a task that does nothing.
 	if !hasThreadLinks(document) {

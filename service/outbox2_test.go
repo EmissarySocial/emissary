@@ -25,6 +25,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -67,7 +68,7 @@ func newOutbox2PublishTest(t *testing.T) (*Outbox2, data.Session, *postcommit.Ta
 	t.Helper()
 
 	locator := Locator{host: "https://example.com"}
-	outbox2 := Outbox2{locator: &locator, host: "https://example.com"}
+	outbox2 := Outbox2{locator: &locator, host: "https://example.com", inboxService: &Inbox{}}
 	spool := postcommit.NewTasks()
 
 	session, err := mockdb.New().Session(postcommit.WithContext(context.Background(), spool))
@@ -263,10 +264,12 @@ func TestOutbox2_PutUserActivity_IgnoresClientIDs(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, strings.HasPrefix(activityURL, actorURL+"/pub/outbox/"), activityURL)
 
+			// The sender's inbox copy also queues realtime nudges, so look only at the delivery
 			tasks := spool.Drain()
-			require.Len(t, tasks, 1)
+			fanOut := slices.IndexFunc(tasks, func(task queue.Task) bool { return task.Name == delivery.TaskFanOut })
+			require.GreaterOrEqual(t, fanOut, 0)
 
-			queued := tasks[0].Arguments.GetMap("activity")
+			queued := tasks[fanOut].Arguments.GetMap("activity")
 			require.Equal(t, activityURL, queued.GetString(vocab.PropertyID))
 			require.NotContains(t, queued, vocab.PropertyID_Alternate)
 		})
@@ -923,15 +926,12 @@ func TestOutbox2_ErrorsCarryNoActivity(t *testing.T) {
 
 	t.Run("a failed delete of an actor's outbox", func(t *testing.T) {
 
-		capture := captureReports(t)
 		item := newItem()
 		session := brokenSession{records: map[string][]data.Object{"OutboxItem": {&item}}}
 
-		require.NoError(t, outbox2.DeleteByActor(session, model.ActorTypeUser, userID))
-
-		reports := capture.reported()
-		require.Len(t, reports, 1)
-		requireNoActivity(t, reports[0])
+		err := outbox2.DeleteByActor(session, model.ActorTypeUser, userID)
+		require.Error(t, err, "a failed delete must not read as success")
+		requireNoActivity(t, err)
 	})
 }
 

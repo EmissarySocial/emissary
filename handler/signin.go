@@ -65,6 +65,11 @@ func calcNextURL(next string) string {
 	// to another server.
 	next = uri.PathAndQuery(next)
 
+	// A verify-email link asks its User to sign in, then confirm, so it is not a loop (BUG-006186)
+	if isVerifyEmailLinkPath(next) {
+		return next
+	}
+
 	// Do not allow redirect loops
 	if strings.HasPrefix(next, "/signin") {
 		return "/"
@@ -77,6 +82,18 @@ func calcNextURL(next string) string {
 
 	// Allow this "next" URL redirect
 	return next
+}
+
+// isVerifyEmailLinkPath returns TRUE when the path is a verify-email link: one token, no query
+func isVerifyEmailLinkPath(path string) bool {
+
+	token, found := strings.CutPrefix(path, "/signin/verify-email/")
+
+	if !found || (token == "") {
+		return false
+	}
+
+	return !strings.ContainsAny(token, "/?#")
 }
 
 // GetSignOut displays an HTML confirmation page after a user has been signed out of the system.
@@ -135,21 +152,20 @@ func PostResetPassword(ctx *steranko.Context, factory *service.Factory, session 
 		return derp.Wrap(err, location, "Reading form data")
 	}
 
-	// Try to load the user by username.  If the user cannot be found, the response
-	// will still be sent.
+	// RULE: Several Users may share one address, so each gets their own reset email (BUG-006140)
 	userService := factory.User()
-	user := model.NewUser()
+	users, err := userService.QueryByUsernameOrEmail(session, transaction.EmailAddress)
 
-	if err := userService.LoadByUsernameOrEmail(session, transaction.EmailAddress, &user); err == nil {
+	if err != nil {
+		return derp.Wrap(err, location, "Finding Users to reset")
+	}
 
-		// RULE: The account exists but the reset email could not be delivered (SMTP down or
-		// misconfigured).  Tell the member honestly instead of pointing them at an inbox that will
-		// never receive it, and report loudly so the operator sees it -- this is the flow where a
-		// broken mail server otherwise stays invisible until a locked-out member files a ticket.
-		// NOTE: this response differs from the "not found" case only while mail is broken, which is a
-		// mild account-enumeration signal accepted in exchange for not stranding locked-out members.
-		if err := userService.SendPasswordResetEmail(session, &user, model.PasswordResetDurationReset); err != nil {
-			derp.Report(derp.Wrap(err, location, "Sending password reset email", user.Username))
+	for index := range users {
+
+		// RULE: A found account whose mail cannot be sent gets an honest error page, not an empty inbox.
+		// Differs from "not found" only while mail is broken: a mild enumeration signal, accepted.
+		if err := userService.SendPasswordResetEmail(session, &users[index]); err != nil {
+			derp.Report(derp.Wrap(err, location, "Sending password reset email", users[index].UserID))
 			return executeDomainTemplate(ctx, factory, session, "reset-error")
 		}
 	}
@@ -219,14 +235,14 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 
 	// RULE: Ensure that passwords match
 	if txn.Password != txn.Password2 {
-		return derp.BadRequest(location, "Passwords do not match")
+		return build.WrapInlineError(ctx.Response(), derp.Validation("Passwords do not match"))
 	}
 
 	// RULE: New password must satisfy the server-side password policy (minimum length,
 	// strength, and any configured breach rules). This is the authoritative check; the
-	// reset-code template's minLength is only a client-side convenience.
+	// reset-code template's validator is only a client-side convenience.
 	if err := factory.Steranko(session).ValidatePassword(txn.Password); err != nil {
-		return derp.Wrap(err, location, "Password does not meet requirements")
+		return build.WrapInlineError(ctx.Response(), derp.Validation(derp.RootMessage(err)))
 	}
 
 	// Try to load the user by userID and resetCode
@@ -235,12 +251,26 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 	user := model.NewUser()
 
 	if err := userService.LoadByResetCode(session, txn.UserID, txn.Code, &user); err != nil {
+
+		// A link that was used, expired, or never existed is the visitor's to fix, so say so on the form
+		if derp.IsNotFound(err) || derp.IsUnauthorized(err) {
+			return build.WrapInlineError(ctx.Response(), derp.Validation("This link has expired or was already used. Please request a new password reset."))
+		}
+
 		return derp.Wrap(err, location, "Loading user")
 	}
+
+	// A User with no password followed an invitation, as build.PasswordReset.IsInvitation decides
+	isInvitation := (user.Password == "")
 
 	// Update the user with the new password (hashed; never stored as plaintext)
 	if err := factory.Steranko(session).SetPassword(&user, txn.Password); err != nil {
 		return derp.Wrap(err, location, "Setting password")
+	}
+
+	// RULE: Following a link mailed to the current address proves the User owns it (BUG-006025)
+	if user.PasswordReset.WasSentTo(user.EmailAddress) {
+		user.MarkEmailVerified()
 	}
 
 	// RULE: Reset codes are single-use.  Clear the code so this link cannot be replayed.
@@ -251,18 +281,38 @@ func PostResetCode(ctx *steranko.Context, factory *service.Factory, session data
 	}
 
 	// Reset the failed signin attempts for this user so that they can sign in with their new password right away.
-	signinService := factory.SterankoSigninService(session)
+	signinService := factory.SterankoSigninService()
 
-	if err := signinService.ClearSigninAttempts(user.Username); err != nil {
-		derp.Report(derp.Wrap(err, location, "Clearing signin attempts for user", user.Username))
+	if err := signinService.ClearSigninAttempts(ctx.Request().Context(), &user); err != nil {
+		derp.Report(derp.Wrap(err, location, "Clearing signin attempts for user", user.UserID))
 	}
 
-	// Try to send the password reset confirmation email.  If it fails, then log the error and move on.
+	// Confirm a chosen first password or a reset by email.  If it fails, then log the error and move on.
 	emailService := factory.Email()
+
+	if isInvitation {
+		if err := emailService.SendPasswordSetConfirmation(&user); err != nil {
+			derp.Report(derp.Wrap(err, location, "Sending password set email to user", user.Username))
+		}
+
+		return redirectAfterReset(ctx, "/signin?message=password-set&username="+user.Username)
+	}
+
 	if err := emailService.SendPasswordResetConfirmation(session, &user); err != nil {
 		derp.Report(derp.Wrap(err, location, "Sending password reset confirmation email to user", user.Username))
 	}
 
 	// Forward to the sign-in page with a success message
-	return ctx.Redirect(http.StatusSeeOther, "/signin?message=password-reset&username="+user.Username)
+	return redirectAfterReset(ctx, "/signin?message=password-reset&username="+user.Username)
+}
+
+// redirectAfterReset sends the browser to the provided URL: htmx follows HX-Redirect, and a plain form a 303.
+func redirectAfterReset(ctx *steranko.Context, next string) error {
+
+	if isHTMXRequest(ctx) {
+		ctx.Response().Header().Set("HX-Redirect", next)
+		return ctx.NoContent(http.StatusNoContent)
+	}
+
+	return ctx.Redirect(http.StatusSeeOther, next)
 }

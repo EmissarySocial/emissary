@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Sign Up &middot; {{.DomainLabel}}</title>
+	{{template "includes-head" .}}
+</head>
+<body>
+
+	<main class="flex-justify-center flex-align-center" style="display:flex; height:clamp(400px, 100vh, 1000px);">
+
+		<div class="card" style="width:clamp(540px, 50%, 720px); margin:auto; padding:16px 32px; line-height:150%;">
+			<div class="bold text-gray text-lg margin-vertical-none">{{.DomainLabel}}</div>
+			<h1 class="margin-top-none">{{icon "alert"}} This Link No Longer Works</h1>
+			<p>Sign-up links are good for 24 hours. This one has expired, or it was not copied in full.</p>
+			<p>Please sign up again and we will send you a new link.</p>
+			<p><a href="/register" class="button">Sign Up Again &rarr;</a></p>
+		</div>
+	</main>
+
+	{{template "includes-foot" .}}
+</body>
+</html>

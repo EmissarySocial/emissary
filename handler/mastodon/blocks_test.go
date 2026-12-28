@@ -196,12 +196,12 @@ func TestGetBlocks(t *testing.T) {
 		since := time.Date(2021, 2, 3, 4, 5, 6, 0, time.UTC)
 
 		t.Run("a User on this server, matched without regard to case", func(t *testing.T) {
-			account := actorToAccount(site.factory, session, alice, actorRef{url: bob.ProfileURL, since: since})
+			account := actorToAccount(site.factory, session, alice, actorRef{url: bob.ProfileURL, since: since}, false)
 			require.Equal(t, bob.UserID.Hex(), account.ID)
 		})
 
 		t.Run("a cached actor that the caller has not blocked is described by its own document", func(t *testing.T) {
-			account := actorToAccount(site.factory, session, alice, actorRef{url: cached, since: since})
+			account := actorToAccount(site.factory, session, alice, actorRef{url: cached, since: since}, false)
 			require.Equal(t, model.EncodeRemoteAccountID(cached), account.ID)
 			require.Equal(t, "cached", account.Username)
 			require.Equal(t, "cached@other.test", account.Acct)
@@ -213,7 +213,7 @@ func TestGetBlocks(t *testing.T) {
 		})
 
 		t.Run("a cached document that is not an actor is listed by its address", func(t *testing.T) {
-			account := actorToAccount(site.factory, session, alice, actorRef{url: note, since: since})
+			account := actorToAccount(site.factory, session, alice, actorRef{url: note, since: since}, false)
 			require.Equal(t, model.EncodeRemoteAccountID(note), account.ID)
 			require.Equal(t, "1", account.Username, "the name is the last part of the address")
 			require.Equal(t, "1@other.test", account.Acct)
@@ -222,7 +222,7 @@ func TestGetBlocks(t *testing.T) {
 		})
 
 		t.Run("an empty address", func(t *testing.T) {
-			account := actorToAccount(site.factory, session, alice, actorRef{})
+			account := actorToAccount(site.factory, session, alice, actorRef{}, false)
 			require.Equal(t, model.EncodeRemoteAccountID(""), account.ID)
 			require.Equal(t, "", account.URL)
 			require.NotEmpty(t, account.CreatedAt, "a missing date becomes the time of the request")
@@ -234,7 +234,7 @@ func TestGetBlocks(t *testing.T) {
 		_, alice := site.user(t, "orderalice")
 		session := site.session(t)
 
-		empty := actorsToAccounts(site.factory, session, alice, nil)
+		empty := actorsToAccounts(site.factory, session, alice, nil, false)
 		require.NotNil(t, empty)
 		require.Empty(t, empty)
 
@@ -246,7 +246,7 @@ func TestGetBlocks(t *testing.T) {
 			actors[index] = actorRef{url: want[index]}
 		}
 
-		require.Equal(t, want, m0AccountURLs(actorsToAccounts(site.factory, session, alice, actors)))
+		require.Equal(t, want, m0AccountURLs(actorsToAccounts(site.factory, session, alice, actors, false)))
 	})
 
 	t.Run("ruleActorsToAccounts dates each account by its rule", func(t *testing.T) {

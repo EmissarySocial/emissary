@@ -57,25 +57,24 @@ func TestOAuthUserTokenRevokeRequest_Validate(t *testing.T) {
 		require.NoError(t, request.Validate(client))
 	})
 
-	// The message's odd capital "D" is what the code returns today
 	checkRejected("an empty client_id", func(_ *OAuthClient, request *OAuthUserTokenRevokeRequest) {
 		request.ClientID = ""
-	}, "Invalid client_iD")
+	}, "Invalid client_id")
 
 	checkRejected("another client's ID", func(_ *OAuthClient, request *OAuthUserTokenRevokeRequest) {
 		request.ClientID = "0123456789abcdef01234567"
-	}, "Invalid client_iD")
+	}, "Invalid client_id")
 
 	checkRejected("the hex ID in upper case", func(client *OAuthClient, request *OAuthUserTokenRevokeRequest) {
 		client.ClientID = objectID("abcdefabcdefabcdefabcdef")
 		request.ClientID = "ABCDEFABCDEFABCDEFABCDEF"
-	}, "Invalid client_iD")
+	}, "Invalid client_id")
 
 	// Unlike OAuthUserTokenRequest.Validate, the client's URL is not accepted as its ID here
 	checkRejected("the client URL in place of the hex ID", func(client *OAuthClient, request *OAuthUserTokenRevokeRequest) {
 		client.ClientURL = "https://app.example.com/client.json"
 		request.ClientID = "https://app.example.com/client.json"
-	}, "Invalid client_iD")
+	}, "Invalid client_id")
 
 	checkRejected("a wrong secret", func(_ *OAuthClient, request *OAuthUserTokenRevokeRequest) {
 		request.ClientSecret = "presented-s3cr3t"
@@ -93,5 +92,5 @@ func TestOAuthUserTokenRevokeRequest_Validate(t *testing.T) {
 	checkRejected("a wrong ID is reported before a wrong secret", func(_ *OAuthClient, request *OAuthUserTokenRevokeRequest) {
 		request.ClientID = "someone-else"
 		request.ClientSecret = "presented-s3cr3t"
-	}, "Invalid client_iD")
+	}, "Invalid client_id")
 }

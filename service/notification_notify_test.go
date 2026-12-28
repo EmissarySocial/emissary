@@ -7,9 +7,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/EmissarySocial/hannibal/streams"
+
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
-	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
@@ -17,50 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
-
-// A Create wrapper is judged by the delivering actor's identity keys AND the inner object's content
-// keys -- so a TAG rule reaches the hashtags on the wrapped Note (D12/R16).
-func TestNotificationMatchKeys_CreateWithTags(t *testing.T) {
-
-	activity := streams.NewDocument(map[string]any{
-		vocab.PropertyType:  vocab.ActivityTypeCreate,
-		vocab.PropertyActor: "https://origin.example/@author",
-		vocab.PropertyObject: map[string]any{
-			vocab.PropertyID:           "https://origin.example/tagged",
-			vocab.PropertyAttributedTo: "https://origin.example/@author",
-			vocab.PropertyTag: map[string]any{
-				vocab.PropertyType: vocab.LinkTypeHashtag,
-				vocab.PropertyName: "#qatest",
-			},
-		},
-	})
-
-	keys := notificationMatchKeys(activity)
-
-	require.Contains(t, keys, "ACTOR:https://origin.example/@author")
-	require.Contains(t, keys, "DOMAIN:origin.example")
-	require.Contains(t, keys, "TAG:qatest")
-}
-
-// A Follow whose object is a bare URL contributes actor keys only -- the string object is never
-// fetched, and produces no keys of its own.
-func TestNotificationMatchKeys_FollowBareObject(t *testing.T) {
-
-	activity := streams.NewDocument(map[string]any{
-		vocab.PropertyType:   vocab.ActivityTypeFollow,
-		vocab.PropertyActor:  "https://origin.example/@follower",
-		vocab.PropertyObject: "https://local.example/@me",
-	})
-
-	keys := notificationMatchKeys(activity)
-
-	require.Contains(t, keys, "ACTOR:https://origin.example/@follower")
-	require.NotContains(t, keys, "ACTOR:https://local.example/@me")
-
-	for _, key := range keys {
-		require.False(t, strings.HasPrefix(key, "TAG:"), key)
-	}
-}
 
 // TestReactionType verifies that each reaction activity maps to its Notification type, and that unknown types fall back to "Like"
 func TestReactionType(t *testing.T) {
@@ -513,7 +470,6 @@ func TestNotifyFromActivity_EmptyProfileURL(t *testing.T) {
 
 	// A private activity is never DIRECT for a User with no address, so it is classified as a reaction
 	like := test.activity(vocab.ActivityTypeLike, "https://remote.example/likes/1", mapof.Any{vocab.PropertyObject: stream.URL})
-	require.False(t, isDirectMessage(like, &test.user))
 	require.NoError(t, test.service.NotifyFromActivity(test.session, &test.user, like))
 	require.Equal(t, model.NotificationTypeLike, test.only(t).Type)
 
@@ -897,49 +853,6 @@ func TestActorPersonLink(t *testing.T) {
 	})
 }
 
-// TestIsDirectMessage_Addressing verifies that only a private activity that names the User is a direct message
-func TestIsDirectMessage_Addressing(t *testing.T) {
-
-	user := model.NewUser()
-	user.ProfileURL = "https://example.com/@alice"
-
-	// check defines one activity, and whether it is a direct message to the User
-	check := func(name string, activity mapof.Any, want bool) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			require.Equal(t, want, isDirectMessage(svcaDocument(activity), &user))
-		})
-	}
-
-	me := []any{user.ProfileURL}
-	public := []any{vocab.NamespaceActivityStreamsPublic}
-
-	check("addressed to the User in to", mapof.Any{vocab.PropertyTo: me}, true)
-	check("addressed to the User in cc", mapof.Any{vocab.PropertyCC: user.ProfileURL}, true)
-	check("addressed to the User in bcc", mapof.Any{vocab.PropertyBCC: me}, true)
-	check("addressed to the User only on the object", mapof.Any{vocab.PropertyObject: mapof.Any{vocab.PropertyTo: me}}, true)
-	check("addressed to the User as an object", mapof.Any{vocab.PropertyTo: []any{mapof.Any{vocab.PropertyID: user.ProfileURL}}}, true)
-	check("addressed to the User and to others", mapof.Any{vocab.PropertyTo: []any{"https://remote.example/@carol", user.ProfileURL}}, true)
-
-	check("public, and addressed to the User", mapof.Any{vocab.PropertyTo: public, vocab.PropertyCC: me}, false)
-	check("public in the short spelling", mapof.Any{vocab.PropertyTo: []any{"as:Public"}, vocab.PropertyCC: me}, false)
-	check("addressed to a followers collection", mapof.Any{vocab.PropertyTo: []any{"https://remote.example/@bob/followers"}}, false)
-	check("addressed to the User's own followers collection", mapof.Any{vocab.PropertyTo: []any{user.ProfileURL + "/pub/followers"}}, false)
-	check("addressed in another letter case", mapof.Any{vocab.PropertyTo: []any{"https://example.com/@ALICE"}}, false)
-	check("addressed to no one", mapof.Any{}, false)
-	check("the object is only a URL", mapof.Any{vocab.PropertyObject: "https://remote.example/notes/1"}, false)
-
-	// This looks wrong: a private wrapper around a public object still reads as a direct message
-	check("a private activity whose object is public and names the User", mapof.Any{
-		vocab.PropertyObject: mapof.Any{vocab.PropertyTo: public, vocab.PropertyCC: me},
-	}, true)
-
-	t.Run("a User with no profile URL receives no direct message", func(t *testing.T) {
-		nobody := model.NewUser()
-		require.False(t, isDirectMessage(svcaDocument(mapof.Any{vocab.PropertyTo: []any{""}}), &nobody))
-	})
-}
-
 // TestMessageCodec_MediaTypes verifies that only the MLS media type marks a message as encrypted
 func TestMessageCodec_MediaTypes(t *testing.T) {
 
@@ -1065,21 +978,11 @@ func FuzzNotifyClassifiers(f *testing.F) {
 			},
 		})
 
-		// A direct message is never public, and always names the User
-		if isDirectMessage(activity, &user) {
-			require.False(t, activity.IsPublic())
-			require.Equal(t, user.ProfileURL, recipient)
-		}
-
 		require.Contains(t, []string{model.NotificationSubtypeMLS, model.NotificationSubtypePlaintext}, messageCodec(activity.Object()))
 		require.Contains(t, []string{model.NotificationTypeLike, model.NotificationTypeDislike, model.NotificationTypeAnnounce}, reactionType(activityType))
 		require.LessOrEqual(t, utf8.RuneCountInString(objectSummary(activity.Object())), objectSummaryMaxLength+1)
 
 		// The actor is a bare URL that cannot be loaded, so nothing is known about it
 		require.Equal(t, model.PersonLink{}, actorPersonLink(activity.Actor()))
-
-		for _, key := range notificationMatchKeys(activity) {
-			require.NotEmpty(t, key)
-		}
 	})
 }

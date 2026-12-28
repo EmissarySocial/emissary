@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
@@ -188,6 +189,35 @@ func TestMember_KeepsMailchimpsStatusCode(t *testing.T) {
 			require.Equal(t, statusCode, derp.ErrorCode(err))
 		})
 	}
+}
+
+// TestMember_ErrorOmitsTheAddress asserts that a failed member call names neither the member's
+// address nor its SubscriberHash, which Mailchimp's response and URL both contain.
+func TestMember_ErrorOmitsTheAddress(t *testing.T) {
+
+	const emailAddress = "sarah@connor.mil"
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.Header().Set("Content-Type", "application/problem+json")
+		response.WriteHeader(http.StatusBadRequest)
+		_, _ = response.Write([]byte(`{"title":"Member Exists","status":400,"detail":"` + emailAddress + ` is already a list member."}`))
+	}))
+
+	defer server.Close()
+
+	client := testClient(server.URL)
+
+	check := func(name string, err error) {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+			secretcheck.RequireAbsent(t, err, emailAddress)
+			secretcheck.RequireAbsent(t, err, SubscriberHash(emailAddress))
+		})
+	}
+
+	check("set", client.SetMember("abc123", Member{EmailAddress: emailAddress}))
+	check("tag", client.TagMember("abc123", emailAddress, "Emissary"))
+	check("unsubscribe", client.UnsubscribeMember("abc123", emailAddress))
 }
 
 // TestMember_RateLimitIsRetryable pins the classification that keeps a subscriber from

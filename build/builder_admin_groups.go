@@ -193,8 +193,7 @@ func (w Group) IconWithDefault() string {
 func (w Group) Groups() *QueryBuilder[model.Group] {
 
 	query := builder.NewBuilder().
-		String("label").
-		ObjectID("groupId")
+		String("label")
 
 	criteria := exp.And(
 		query.Evaluate(w._request.URL.Query()),

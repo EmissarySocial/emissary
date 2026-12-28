@@ -10,6 +10,7 @@ import (
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/derp"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/channel"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
@@ -81,6 +82,11 @@ func TestFolderLabel(t *testing.T) {
 	// A Git token can ride as the password, or as the username alone
 	require.Equal(t, "git https://github.com/org/repo", folderLabel(mapof.String{"adapter": "git", "location": "https://user:tok3n@github.com/org/repo"}))
 	require.Equal(t, "git https://github.com/org/repo", folderLabel(mapof.String{"adapter": "git", "location": "https://tok3n@github.com/org/repo"}))
+	require.Equal(t, "git git+https://github.com/org/repo", folderLabel(mapof.String{"adapter": "git", "location": "git+https://tok3n@github.com/org/repo"}))
+
+	// Each query value is replaced, and the fragment (a Git branch) is removed
+	require.Equal(t, "git https://github.com/org/repo?access_token="+redact.Placeholder, folderLabel(mapof.String{"adapter": "git", "location": "https://github.com/org/repo?access_token=tok3n"}))
+	require.Equal(t, "git https://github.com/org/repo", folderLabel(mapof.String{"adapter": "git", "location": "https://github.com/org/repo#main"}))
 
 	// Locations without credentials pass through
 	require.Equal(t, "embed templates", folderLabel(mapof.String{"adapter": "embed", "location": "templates"}))

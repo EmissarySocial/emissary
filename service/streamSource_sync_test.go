@@ -76,7 +76,7 @@ func (adapter *fakeAdapter) FetchFile(_ context.Context, address string, maxByte
 
 // Subscribe implements the content.Adapter interface
 func (adapter *fakeAdapter) Subscribe(_ context.Context, _ model.StreamSource, _ string) error {
-	return derp.NotImplemented("test", "unused")
+	return derp.NotImplemented("test", "Subscribe is not needed by these tests")
 }
 
 // fakeStreamWriter stands in for the Stream service, which a unit test cannot assemble

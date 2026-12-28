@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Payments Unavailable</title>
+	{{template "includes-head" .}}
+</head>
+<body>
+
+	<main class="flex-justify-center flex-align-center" style="display:flex; height:clamp(400px, 100vh, 1000px);">
+
+		<div class="card" style="width:clamp(540px, 50%, 720px); margin:auto; padding:16px 32px; line-height:150%;">
+			<div class="bold text-gray text-lg margin-vertical-none">{{.DomainLabel}}</div>
+			<h1 class="margin-top-none">{{icon "alert"}} Payments Could Not Be Set Up</h1>
+			<p>Sorry, Stripe refused to start setting up your payment account, so nothing was created and you have not been charged.</p>
+			<p>Please try again later. If this keeps happening, please contact the owner of this site.</p>
+			<p class="text-gray"><b>If you own this site:</b> check that Connect is enabled on the Stripe account this site uses, with access to Accounts v2, or with &ldquo;Accounts v1 support&rdquo; turned on in <a href="https://dashboard.stripe.com/settings/developers/api-policies" target="_blank" rel="noopener noreferrer">Stripe&rsquo;s API policies</a>.</p>
+			<p><a href="/@me/settings/payments" class="button">&larr; Back to Payment Settings</a></p>
+		</div>
+	</main>
+
+	{{template "includes-foot" .}}
+</body>
+</html>

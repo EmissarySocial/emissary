@@ -213,7 +213,7 @@ func TestFollowing_SaveStatus_InTransaction(t *testing.T) {
 	t.Run("after the unread count is written outside the transaction", func(t *testing.T) {
 
 		folder, err := endLoad(t, func(session data.Session, folder *model.Folder) error {
-			return queries.FolderSetUnreadCount(session.Collection("Folder"), userID, folder.FolderID, 5)
+			return queries.FolderSetUnreadCount(session.Context(), session.Collection("Folder"), userID, folder.FolderID, 5)
 		})
 
 		require.NoError(t, err)

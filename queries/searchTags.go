@@ -26,7 +26,8 @@ func SearchTags_Groups(collection data.Collection) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
-	criteria := bson.M{"group": bson.M{"$ne": ""}}
+	// Only live tags name a group, so a deleted tag's group is not offered
+	criteria := bson.M{"group": bson.M{"$ne": ""}, "deleteDate": 0}
 	sliceOfInterface, err := m.Distinct(ctx, "group", criteria)
 
 	if err != nil {

@@ -39,7 +39,8 @@
 				{
 					do:with-follower
 					steps:[
-						{do:"delete"}
+						{do:"delete", title:"Remove Subscriber?", message:"Stop sending search index updates to '{{.Label}}'? They can subscribe again unless a server-wide rule blocks them.", submit:"Remove"}
+						{do:"refresh-page"}
 					]
 				}
 			]

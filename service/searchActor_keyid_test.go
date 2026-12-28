@@ -52,11 +52,11 @@ func TestSearchActor_SigningKeyID_RoundTrip(t *testing.T) {
 
 	searchDomainService := SearchDomain{host: host}
 	searchQueryService := SearchQuery{host: host}
-	domainService := Domain{host: host}
+	domainService := newTestDomainWithHost(host, "")
 
 	locatorService := Locator{
 		host:                host,
-		domainService:       &domainService,
+		domainService:       domainService,
 		searchDomainService: &searchDomainService,
 		searchQueryService:  &searchQueryService,
 	}

@@ -558,8 +558,8 @@ func TestOAuthClient_LoadOrCreate_Failures(t *testing.T) {
 	// first, and its bad-request error is returned before the token is parsed again.
 }
 
-// TestOAuthClient_ValidateClientSecret pins the comparison of a presented secret with the stored one
-func TestOAuthClient_ValidateClientSecret(t *testing.T) {
+// TestOAuthClient_ValidateClientSecret_Edges pins the comparison of a presented secret with the stored one
+func TestOAuthClient_ValidateClientSecret_Edges(t *testing.T) {
 
 	_, session, _ := svcbNewSession(t)
 	service := svcbOAuthClientService()

@@ -118,9 +118,9 @@ func (service *Following) recountLoading(session data.Session, userID primitive.
 		return
 	}
 
-	// RULE: Never write the Folder inside a transaction.  A poll writes the unread count outside its
-	// transaction, so a write inside it is a WriteConflict, and one outside it waits for a Folder
-	// that the same transaction has written, as Folder.Delete does (see AGENTS.md).
+	// RULE: Never write this count inside a transaction, where a conflict would repeat the whole poll.
+	// A write outside it waits for a Folder that the same transaction has written, as Folder.Delete
+	// does, so the recount runs after the commit (see AGENTS.md).
 	if postcommit.From(session.Context()) != nil {
 		postcommit.Publish(session, service.queue, TaskRecountFolderLoading, mapof.Any{
 			"hostname": service.hostname,

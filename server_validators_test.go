@@ -2,6 +2,7 @@ package main
 
 import (
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,8 +17,11 @@ import (
 // source is enough and avoids standing up the Template and Widget services just to read a string.
 var validatorOption = regexp.MustCompile(`validator:\s*"([^"]+)"`)
 
+// validatorMethodOption matches the "validator-method" option, which names the validator's HTTP method.
+var validatorMethodOption = regexp.MustCompile(`validator-method:\s*"([^"]+)"`)
+
 // TestValidatorURLsAreRouted asserts that every server-side field validator declared by a shipped
-// Template or Widget names a GET route that actually exists.
+// Template or Widget names a route that actually exists, for the method it sends (GET by default).
 //
 // These URLs are strings in hjson that nothing else checks.  The client end is a hyperscript
 // behavior that fetches the URL and reads result.valid off the response; point it at a path with no
@@ -52,7 +56,14 @@ func TestValidatorURLsAreRouted(t *testing.T) {
 			return err
 		}
 
-		for _, match := range validatorOption.FindAllStringSubmatch(string(definition), -1) {
+		// Each form element is one line, so a validator's method is on the same line as its URL
+		for _, line := range strings.Split(string(definition), "\n") {
+
+			match := validatorOption.FindStringSubmatch(line)
+
+			if match == nil {
+				continue
+			}
 
 			// A Template's validator URL may carry template expressions in its query string
 			// ("?streamId={{.StreamID}}"), which StepEditModelObject renders at build time.
@@ -60,8 +71,15 @@ func TestValidatorURLsAreRouted(t *testing.T) {
 			url, _, _ := strings.Cut(match[1], "?")
 			found++
 
-			require.Equal(t, url, matchedGetRoute(routes, url),
-				"%s declares validator %q, which is not registered as a GET route of its own", path, url)
+			// The validator behavior sends GET unless the element names a method, which it uppercases
+			method := http.MethodGet
+
+			if methodMatch := validatorMethodOption.FindStringSubmatch(line); methodMatch != nil {
+				method = strings.ToUpper(methodMatch[1])
+			}
+
+			require.Equal(t, url, matchedRoute(routes, method, url),
+				"%s declares validator %q, which is not registered as a %s route of its own", path, url, method)
 		}
 
 		return nil

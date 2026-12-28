@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/EmissarySocial/emissary/build"
 	"github.com/EmissarySocial/emissary/model"
@@ -182,6 +183,13 @@ func PostOAuthAuthorization(ctx *steranko.Context, factory *service.Factory, ses
 // postOAuthAuthorization_code handles `code` grant types used by server authentication flow
 func postOAuthAuthorization_code(ctx echo.Context, issuer string, userToken model.OAuthUserToken, transaction model.OAuthAuthorizationRequest) error {
 
+	const location = "handler.postOAuthAuthorization_code"
+
+	// RULE: The grant carries the code that Create minted, so an empty one is never sent
+	if userToken.Code() == "" {
+		return derp.Internal(location, "Grant has no authorization code", userToken.OAuthUserTokenID)
+	}
+
 	// If this magic value is passed as the redirect URI, then we return the
 	// authorization code in the <title> tag of the HTML for the user to copy into
 	// their client, which then exchanges it at /oauth/token.
@@ -199,7 +207,7 @@ func postOAuthAuthorization_code(ctx echo.Context, issuer string, userToken mode
 	redirectURI, err := url.Parse(transaction.RedirectURI)
 
 	if err != nil {
-		return derp.Wrap(err, "handler.postOAuthAuthorization_code", "Invalid redirect_uri", transaction.RedirectURI)
+		return derp.Wrap(err, location, "Invalid redirect_uri", transaction.RedirectURI)
 	}
 
 	// Add the code and the issuer to the URI (RFC 9207, IndieAuth §5.2.1)
@@ -347,8 +355,8 @@ func PostOAuthAuthorizationRedemption(ctx *steranko.Context, factory *service.Fa
 	return ctx.JSON(http.StatusOK, userToken.IdentityResponse(user))
 }
 
-// PostOAuthToken handles the OAuth token endpoint (RFC 6749 §3.2), exchanging an authorization
-// code, or rotating a refresh token, for a new access and refresh pair
+// PostOAuthToken handles the OAuth token endpoint (RFC 6749 §3.2), issuing tokens for an
+// authorization code, a refresh token, or a Mastodon app's own credentials
 func PostOAuthToken(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
 	const location = "handler.PostOAuthToken"
@@ -383,6 +391,9 @@ func PostOAuthToken(ctx *steranko.Context, factory *service.Factory, session dat
 
 	case "refresh_token":
 		return postOAuthToken_refresh(ctx, factory, session, oauthClient, transaction)
+
+	case "client_credentials":
+		return postOAuthToken_clientCredentials(ctx, factory, oauthClient, transaction)
 	}
 
 	return oauthTokenError(ctx, "unsupported_grant_type", derp.BadRequest(location, "Unsupported grant_type", transaction.GrantType))
@@ -447,6 +458,11 @@ func postOAuthToken_refresh(ctx *steranko.Context, factory *service.Factory, ses
 		return oauthTokenError(ctx, "invalid_grant", derp.Wrap(err, location, "Invalid refresh_token"))
 	}
 
+	// RULE: A grant ends with its User, so a deleted User's grant is revoked rather than refreshed
+	if err := requireGrantUser(factory, session, &userToken); err != nil {
+		return oauthTokenError(ctx, "invalid_grant", derp.Wrap(err, location, "Checking the grant's User"))
+	}
+
 	// Rotate the grant, or revoke it on reuse.  A refusal commits, so a revocation sticks.
 	if err := userTokenService.RefreshGrant(session, &userToken, generation, secret, transaction.Scope); err != nil {
 		return oauthTokenError(ctx, "invalid_grant", derp.Wrap(err, location, "Refreshing token"))
@@ -456,14 +472,85 @@ func postOAuthToken_refresh(ctx *steranko.Context, factory *service.Factory, ses
 	return ctx.JSON(http.StatusOK, userToken.JSONResponse())
 }
 
+// postOAuthToken_clientCredentials issues an app token (RFC 6749 §4.4), which names the client and
+// no User, to a client that registered through the Mastodon API and proves itself by secret
+func postOAuthToken_clientCredentials(ctx *steranko.Context, factory *service.Factory, oauthClient model.OAuthClient, transaction model.OAuthUserTokenRequest) error {
+
+	const location = "handler.postOAuthToken_clientCredentials"
+
+	// RULE: Only a client registered through the Mastodon API gets an app token, because only that API honors one
+	if !oauthClient.MastodonAPIClient {
+		return oauthTokenError(ctx, "unauthorized_client", derp.BadRequest(location, "This client may not use the client_credentials grant", transaction.ClientID))
+	}
+
+	// RULE: The secret is the only proof of identity, so a public client has none to offer
+	if err := oauthClient.ValidateSecret(transaction.ClientSecret); err != nil {
+		return oauthTokenError(ctx, "invalid_client", derp.Wrap(err, location, "Invalid client_secret", transaction.ClientID))
+	}
+
+	// Mint the token.  It carries `read` whatever the request names, which RFC 6749 §3.3 allows
+	token, err := factory.OAuthUserToken().AppJWT(oauthClient.ClientID, scope.Read)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Minting app token", oauthClient.ClientID)
+	}
+
+	// Return the token as JSON
+	return ctx.JSON(http.StatusOK, appTokenResponse(token))
+}
+
+// appTokenResponse returns the token endpoint's answer for an app token, which has no refresh token and no expiry
+func appTokenResponse(token string) map[string]any {
+	return map[string]any{
+		"access_token": token,
+		"token_type":   "Bearer",
+		"scope":        scope.Read,
+		"created_at":   time.Now().Unix(),
+	}
+}
+
+// requireGrantUser returns a client error, and deletes the grant, when the User who authorized it no longer exists
+func requireGrantUser(factory *service.Factory, session data.Session, grant *model.OAuthUserToken) error {
+
+	const location = "handler.requireGrantUser"
+
+	user := model.NewUser()
+
+	if err := factory.User().LoadByID(session, grant.UserID, &user); err != nil {
+
+		// A missing User revokes the grant. The refusal commits, so the deletion sticks
+		if derp.IsNotFound(err) {
+			return revokeOrphanGrant(factory, session, grant)
+		}
+
+		// Any other error is a server fault, and must not look like a revoke
+		return derp.Wrap(err, location, "Loading User", grant.UserID)
+	}
+
+	// Still among the living
+	return nil
+}
+
+// revokeOrphanGrant deletes a grant whose User no longer exists, and returns the client error that refuses it
+func revokeOrphanGrant(factory *service.Factory, session data.Session, grant *model.OAuthUserToken) error {
+
+	const location = "handler.revokeOrphanGrant"
+
+	if err := factory.OAuthUserToken().Delete(session, grant, "User no longer exists"); err != nil {
+		return derp.Wrap(err, location, "Revoking grant", grant.OAuthUserTokenID)
+	}
+
+	return derp.BadRequest(location, "The User who authorized this grant no longer exists", grant.OAuthUserTokenID)
+}
+
 // loadAuthorizationCode loads the grant behind a code and the User it was issued for, once the client has proven
 // itself and the request matches the authorization request.  A refusal comes with its RFC 6749 §5.2 error code.
 func loadAuthorizationCode(factory *service.Factory, session data.Session, oauthClient model.OAuthClient, transaction model.OAuthUserTokenRequest, userToken *model.OAuthUserToken, user *model.User) (string, error) {
 
 	const location = "handler.loadAuthorizationCode"
 
-	// Convert transaction.Code => grant ID
-	userTokenID, err := primitive.ObjectIDFromHex(transaction.Code)
+	// Split transaction.Code into the grant ID and the code's secret
+	userTokenID, codeSecret, err := model.ParseAuthorizationCode(transaction.Code)
 
 	if err != nil {
 		return "invalid_grant", derp.Wrap(err, location, "Invalid code", transaction.ClientID, derp.WithBadRequest())
@@ -473,6 +560,11 @@ func loadAuthorizationCode(factory *service.Factory, session data.Session, oauth
 	// redemption is authenticated below, keyed on the client type.
 	if err := factory.OAuthUserToken().LoadByClientAndID(session, userTokenID, oauthClient.ClientID, userToken); err != nil {
 		return "invalid_grant", derp.Wrap(err, location, "Loading OAuthUserToken", transaction.ClientID)
+	}
+
+	// RULE: The code's secret matches the grant before anything else, so a grant ID alone can never revoke it
+	if !userToken.MatchCode(codeSecret) {
+		return "invalid_grant", derp.BadRequest(location, "Invalid code", transaction.ClientID)
 	}
 
 	// RULE: Authenticate the code redemption (RFC 8252 / OAuth 2.1).  A

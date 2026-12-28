@@ -2,8 +2,16 @@
 	<h1 class="margin-none flex-grow">{{icon "stripe"}} Stripe Connect</h1>
 </div>
 
-<div class="margin-bottom-lg">
-</div>
+{{- if .Object.IsPending -}}
+	<div class="card padding margin-bottom-lg">
+		Setup is not finished. Stripe still needs your details before this account can take payments.
+		<br><br>
+		<a href="/.stripe-connect/connect?merchantAccountId={{.ObjectID}}" class="button primary">Continue Setup &rarr;</a>
+	</div>
+{{- else -}}
+	<div class="margin-bottom-lg">
+	</div>
+{{- end -}}
 
 <div class="table">
 	<a href="https://dashboard.stripe.com/" target="_blank" rel="noopener noreferrer" role="link" class="text-nocolor block flex-row">

@@ -144,6 +144,9 @@ func applyFilter(rule *model.Rule, title string, keywords []string, filterAction
 		}
 	}
 
+	// Keep the old hashtag, to tell a label that named it from one the User wrote
+	previousTrigger := rule.Trigger // nolint:scopeguard - captured before the new hashtag replaces it.
+
 	// An update may leave the hashtag as it is
 	if strings.TrimSpace(text) != "" || rule.Trigger == "" {
 
@@ -167,8 +170,9 @@ func applyFilter(rule *model.Rule, title string, keywords []string, filterAction
 		return derp.Validation("filter_action must be hide, warn, or blur")
 	}
 
-	// RULE: A LABEL Rule needs label text, which is what apps show on the warning
-	if rule.Label == "" {
+	// RULE: A LABEL Rule needs label text, which is what apps show on the warning.
+	// A label that named the old hashtag follows the rename; one the User wrote is kept.
+	if rule.Label == "" || rule.Label == previousTrigger {
 		rule.Label = rule.Trigger
 	}
 

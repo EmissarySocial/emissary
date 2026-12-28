@@ -4,6 +4,7 @@ import (
 	"io"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/formdata"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
@@ -97,11 +98,12 @@ func (step StepSetCircleSharing) Post(builder Builder, _ io.Writer) PipelineBeha
 		return Halt().WithError(derp.BadRequest(location, "Builder is not a StreamBuilder"))
 	}
 
-	// Try to parse the form input
-	request := streamBuilder.request()
+	// RULE: Read the author's choice from the body alone. The form posts back to the address
+	// that opened it, and a query string there could append "Everyone" (BUG-006019)
+	values, err := formdata.ParseBody(streamBuilder.request())
 
-	if err := request.ParseForm(); err != nil {
-		return Halt().WithError(derp.Wrap(err, "build.StepSetCircleSharing", "Parsing form input"))
+	if err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Parsing form input"))
 	}
 
 	// Reset mapped privileges for the Stream
@@ -109,7 +111,7 @@ func (step StepSetCircleSharing) Post(builder Builder, _ io.Writer) PipelineBeha
 	stream.Groups[step.Role] = id.NewSlice()
 	stream.Circles[step.Role] = id.NewSlice()
 
-	for _, permission := range request.Form["circles"] {
+	for _, permission := range values["circles"] {
 
 		// Verify we have a valid CircleID, then add it to the list of allowed Circles
 		circleID, err := primitive.ObjectIDFromHex(permission)

@@ -55,7 +55,7 @@ func AddToCollection(factory *service.Factory, session data.Session, args mapof.
 	}
 
 	// If we're here, then the document can't be added to a collection.
-	derp.Report(derp.Internal(location, "Document could not be added to a collection", "url: "+objectID, document.Map()))
+	derp.Report(derp.Internal(location, "Document could not be added to a collection", "url: "+objectID))
 
 	// Return "success" to indicate that we don't need to requeue this task.
 	return queue.Success()
@@ -123,6 +123,11 @@ func addToCollection_Continue(factory *service.Factory, session data.Session, ac
 
 	if err := collectionService.LoadByID(session, userID, collectionID, &collection); err != nil {
 		return queue.Error(derp.Wrap(err, location, "Loading collection", collectionID.Hex()))
+	}
+
+	// RULE: A direct context lists no messages, because each is read by its own addressing
+	if collection.IsDirectContext() {
+		return queue.Success()
 	}
 
 	// Check permissions to see if the actor is allowed to add to this collection

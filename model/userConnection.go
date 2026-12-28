@@ -13,19 +13,20 @@ import (
  * One User's connection to an external service that acts on their behalf.
  * Secrets live in the Vault, which never exports; everything else -- remote
  * IDs, routing, provider settings -- lives in Data. `IsActive` is the User's
- * own switch, and its CHANGE is what installs or removes the connection at
- * the remote service. See MAILING-LISTS.md.
+ * own switch. A save queues the task that installs or removes the connection at
+ * the remote service, and that task records the outcome in StateID. See MAILING-LISTS.md.
  ******************************************/
 
 // UserConnection represents one User's connection to a single external service
 type UserConnection struct {
-	UserConnectionID primitive.ObjectID `json:"userConnectionId" bson:"_id"`      // Unique ID for this connection
-	UserID           primitive.ObjectID `json:"userId"           bson:"userId"`   // Unique ID of the User who owns this connection
-	Type             string             `json:"type"             bson:"type"`     // Internal identifier of the remote service (MAILCHIMP, etc.)
-	IsActive         delta.Bool         `json:"isActive"         bson:"isActive"` // TRUE if this connection should be installed at the remote service
-	Status           string             `json:"status"           bson:"status"`   // Health of the connection, one of the UserConnectionStatus* constants
-	Data             mapof.String       `json:"data"             bson:"data"`     // Non-secret settings and remote IDs
-	Vault            Vault              `json:"-"                bson:"vault"`    // Secrets for this connection (encrypted at rest)
+	UserConnectionID primitive.ObjectID `json:"userConnectionId" bson:"_id"`          // Unique ID for this connection
+	UserID           primitive.ObjectID `json:"userId"           bson:"userId"`       // Unique ID of the User who owns this connection
+	Type             string             `json:"type"             bson:"type"`         // Internal identifier of the remote service (MAILCHIMP, etc.)
+	IsActive         delta.Bool         `json:"isActive"         bson:"isActive"`     // TRUE if this connection should be installed at the remote service
+	StateID          delta.String       `json:"stateId"          bson:"stateId"`      // Health of the connection, one of the UserConnectionState* constants
+	StateMessage     string             `json:"stateMessage"     bson:"stateMessage"` // Why the connection is not READY, written for the User
+	Data             mapof.String       `json:"data"             bson:"data"`         // Non-secret settings and remote IDs
+	Vault            Vault              `json:"-"                bson:"vault"`        // Secrets for this connection (encrypted at rest)
 
 	// Embed journal to track changes
 	journal.Journal `json:"-" bson:",inline"`
@@ -36,7 +37,7 @@ func NewUserConnection() UserConnection {
 	return UserConnection{
 		UserConnectionID: primitive.NewObjectID(),
 		IsActive:         delta.NewBool(false),
-		Status:           UserConnectionStatusPending,
+		StateID:          delta.NewString(UserConnectionStatePending),
 		Data:             mapof.NewString(),
 		Vault:            NewVault(),
 	}
@@ -66,17 +67,33 @@ func (userConnection UserConnection) IsReady() bool {
 // IsConfigured returns TRUE if everything this connection needs has been installed at
 // the remote service
 func (userConnection UserConnection) IsConfigured() bool {
-	return userConnection.Status == UserConnectionStatusReady
+	return userConnection.StateID.Value() == UserConnectionStateReady
 }
 
 // NeedsSetup returns TRUE if this connection is not yet set up at the remote service
 func (userConnection UserConnection) NeedsSetup() bool {
-	return userConnection.Status == UserConnectionStatusPending
+	return userConnection.StateID.Value() == UserConnectionStatePending
 }
 
 // NeedsReconnect returns TRUE if the remote service has rejected this connection's credentials
 func (userConnection UserConnection) NeedsReconnect() bool {
-	return userConnection.Status == UserConnectionStatusReconnect
+	return userConnection.StateID.Value() == UserConnectionStateReconnect
+}
+
+// IsConnecting returns TRUE while the remote service has not yet answered for this
+// connection's last save
+func (userConnection UserConnection) IsConnecting() bool {
+
+	if userConnection.IsActive.IsFalse() {
+		return false
+	}
+
+	if userConnection.IsConfigured() {
+		return false
+	}
+
+	// Every answer that leaves a connection unfinished explains itself, so silence means waiting
+	return userConnection.StateMessage == ""
 }
 
 // HasWebhook returns TRUE if the remote service is delivering events back to this connection

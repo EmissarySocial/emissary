@@ -1,0 +1,84 @@
+{
+	templateId: admin-starterPacks
+	templateRole: admin
+	category: Admin
+	model: StarterPack
+	extends: ["admin-common"]
+	containedBy:["admin"]
+	label: Starter Packs
+	description: Lists of Fediverse accounts that new users can follow while signing up
+
+	actions: {
+		index: {
+			roles:["owner"]
+			steps:[
+				{do:"view-html"}
+			]
+		}
+
+		list: {
+			roles:["owner"]
+			steps:[
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		add: {
+			roles:["owner"]
+			steps: [{
+				do:as-modal
+				steps: [
+					{
+						do:edit
+						form: {
+							label:Add a Starter Pack
+							type:layout-vertical
+							children: [
+								{type:"text", label:"Starter Pack Link", path:"url", description:"Paste the link to an ActivityPub collection, such as a fedidevs.com starter pack"}
+								{type:"text", label:"Interests", path:"interests", description:"Tags this pack matches, separated by spaces.  For example: tech music"}
+								{type:"text", label:"Sort/Rank", path:"rank", options:{style:"width:6em;"}}
+							]
+						}
+					}
+					{do:"save", comment:"Added"}
+					{do:"refresh-page"}
+				]
+			}]
+		}
+
+		edit:{
+			roles:["owner"]
+			steps:[
+				{
+					do:as-modal
+					steps:[
+						{do:"view-html"}
+						{
+							do:edit
+							form: {
+								type:layout-vertical
+								children: [
+									{type:"text", label:"Starter Pack Link", path:"url", description:"Saving copies the accounts again"}
+									{type:"text", label:"Interests", path:"interests", description:"Tags this pack matches, separated by spaces"}
+									{type:"text", label:"Sort/Rank", path:"rank", options:{style:"width:6em;"}}
+								]
+							}
+							options:["delete:/admin/starterPacks/{{.StarterPackID}}/delete"]
+						}
+						{do:"save", comment:"Edited"}
+						{do:"refresh-page"}
+					]
+				}
+			]
+		}
+
+		delete: {
+			roles:["owner"]
+			steps:[
+				{do:"delete", title:"Remove '{{.Title}}'?", message:"New users will stop seeing this Starter Pack.  Nobody who already followed its accounts is unfollowed."}
+				{do:"refresh-page"}
+			]
+		}
+	}
+}

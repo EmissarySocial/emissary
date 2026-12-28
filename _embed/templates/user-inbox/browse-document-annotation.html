@@ -30,8 +30,11 @@
 				<div class="text-lg bold margin-bottom-sm">{{$document.Name}}</div>
 			{{- end -}}
 
+			<!-- A sensitive post shows only its warning ("summary") here -->
 			<div style="max-height:160px; overflow-y:hidden;">
-				{{- if $document.HasContent -}}
+				{{- if ($document.Get "sensitive").Bool -}}
+					<span class="bold">{{template "content-warning" $document}}</span>
+				{{- else if $document.HasContent -}}
 					{{- $document.Content | htmlMinimal -}}
 				{{- else if $document.HasSummary -}}
 					{{- $document.Summary -}}

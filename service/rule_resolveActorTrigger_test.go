@@ -12,7 +12,7 @@ import (
 )
 
 // fakeActorLoader is a stub actorLoader that records whether GetActor was called and returns either a
-// document whose id is `result`, or `err`. It lets resolveMatchKeyTrigger be tested without the network.
+// document whose id is `result`, or `err`. It lets resolveMatchKey be tested without the network.
 type fakeActorLoader struct {
 	result string
 	err    error
@@ -44,12 +44,12 @@ func TestResolveMatchKeyTrigger_HandleResolved(t *testing.T) {
 	rule.Type = model.RuleTypeActor
 	rule.Trigger = "@david@alice.local"
 
-	keyTrigger, err := service.resolveMatchKeyTrigger(&rule)
+	matchKey, err := service.resolveMatchKey(&rule)
 
 	require.Nil(t, err)
 	require.True(t, loader.called)
-	require.Equal(t, canonical, keyTrigger)              // the key is derived from the canonical id
-	require.Equal(t, "@david@alice.local", rule.Trigger) // the user's input is NOT rewritten
+	require.Equal(t, model.RuleMatchKey(model.RuleTypeActor, canonical), matchKey) // keyed on the canonical id
+	require.Equal(t, "@david@alice.local", rule.Trigger)                           // the user's input is NOT rewritten
 }
 
 // TestResolveMatchKeyTrigger_MatchesInboundActivity is the regression proof: BEFORE resolution the
@@ -74,11 +74,9 @@ func TestResolveMatchKeyTrigger_MatchesInboundActivity(t *testing.T) {
 	rule.Type = model.RuleTypeActor
 	rule.Trigger = "@david@alice.local"
 
-	keyTrigger, err := service.resolveMatchKeyTrigger(&rule)
+	matchKey, err := service.resolveMatchKey(&rule)
 	require.Nil(t, err)
-
-	resolvedKey := model.RuleMatchKey(model.RuleTypeActor, keyTrigger)
-	require.Contains(t, inbound, resolvedKey)
+	require.Contains(t, inbound, matchKey)
 	require.Equal(t, "@david@alice.local", rule.Trigger) // still the friendly value
 }
 
@@ -93,11 +91,11 @@ func TestResolveMatchKeyTrigger_UnresolvableRefused(t *testing.T) {
 	rule.Type = model.RuleTypeActor
 	rule.Trigger = "@ghost@nowhere.invalid"
 
-	keyTrigger, err := service.resolveMatchKeyTrigger(&rule)
+	matchKey, err := service.resolveMatchKey(&rule)
 
 	require.NotNil(t, err)
 	require.Equal(t, 422, derp.ErrorCode(err))
-	require.Equal(t, "", keyTrigger)
+	require.Equal(t, "", matchKey)
 }
 
 // TestResolveMatchKeyTrigger_NonActorNoop proves DOMAIN and TAG rules never touch the network: the
@@ -113,11 +111,11 @@ func TestResolveMatchKeyTrigger_NonActorNoop(t *testing.T) {
 		rule.Type = ruleType
 		rule.Trigger = "example.com"
 
-		keyTrigger, err := service.resolveMatchKeyTrigger(&rule)
+		matchKey, err := service.resolveMatchKey(&rule)
 
 		require.Nil(t, err)
 		require.False(t, loader.called)
-		require.Equal(t, "example.com", keyTrigger)
+		require.Equal(t, model.RuleMatchKey(ruleType, "example.com"), matchKey)
 		require.Equal(t, "example.com", rule.Trigger)
 	}
 }
@@ -133,9 +131,102 @@ func TestResolveMatchKeyTrigger_EmptyTriggerNoop(t *testing.T) {
 	rule.Type = model.RuleTypeActor
 	rule.Trigger = ""
 
-	keyTrigger, err := service.resolveMatchKeyTrigger(&rule)
+	matchKey, err := service.resolveMatchKey(&rule)
 
 	require.Nil(t, err)
 	require.False(t, loader.called)
-	require.Equal(t, "", keyTrigger)
+	require.Equal(t, "", matchKey)
+}
+
+// TestFallbackMatchKey_ProfileURL proves an unresolvable profile URL is keyed on the URL as typed
+func TestFallbackMatchKey_ProfileURL(t *testing.T) {
+
+	rule := model.NewRule()
+	rule.Type = model.RuleTypeActor
+	rule.Trigger = "https://MissingServer.social/@username"
+
+	matchKey, isFallback := fallbackMatchKey(rule, model.Rule{})
+
+	require.True(t, isFallback)
+	require.Equal(t, "ACTOR:https://missingserver.social/@username", matchKey)
+}
+
+// TestFallbackMatchKey_HandleRefused proves an unresolvable handle on a new rule has no fallback
+func TestFallbackMatchKey_HandleRefused(t *testing.T) {
+
+	rule := model.NewRule()
+	rule.Type = model.RuleTypeActor
+	rule.Trigger = "@username@missingserver.social"
+
+	matchKey, isFallback := fallbackMatchKey(rule, model.Rule{})
+
+	require.False(t, isFallback)
+	require.Equal(t, "", matchKey)
+}
+
+// TestFallbackMatchKey_UnchangedTriggerKeepsStoredKey proves an edit that leaves the Trigger alone
+// keeps the canonical key stored earlier, for both handles and profile URLs.
+func TestFallbackMatchKey_UnchangedTriggerKeepsStoredKey(t *testing.T) {
+
+	const storedKey = "ACTOR:https://mastodon.social/users/username"
+
+	for _, trigger := range []string{"@username@mastodon.social", "https://mastodon.social/@username"} {
+
+		previous := model.NewRule()
+		previous.Type = model.RuleTypeActor
+		previous.Trigger = trigger
+		previous.MatchKey = storedKey
+
+		rule := previous
+		rule.Note = "edited while the server is offline"
+
+		matchKey, isFallback := fallbackMatchKey(rule, previous)
+
+		require.True(t, isFallback)
+		require.Equal(t, storedKey, matchKey)
+	}
+}
+
+// TestFallbackMatchKey_ChangedTriggerIgnoresStoredKey proves a new Trigger does not inherit the
+// key stored for the old one.
+func TestFallbackMatchKey_ChangedTriggerIgnoresStoredKey(t *testing.T) {
+
+	previous := model.NewRule()
+	previous.Type = model.RuleTypeActor
+	previous.Trigger = "@username@mastodon.social"
+	previous.MatchKey = "ACTOR:https://mastodon.social/users/username"
+
+	// A changed handle has no fallback
+	rule := previous
+	rule.Trigger = "@other@missingserver.social"
+
+	_, isFallback := fallbackMatchKey(rule, previous)
+	require.False(t, isFallback)
+
+	// A changed profile URL keys on itself
+	rule.Trigger = "https://missingserver.social/@other"
+
+	matchKey, isFallback := fallbackMatchKey(rule, previous)
+	require.True(t, isFallback)
+	require.Equal(t, "ACTOR:https://missingserver.social/@other", matchKey)
+}
+
+// TestIsProfileURL proves only absolute http and https URLs with a host count as profile URLs
+func TestIsProfileURL(t *testing.T) {
+
+	tests := map[string]bool{
+		"https://missingserver.social/@username": true,
+		"http://bob.local:8082/@6a631e4db1":      true,
+		"  HTTPS://missingserver.social/@user  ": true,
+		"@username@missingserver.social":         false,
+		"username@missingserver.social":          false,
+		"missingserver.social/@username":         false,
+		"ftp://missingserver.social/@username":   false,
+		"https:///@username":                     false,
+		"":                                       false,
+	}
+
+	for value, expected := range tests {
+		require.Equal(t, expected, isProfileURL(value), value)
+	}
 }

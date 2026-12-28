@@ -6,7 +6,9 @@
 	{{- /* menubar opens .app and .app-content; this page's closing </div> closes .app-content */ -}}
 	{{template "menubar" .}}
 
-    <form hx-get="/admin/tags/list" hx-trigger="refreshPage from:window, change, keyup throttle:500ms" hx-target="#results" hx-swap="innerHTML" hx-push-url="false">
+    <div class="card padding margin-bottom">
+
+    <form hx-get="/admin/tags/list" hx-trigger="refreshPage from:window, change, input delay:300ms" hx-sync="this:replace" hx-target="#results" hx-swap="innerHTML" hx-push-url="false">
         <div class="flex-row">
 
             <div>
@@ -15,13 +17,13 @@
             </div>
             <div>
                 <label for="search" class="text-xs text-gray">Group</label>
-                <select name="group" script="install select(value:'{{$groupID}}', options:{{.Groups |json }})">
+                <select name="group" data-value="{{$groupID}}" data-options="{{.Groups | json}}" script="install select()">
 					<option value="">(All Groups)</option>
                 </select>
             </div>
             <div>
                 <label for="search" class="text-xs text-gray">Status</label>
-                <select name="stateId" script="install select(value:'{{$stateID}}', options:{{.States | json}})">
+                <select name="stateId" data-value="{{$stateID}}" data-options="{{.States | json}}" script="install select()">
                     <option value="">(All)</option>
                 </select>
             </div>
@@ -38,5 +40,7 @@
             {{- .View "list" -}}
         </tbody>
     </table>
+
+    </div>
 
 </div>

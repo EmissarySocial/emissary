@@ -24,12 +24,33 @@ func TestEditModelObject(t *testing.T) {
 	require.Equal(t, []string{}, step.RequiredRoles())
 }
 
-// TestEditModelObject_NoForm verifies that a missing form is allowed, and yields an empty Element
-func TestEditModelObject_NoForm(t *testing.T) {
-	// A nil form is allowed (uses an empty Element).
-	step, err := NewEditModelObject(mapof.Any{}, nil)
-	require.Nil(t, err)
-	require.NotNil(t, step.GetForm())
+// TestEditModelObject_RequiresForm verifies that a step with no form, or an empty one, fails at load
+func TestEditModelObject_RequiresForm(t *testing.T) {
+
+	_, err := NewEditModelObject(mapof.Any{}, nil)
+	require.Error(t, err)
+
+	_, err = NewEditModelObject(mapof.Any{"form": map[string]any{}}, nil)
+	require.Error(t, err)
+}
+
+// TestEditModelObject_ThemeForm verifies that "theme-form" stands in for a form, on Domain Templates only
+func TestEditModelObject_ThemeForm(t *testing.T) {
+
+	step, err := NewEditModelObject(mapof.Any{"theme-form": true}, nil)
+	require.NoError(t, err)
+	require.True(t, step.ThemeForm)
+	require.Equal(t, "Domain", step.RequiredModel())
+}
+
+// TestEditModelObject_FormAndThemeForm verifies that a step may not name both a form and the Theme's form
+func TestEditModelObject_FormAndThemeForm(t *testing.T) {
+
+	_, err := NewEditModelObject(mapof.Any{
+		"form":       map[string]any{"type": "layout-vertical"},
+		"theme-form": true,
+	}, nil)
+	require.Error(t, err)
 }
 
 // TestEditModelObject_InvalidForm verifies that an invalid form is rejected
@@ -40,7 +61,10 @@ func TestEditModelObject_InvalidForm(t *testing.T) {
 
 // TestEditModelObject_InvalidOption verifies that an invalid option is rejected
 func TestEditModelObject_InvalidOption(t *testing.T) {
-	_, err := NewEditModelObject(mapof.Any{"options": []string{"{{ .Unclosed"}}, nil)
+	_, err := NewEditModelObject(mapof.Any{
+		"form":    map[string]any{"type": "layout-vertical"},
+		"options": []string{"{{ .Unclosed"},
+	}, nil)
 	require.NotNil(t, err)
 }
 

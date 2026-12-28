@@ -9,7 +9,7 @@
 	description: Contains other web pages
 	icon: folder
 	childSortType: rank
-	childSortOrder: ASC
+	childSortDirection: ASC
 	schema: {
 		type: object
 		properties: {

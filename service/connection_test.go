@@ -2,16 +2,19 @@ package service
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/service/providers"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
@@ -44,12 +47,13 @@ func newTestConnectionDomain(vault model.Vault) model.WritableDomain {
 	return writableDomain
 }
 
-// newPlaceholderVault returns a Vault holding values that are never decrypted
+// newPlaceholderVault returns a Vault holding values that are never decrypted, with every map
+// allocated, as NewVault builds one
 func newPlaceholderVault() model.Vault {
-	return model.Vault{
-		Encrypted: mapof.String{"apiKey": "original-ciphertext"},
-		Nonces:    mapof.String{"apiKey": "original-nonce"},
-	}
+	vault := model.NewVault()
+	vault.Encrypted["apiKey"] = "original-ciphertext"
+	vault.Nonces["apiKey"] = "original-nonce"
+	return vault
 }
 
 // newSealedVault returns a Vault sealed with testDomainCipher, shaped as a database read returns it
@@ -150,6 +154,7 @@ func TestConnection_Load_ReturnsACopy(t *testing.T) {
 	loaded.Data["clientId"] = "edited"
 	loaded.Vault.Encrypted["apiKey"] = "edited-ciphertext"
 	loaded.Vault.Nonces["apiKey"] = "edited-nonce"
+	loaded.Vault.SetString("webhookSecret", "edited-secret")
 	delete(loaded.Data, "liveMode")
 
 	cached := domainService.Cached().Connections[model.ConnectionProviderGiphy]
@@ -157,10 +162,97 @@ func TestConnection_Load_ReturnsACopy(t *testing.T) {
 	require.Equal(t, "SANDBOX", cached.Data["liveMode"])
 	require.Equal(t, "original-ciphertext", cached.Vault.Encrypted["apiKey"])
 	require.Equal(t, "original-nonce", cached.Vault.Nonces["apiKey"])
+	require.False(t, cached.Vault.HasString("webhookSecret"), "an unsaved secret must not reach the published record")
 
 	// The copy still carries every value it was loaded with
 	require.Equal(t, "edited", loaded.Data["clientId"])
 	require.Equal(t, model.ConnectionTypeImage, loaded.Type)
+}
+
+// TestConnection_FailedSaveLeavesCacheUnchanged pins that a secret the provider refused never
+// reaches a later request, and is never stored by a later save
+func TestConnection_FailedSaveLeavesCacheUnchanged(t *testing.T) {
+
+	connectionService, _, session := newTestConnectionService(t)
+
+	// The provider refuses one key, as a remote service refuses a bad credential
+	connectionService.providerService.overrides = map[string]providers.Provider{
+		model.ConnectionProviderGiphy: fakeProvider{connect: refuseKey("rejected-secret")},
+	}
+
+	// A save that succeeds publishes the first secret
+	first, err := connectionService.LoadOrCreateByProvider(session, model.ConnectionProviderGiphy)
+	require.NoError(t, err)
+	first.Vault.SetString("apiKey", "first-secret")
+	require.NoError(t, connectionService.Save(session, &first, "first"))
+
+	// Another request types a new secret, and the provider refuses it
+	rejected, err := connectionService.LoadOrCreateByProvider(session, model.ConnectionProviderGiphy)
+	require.NoError(t, err)
+	rejected.Vault.SetString("apiKey", "rejected-secret")
+	require.Error(t, connectionService.Save(session, &rejected, "rejected"))
+
+	// Every later request still reads the first secret
+	later, err := connectionService.LoadOrCreateByProvider(session, model.ConnectionProviderGiphy)
+	require.NoError(t, err)
+	values, err := connectionService.DecryptVault(&later, "apiKey")
+	require.NoError(t, err)
+	require.Equal(t, "first-secret", values["apiKey"])
+
+	// ...and a later save that posts no secret stores the first one
+	later.Data["clientId"] = "unrelated-edit"
+	require.NoError(t, connectionService.Save(session, &later, "later"))
+
+	stored := loadStoredDomain(t, session).Connections[model.ConnectionProviderGiphy]
+	require.Equal(t, "first-secret", openStoredVault(t, stored.Vault, "apiKey"))
+}
+
+// TestConnection_Load_ConcurrentEditAndDecrypt runs readers and editors of one published
+// Connection at the same moment.  Run it under -race.
+func TestConnection_Load_ConcurrentEditAndDecrypt(t *testing.T) {
+
+	connectionService, _, session := newTestConnectionService(t)
+
+	first, err := connectionService.LoadOrCreateByProvider(session, model.ConnectionProviderGiphy)
+	require.NoError(t, err)
+	first.Vault.SetString("apiKey", "first-secret")
+	require.NoError(t, connectionService.Save(session, &first, "first"))
+
+	// Each editor writes into its own copy, and never saves
+	var waitGroup sync.WaitGroup
+
+	for range 4 {
+
+		waitGroup.Go(func() {
+			for range 50 {
+				reader, err := connectionService.LoadOrCreateByProvider(session, model.ConnectionProviderGiphy)
+				assert.NoError(t, err)
+				values, err := connectionService.DecryptVault(&reader, "apiKey")
+				assert.NoError(t, err)
+				assert.Equal(t, "first-secret", values["apiKey"])
+			}
+		})
+
+		waitGroup.Go(func() {
+			for range 50 {
+				editor, err := connectionService.LoadOrCreateByProvider(session, model.ConnectionProviderGiphy)
+				assert.NoError(t, err)
+				editor.Vault.SetString("apiKey", "unsaved-secret")
+			}
+		})
+	}
+
+	waitGroup.Wait()
+}
+
+// refuseKey returns a Connect that refuses the provided API key and accepts any other
+func refuseKey(refused string) func(*model.Connection, mapof.String, string) error {
+	return func(_ *model.Connection, vault mapof.String, _ string) error {
+		if vault["apiKey"] == refused {
+			return derp.Forbidden("service.refuseKey", "API key refused")
+		}
+		return nil
+	}
 }
 
 // TestConnection_Load_NilMapsStayNil pins that cloning keeps a missing map missing

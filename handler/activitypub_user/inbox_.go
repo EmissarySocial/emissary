@@ -20,23 +20,26 @@ import (
 // GetInboxCollection serves the User's ActivityPub inbox as a paged collection.
 func GetInboxCollection(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
+	// Items carry the "emissary:labels" property (4C), as the DM collections do, because this
+	// collection also holds MLS from blocked senders and rows stored before a rule existed.
 	inboxService := factory.Inbox()
 
 	return collection.Serve(ctx.Response(), ctx.Request(),
 		user.ActivityPubURL()+"/pub/inbox",
 		inboxService.CollectionCount(session, user.UserID, exp.All()),
-		inboxService.CollectionIterator(session, user.UserID, exp.All()),
+		inboxService.CollectionIteratorWithLabels(session, user.UserID, exp.All(), factory.Rule()),
 		collection.WithSSEEndpoint(user.ActivityPubSSEEndpoint_Inbox()),
 	)
 }
 
-// GetInboxCollection_DirectMessages serves the private (direct-message) subset of the User's inbox.
+// GetInboxCollection_DirectMessages serves the direct messages in the User's inbox. A followers-only
+// post is not public either, and is not served here.
 func GetInboxCollection_DirectMessages(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
 	// Items carry the "emissary:labels" property (4C): persisted receive-time stamps merged with the
 	// viewer's current rules, so the client can hide or annotate without its own rule engine.
 	inboxService := factory.Inbox()
-	criteria := exp.Equal("isPublic", false)
+	criteria := exp.Equal("isDirect", true)
 
 	return collection.Serve(ctx.Response(), ctx.Request(),
 		user.ActivityPubURL()+"/pub/inbox/direct-messages",
@@ -48,6 +51,13 @@ func GetInboxCollection_DirectMessages(ctx *steranko.Context, factory *service.F
 
 // GetInboxCollection_DirectMessages_MLS serves the MLS-encrypted direct messages in the User's inbox.
 func GetInboxCollection_DirectMessages_MLS(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
+
+	const location = "handler.activitypub_user.GetInboxCollection_DirectMessages_MLS"
+
+	// RULE: Verify that the Domain allows MLS messages for this User
+	if readOnlyDomain := factory.Domain().Cached(); !readOnlyDomain.UserCanMLS(user) {
+		return derp.Forbidden(location, "MLS messages not allowed for this User")
+	}
 
 	// Items carry the "emissary:labels" property (4C) -- essential here, because MLS from
 	// blocked/muted senders is stored rather than dropped and the labels are how the client knows.
@@ -76,63 +86,74 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 		user:    user,
 	}
 
-	// Keep the start of the body, so a refused account deletion can be recognized below
-	inspected := peekRequestBody(ctx.Request(), accountDeletePeekLimit)
+	// Fetch as this User, so a server that checks signatures shows them what it shows this User
+	client := factory.ActivityStream().UserClient(user.UserID)
 
-	// Get ActivityStream service for this User
-	activityService := factory.ActivityStream()
-	client := activityService.UserClient(user.UserID)
-
-	// Receive and parse the activity through the canonical inbox receive funnel: Stage-1 validators,
-	// signature verification, then the reserved-namespace sanitizer. The verifier is a required
-	// parameter of the funnel (BUG-19), so every inbox verifies signatures against keys loaded
-	// through Emissary's client stack -- cache-aware, rules-gated, and bound by the private-IP policy.
-	activity, err := activitypub.ReceiveRequest(
-		ctx.Request(),
-		client,
-		activityService,
-		factory.Rule(),
-		session,
-		user.UserID,
-	)
+	// Receive the activity through the funnel every inbox shares: the validator chain, the origin and
+	// shape checks, and the Stage-2 rule gate, which judges the verified actor by this User's rules.
+	received, err := activitypub.ReceiveRequest(factory, session, ctx.Request(), client, user.UserID)
 
 	if err != nil {
-
-		// RULE: A deleted account's key is already gone, so its farewell Delete can never verify. Accept it
-		// without acting on it, as Mastodon does, so the sending server stops retrying.
-		if derp.ErrorCode(err) == http.StatusUnauthorized && isAccountSelfDelete(inspected) {
-			return ctx.NoContent(http.StatusAccepted)
-		}
-
 		return derp.Wrap(err, location, "Receiving ActivityPub request")
 	}
 
-	// A request that passed validation proves that its host is running again
-	factory.ReviveHost(activity.ActorID())
+	// A shared check answered the sender, so nothing more happens here
+	if received.StatusCode > 0 {
+		return ctx.NoContent(received.StatusCode)
+	}
+
+	activity := received.Activity
+	disposition := received.Disposition
 
 	// Drop duplicate activities so retries and multiple deliveries are processed only once
 	if inbox_IsDuplicateActivity(context, activity) {
 		return nil
 	}
 
-	// Validate the Activity meets basic criteria to be processed. This is the authoritative Stage-2
-	// rule gate: it computes the sender's disposition ONCE and returns it for the steps below.
-	disposition, err := inbox_ValidateActivity(context, activity)
+	// RULE: A Delete is stored and queued before its object loads, because that object is usually gone
+	statusCode, err := inbox_ReceiveDelete(context, activity, disposition)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Validating ActivityPub request", activity.Value())
+		return derp.Wrap(err, location, "Receiving Delete", "activityId: "+activity.ID())
 	}
 
-	// RULE: A muted actor's plain (non-MLS) direct message is accepted but never stored (4B):
-	// invisible to the sender, gone for the viewer, and idempotent on redelivery (no row, no dedup
-	// hit). Returning here also skips notifications and routing, which follow storage.
-	if inbox_SuppressStorage(disposition, activity) {
+	if statusCode > 0 {
+		return ctx.NoContent(statusCode)
+	}
+
+	// RULE: A muted actor's plain DM, and MLS for a User the Domain bars from it, are accepted but
+	// never stored (4B), so the sender cannot tell. Returning here also skips notifications and routing.
+	userCanMLS := factory.Domain().Cached().UserCanMLS(user)
+
+	if inbox_SuppressStorage(disposition, activity, userCanMLS) {
 		return ctx.String(http.StatusOK, "")
 	}
 
-	// Save the activity to the actor's Inbox, stamped with the sender's disposition
-	if err := inbox_SaveActivity(context, activity, disposition); err != nil {
-		return derp.Wrap(err, location, "Saving activity to inbox", activity.Value())
+	// Load the activity's object once, so a post delivered as a link is judged by its content too
+	object := activity.Object().LoadLink()
+
+	// Judge the activity again, by its sender AND the post it delivers (author, hashtags)
+	disposition, err = context.factory.Rule().ReceivedDisposition(context.session, context.user, activity, model.ObjectContent(object), time.Now().Unix())
+
+	if err != nil {
+		return derp.Wrap(err, location, "Checking inbound rules against the delivered content", activity.ActorID())
+	}
+
+	// RULE: someone else's post that this User's rules mute or block never enters the inbox, so it
+	// makes no notification. It is still routed: a reply keeps its thread, a boost its count (R9),
+	// and the newsfeed walk filters the post itself.
+	if inbox_DropContent(disposition, activity) {
+
+		if err := inboxRouter.Handle(context, activity); err != nil {
+			return derp.Wrap(err, location, "Handling ActivityPub request")
+		}
+
+		return ctx.String(http.StatusOK, "")
+	}
+
+	// Save the activity to the actor's Inbox, stamped with its disposition
+	if err := inbox_SaveActivity(context, activity, object, disposition); err != nil {
+		return derp.Wrap(err, location, "Saving activity to inbox", "activityId: "+activity.ID())
 	}
 
 	// Create Notifications for this activity (mentions, replies, reactions).  This runs centrally,
@@ -158,60 +179,19 @@ func inbox_IsDuplicateActivity(context Context, activity streams.Document) bool 
 	return context.factory.Inbox().IsDuplicateActivity(context.session, context.user.UserID, activity.ID())
 }
 
-// inbox_ValidateActivity performs additional validation on activities received in the inbox, and
-// returns the sender's disposition.
-func inbox_ValidateActivity(context Context, activity streams.Document) (model.RuleDisposition, error) {
-
-	const location = "handler.activitypub_user.inbox_ValidateActivity"
-
-	// This runs after HTTP-signature verification and before the activity is saved or routed, so it is
-	// the authoritative Stage-2 rule gate (D5/D17) on the VERIFIED actor. The disposition is computed
-	// here ONCE and threaded forward through the rest of the pipeline.
-
-	// Require that the Activity has a valid ActorID
-	if actorID := activity.ActorID(); actorID == "" {
-		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have an ActorID", activity.Value())
-	}
-
-	// Require that the activity has a valid Type
-	if activityType := activity.Type(); activityType == "" {
-		return model.RuleDisposition{}, derp.BadRequest(location, "Activity must have a Type", activity.Value())
-	}
-
-	// NOTE: activitypub.ReceiveRequest has already bound the activity's id to its actor's origin
-	// (D18), for every inbox. Cross-origin object references are legitimate and are bound separately
-	// by the handlers that act on them (D19).
-
-	// Compute the sender's disposition ONCE, for every type -- exceptions included -- so the gate
-	// below, storage stamping, and the served labels all read the same answer (4B/4C).
-	disposition, err := context.factory.Rule().ActorDisposition(context.session, context.user.UserID, activity, time.Now().Unix())
-
-	// Stage 2 fails CLOSED (D17): a rules-query failure must not let blocked content through.
-	if err != nil {
-		return model.RuleDisposition{}, derp.Wrap(err, location, "Checking inbound rules against the verified actor", activity.ActorID())
-	}
-
-	// RULE: Blocks stop inbound content at the front door (R1) -- by WHO is talking (ACTOR/DOMAIN),
-	// never by content, and MUTE never gates the wire (D5). Exception-set types are verified but
-	// handed to their per-type handler, never discarded here. Inline non-public MLS is NEVER dropped
-	// (4B): it is accepted carrying this disposition, because a skipped ciphertext breaks the
-	// conversation's epoch ratchet. The 401 is byte-and-status identical to a signature failure (D3)
-	// so a blocked server cannot tell it was blocked (vs. a transient auth error).
-	if disposition.IsBlocked() && !activitypub.IsWireGateException(activity.Type()) && !activitypub.IsMLSCreate(activity) {
-		return model.RuleDisposition{}, derp.Unauthorized(location, "Cannot validate received activity", activity.ActorID())
-	}
-
-	// All good so far...
-	return disposition, nil
-}
-
 // inbox_SuppressStorage returns TRUE for activities that are accepted but never stored: a muted
-// actor's plain (non-MLS) direct message.
-func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.Document) bool {
+// actor's plain (non-MLS) direct message, and MLS for a User the Domain does not allow to use it.
+func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.Document, userCanMLS bool) bool {
 
 	// The Create-only scope below is important: Likes and Undos usually carry no addressing at all
 	// (so IsPublic is FALSE for them), and suppressing those would break muted-actor aggregates (R9)
 	// and subtractive actions (D6).
+
+	// RULE: MLS is never dropped for its sender (4B), only for a recipient the Domain bars from MLS.
+	// A peer that saved this User's keys before the mode changed can still deliver ciphertext.
+	if activity.IsMLSCreate() {
+		return !userCanMLS
+	}
 
 	// Only MUTE suppresses storage: blocked non-MLS content never gets this far, and clean
 	// content always stores
@@ -224,23 +204,41 @@ func inbox_SuppressStorage(disposition model.RuleDisposition, activity streams.D
 		return false
 	}
 
-	// Public posts store as today: the newsfeed walk (3F) already keeps them out of view
+	// A public post goes on to inbox_DropContent, which drops it but still routes it
 	if activity.IsPublic() {
 		return false
 	}
 
-	// MLS is never dropped (4B)
-	if activitypub.IsMLSCreate(activity) {
-		return false
-	}
-
-	// Muted + plain + private: accepted, never stored. Poof.
+	// Muted + plain + private: accepted, never stored, never routed. Poof.
 	return true
 }
 
-// inbox_SaveActivity saves a received activity into the target User's inbox, stamped with the
-// sender's disposition.
-func inbox_SaveActivity(context Context, activity streams.Document, disposition model.RuleDisposition) error {
+// inbox_DropContent returns TRUE when someone else's post (a Create, Update, or Announce) is muted or
+// blocked for this User, by its sender or by its content. It is accepted but never stored.
+func inbox_DropContent(disposition model.RuleDisposition, activity streams.Document) bool {
+
+	if !disposition.IsFiltered() {
+		return false
+	}
+
+	// RULE: MLS is never dropped for its sender (4B), because a skipped ciphertext breaks the epoch
+	if activity.IsMLSCreate() {
+		return false
+	}
+
+	// RULE: only content is dropped. Likes, Undos, and Deletes carry the aggregates (R9) and
+	// retractions (D6) that a muted sender still owns.
+	switch activity.Type() {
+	case vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate, vocab.ActivityTypeAnnounce:
+		return true
+	}
+
+	return false
+}
+
+// inbox_SaveActivity saves a received activity into the target User's inbox, stamped with its
+// disposition. `object` is the activity's object, already loaded by the caller.
+func inbox_SaveActivity(context Context, activity, object streams.Document, disposition model.RuleDisposition) error {
 
 	const location = "handler.activitypub_user.inbox_SaveActivity"
 
@@ -250,9 +248,6 @@ func inbox_SaveActivity(context Context, activity streams.Document, disposition 
 	if activity.ID() == "" {
 		activity.SetID("uri:uuid:" + primitive.NewObjectID().Hex())
 	}
-
-	// If not already a "map" then load the link to the object
-	object := activity.Object().LoadLink()
 
 	// Build the InboxActivity record from the received activity
 	inboxService := context.factory.Inbox()
@@ -270,6 +265,8 @@ func inbox_SaveActivity(context Context, activity streams.Document, disposition 
 	inboxActivity.IsPublic = activity.IsPublic()
 	inboxActivity.Disposition = disposition
 
+	// IsDirect is not set here. Inbox.Save computes it for every writer, after it strips blind recipients.
+
 	// PublishedDate is stored in MILLISECONDS (see model.InboxActivity and the outbox2 write path),
 	// so use UnixMilli — .Unix() here would store seconds and sort this activity ~1000x too early.
 	if publishedDate := activity.Published(); !publishedDate.IsZero() {
@@ -280,7 +277,7 @@ func inbox_SaveActivity(context Context, activity streams.Document, disposition 
 
 	// Save the Activity to the User's Inbox
 	if err := inboxService.Save(context.session, &inboxActivity, ""); err != nil {
-		return derp.Wrap(err, location, "Saving direct message", context.user.UserID, activity.Value())
+		return derp.Wrap(err, location, "Saving activity to inbox", "userId: "+context.user.UserID.Hex(), "activityId: "+inboxActivity.ActivityID)
 	}
 
 	// Suxxess

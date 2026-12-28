@@ -19,6 +19,7 @@ func OAuthUserTokenSchema() schema.Element {
 			"refreshPrevHash": schema.String{Format: "unsafe-any", MaxLength: 128},
 			"generation":      schema.Integer{},
 			"rotatedAt":       schema.Integer{BitSize: 64},
+			"codeHash":        schema.String{Format: "unsafe-any", MaxLength: 128},
 			"codeRedeemed":    schema.Boolean{},
 			// OAuth scopes are colon-delimited (e.g. "reading:expand:media"), which the token
 			// format rejects; unsafe-any preserves them verbatim with only a length bound.
@@ -44,6 +45,9 @@ func (userToken *OAuthUserToken) GetPointer(name string) (any, bool) {
 
 	case "rotatedAt":
 		return &userToken.RotatedAt, true
+
+	case "codeHash":
+		return &userToken.CodeHash, true
 
 	case "codeRedeemed":
 		return &userToken.CodeRedeemed, true

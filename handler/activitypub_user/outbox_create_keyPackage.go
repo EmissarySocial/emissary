@@ -29,7 +29,7 @@ func outbox_CreateKeyPackage(context Context, activity streams.Document) error {
 
 	// RULE: The object must be attributed to the actor
 	if object.AttributedTo().ID() != activity.ActorID() {
-		return derp.Forbidden(location, "KeyPackage must be attributed to the actor", activity.Value())
+		return derp.Forbidden(location, "KeyPackage must be attributed to the actor", "activityId: "+activity.ID())
 	}
 
 	// Populate the new KeyPackage

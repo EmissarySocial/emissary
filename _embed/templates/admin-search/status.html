@@ -1,0 +1,66 @@
+{{- $status := .SearchIndex -}}
+
+{{- if .SearchIndexIsRunning -}}
+
+	<!-- RULE: Poll only while a rebuild is running, and stop when it finishes -->
+	<div hx-get="/admin/search/status" hx-trigger="load delay:2s" hx-target="#search-index-status" hx-swap="innerHTML" hx-push-url="false"></div>
+
+	<div class="flex-row flex-align-center">
+
+		{{- if eq 0 $status.CompleteItems -}}
+			<div id="search-index-progress" class="barberpole flex-grow"></div>
+		{{- else -}}
+			{{- $ratio := divide $status.PercentComplete 2 -}}
+			<div id="search-index-progress" class="flex-grow">
+				{{- range $index := seq 50 -}}
+					<div {{- if lt $index $ratio}} class="done"{{- end -}}></div>
+				{{- end -}}
+			</div>
+		{{- end -}}
+
+		<div class="flex-shrink-0 text-sm text-gray">
+			{{- if eq "SWEEP" $status.Phase -}}
+				Removing old records...
+			{{- else -}}
+				{{$status.CompleteItems}} of {{$status.TotalItems}}
+			{{- end -}}
+		</div>
+
+	</div>
+
+{{- else if eq "RUNNING" $status.StateID -}}
+
+	<div class="text-red">The last rebuild stopped responding at {{$status.HeartbeatDate | shortDate}}. Rebuild again to finish it.</div>
+
+{{- else if eq "ERROR" $status.StateID -}}
+
+	<div class="text-red">{{$status.Message}}</div>
+
+{{- else if eq "DONE" $status.StateID -}}
+
+	<div class="text-sm text-gray">Last rebuilt {{$status.FinishDate | humanizeTime}}. {{$status.Message}}.</div>
+
+{{- else -}}
+
+	<div class="text-sm text-gray">This site's search index has not been rebuilt yet.</div>
+
+{{- end -}}
+
+<style>
+	#search-index-progress {
+		display: flex;
+		flex-direction: row;
+		gap: 2px;
+		height: 16px;
+
+		& > div {
+			height: 16px;
+			flex-grow: 1;
+			background-color: var(--gray20);
+		}
+
+		& > div.done {
+			background-color: var(--green70);
+		}
+	}
+</style>

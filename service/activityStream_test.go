@@ -80,7 +80,7 @@ func svcbCachedIDs(t *testing.T, service *ActivityStream, criteria exp.Expressio
 
 	result := make([]string, 0)
 
-	for value := range service.Range(t.Context(), criteria) {
+	for value := range service.Range(t.Context(), primitive.NilObjectID, criteria) {
 		result = append(result, value.AsDocument().ID())
 	}
 
@@ -228,7 +228,7 @@ func TestActivityStream_SaveAndDelete(t *testing.T) {
 	svcbSaveNote(t, service, "https://example.org/notes/1", "2026-01-02T03:04:05Z", "", "https://example.org/notes/0")
 
 	t.Run("a saved document is stamped with the metadata that a fetch would write", func(t *testing.T) {
-		values := slices.Collect(service.Range(t.Context(), exp.Equal("object.id", "https://example.org/notes/1")))
+		values := slices.Collect(service.Range(t.Context(), primitive.NilObjectID, exp.Equal("object.id", "https://example.org/notes/1")))
 		require.Len(t, values, 1)
 		require.NotEmpty(t, values[0].Metadata.HashedID)
 		require.Equal(t, "Reply", values[0].Metadata.RelationType)
@@ -271,7 +271,7 @@ func TestActivityStream_QueryByContext(t *testing.T) {
 	// query returns the IDs found for one context, in the order returned
 	query := func(t *testing.T, contextName string, afterDate int64, maxRows int) []string {
 		t.Helper()
-		documents, err := service.QueryByContext(t.Context(), contextName, afterDate, maxRows)
+		documents, err := service.QueryByContext(t.Context(), primitive.NilObjectID, contextName, afterDate, maxRows)
 		require.NoError(t, err)
 		result := make([]string, 0, len(documents))
 		for _, document := range documents {
@@ -301,7 +301,7 @@ func TestActivityStream_QueryByContext(t *testing.T) {
 
 	t.Run("an empty context is never queried", func(t *testing.T) {
 		unwired := NewActivityStream()
-		documents, err := unwired.QueryByContext(t.Context(), "", 0, 10)
+		documents, err := unwired.QueryByContext(t.Context(), primitive.NilObjectID, "", 0, 10)
 		require.NoError(t, err)
 		require.NotNil(t, documents)
 		require.Empty(t, documents)
@@ -311,7 +311,7 @@ func TestActivityStream_QueryByContext(t *testing.T) {
 		capture := captureReports(t)
 		unwired := NewActivityStream()
 
-		documents, err := unwired.QueryByContext(t.Context(), thread, 0, 10)
+		documents, err := unwired.QueryByContext(t.Context(), primitive.NilObjectID, thread, 0, 10)
 		require.NoError(t, err, "the failure is reported, never returned")
 		require.Empty(t, documents)
 		require.Len(t, capture.reported(), 1)
@@ -343,18 +343,6 @@ func TestActivityStream_QueryActors(t *testing.T) {
 		actors, err := service.QueryActors("https://example.org/notes/1")
 		require.NoError(t, err)
 		require.Empty(t, actors)
-
-		result, err := service.SearchActors("https://example.org/notes/1")
-		require.NoError(t, err)
-		require.Empty(t, result.Actors)
-		require.Equal(t, "This address is not an account or a feed.", result.Problem)
-	})
-
-	t.Run("a cached actor found by its address has no problem", func(t *testing.T) {
-		result, err := service.SearchActors(svcbActorURL)
-		require.NoError(t, err)
-		require.Len(t, result.Actors, 1)
-		require.Empty(t, result.Problem)
 	})
 
 	t.Run("a word is searched for in the cached actors", func(t *testing.T) {
@@ -397,34 +385,20 @@ func TestActivityStream_QueryActors(t *testing.T) {
 	})
 }
 
-// TestActorSearchFromAddress pins what the person searching is told when an address does not load
-func TestActorSearchFromAddress(t *testing.T) {
+// TestActorsFromAddress pins that an address which does not load an actor finds nothing
+func TestActorsFromAddress(t *testing.T) {
 
-	const location = "test"
+	t.Run("a failed load finds nothing", func(t *testing.T) {
+		actors := actorsFromAddress(streams.NilDocument(), derp.NotFound("test", "missing"))
+		require.NotNil(t, actors)
+		require.Empty(t, actors)
+	})
 
-	check := func(name string, err error, expected string) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			result := actorSearchFromAddress(streams.NilDocument(), derp.Wrap(err, location, "Loading actor"))
-			require.NotNil(t, result.Actors)
-			require.Empty(t, result.Actors, "a failed address never falls back to a text search")
-			require.Equal(t, expected, result.Problem)
-		})
-	}
-
-	check("not found", derp.NotFound(location, "missing"), "Nothing was found at this address.")
-	check("gone", derp.Gone(location, "gone"), "Nothing was found at this address.")
-	check("forbidden", derp.Forbidden(location, "no"), "This site refused our request for this address.")
-	check("unauthorized", derp.Unauthorized(location, "no"), "This site refused our request for this address.")
-	check("too many requests", derp.TooManyRequests(location, "slow down"), "This site is limiting requests right now.  Try again in a few minutes.")
-	check("timeout", derp.Timeout(location, "slow"), "This site took too long to answer.  Try again in a few minutes.")
-	check("anything else", derp.Internal(location, "Response body exceeds maximum size"), "This address could not be loaded.  Check that it is spelled correctly, or try again later.")
-
-	t.Run("a document that is not an actor", func(t *testing.T) {
+	t.Run("a document that is not an actor finds nothing", func(t *testing.T) {
 		document := streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.org/notes/1", vocab.PropertyType: vocab.ObjectTypeNote})
-		result := actorSearchFromAddress(document, nil)
-		require.Empty(t, result.Actors)
-		require.Equal(t, "This address is not an account or a feed.", result.Problem)
+		actors := actorsFromAddress(document, nil)
+		require.NotNil(t, actors)
+		require.Empty(t, actors)
 	})
 }
 
@@ -469,7 +443,7 @@ func TestActivityStream_Range(t *testing.T) {
 
 	t.Run("every match is yielded, in the order asked for", func(t *testing.T) {
 		ids := make([]string, 0)
-		for value := range service.Range(t.Context(), exp.All(), option.SortDesc("published")) {
+		for value := range service.Range(t.Context(), primitive.NilObjectID, exp.All(), option.SortDesc("published")) {
 			ids = append(ids, value.AsDocument().ID())
 		}
 		require.Equal(t, []string{"https://example.org/notes/3", "https://example.org/notes/2", "https://example.org/notes/1"}, ids)
@@ -477,7 +451,7 @@ func TestActivityStream_Range(t *testing.T) {
 
 	t.Run("a caller that stops early is handed nothing more", func(t *testing.T) {
 		count := 0
-		for range service.Range(t.Context(), exp.All()) {
+		for range service.Range(t.Context(), primitive.NilObjectID, exp.All()) {
 			count++
 			break
 		}
@@ -492,7 +466,7 @@ func TestActivityStream_Range(t *testing.T) {
 		capture := captureReports(t)
 		unwired := NewActivityStream()
 
-		require.Empty(t, slices.Collect(unwired.Range(t.Context(), exp.All())))
+		require.Empty(t, slices.Collect(unwired.Range(t.Context(), primitive.NilObjectID, exp.All())))
 		require.Len(t, capture.reported(), 1)
 	})
 
@@ -508,7 +482,7 @@ func TestActivityStream_Range(t *testing.T) {
 			return svcbFaultServer{session: svcbFailing(session, "Document.Iterator")}
 		}
 
-		require.Empty(t, slices.Collect(failing.Range(t.Context(), exp.All())))
+		require.Empty(t, slices.Collect(failing.Range(t.Context(), primitive.NilObjectID, exp.All())))
 		require.Len(t, capture.reported(), 1)
 	})
 }
@@ -530,7 +504,7 @@ func TestActivityStream_QueryReplies(t *testing.T) {
 		defer close(done)
 
 		ids := make([]string, 0)
-		for reply := range service.QueryReplies(t.Context(), parent, done) {
+		for reply := range service.QueryReplies(t.Context(), primitive.NilObjectID, parent, done) {
 			require.Equal(t, parent, reply.InReplyTo().ID())
 			ids = append(ids, reply.ID())
 		}
@@ -542,7 +516,7 @@ func TestActivityStream_QueryReplies(t *testing.T) {
 		done := make(channel.Done)
 		defer close(done)
 
-		for range service.QueryReplies(t.Context(), "https://example.org/notes/none", done) {
+		for range service.QueryReplies(t.Context(), primitive.NilObjectID, "https://example.org/notes/none", done) {
 			require.Fail(t, "no reply was expected")
 		}
 	})
@@ -551,14 +525,14 @@ func TestActivityStream_QueryReplies(t *testing.T) {
 		done := make(channel.Done)
 		defer close(done)
 
-		for range service.QueryReplies(t.Context(), "", done) {
+		for range service.QueryReplies(t.Context(), primitive.NilObjectID, "", done) {
 			require.Fail(t, "no reply was expected")
 		}
 	})
 
 	t.Run("closing done after the first reply ends the stream", func(t *testing.T) {
 		done := make(channel.Done)
-		replies := service.QueryReplies(t.Context(), parent, done)
+		replies := service.QueryReplies(t.Context(), primitive.NilObjectID, parent, done)
 
 		first, ok := <-replies
 		require.True(t, ok)
@@ -581,7 +555,7 @@ func TestActivityStream_QueryReplies(t *testing.T) {
 		done := make(channel.Done)
 		defer close(done)
 
-		for range unwired.QueryReplies(t.Context(), parent, done) {
+		for range unwired.QueryReplies(t.Context(), primitive.NilObjectID, parent, done) {
 			require.Fail(t, "no reply was expected")
 		}
 
@@ -589,8 +563,9 @@ func TestActivityStream_QueryReplies(t *testing.T) {
 	})
 }
 
-// svcbSaveLink caches a post that links to a web page, with the provided author and addressing
-func svcbSaveLink(t *testing.T, service *ActivityStream, id string, published string, author string, linkedURL string, extra map[string]any) {
+// svcbSaveLink caches a post that links to a web page, with the provided author and addressing.
+// A post that is not public is stored for the User provided, or for everyone when the User is zero.
+func svcbSaveLink(t *testing.T, service *ActivityStream, userID primitive.ObjectID, id string, published string, author string, linkedURL string, extra map[string]any) {
 
 	t.Helper()
 
@@ -604,7 +579,12 @@ func svcbSaveLink(t *testing.T, service *ActivityStream, id string, published st
 
 	maps.Copy(value, extra)
 
-	require.NoError(t, service.Save(streams.NewDocument(value)))
+	if userID.IsZero() {
+		require.NoError(t, service.Save(streams.NewDocument(value)))
+		return
+	}
+
+	require.NoError(t, service.SaveForUser(userID, streams.NewDocument(value)))
 }
 
 // TestActivityStream_QueryLinks pins that a page's linking posts are every public post and the viewer's own, oldest first
@@ -616,18 +596,21 @@ func TestActivityStream_QueryLinks(t *testing.T) {
 	const viewer = "https://local.example/@viewer"
 	const stranger = "https://social.example/@stranger"
 
+	viewerID := primitive.NewObjectID()
+	strangerID := primitive.NewObjectID()
+
 	public := map[string]any{vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic}
 	unlisted := map[string]any{vocab.PropertyCC: vocab.NamespaceASPublic}
 	followers := map[string]any{vocab.PropertyTo: stranger + "/followers"}
 	normalized := map[string]any{"visibility": "public"}
 
-	svcbSaveLink(t, service, "https://social.example/notes/public", "2026-01-02T00:00:00Z", stranger, article, public)
-	svcbSaveLink(t, service, "https://social.example/notes/unlisted", "2026-01-03T00:00:00Z", stranger, article, unlisted)
-	svcbSaveLink(t, service, "https://social.example/notes/normalized", "2026-01-04T00:00:00Z", stranger, article, normalized)
-	svcbSaveLink(t, service, "https://social.example/notes/private", "2026-01-05T00:00:00Z", stranger, article, followers)
-	svcbSaveLink(t, service, "https://local.example/notes/mine", "2026-01-01T00:00:00Z", viewer, article, map[string]any{vocab.PropertyTo: viewer + "/followers"})
-	svcbSaveLink(t, service, "https://social.example/notes/elsewhere", "2026-01-01T00:00:00Z", stranger, "https://blog.example/articles/2", public)
-	svcbSaveLink(t, service, "https://social.example/notes/reply", "2026-01-01T00:00:00Z", stranger, article, map[string]any{vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic, vocab.PropertyInReplyTo: "https://social.example/notes/public"})
+	svcbSaveLink(t, service, primitive.NilObjectID, "https://social.example/notes/public", "2026-01-02T00:00:00Z", stranger, article, public)
+	svcbSaveLink(t, service, primitive.NilObjectID, "https://social.example/notes/unlisted", "2026-01-03T00:00:00Z", stranger, article, unlisted)
+	svcbSaveLink(t, service, primitive.NilObjectID, "https://social.example/notes/normalized", "2026-01-04T00:00:00Z", stranger, article, normalized)
+	svcbSaveLink(t, service, strangerID, "https://social.example/notes/private", "2026-01-05T00:00:00Z", stranger, article, followers)
+	svcbSaveLink(t, service, viewerID, "https://local.example/notes/mine", "2026-01-01T00:00:00Z", viewer, article, map[string]any{vocab.PropertyTo: viewer + "/followers"})
+	svcbSaveLink(t, service, primitive.NilObjectID, "https://social.example/notes/elsewhere", "2026-01-01T00:00:00Z", stranger, "https://blog.example/articles/2", public)
+	svcbSaveLink(t, service, primitive.NilObjectID, "https://social.example/notes/reply", "2026-01-01T00:00:00Z", stranger, article, map[string]any{vocab.PropertyTo: vocab.NamespaceActivityStreamsPublic, vocab.PropertyInReplyTo: "https://social.example/notes/public"})
 
 	ids := func(documents []streams.Document) []string {
 		result := make([]string, 0, len(documents))
@@ -643,7 +626,7 @@ func TestActivityStream_QueryLinks(t *testing.T) {
 			"https://social.example/notes/public",
 			"https://social.example/notes/unlisted",
 			"https://social.example/notes/normalized",
-		}, ids(service.QueryLinks(t.Context(), article, viewer)))
+		}, ids(service.QueryLinks(t.Context(), viewerID, article, viewer)))
 	})
 
 	t.Run("an anonymous viewer reads only public linking posts", func(t *testing.T) {
@@ -651,21 +634,21 @@ func TestActivityStream_QueryLinks(t *testing.T) {
 			"https://social.example/notes/public",
 			"https://social.example/notes/unlisted",
 			"https://social.example/notes/normalized",
-		}, ids(service.QueryLinks(t.Context(), article, "")))
+		}, ids(service.QueryLinks(t.Context(), primitive.NilObjectID, article, "")))
 	})
 
 	t.Run("the author of a private linking post reads it", func(t *testing.T) {
-		require.Contains(t, ids(service.QueryLinks(t.Context(), article, stranger)), "https://social.example/notes/private")
+		require.Contains(t, ids(service.QueryLinks(t.Context(), strangerID, article, stranger)), "https://social.example/notes/private")
 	})
 
 	t.Run("nothing links to an empty address", func(t *testing.T) {
-		require.Empty(t, service.QueryLinks(t.Context(), "", viewer))
+		require.Empty(t, service.QueryLinks(t.Context(), viewerID, "", viewer))
 	})
 
 	t.Run("a service with no database reports the failure and returns nothing", func(t *testing.T) {
 		capture := captureReports(t)
 		unwired := NewActivityStream()
-		require.Empty(t, unwired.QueryLinks(t.Context(), article, viewer))
+		require.Empty(t, unwired.QueryLinks(t.Context(), viewerID, article, viewer))
 		require.Len(t, capture.reported(), 1)
 	})
 }
@@ -834,7 +817,8 @@ func TestActivityStream_KeyPairFunc(t *testing.T) {
 
 	domainService, session := newTestDomainService(t, "example.com")
 	domainService.publish(storeTestDomain(t, session, "example.com"))
-	domainService.host = "https://example.com"
+	host := "https://example.com"
+	domainService.host.Store(&host)
 
 	locator := NewLocator()
 	locator.domainService = domainService
@@ -937,7 +921,7 @@ func TestActivityStream_DocumentIterator(t *testing.T) {
 
 	t.Run("a service that was never refreshed is an internal error", func(t *testing.T) {
 		service := NewActivityStream()
-		iterator, err := service.documentIterator(t.Context(), exp.All())
+		iterator, err := service.documentIterator(t.Context(), primitive.NilObjectID, exp.All())
 		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Nil(t, iterator)
 	})
@@ -946,7 +930,7 @@ func TestActivityStream_DocumentIterator(t *testing.T) {
 		service := NewActivityStream()
 		service.getCommonDatabase = func() data.Server { return svcbFaultServer{session: svcbNilCollectionSession{}} }
 
-		iterator, err := service.documentIterator(t.Context(), exp.All())
+		iterator, err := service.documentIterator(t.Context(), primitive.NilObjectID, exp.All())
 		require.True(t, derp.IsInternal(err), "%v", err)
 		require.Nil(t, iterator)
 	})
@@ -955,7 +939,7 @@ func TestActivityStream_DocumentIterator(t *testing.T) {
 		service := NewActivityStream()
 		service.getCommonDatabase = func() data.Server { return svcbFaultServer{session: brokenSession{}} }
 
-		iterator, err := service.documentIterator(t.Context(), exp.All())
+		iterator, err := service.documentIterator(t.Context(), primitive.NilObjectID, exp.All())
 		require.NoError(t, err)
 
 		value := ascache.NewValue()

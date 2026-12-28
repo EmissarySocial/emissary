@@ -17,6 +17,7 @@ func Customer(restrictedKey string, connectedAccountID string, customerID string
 	customer := stripe.Customer{}
 	txn := remote.Get("https://api.stripe.com/v1/customers/" + customerID).
 		With(options.BearerAuth(restrictedKey)).
+		With(APIVersion()).
 		With(ConnectedAccount(connectedAccountID)).
 		Result(&customer)
 

@@ -33,7 +33,14 @@ func ImportStartup(factory *service.Factory, session data.Session, user *model.U
 	// the client stack (activitypub.Client.Load filters the bag by that type), so
 	// wrapping it in any other option type sends the request with no Authorization header.
 	client := factory.ActivityStream().AppClient()
-	withBearerAuth := options.BearerAuth(record.OAuthToken.AccessToken)
+	accessToken, ok := record.AccessToken()
+
+	// RULE: Every load below is authenticated with the source server's token, so there must be one
+	if !ok {
+		return failImportWithoutToken(session, importService, record, location)
+	}
+
+	withBearerAuth := options.BearerAuth(accessToken)
 	withoutCooldown := ascache.WithMinAge(0)
 
 	// Load the actor so we can make an import plan
@@ -59,7 +66,7 @@ func ImportStartup(factory *service.Factory, session data.Session, user *model.U
 		txn := remote.Post(startEndpoint).
 			Form("actor", user.ActivityPubURL()).
 			Form("oracle", factory.Host()+"/.imported").
-			With(options.BearerAuth(record.OAuthToken.AccessToken))
+			With(options.BearerAuth(accessToken))
 
 		if err := txn.Send(); err != nil {
 			return queue.Error(derp.Wrap(err, location, "Calling startMigration endpoint", startEndpoint))
@@ -96,7 +103,7 @@ func ImportStartup(factory *service.Factory, session data.Session, user *model.U
 	}
 
 	// Start a task (post-commit) to import all of the items for this source
-	postcommit.Publish(session, factory.Queue(), "ImportItems", args)
+	postcommit.Publish(session, factory.Queue(), TaskImportItems, args)
 
 	// Let's get this party started.
 	return queue.Success()

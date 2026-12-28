@@ -7,6 +7,7 @@ type FollowingSummary struct {
 	FollowingID primitive.ObjectID `json:"followingId" bson:"_id"`
 	Username    string             `json:"username"    bson:"username"`
 	URL         string             `json:"url"         bson:"url"`
+	ProfileURL  string             `json:"profileUrl"  bson:"profileUrl"`
 	Label       string             `json:"label"       bson:"label"`
 	Folder      string             `json:"folder"      bson:"folder"`
 	FolderID    primitive.ObjectID `json:"folderId"    bson:"folderId"`
@@ -20,7 +21,7 @@ type FollowingSummary struct {
 
 // FollowingSummaryFields returns a slice of all BSON field names for a FollowingSummary
 func FollowingSummaryFields() []string {
-	return []string{"_id", "username", "url", "label", "folder", "folderId", "iconUrl", "method", "status", "lastPolled", "nextPoll", "createDate"}
+	return []string{"_id", "username", "url", "profileUrl", "label", "folder", "folderId", "iconUrl", "method", "status", "lastPolled", "nextPoll", "createDate"}
 }
 
 // Fields returns the database fields required to populate a FollowingSummary

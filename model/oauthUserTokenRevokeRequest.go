@@ -25,7 +25,7 @@ func (req *OAuthUserTokenRevokeRequest) Validate(app OAuthClient) error {
 	const location = "model.OAuthUserTokenRevokeRequest.Validate"
 
 	if req.ClientID != app.ClientID.Hex() {
-		return derp.BadRequest(location, "Invalid client_iD")
+		return derp.BadRequest(location, "Invalid client_id")
 	}
 
 	if req.ClientSecret != app.ClientSecret {

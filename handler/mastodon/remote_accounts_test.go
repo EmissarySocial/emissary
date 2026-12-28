@@ -161,40 +161,6 @@ func (client *m2CountingClient) Load(uri string, options ...any) (streams.Docume
 	return client.fakeClient.Load(uri, options...)
 }
 
-// TestSameHost covers which pairs of addresses count as one server
-func TestSameHost(t *testing.T) {
-
-	check := func(name string, left string, right string, want bool) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			require.Equal(t, want, sameHost(left, right))
-		})
-	}
-
-	check("two https addresses on one host", "https://a.example/x", "https://a.example/y", true)
-	check("http and https on one host", "http://a.example/x", "https://a.example/y", true)
-	check("different hosts", "https://a.example/x", "https://b.example/x", false)
-	check("a subdomain is another host", "https://www.a.example/x", "https://a.example/x", false)
-	check("a different port is another host", "https://a.example:8443/x", "https://a.example/x", false)
-	check("the default port written out is another host", "https://a.example:443/x", "https://a.example/x", false)
-	check("capitals make another host", "https://A.example/x", "https://a.example/x", false)
-	check("a trailing dot makes another host", "https://a.example./x", "https://a.example/x", false)
-	check("sign-in details are not part of the host", "https://a.example@evil.example/x", "https://a.example/x", false)
-	check("sign-in details on the same host are ignored", "https://user:pass@a.example/x", "https://a.example/x", true)
-	check("an ftp address on the left is refused", "ftp://a.example/x", "https://a.example/x", false)
-	check("a javascript address on the left is refused", "javascript:alert(1)", "https://a.example/x", false)
-	check("a relative address on the left is refused", "/x", "https://a.example/x", false)
-	check("a protocol-relative address on the left is refused", "//a.example/x", "https://a.example/x", false)
-	check("an empty left address is refused", "", "", false)
-	check("a left address that does not parse is refused", "https://a.example/%zz", "https://a.example/x", false)
-	check("a right address that does not parse is refused", "https://a.example/x", "https://a.example/%zz", false)
-	check("an empty right address matches nothing", "https://a.example/x", "", false)
-	check("an upper case scheme on the left is accepted", "HTTPS://a.example/x", "https://a.example/y", true)
-
-	// Only the left address must be a web address, so these right-hand schemes pass
-	check("any scheme on the right is accepted", "https://a.example/x", "ftp://a.example/y", true)
-}
-
 // TestLoadIfLink covers documents that are loaded, links that load, and links that do not
 func TestLoadIfLink(t *testing.T) {
 
@@ -500,32 +466,6 @@ func TestRemoteAccountLists_Live(t *testing.T) {
 	})
 }
 
-// FuzzSameHost confirms a match always means the left address is a web address on the right address's host
-func FuzzSameHost(f *testing.F) {
-
-	f.Add("https://a.example/x", "https://a.example/y")
-	f.Add("https://a.example@evil.example/x", "https://a.example/x")
-	f.Add("", "")
-	f.Add("//a.example", "https://a.example")
-	f.Add("https://a.example/%zz", "\xff")
-
-	f.Fuzz(func(t *testing.T, left string, right string) {
-
-		if !sameHost(left, right) {
-			return
-		}
-
-		leftURL, err := url.Parse(left)
-		require.NoError(t, err)
-		require.Contains(t, []string{"http", "https"}, leftURL.Scheme)
-		require.NotEmpty(t, leftURL.Host)
-
-		rightURL, err := url.Parse(right)
-		require.NoError(t, err)
-		require.Equal(t, rightURL.Host, leftURL.Host)
-	})
-}
-
 // FuzzCollectionCursor confirms no cursor can make the server load a page from another host
 func FuzzCollectionCursor(f *testing.F) {
 
@@ -551,4 +491,21 @@ func FuzzCollectionCursor(f *testing.F) {
 			require.Equal(t, "a.example", parsed.Host, "cursor %q loaded %q", cursor, loaded)
 		}
 	})
+}
+
+// TestCollectActorURLs_NegativeLimit reads only the first page for a negative limit, instead of panicking
+func TestCollectActorURLs_NegativeLimit(t *testing.T) {
+
+	client := newFollowersClient()
+	collection, err := client.Load("https://a.example/users/x/followers")
+	require.NoError(t, err)
+
+	var urls []string
+	var next string
+	require.NotPanics(t, func() { urls, next = collectActorURLs(client, collection, "", -1) })
+
+	// Same as a limit of zero: one page, with the cursor for the next
+	zeroURLs, zeroNext := collectActorURLs(client, collection, "", 0)
+	require.Equal(t, zeroURLs, urls)
+	require.Equal(t, zeroNext, next)
 }

@@ -156,9 +156,9 @@
 						type:layout-vertical
 						children:[
 							{type:"radio-button-group-horizontal", path:"action", options:{provider:"actor-rule-buttons"} }
-							{type:"text", label:"Label", path:"label", description:"'Content Warning' will be added to all posts from this person", options:{show-if:"action == LABEL"} }
-							{type:"select", label:"Reason", path:"reasonCode", description:"Reason codes defined by <a href='https://dtspartnership.org/glossary/'>Digital Trust & Safety Partnership</a>", options:{show-if:"action != (null)", provider:"rule-reasons"} }
-							{type:"textarea", label:"Description", path:"summary", description:"Describe why you made this rule.", options:{show-if:"action != (null)", rows:6}}
+							{type:"text", label:"Content Warning", path:"label", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action == LABEL"} }
+							{type:"select", label:"Reason", path:"reasonCode", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{show-if:"action != (null)", provider:"rule-reasons"} }
+							{type:"textarea", label:"Notes", path:"summary", description:"Optional. Why you made this rule, in your own words.", options:{show-if:"action != (null)", rows:3}}
 						]
 					}}
 				]}
@@ -284,7 +284,7 @@
 			roles:["self"]
 			steps:[
 				{do:"with-circle", steps:[
-					{do:"delete", title:"Delete Circle?", message:"Are you sure you want to delete this circle? This will remove all access rights granted to circle members."}
+					{do:"delete", title:"Delete Circle?", message:"Are you sure you want to delete this circle? This will remove all access rights granted to circle members. Anyone who paid for membership loses access, and their subscriptions keep billing in Stripe until you cancel them there."}
 					{do:"forward-to", url:"/@me/settings/circles"}
 				]}
 			]
@@ -444,7 +444,12 @@
 			roles:["self"]
 			steps:[
 				{do:"as-modal", steps:[
-					{do:"view-html"}
+					// A hidden profile cannot follow people, so it is told why instead (BUG-159)
+					{do:"if", condition:"{{not .UserIsPublic}}", then:[
+						{do:"view-html", file:"following-hidden"}
+					], else:[
+						{do:"view-html"}
+					]}
 				]}
 			]
 		}
@@ -460,6 +465,10 @@
 			roles:["self"]
 			steps: [
 				{do:"as-modal", options:["class:medium"], steps:[
+					// A hidden profile cannot start a follow, but still opens one it has, to move or stop it (BUG-159)
+					{do:"if", condition:"{{and (not .UserIsPublic) (eq `` (.QueryParam `followingId`)) (.AmFollowing (.QueryParam `url`)).IsNew}}", then:[
+						{do:"view-html", file:"following-hidden"}
+					], else:[
 					{do:"with-following", steps:[
 						{do:"view-html", file:"following-edit"}
 						// A BLOCKED Following shows no fields: its form can only ask to follow again (R11)
@@ -523,6 +532,7 @@
 						{do:"save"}
 						]}
 					]}
+					]}
 				]}
 				{do:"trigger-event", event:"closeModal"}
 				{do:"refresh-page"}
@@ -542,6 +552,23 @@
 		general: {
 			roles:["self"]
 			steps:[
+				{do:"view-html"}
+			]
+		}
+
+		// The welcome pages a new User sees after signing up
+		welcome: {
+			roles:["self"]
+			steps:[
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
+				{do:"view-html"}
+			]
+		}
+
+		welcome-collections: {
+			roles:["self"]
+			steps:[
+				{do:"set-header", name:"Cache-Control", value:"no-store"}
 				{do:"view-html"}
 			]
 		}
@@ -791,8 +818,8 @@
 								children:[
 									{type:"hidden", path:"type", options:{value:"STRIPE"}}
 									{type:"text", path:"name", label:"Account Label", description:"(PRIVATE) A label for you to recognize this account", options:{required:true}}
-									{type:"text", path:"vault.publishableKey", label:"Publishable Key", description:"(PUBLIC) Create using the Stripe dashboard.", options:{placeholder:"pk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\**)|(pk_(live|test)_[A-Za-z0-9]+)"}}
-									{type:"text", path:"vault.restrictedKey", label:"Restricted Key", description:"(PRIVATE) Create using the Stripe dashboard.", options:{placeholder:"rk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\**)|(rk_(live|test)_[A-Za-z0-9]+)"}}
+									{type:"text", path:"vault.publishableKey", label:"Publishable Key", description:"(PUBLIC) Create using the Stripe dashboard.", options:{placeholder:"pk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\*+|pk_(live|test)_[A-Za-z0-9]+)$"}}
+									{type:"text", path:"vault.restrictedKey", label:"Secret Key", description:"(PRIVATE) Starts with sk_ or rk_. Create using the Stripe dashboard.", options:{placeholder:"sk_live_XXXXXXXXXXXXXXXXXXXXXXXXX", pattern:"^(\\*+|(sk|rk)_(live|test)_[A-Za-z0-9]+)$"}}
 									{type:"toggle", path:"liveMode", options:{true-text:"Mode: Live. (Use for Real Payments)", false-text:"Mode: Sandbox (Use for Tests Only)"}}
 								]
 							}
@@ -889,13 +916,14 @@
 			roles:["self"]
 			steps:[
 				{do:"edit", 
-				options:["endpoint:/@me/settings/password-form", "cancel-button:hide"]
+				options:["endpoint:/@me/settings/password-form", "cancel-button:hide", "has-password:{{.HasPassword}}"]
 				form:{
 					type:layout-vertical
 					children:[
-						{type:"html", description:"<div class='text-lg bold'>Change Password</div>"}
-						{type:"password", path:"current_password", label:"Current Password", description:"Enter your current password. (PRIVATE)", options:{required:true}}
-						{type:"password", path:"new_password", label:"Your New Password", description:"At least 8 characters. Please use a Password Manager. (PRIVATE)", options:{required:true}}
+						{type:"html", description:"<div class='text-lg bold'>Change Password</div>", options:{"show-if-option":"has-password"}}
+						{type:"html", description:"<div class='text-lg bold'>Create Your Password</div>You will use it to sign in to this website.", options:{"hide-if-option":"has-password"}}
+						{type:"password", path:"current_password", label:"Current Password", description:"Enter your current password. (PRIVATE)", options:{required:true, "show-if-option":"has-password"}}
+						{type:"password", path:"new_password", label:"Your New Password", description:"At least 8 characters. Please use a Password Manager. (PRIVATE)", options:{required:true, autocomplete:"new-password", validator:"/.validate/password", validator-method:"query"}}
 						{type:"password", path:"confirm_password", label:"Confirm New Password", description:"Re-enter to make sure you haven't mis-typed your password.", options:{required:true}}
 					]	
 				}}
@@ -967,10 +995,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"ACTOR"}}
-								{type:"text", path:"trigger", label:"Fediverse Address", description:"Something like @blocked-user@domain.com orhttp://domain.com/@blocked-user", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Fediverse Address", description:"Something like @someone@example.social or https://example.social/@someone", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-actor"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -997,10 +1026,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"DOMAIN"}}
-								{type:"text", path:"trigger", label:"Domain Name", description:"Something like blocked-domain.com", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Server Name", description:"Something like example.social. Also matches its subdomains.", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-domain"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1027,10 +1057,11 @@
 							type:"layout-vertical",
 							children:[
 								{type:"hidden", path:"type", options:{value:"TAG"}}
-								{type:"text", path:"trigger", label:"Tag", description:"A single hashtag to filter (e.g. #uspol)", options:{focus:true}}
-								{type:"select", path:"action", label:"Action", options:{provider:"rule-actions"}}
-								{type:"text", path:"label", label:"Label", options:{show-if:"action is LABEL"}}
-								{type:"textarea", path:"summary", label:"Reason", description:"Notes about why this rule was made.", required:true}
+								{type:"text", path:"trigger", label:"Hashtag", description:"One hashtag, like #uspol", options:{focus:true}}
+								{type:"radio-button-group-horizontal", path:"action", label:"Action", options:{provider:"rule-actions-tag"}}
+								{type:"text", path:"label", label:"Content Warning", description:"Shown on every post this rule matches, like 'Politics' or 'Spoilers'", options:{show-if:"action is LABEL"}}
+								{type:"select", path:"reasonCode", label:"Reason", description:"Optional. Categories from the <a href='https://dtspartnership.org/glossary/' target='_blank' rel='noopener noreferrer'>Digital Trust & Safety Partnership</a>", options:{provider:"rule-reasons"}}
+								{type:"textarea", path:"summary", label:"Notes", description:"Optional. Why you made this rule, in your own words.", options:{rows:3}}
 							]
 						}
 					}
@@ -1044,6 +1075,15 @@
 			roles:["self"]
 			steps:[
 				{do:"as-modal", steps:[
+					{do:"view-html"}
+				]}
+			]
+		}
+
+		rule-view-server:{
+			roles:["self"]
+			steps:[
+				{do:"as-modal", background:"rules", steps:[
 					{do:"view-html"}
 				]}
 			]
@@ -1081,10 +1121,12 @@
 						children:[
 							{type:"html", description:"<div class='text-lg bold'>Public Profile</div>When you enable this option, your profile will be visible to everyone on the Internet.  If you disable this option, others will not be able to see or interact with you here."}
 							{type:"toggle", path:"isPublic", options:{true-text:"YES. Profile is visible to everyone", false-text:"NO. Profile is only visible to me."}}
-							{type:"html", description:"<div class='text-lg bold'>Index on Search Engines</div>When you enable this option, you are requesting that your profile be included in search results. Not all search engines will obey this request, so your profile may still show up on search engines that do not honor this request."}
-							{type:"toggle", path:"isIndexable", options:{true-text:"YES. Please index my profile", false-text:"NO. Please DO NOT index my profile."}}
-							{type:"html", description:"<div class='text-lg bold'>Bridge to Bluesky</div>When you enable this option, your profile and posts will be connected to ATProto networks (like BlueSky, BlackSky, EuroSky, and others) via <a href='https://fed.brid.gy'>Bridgy Fed</a>.",  options:{"show-if-option":"show-bluesky"}}
-							{type:"toggle", path:"isBridgeBluesky", options:{true-text:"YES. Show my posts on BlueSky", false-text:"NO. DO NOT show my posts on BlueSky.", "show-if-option":"show-bluesky"}}
+							{type:"html", description:"<div class='text-lg bold'>Index on Search Engines</div>When you enable this option, you are requesting that your profile be included in search results. Not all search engines will obey this request, so your profile may still show up on search engines that do not honor this request.", options:{"show-if":"isPublic is true"}}
+							// A hidden profile is never indexed, and User.Save turns this off with isPublic
+							{type:"toggle", path:"isIndexable", options:{true-text:"YES. Please index my profile", false-text:"NO. Please DO NOT index my profile.", "show-if":"isPublic is true"}}
+							// Bridgy Fed cannot fetch a hidden profile, so the bridge is offered only to a public one (BUG-159)
+							{type:"html", description:"<div class='text-lg bold'>Bridge to Bluesky</div>When you enable this option, your profile and posts will be connected to ATProto networks (like BlueSky, BlackSky, EuroSky, and others) via <a href='https://fed.brid.gy'>Bridgy Fed</a>.",  options:{"show-if-option":"show-bluesky", "show-if":"isPublic is true"}}
+							{type:"toggle", path:"isBridgeBluesky", options:{true-text:"YES. Show my posts on BlueSky", false-text:"NO. DO NOT show my posts on BlueSky.", "show-if-option":"show-bluesky", "show-if":"isPublic is true"}}
 						]	
 					}
 				}

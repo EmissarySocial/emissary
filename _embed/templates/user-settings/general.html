@@ -1,13 +1,9 @@
-{{- $isDesktop := .IsDesktop -}}
-
 <div class="app" script="init send SelectNav(id:'settings')">
 	<title>Profile | General</title>
 
-	{{- if $isDesktop -}}
-		<div id="app-sidebar" class="flex-column flex-justify-between expanded">
-			{{- template "menu" "general" -}}
-		</div>
-	{{- end -}}
+	<div id="app-sidebar" class="flex-column flex-justify-between expanded mobile-hide">
+		{{- template "menu" "general" -}}
+	</div>
 
 	<!-- The tabs and forms come from the user's outbox template (see base-outbox) -->
 	<div id="profile-settings" class="app-content padding">

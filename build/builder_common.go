@@ -592,6 +592,11 @@ func (w Common) DomainHasRegistrationForm() bool {
 	return w._factory.Domain().Cached().HasRegistrationForm()
 }
 
+// DomainStarterPacks returns TRUE if the admin offers Starter Packs to new Users
+func (w Common) DomainStarterPacks() bool {
+	return w._factory.Domain().Cached().StarterPacks
+}
+
 // IsDomainStartup returns TRUE if this Domain has not finished its first-run setup
 func (w Common) IsDomainStartup() bool {
 	return (w._factory.Domain().Cached().StateID == model.DomainStateStartup)
@@ -664,7 +669,7 @@ func (w Common) AuthenticatedID() primitive.ObjectID {
 // UserName returns the DisplayName of the user
 func (w Common) UserName() (string, error) {
 
-	const location = "build.Stream.UserName"
+	const location = "build.Common.UserName"
 
 	user, err := w.getUser()
 
@@ -678,7 +683,7 @@ func (w Common) UserName() (string, error) {
 // UserImage returns the avatar image of the signed-in User
 func (w Common) UserImage() (string, error) {
 
-	const location = "build.Stream.UserImage"
+	const location = "build.Common.UserImage"
 
 	user, err := w.getUser()
 
@@ -705,7 +710,7 @@ func (w Common) ActivityStream(url string) streams.Document {
 	// nothing: an anonymous or other-user viewer has different rules, not fewer.
 	options := make([]any, 0, 1)
 
-	if w.QueryParam("reveal") == "true" {
+	if w.revealsURL(url) {
 		options = append(options, asrules.WithReveal(true))
 	}
 
@@ -725,6 +730,17 @@ func (w Common) ActivityStream(url string) streams.Document {
 
 	// Return the result
 	return result
+}
+
+// revealsURL returns TRUE if this request reveals the document at the provided URL. A reveal names
+// one post in its `url` parameter, so the hidden posts drawn around it stay hidden.
+func (w Common) revealsURL(url string) bool {
+
+	if w.QueryParam("reveal") != "true" {
+		return false
+	}
+
+	return url == w.QueryParam("url")
 }
 
 // ActivityStreamCollection returns the item URLs in the remote ActivityPub collection at the provided URL
@@ -772,12 +788,6 @@ func (w Common) ActivityStreamActor(url string) streams.Document {
 func (w Common) ActivityStreamActors(search string) (sliceof.Object[model.ActorSummary], error) {
 	activityService := w._factory.ActivityStream()
 	return activityService.QueryActors(search)
-}
-
-// ActorSearch returns the accounts and feeds that match a search, and why an address that was
-// searched for could not be followed
-func (w Common) ActorSearch(search string) (model.ActorSearch, error) {
-	return w._factory.ActivityStream().SearchActors(search)
 }
 
 // AmFollowing returns a Following record for the current user and the given URL
@@ -966,7 +976,18 @@ func (w Common) getIdentity() (*model.Identity, error) {
 	// Otherwise, try to load the Identity from the database
 	identity := model.NewIdentity()
 	if err := w._factory.Identity().LoadByID(w._session, w._authorization.IdentityID, &identity); err != nil {
+
+		// RULE: An Identity merged away or deleted grants nothing, and is not an error (BUG-314 §7b)
+		if derp.IsNotFound(err) {
+			return nil, nil
+		}
+
 		return nil, derp.Wrap(err, location, "Loading Identity from database", w._authorization.IdentityID)
+	}
+
+	// RULE: An owned Identity grants its Privileges only to its own User's session (BUG-314 D4)
+	if identity.IsOwned() && (identity.UserID != w._authorization.UserID) {
+		return nil, nil
 	}
 
 	// Save the Identity in the builder to use it later

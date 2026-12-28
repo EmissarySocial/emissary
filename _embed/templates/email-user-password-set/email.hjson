@@ -1,0 +1,7 @@
+{
+    emailId: user-password-set
+    emailRole: user-password-set
+    model: User
+    to: "{{.Email}}"
+    subject: Your password on {{.Domain_Name}} is set
+}

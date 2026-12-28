@@ -12,7 +12,7 @@ func TestWithStreamSource(t *testing.T) {
 
 	step, err := NewWithStreamSource(mapof.Any{
 		"steps": []mapof.Any{
-			{"do": "edit"},
+			{"do": "edit", "form": map[string]any{"type": "layout-vertical"}},
 			{"do": "save"},
 		},
 	}, nil)

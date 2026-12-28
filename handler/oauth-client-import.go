@@ -13,7 +13,7 @@ import (
 // GetOAuthImportCallback receives the OAuth callback that authorizes an account import from another server
 func GetOAuthImportCallback(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
-	const location = "handler.OAuthImportCallback"
+	const location = "handler.GetOAuthImportCallback"
 
 	// Collect URL arguents
 	providerID := ctx.Param("provider") // nolint:scopeguard
@@ -32,7 +32,7 @@ func GetOAuthImportCallback(ctx *steranko.Context, factory *service.Factory, ses
 	if record.StateID == model.ImportStateAuthorizing {
 
 		if err := importService.OAuthExchange(session, &record, state, code); err != nil {
-			return derp.Wrap(err, location, "Exchanging code for token", providerID, code)
+			return derp.Wrap(err, location, "Exchanging code for token", providerID)
 		}
 	}
 

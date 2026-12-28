@@ -11,7 +11,7 @@
 	<div class="flex-column-reverse md:flex-column">
 
 		<div class="md:flex-row">
-			<div class="clickable card padding-sm padding-horizontal margin-bottom md:width-33%"  hx-get="/admin/domain/signup?registrationId={{$registration.RegistrationID}}">
+			<div class="clickable card padding-sm padding-horizontal margin-bottom md:width-33%"  hx-get="/admin/domain/signup">
 				<div class="text-sm text-gray">New User Signups</div>
 				<div class="text-lg bold">
 				{{ if $registration.IsZero -}}
@@ -45,11 +45,11 @@
 		</div>
 
 		<div class="card padding margin-bottom">
-			<form hx-get="/admin/users/list" hx-trigger="change, keyup throttle:500ms" hx-target="#users" hx-swap="innerHTML" hx-push-url="false">
+			<form hx-get="/admin/users/list" hx-trigger="change, input delay:300ms" hx-sync="this:replace" hx-target="#users" hx-swap="innerHTML" hx-push-url="false">
 				<div class="flex-row">
 					<div>
 						<label for="groupId" class="text-xs text-gray">GROUP</label>
-						<select id="groupId" name="groupId" class="text-sm" script="install select(value:'{{$groupID}}', options:{{.Groups |json }})">
+						<select id="groupId" name="groupId" class="text-sm" data-value="{{$groupID}}" data-options="{{.Groups | json}}" script="install select()">
 							<option value="">(All Groups)</option>
 						</select>
 					</div>

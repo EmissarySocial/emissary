@@ -11,7 +11,7 @@ import (
 // GetGeocodeNetwork returns the approximate coordinates of the caller, based on their IP address
 func GetGeocodeNetwork(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
-	const location = "handler.GetGeocode"
+	const location = "handler.GetGeocodeNetwork"
 
 	ipAddress := factory.ClientIP(ctx.Request())
 	geocodeService := factory.GeocodeNetwork()

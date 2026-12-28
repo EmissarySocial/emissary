@@ -5,6 +5,7 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // SearchActivityStreamActors full-text searches the ActivityStream cache for all Actors matching the search query.
@@ -26,8 +27,12 @@ func SearchActivityStreamActors(collection data.Collection, text string) ([]mode
 
 	// Build the query pipeline
 	pipeline := []bson.M{
-		// Find all Actors that match the search text
-		{"$match": bson.M{"metadata.documentCategory": "Actor", "$text": bson.M{"$search": text}}},
+		// Find all Actors that match the search text, among the documents stored for everyone
+		{"$match": bson.M{
+			"metadata.documentCategory": "Actor",
+			"$text":                     bson.M{"$search": text},
+			"actorId":                   primitive.NilObjectID,
+		}},
 
 		// Get the top 6 most relevant results
 		{"$sort": bson.M{"score": bson.M{"$meta": "textScore"}}},

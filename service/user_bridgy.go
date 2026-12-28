@@ -11,6 +11,26 @@ import (
 // the User in, and blocking it opts them out
 const bridgyFedBlueskyActor = "@bsky.brid.gy@bsky.brid.gy" // The handle Bridgy Fed publishes; the Rule and Following services resolve it
 
+// validateBlueskyBridge refuses to switch the Bluesky bridge on for a User whose profile is
+// hidden, because Bridgy Fed cannot fetch a hidden profile (BUG-159)
+func validateBlueskyBridge(user *model.User) error {
+
+	// Only switching the bridge ON needs a public profile
+	if user.IsBridgeBluesky.NotChanged() {
+		return nil
+	}
+
+	if user.IsBridgeBluesky.IsFalse() {
+		return nil
+	}
+
+	if user.IsPublic {
+		return nil
+	}
+
+	return derp.Validation("Your profile is hidden. Make your profile public to bridge it to Bluesky.")
+}
+
 // connectBluesky follows or blocks the Bridgy Fed actor, mirroring this User's Bluesky bridge setting
 func (service *User) connectBluesky(session data.Session, user *model.User) error {
 

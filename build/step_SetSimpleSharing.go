@@ -4,6 +4,7 @@ import (
 	"io"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/formdata"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
@@ -88,11 +89,12 @@ func (step StepSetSimpleSharing) Post(builder Builder, _ io.Writer) PipelineBeha
 		return Halt().WithError(derp.BadRequest(location, "Builder is not a StreamBuilder"))
 	}
 
-	// Try to parse the form input
-	request := streamBuilder.request()
+	// RULE: Read the author's choice from the body alone. The form posts back to the address
+	// that opened it, and a query string there could append "Everyone" (BUG-006019)
+	values, err := formdata.ParseBody(streamBuilder.request())
 
-	if err := request.ParseForm(); err != nil {
-		return Halt().WithError(derp.Wrap(err, "build.StepSetSimpleSharing", "Parsing form input"))
+	if err != nil {
+		return Halt().WithError(derp.Wrap(err, location, "Parsing form input"))
 	}
 
 	// Reset mapped privileges for the Stream
@@ -100,13 +102,13 @@ func (step StepSetSimpleSharing) Post(builder Builder, _ io.Writer) PipelineBeha
 
 	result := id.NewSlice()
 
-	for _, permission := range request.Form["groupIds"] {
+	for _, permission := range values["groupIds"] {
 
-		// Verify we have a valid CircleID, then add it to the list of allowed Circles
+		// Verify we have a valid GroupID, then add it to the list of allowed Groups
 		groupID, err := primitive.ObjectIDFromHex(permission)
 
 		if err != nil {
-			return Halt().WithError(derp.Wrap(err, location, "Invalid CircleID in form input"))
+			return Halt().WithError(derp.Wrap(err, location, "Invalid GroupID in form input"))
 		}
 
 		if groupID == model.MagicGroupIDAnonymous {
@@ -204,9 +206,9 @@ func (step StepSetSimpleSharing) calculateValue(stream *model.Stream) mapof.Obje
 	// An unshared Stream opens this form on "owners only", so accepting the default cannot
 	// publish something the author meant to keep private.  StepSetCircleSharing deliberately
 	// defaults the other way, because a Circle is already a deliberate act of sharing.
-	if groupIds := stream.Groups[step.Role]; groupIds.NotEmpty() {
+	if groupIDs := stream.Groups[step.Role]; groupIDs.NotEmpty() {
 		return mapof.Object[id.Slice]{
-			"groupIds": groupIds,
+			"groupIds": groupIDs,
 		}
 	}
 

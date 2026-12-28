@@ -1,0 +1,91 @@
+<!-- The second welcome page: collections that match the new User's interests.  Local Users come first,
+       then the admin's Starter Packs when they are switched on.  "Follow all" posts to
+       handler.PostOnboardingFollowAll, and each account's "Follow" to handler.PostOnboardingFollowOne. -->
+{{- $collections := .OnboardingCollections -}}
+
+<link rel="stylesheet" href="/.templates/user-settings/stylesheet">
+<title>Collections | {{.DomainLabel}}</title>
+
+<div class="welcome">
+
+	<div class="welcome-intro">
+		<div class="welcome-icon">{{icon "people"}}</div>
+		<h1>Collections</h1>
+		<p>Lists of people matched to your interests.  Each one is put together by someone on the Fediverse.</p>
+	</div>
+
+	<div class="welcome-body">
+
+		{{- range $collections -}}
+			{{- $packID := "local" -}}
+			{{- if not .IsLocal -}}{{- $packID = .StarterPackID.Hex -}}{{- end -}}
+			{{- $confirm := "" -}}
+			{{- if gt .AccountCount 50 -}}{{- $confirm = printf `Follow all %d accounts?` .AccountCount -}}{{- end -}}
+
+			<div class="welcome-card">
+
+				<div class="welcome-avatars">
+					{{- range .PreviewAccounts 4 -}}
+						<img src="{{.IconURL}}" alt="" loading="lazy" class="circle">
+					{{- end -}}
+				</div>
+
+				<div class="text-sm text-gray">
+					{{- .AccountCount }} accounts &middot; {{ if .IsLocal }}this server{{ else }}{{.SourceHostname}}{{ end -}}
+				</div>
+
+				<h2>{{.Title}}</h2>
+
+				{{- if .AuthorUsername -}}
+					<div class="text-sm">By {{.AuthorUsername}}</div>
+				{{- end -}}
+
+				{{- if .Summary -}}
+					<p class="welcome-summary">{{.Summary}}</p>
+				{{- end -}}
+
+				<div class="welcome-actions">
+					<button type="button" class="primary"
+						hx-post="/@me/welcome/follow/{{$packID}}"
+						hx-target="this"
+						hx-swap="outerHTML"
+						hx-push-url="false"
+						hx-confirm="{{$confirm}}">
+						Follow all {{.AccountCount}}
+					</button>
+
+					<details class="welcome-list">
+						<summary class="link">View list</summary>
+						<ul>
+							{{- range .Accounts -}}
+								<li>
+									<img src="{{.IconURL}}" alt="" loading="lazy" class="circle">
+									<span class="bold">{{.Name}}</span>
+									<span class="text-sm text-gray">{{.Username}}</span>
+									<form class="welcome-follow-one" hx-post="/@me/welcome/follow/{{$packID}}/account" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
+										<input type="hidden" name="actorId" value="{{.ActorID}}">
+										<button type="submit" class="text-sm">Follow</button>
+									</form>
+								</li>
+							{{- end -}}
+						</ul>
+						{{- if not .IsLocal -}}
+							<a href="{{.URL}}" target="_blank" rel="noopener noreferrer" class="text-sm">See it on {{.SourceHostname}}</a>
+						{{- end -}}
+					</details>
+				</div>
+
+			</div>
+		{{- else -}}
+			<p class="text-gray">Nothing matches your interests yet.  You can always find people to follow later.</p>
+		{{- end -}}
+
+	</div>
+
+	<div class="welcome-footer">
+		<a href="/@me" class="welcome-later">Set Up Later</a>
+		<a href="/@me/settings/welcome" class="button">Back</a>
+		<a href="/@me" class="button primary">Done</a>
+	</div>
+
+</div>

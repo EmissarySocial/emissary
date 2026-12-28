@@ -1,44 +1,80 @@
-      
-	{{- /* menubar opens .app and .app-content; this page's closing </div> closes .app-content */ -}}
+{{- $action := .QueryParam "action" -}}
+{{- $type := .QueryParam "type" -}}
+{{- $search := .QueryParam "search" -}}
+
+	<!-- menubar opens .app and .app-content; this page's closing div closes .app-content -->
 	{{template "menubar" .}}
 
-	<!-- Header -->
-	<!--
-	<div class="md:flex-row">
-		<div class="card padding-sm padding-horizontal margin-bottom md:width-33%">
-			<div class="text-sm text-gray margin-bottom">Trigger</div>
-			<div class="text-sm">
-				<button>All</button>
-				<button>Servers</button>
-				<button>Actors</button>
-				<button>Tags</button>
+	<div class="flex-column-reverse md:flex-column">
+
+		<div class="md:flex-row">
+
+			<div class="card padding-sm padding-horizontal margin-bottom md:width-33%">
+				<div class="text-sm text-gray">All Rules</div>
+				<div class="text-lg bold">{{.CountServerWideRules}}</div>
 			</div>
+
+			<div class="card padding-sm padding-horizontal margin-bottom md:width-33% flex-row">
+				<div class="flex-grow align-center">
+					<div class="text-sm text-gray">People</div>
+					<div class="text-lg bold">{{.CountServerWidePeople}}</div>
+				</div>
+				<div class="flex-grow align-center">
+					<div class="text-sm text-gray">Servers</div>
+					<div class="text-lg bold">{{.CountServerWideServers}}</div>
+				</div>
+				<div class="flex-grow align-center">
+					<div class="text-sm text-gray">Hashtags</div>
+					<div class="text-lg bold">{{.CountServerWideHashtags}}</div>
+				</div>
+			</div>
+
+			<div class="clickable card flex-center padding margin-bottom md:width-33%" hx-get="/admin/rules/add">
+				<div class="text-lg bold">
+					<button class="primary"><span aria-hidden="true">{{icon "add"}}</span> Add a Rule</button>
+				</div>
+			</div>
+
 		</div>
 
-		<div class="card padding-sm padding-horizontal margin-bottom md:width-33%">
-			<div class="text-sm text-gray margin-bottom">Behavior</div>
-			<div class="text-sm">
-				<button>All</button>
-				<button>Label</button>
-				<button>Mute</button>
-				<button>Block</button>
-			</div>
+		<div class="card padding margin-bottom">
+			<form hx-get="/admin/rules/list" hx-trigger="change, input delay:300ms" hx-sync="this:replace" hx-target="#rules" hx-swap="innerHTML" hx-push-url="false">
+				<div class="flex-row">
+					<div>
+						<label for="action" class="text-xs text-gray">ACTION</label>
+						<select id="action" name="action" class="text-sm" data-value="{{$action}}" script="install select()">
+							<option value="">(All Actions)</option>
+							<option value="LABEL">Label</option>
+							<option value="MUTE">Mute</option>
+							<option value="BLOCK">Block</option>
+						</select>
+					</div>
+					<div>
+						<label for="type" class="text-xs text-gray">TYPE</label>
+						<select id="type" name="type" class="text-sm" data-value="{{$type}}" script="install select()">
+							<option value="">(All Types)</option>
+							<option value="ACTOR">Person</option>
+							<option value="DOMAIN">Server</option>
+							<option value="TAG">Hashtag</option>
+						</select>
+					</div>
+					<div>
+						<label for="search" class="text-xs text-gray">MATCHING</label>
+						<input id="search" name="search" value="{{$search}}" class="text-sm" autocomplete="off">
+					</div>
+				</div>
+			</form>
+
+			<table id="rules" class="table margin-top">
+				{{- .View "list" -}}
+			</table>
+
 		</div>
-		<div class="clickable card flex-center padding margin-bottom md:width-33%" hx-get="/admin/rules/add">
-			<div class="text-lg bold">
-				<button class="primary"><span aria-hidden>{{icon "add"}}</span> Add a Rule</button>
-			</div>
-		</div>
+
 	</div>
-	-->
 
-	<!-- Contents -->
-	<div class="card padding">
-		{{.View "list"}}
-	</div>
-
-	<div 
-		hx-get="/admin/rules/index" 
+	<div
+		hx-get="/admin/rules/index"
 		hx-trigger="refreshPage from:window"
 		hx-target="main"
 		hx-swap="innerHTML"

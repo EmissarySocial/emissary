@@ -47,7 +47,7 @@ func RedeemOAuthCode(session data.Session, grantID primitive.ObjectID) (bool, er
 // OAuthUserTokens returns every active OAuth token belonging to the provided User, oldest first
 func OAuthUserTokens(session data.Session, userID primitive.ObjectID) (sliceof.MapOfAny, error) {
 
-	const location = "queries.OAuthUserToken"
+	const location = "queries.OAuthUserTokens"
 
 	// Get the MongoDB Collection
 	collection := mongoCollection(session.Collection("OAuthUserToken"))

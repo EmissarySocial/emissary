@@ -5,7 +5,6 @@
 	socialRole:Note
 	extends:["base-social", "base-intent"]
 	tagPaths:["content.html"]
-	tagUrl:"/search?q="
 	search: {
 		name:"{{summary .Content.HTML}}"
 		summary:"{{summary .Content.HTML}}"

@@ -13,10 +13,11 @@ var streamRouter = router.New[Context]()
 
 // Context includes all of the necessary objects to handle an ActivityPub request
 type Context struct {
-	factory *service.Factory
-	session data.Session
-	stream  *model.Stream
-	actor   *model.StreamActor
+	factory     *service.Factory
+	session     data.Session
+	stream      *model.Stream
+	actor       *model.StreamActor
+	disposition model.RuleDisposition // The verified sender's standing under the admin's rules
 }
 
 // ActivityPubActor returns the Actor that owns this Stream inbox

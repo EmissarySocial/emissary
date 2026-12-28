@@ -1,15 +1,10 @@
 {{- $search := .QueryParam "search" -}}
 {{- $folderID := .QueryParam "folderId" -}}
-{{- $found := .ActorSearch $search -}}
-{{- $results := $found.Actors -}}
+{{- $results := .ActivityStreamActors $search -}}
 {{- $resultCount := len $results}}
 
 {{- if eq "" $search -}}
 
-{{- else if ne "" $found.Problem -}}
-	<div class="text-center margin-top">
-		<div class="text-light-gray">{{$found.Problem}}</div>
-	</div>
 {{- else if eq 0 $resultCount -}}
 	<div class="text-center margin-top">
 		<div class="text-light-gray">No results... Try a different name or address</div>
@@ -22,7 +17,7 @@
 				<div class="flex-row margin-vertical-sm">
 					<div class="width-32">
 						{{- if ne "" .Icon -}}
-							<img src="{{.Icon}}" class="circle width-32">
+							<img src="{{.Icon}}" alt="" class="circle width-32">
 						{{- else -}}
 							<div class="circle width-32 bg-light-gray"></div>
 						{{- end -}}

@@ -23,7 +23,7 @@ func GetIntent_Create(ctx *steranko.Context, factory *service.Factory, session d
 	// Collect values from the QueryString
 	var transaction camper.CreateIntent
 
-	if err := ctx.Bind(&transaction); err != nil {
+	if err := bindIntent(ctx, &transaction); err != nil {
 		return derp.Wrap(err, location, "Reading form data")
 	}
 
@@ -70,11 +70,11 @@ func GetIntent_Create(ctx *steranko.Context, factory *service.Factory, session d
 // PostIntent_Create publishes the post composed on the Create Activity Intent form
 func PostIntent_Create(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
-	const location = "handler.GetIntent_Create"
+	const location = "handler.PostIntent_Create"
 
 	// Collect values from the Form post
 	var transaction camper.CreateIntent
-	if err := ctx.Bind(&transaction); err != nil {
+	if err := bindIntent(ctx, &transaction); err != nil {
 		return derp.Wrap(err, location, "Reading form data")
 	}
 

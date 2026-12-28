@@ -13,7 +13,8 @@
 
 		{{- if $groupBy.IsHeader $index -}}
 			<h2>{{$provider.Group}}</h2>
-			<div class="table margin-bottom-xl">
+			<div class="card padding margin-bottom">
+			<div class="table no-top-border no-bottom-border">
 		{{- end -}}
 
 		{{ $connection := index $connections .Value }}
@@ -33,6 +34,7 @@
 		</div>
 
 		{{- if $groupBy.IsFooter $index -}}
+			</div>
 			</div>
 		{{- end -}}
 

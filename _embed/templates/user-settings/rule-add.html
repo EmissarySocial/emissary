@@ -1,5 +1,5 @@
-<h2>{{icon "add"}} Add an Inbox Rule</h2>
-<div>Rules can <b>label</b> or <b>block</b> followers and messages from your inbox</div>
+<h2>{{icon "add"}} Add a Rule</h2>
+<div>Rules <b>label</b>, <b>mute</b>, or <b>block</b> posts before they reach your newsfeed.</div>
 
 <div script="install Menu()">
 	<div role="menu" class="menu flex-column margin-vertical" hx-target="#modal-window" hx-swap="innerHTML" hx-push-url="false">
@@ -8,23 +8,23 @@
 			<div class="text-2xl margin-none">{{icon "person"}}</div>
 			<div class="margin-vertical-sm">
 				<div class="margin-none">Match a Person</div>
-				<div class="text-sm text-light-gray">Filter messages from individual people</div>
+				<div class="text-sm text-light-gray">Posts from one person</div>
 			</div>
 		</div>
 
 		<div hx-get="/@me/settings/rule-edit-domain" class="flex-row flex-align-center turboclick" role="menuitem" tabIndex="0">
 			<div class="text-2xl margin-none">{{icon "server"}}</div>
 			<div class="margin-vertical-sm">
-				<div class="margin-none">Match a Website or Server</div>
-				<div class="text-sm text-light-gray">Filter messages from an entire server</div>
+				<div class="margin-none">Match a Server</div>
+				<div class="text-sm text-light-gray">Posts from everyone on one website or server</div>
 			</div>
 		</div>
 
 		<div hx-get="/@me/settings/rule-edit-tag" class="flex-row flex-align-center turboclick" role="menuitem" tabIndex="0">
-			<div class="text-2xl margin-none">{{icon "hashtag"}}</div>
+			<div class="text-2xl margin-none">{{icon "hash"}}</div>
 			<div class="margin-vertical-sm">
-				<div class="margin-none">Match a Tag</div>
-				<div class="text-sm text-light-gray">Filter messages carrying a specific hashtag</div>
+				<div class="margin-none">Match a Hashtag</div>
+				<div class="text-sm text-light-gray">Posts that carry one hashtag</div>
 			</div>
 		</div>
 	</div>

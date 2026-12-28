@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -26,7 +27,7 @@ func TestSearchActivityStreamActors_URL(t *testing.T) {
 		if url != nil {
 			object["url"] = url
 		}
-		return bson.M{"metadata": bson.M{"documentCategory": "Actor"}, "object": object}
+		return bson.M{"actorId": primitive.NilObjectID, "metadata": bson.M{"documentCategory": "Actor"}, "object": object}
 	}
 
 	_, err = mongoCollection.InsertMany(ctx, []any{

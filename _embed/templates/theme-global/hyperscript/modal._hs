@@ -1,6 +1,14 @@
 behavior Modal
 
 	init
+		-- RULE: the aside keeps the element that opened the first modal, so a modal that replaces another keeps it too
+		set modalAside to the closest <aside/>
+		if modalAside exists then
+			if modalAside.modalOpener does not exist and document.activeElement is not document.body then
+				set modalAside.modalOpener to document.activeElement
+			end
+		end
+
 		add [@role="dialog"]
 		set title to the first <h1,h2,h3/> in me
 
@@ -37,8 +45,16 @@ behavior Modal
 
 	on closeModal from window	
 
-		if #modal is empty then 
+		if #modal is empty then
 			exit
+		end
+
+		-- take the opener before the modal (and its place in the aside) is removed
+		set modalAside to the closest <aside/>
+		set focusTarget to null
+		if modalAside exists then
+			set focusTarget to modalAside.modalOpener
+			set modalAside.modalOpener to null
 		end
 
 		-- animate the modal closing
@@ -51,6 +67,11 @@ behavior Modal
 		-- reset window scrolling
 		-- From: https://stackoverflow.com/questions/44103023/stop-scrolling-on-body-when-modal-is-open-and-allow-scroll-on-modal-divs
 		set document.body.style.overflow to ""
+
+		-- return focus to the element that opened the modal, if it is still on the page
+		if focusTarget exists and focusTarget.isConnected then
+			call focusTarget.focus()
+		end
 	end
 	
 	on click (target)

@@ -334,7 +334,7 @@ func TestFactoryConfig_UpdateFailure(t *testing.T) {
 
 	require.Error(t, err)
 	require.False(t, derp.IsConflict(err))
-	require.Equal(t, "server.factory.UpdateConfig", derp.Location(err))
+	require.Equal(t, "server.factory.updateConfigLocked", derp.Location(err))
 	require.Empty(t, factory.ListDomains(), "a failed save must not be published")
 
 	// The configuration it failed to save carries every domain's secrets

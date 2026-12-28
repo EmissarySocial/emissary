@@ -539,3 +539,19 @@ func FuzzGroupConversations(f *testing.F) {
 		}
 	})
 }
+
+// TestConversationRecipients leaves out the author, unless the message is a note to themselves
+func TestConversationRecipients(t *testing.T) {
+
+	const me = "https://local.example/@me"
+	const ann = "https://remote.example/@ann"
+
+	// A message to Ann is a conversation with Ann alone
+	message := model.NewObject()
+	message.Permissions = []string{ann, me, ""}
+	require.Equal(t, []string{ann}, conversationRecipients(message, me))
+
+	// A note to yourself keeps you
+	message.Permissions = []string{me}
+	require.Equal(t, []string{me}, conversationRecipients(message, me))
+}

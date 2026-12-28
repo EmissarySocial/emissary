@@ -1,6 +1,7 @@
 package mastodon
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"strconv"
@@ -33,13 +34,26 @@ func loadUserByAccountID(factory *service.Factory, session data.Session, id stri
 	user := model.NewUser()
 
 	if objectID, err := primitive.ObjectIDFromHex(id); err == nil {
-		if err := factory.User().LoadByID(session, objectID, &user); err == nil {
-			return user, nil
+
+		// RULE: Only "not found" moves on to the next lookup; a database failure is returned as itself
+		if err := factory.User().LoadByID(session, objectID, &user); err == nil || !derp.IsNotFound(err) {
+			return user, err
 		}
 	}
 
 	err := factory.User().LoadByProfileURL(session, id, &user)
 	return user, err
+}
+
+// localUserMiss returns nil when a local User lookup simply found no one, and the error itself
+// when the lookup failed, so a database failure is never mistaken for "not a local account"
+func localUserMiss(err error) error {
+
+	if err == nil || derp.IsNotFound(err) {
+		return nil
+	}
+
+	return err
 }
 
 // resolveAccountURL resolves a Mastodon account ID to the account's real,
@@ -69,8 +83,9 @@ func resolveAccountURL(factory *service.Factory, session data.Session, id string
 		return actorURL, nil
 	}
 
-	// A bare actor URL, from a client that cached one before we started encoding IDs
-	if parsed, err := url.Parse(id); err == nil && parsed.IsAbs() {
+	// A bare actor URL, from a client that cached one before we started encoding IDs.
+	// RULE: Only a web address can name an actor; javascript:, mailto: and the like cannot
+	if model.IsWebURL(id) {
 		return id, nil
 	}
 
@@ -197,12 +212,13 @@ func movedAccount(host string, document streams.Document) *object.Account {
  * https://docs.joinmastodon.org/methods/accounts/
  *******************************************/
 
-// PostAccount implements the Mastodon "register an account" endpoint
+// PostAccount implements the Mastodon "register an account" endpoint by refusing it,
+// so that every new account goes through this Domain's own registration form
 func PostAccount(serverFactory *server.Factory) func(model.Authorization, txn.PostAccount) (object.Token, error) {
 
 	const location = "handler.mastodon_PostAccount"
 
-	return func(auth model.Authorization, t txn.PostAccount) (object.Token, error) {
+	return func(_ model.Authorization, t txn.PostAccount) (object.Token, error) {
 
 		// Get the Domain factory for this request
 		factory, err := serverFactory.ByHostname(t.Host)
@@ -211,50 +227,24 @@ func PostAccount(serverFactory *server.Factory) func(model.Authorization, txn.Po
 			return object.Token{}, derp.Wrap(err, location, "Unrecognized Domain")
 		}
 
-		// Get a database session for this request
-		session, cancel, err := factory.Session(time.Minute)
-
-		if err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Creating session")
-		}
-
-		defer cancel()
-
-		// Confirm that the domain is accepting new users
-		if !factory.Domain().HasRegistrationForm() {
-			return object.Token{}, derp.Forbidden(location, "Signup is not allowed on this domain")
-		}
-
-		if !t.Agreement {
-			return object.Token{}, derp.Forbidden(location, "You must agree to the terms of service")
-		}
-
-		// Create a new User account
-		userService := factory.User()
-		user := model.NewUser()
-		user.Username = t.Username
-		user.EmailAddress = t.Email
-		user.Locale = t.Locale
-		user.SignupNote = t.Reason
-
-		if err := factory.Steranko(session).SetPassword(&user, t.Password); err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Setting password")
-		}
-
-		if err := userService.Save(session, &user, "Created via Mastodon API"); err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Saving user")
-		}
-
-		// Create a new OAuth token
-		oauthUserTokenService := factory.OAuthUserToken()
-		token, err := oauthUserTokenService.CreateFromUser(session, &user, auth.ClientID, auth.Scope)
-
-		if err != nil {
-			return object.Token{}, derp.Wrap(err, location, "Creating OAuth token")
-		}
-
-		return token.Toot(), nil
+		// RULE: Accounts are only created through the website, where the sign-up rules apply
+		return object.Token{}, signupRefusal(factory.Domain().HasRegistrationForm(), factory.Host())
 	}
+}
+
+// signupRefusal returns the 403 that PostAccount answers with, pointing to the website's
+// registration form when this Domain has one
+func signupRefusal(hasRegistrationForm bool, host string) error {
+
+	const location = "handler.mastodon.signupRefusal"
+
+	// RULE: A Domain without a registration form takes no new accounts at all
+	if !hasRegistrationForm {
+		return derp.Forbidden(location, "Signup is not allowed on this domain")
+	}
+
+	// Invite codes, email confirmation and payment are all checked by the website's form
+	return derp.Forbidden(location, "Please sign up on the website: "+host+"/register")
 }
 
 // GetAccount_VerifyCredentials implements the Mastodon "verify account credentials" endpoint
@@ -455,8 +445,14 @@ func GetAccount(serverFactory *server.Factory) func(model.Authorization, txn.Get
 		defer cancel()
 
 		// Load the User -- a local account, if there's a User row for this ID.
-		if user, err := loadUserByAccountID(factory, session, t.ID); err == nil {
+		user, err := loadUserByAccountID(factory, session, t.ID)
+
+		if err == nil {
 			return tootUser(factory, session, auth, &user), nil
+		}
+
+		if err := localUserMiss(err); err != nil {
+			return object.Account{}, derp.Wrap(err, location, "Loading user", t.ID)
 		}
 
 		// Not local -- try resolving to a cached remote actor's real URL. This also
@@ -542,7 +538,7 @@ func GetAccount_Statuses(serverFactory *server.Factory) func(model.Authorization
 
 		// Only posts with a hashtag, if asked (as when a client opens a featured tag)
 		if tagged := strings.TrimPrefix(t.Tagged, "#"); tagged != "" {
-			criteria = exp.And(criteria, exp.In("tags.name", hashtagSpellings(factory, session, tagged)))
+			criteria = exp.And(criteria, service.HashtagNameCriteria(hashtagSpellings(factory, session, tagged)))
 		}
 
 		limit := pageLimit(t.Limit)
@@ -664,6 +660,7 @@ func documentToStatus(document streams.Document, account object.Account) object.
 		Visibility:       documentVisibility(document),
 		Account:          account,
 		Content:          markHashtagLinks(document.Content(), tags),
+		Language:         model.DocumentLanguage(document),
 		SpoilerText:      summary,
 		Sensitive:        summary != "",
 		MediaAttachments: mapDocumentToMediaAttachments(document),
@@ -750,7 +747,7 @@ func GetAccount_Followers(serverFactory *server.Factory) func(model.Authorizatio
 				return []object.Account{}, toot.PageInfo{}, nil
 			}
 
-			return ownFollowers(factory, session, auth.UserID, pageLimit(t.Limit)), toot.PageInfo{}, nil
+			return ownFollowers(factory, session, auth.UserID, queryExpression(t), pageLimit(t.Limit))
 		}
 
 		// A remote account lists its followers from its own collection
@@ -772,23 +769,26 @@ func GetAccount_Followers(serverFactory *server.Factory) func(model.Authorizatio
 	}
 }
 
-// ownFollowers lists the people following a local User, newest first.
-func ownFollowers(factory *service.Factory, session data.Session, userID primitive.ObjectID, limit int64) []object.Account {
+// ownFollowers lists one page of the people following a local User, newest first
+func ownFollowers(factory *service.Factory, session data.Session, userID primitive.ObjectID, criteria exp.Expression, limit int64) ([]object.Account, toot.PageInfo, error) {
 
-	criteria := exp.Equal("type", model.FollowerTypeUser).AndEqual("parentId", userID).AndEqual("stateId", model.FollowerStateActive)
-	result := make([]object.Account, 0)
+	const location = "handler.mastodon.ownFollowers"
 
-	for follower := range factory.Follower().Range(session, criteria, option.SortDesc("createDate"), option.MaxRows(limit)) {
+	followers, err := factory.Follower().QueryProfilesByUser(session, userID, criteria, limit)
 
-		// A follower with no profile (an email or feed subscriber) has no account to show
-		if follower.Actor.ProfileURL == "" {
-			continue
-		}
-
-		result = append(result, follower.Actor.Toot(factory.Host()))
+	if err != nil {
+		return nil, toot.PageInfo{}, derp.Wrap(err, location, "Querying followers")
 	}
 
-	return result
+	result := make([]object.Account, len(followers))
+	dates := make([]int64, len(followers))
+
+	for index, follower := range followers {
+		result[index] = follower.Actor.Toot(factory.Host())
+		dates[index] = follower.CreateDate
+	}
+
+	return result, datePageInfo(dates, limit), nil
 }
 
 // GetAccount_Following implements the Mastodon "get account following" endpoint: the caller's own list,
@@ -840,16 +840,21 @@ func GetAccount_Following(serverFactory *server.Factory) func(model.Authorizatio
 			return accounts, pageInfo, nil
 		}
 
-		records, err := factory.Following().RangeByUserID(session, auth.UserID)
+		// The caller's own list, one page at a time, newest first
+		limit := pageLimit(t.Limit)
+		records, err := factory.Following().Query(session, queryExpression(t).AndEqual("userId", auth.UserID), option.SortDesc("createDate"), option.MaxRows(limit))
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Querying following")
 		}
 
-		result := make([]object.Account, 0)
+		result := make([]object.Account, 0, len(records))
+		dates := make([]int64, len(records))
 		client := factory.ActivityStream().UserClient(auth.UserID)
 
-		for following := range records {
+		for index, following := range records {
+
+			dates[index] = following.CreateDate
 
 			profileURL := following.ProfileURL
 			if profileURL == "" {
@@ -868,7 +873,7 @@ func GetAccount_Following(serverFactory *server.Factory) func(model.Authorizatio
 			result = append(result, model.RemoteActorAccount(profileURL, following.Label, following.IconURL, time.UnixMilli(following.CreateDate), factory.Host()))
 		}
 
-		return result, toot.PageInfo{}, nil
+		return result, datePageInfo(dates, limit), nil
 	}
 }
 
@@ -909,6 +914,11 @@ func GetAccount_FeaturedTags(serverFactory *server.Factory) func(model.Authoriza
 		user, err := loadUserByAccountID(factory, session, t.ID)
 
 		if err != nil {
+
+			if err := localUserMiss(err); err != nil {
+				return nil, toot.PageInfo{}, derp.Wrap(err, location, "Loading user", t.ID)
+			}
+
 			return []object.FeaturedTag{}, toot.PageInfo{}, nil
 		}
 
@@ -1426,7 +1436,7 @@ const (
 
 // https://docs.joinmastodon.org/methods/accounts/#search
 //
-// A type-ahead: prefix-matches local usernames, or the caller's own Following with following=true.
+// A type-ahead: matches names and usernames, or only the people the caller follows with following=true.
 func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, txn.GetAccount_Search) ([]object.Account, toot.PageInfo, error) {
 
 	const location = "handler.mastodon_GetAccount_Search"
@@ -1441,7 +1451,10 @@ func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, 
 
 		defer cancel()
 
-		accounts, err := searchAccounts(factory, session, auth, t.Host, t.Q, t.Following, int64(t.Limit), t.Offset)
+		ctx, cancelResolve := context.WithTimeout(context.Background(), searchResolveTimeout)
+		defer cancelResolve()
+
+		accounts, err := searchAccounts(ctx, factory, session, auth, t.Host, t.Q, t.Following, t.Resolve, false, int64(t.Limit), t.Offset)
 
 		if err != nil {
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Searching accounts", t.Q)
@@ -1451,11 +1464,18 @@ func GetAccount_Search(serverFactory *server.Factory) func(model.Authorization, 
 	}
 }
 
-// searchAccounts is the shared implementation behind GetAccount_Search and GetSearch: prefix
-// matches first, then the exact-handle/URL fallback (resolveOneAccount) fills any remaining room.
-func searchAccounts(factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, limit int64, offset int) ([]object.Account, error) {
+// accountSearchQuery returns the account search text without surrounding spaces or a leading "@"
+func accountSearchQuery(q string) string {
 
-	query := strings.TrimSpace(strings.TrimPrefix(q, "@"))
+	// Spaces come off first, so " @ann" loses its "@" too
+	return strings.TrimPrefix(strings.TrimSpace(q), "@")
+}
+
+// searchAccounts is the shared implementation behind GetAccount_Search and GetSearch: people found
+// by name first, then by bio if bios is set, then by exact handle or URL (resolveOneAccount).
+func searchAccounts(ctx context.Context, factory *service.Factory, session data.Session, auth model.Authorization, host string, q string, following bool, resolve bool, bios bool, limit int64, offset int) ([]object.Account, error) {
+
+	query := accountSearchQuery(q)
 
 	if query == "" {
 		return []object.Account{}, nil
@@ -1468,21 +1488,39 @@ func searchAccounts(factory *service.Factory, session data.Session, auth model.A
 	limit = min(limit, accountSearchMaxLimit)
 	offset = max(offset, 0)
 
-	var accounts []object.Account
-	var err error
-
-	if following {
-		accounts, err = searchFollowedAccounts(factory, session, auth, query)
-	} else {
-		accounts, err = searchLocalAccounts(factory, session, auth, query, int(limit)+offset)
+	// RULE: The offset is the client's to choose, so bound it before it sizes a query
+	if offset > searchMaxOffset {
+		return []object.Account{}, nil
 	}
+
+	// Find people by name, and build an account for each one up to the end of this page
+	people, err := factory.User().SearchPeople(session, auth.UserID, query, following)
 
 	if err != nil {
 		return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Querying accounts", query)
 	}
 
+	// RULE: A search of only the people the caller follows goes by name alone
+	if bios && !following && len(people) < int(limit)+offset {
+
+		described, err := factory.User().SearchBios(session, auth.UserID, q, people)
+
+		if err != nil {
+			return nil, derp.Wrap(err, "handler.mastodon.searchAccounts", "Searching bios", query)
+		}
+
+		people = append(people, described...)
+	}
+
+	people = people[:min(len(people), int(limit)+offset)]
+	accounts := make([]object.Account, 0, len(people)+1)
+
+	for _, person := range people {
+		accounts = append(accounts, personAccount(factory, session, auth, person))
+	}
+
 	if int64(len(accounts)) < limit+int64(offset) {
-		if account, found := resolveOneAccount(factory, session, auth, host, query); found && !accountsContainID(accounts, account.ID) {
+		if account, found := resolveOneAccount(ctx, factory, session, auth, host, query, resolve); found && !accountsContainID(accounts, account.ID) {
 			accounts = append(accounts, account)
 		}
 	}
@@ -1495,61 +1533,6 @@ func searchAccounts(factory *service.Factory, session data.Session, auth model.A
 
 	if int64(len(accounts)) > limit {
 		accounts = accounts[:limit]
-	}
-
-	return accounts, nil
-}
-
-// searchLocalAccounts prefix-matches public local usernames against the query, newest first.
-func searchLocalAccounts(factory *service.Factory, session data.Session, auth model.Authorization, query string, limit int) ([]object.Account, error) {
-
-	criteria := exp.BeginsWith("username", query).AndEqual("isPublic", true)
-	users, err := factory.User().Query(session, criteria, option.MaxRows(int64(limit)), option.CaseSensitive(false))
-
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchLocalAccounts", "Querying users", query)
-	}
-
-	accounts := make([]object.Account, len(users))
-
-	for index := range users {
-		accounts[index] = tootUser(factory, session, auth, &users[index])
-	}
-
-	return accounts, nil
-}
-
-// searchFollowedAccounts prefix-matches the caller's own Following records by username or label
-// -- the accounts Mastodon's `following=true` scopes this search to.
-func searchFollowedAccounts(factory *service.Factory, session data.Session, auth model.Authorization, query string) ([]object.Account, error) {
-
-	// RULE: Following.Username is stored WITH a leading "@" (per PersonLink's own convention --
-	// see model/personLink.go), so a bare-query prefix match must also try "@"+query, or every
-	// followed account misses (BeginsWith("@gargron", "gargron") is false).
-	criteria := exp.Or(
-		exp.BeginsWith("username", query),
-		exp.BeginsWith("username", "@"+query),
-		exp.BeginsWith("label", query),
-	)
-
-	followings, err := factory.Following().Query(session, exp.Equal("userId", auth.UserID).And(criteria), option.CaseSensitive(false))
-
-	if err != nil {
-		return nil, derp.Wrap(err, "handler.mastodon.searchFollowedAccounts", "Querying followings", query)
-	}
-
-	accounts := make([]object.Account, len(followings))
-
-	for index, following := range followings {
-
-		person := model.PersonLink{
-			Name:       following.Label,
-			Username:   following.Username,
-			ProfileURL: following.ProfileURL,
-			IconURL:    following.IconURL,
-		}
-
-		accounts[index] = person.Toot(factory.Host())
 	}
 
 	return accounts, nil
@@ -1585,14 +1568,26 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 
 		defer cancel()
 
+		// RULE: A bare username names a local User, as Mastodon reads it, so it is never fetched
+		if username, isLocal := localLookupUsername(t.Acct); isLocal {
+
+			user := model.NewUser()
+
+			if err := factory.User().LoadByUsername(session, username, &user); err != nil {
+				return object.Account{}, derp.Wrap(err, location, "Loading user", t.Acct)
+			}
+
+			return tootUser(factory, session, auth, &user), nil
+		}
+
 		// Load the Account as an ActivityStream
 		client := factory.ActivityStream().UserClient(auth.UserID)
-		document, err := client.Load(t.Acct)
+		document, err := lookupRemoteActor(t.Acct, func(acct string) (streams.Document, error) {
+			return client.Load(acct)
+		})
 
 		if err != nil {
-			// See the matching comment in GetAccount: don't let a remote origin's own
-			// status code read to the client as its own bearer token being invalid.
-			return object.Account{}, derp.Wrap(err, location, "Loading document", derp.WithBadGateway())
+			return object.Account{}, err
 		}
 
 		// Map the ActivityStream to a Mastodon Account. The caller already told us
@@ -1600,11 +1595,71 @@ func GetAccount_Lookup(serverFactory *server.Factory) func(model.Authorization, 
 		// "username@host" mapDocumentToAccount would otherwise derive from the
 		// document -- so it wins here.
 		result := mapDocumentToAccount(factory, session, document)
-		result.Acct = t.Acct
+		result.Acct = lookupAcct(t.Acct)
 
 		// Success.
 		return result, nil
 	}
+}
+
+// localLookupUsername returns the username in a lookup that names a local User, with no domain and no URL
+func localLookupUsername(acct string) (string, bool) {
+
+	username := lookupAcct(acct)
+
+	if username == "" || strings.ContainsAny(username, "@:/") {
+		return "", false
+	}
+
+	return username, true
+}
+
+// lookupAcct returns the handle that an account lookup names, without the leading "@" that Mastodon leaves off
+func lookupAcct(acct string) string {
+	return strings.TrimPrefix(strings.TrimSpace(acct), "@")
+}
+
+// lookupRemoteActor loads the actor at a remote handle, and reports one that cannot be loaded, or
+// that is not an actor, as not found
+func lookupRemoteActor(acct string, load func(string) (streams.Document, error)) (streams.Document, error) {
+
+	const location = "handler.mastodon.lookupRemoteActor"
+
+	// RULE: An account that cannot be loaded is a 404, as in Mastodon. The remote server's own status
+	// (a 401, say) never reaches the app, where it would read as the app's own token failing
+	document, err := load(acct)
+
+	if err != nil {
+		return streams.Document{}, derp.Wrap(err, location, "Loading account", acct, derp.WithNotFound())
+	}
+
+	// RULE: Only an actor is an account; a post or a collection at that address is not
+	if !document.IsActor() {
+		return streams.Document{}, derp.NotFound(location, "Account not found", acct)
+	}
+
+	// Found it
+	return document, nil
+}
+
+// removeFollower sends an ActivityPub follower its Reject, then deletes the Follower record
+func removeFollower(follower *model.Follower, sendReject func() error, deleteFollower func() error) error {
+
+	const location = "handler.mastodon.removeFollower"
+
+	// RULE: Reject before deleting. A failed Reject keeps the Follower, so a retry can send it again.
+	if follower.Method == model.FollowerMethodActivityPub {
+		if err := sendReject(); err != nil {
+			return derp.Wrap(err, location, "Sending Reject")
+		}
+	}
+
+	if err := deleteFollower(); err != nil {
+		return derp.Wrap(err, location, "Deleting follower")
+	}
+
+	// Don't let the door hit you
+	return nil
 }
 
 // PostAccount_RemoveFromFollowers stops an account following the User, and sends its server a Reject
@@ -1648,23 +1703,25 @@ func PostAccount_RemoveFromFollowers(serverFactory *server.Factory) func(model.A
 			return buildRelationship(factory, session, auth, t.ID), nil
 		}
 
-		if err := followerService.Delete(session, &follower, "Removed via Mastodon API"); err != nil {
-			return object.Relationship{}, derp.Wrap(err, location, "Removing follower", accountURL)
-		}
-
 		// Tell the follower's server, which otherwise still thinks the follow stands
-		if follower.Method == model.FollowerMethodActivityPub {
+		sendReject := func() error {
 
 			user := model.NewUser()
 
 			if err := factory.User().LoadByID(session, auth.UserID, &user); err != nil {
-				return object.Relationship{}, derp.Wrap(err, location, "Loading user")
+				return derp.Wrap(err, location, "Loading user")
 			}
 
 			rejectID := followerService.ActivityPubID(&follower) + "#reject"
-			if err := factory.Outbox2().SendRejectFollow(session, user.ActivityPubURL(), rejectID, accountURL); err != nil {
-				return object.Relationship{}, derp.Wrap(err, location, "Sending Reject", accountURL)
-			}
+			return factory.Outbox2().SendRejectFollow(session, user.ActivityPubURL(), rejectID, accountURL)
+		}
+
+		deleteFollower := func() error {
+			return followerService.Delete(session, &follower, "Removed via Mastodon API")
+		}
+
+		if err := removeFollower(&follower, sendReject, deleteFollower); err != nil {
+			return object.Relationship{}, derp.Wrap(err, location, "Removing follower", accountURL)
 		}
 
 		return buildRelationship(factory, session, auth, t.ID), nil

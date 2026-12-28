@@ -648,7 +648,7 @@ func TestPutDomain_RefusesCollidingHostname(t *testing.T) {
 
 		require.Error(t, err)
 		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
-		require.Equal(t, "server.Factory.PutDomain", derp.Location(err), "returned un-wrapped, for the setup console")
+		require.Equal(t, "server.factoryCore.PutDomain", derp.Location(err), "returned un-wrapped, for the setup console")
 		require.Zero(t, storage.writes, "a refused domain must not be saved")
 	})
 
@@ -681,7 +681,7 @@ func TestPutDomain_RequiresCommonDatabase(t *testing.T) {
 
 	require.Error(t, err)
 	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
-	require.Equal(t, "server.Factory.PutDomain", derp.Location(err), "returned un-wrapped, for the setup console")
+	require.Equal(t, "server.factoryCore.PutDomain", derp.Location(err), "returned un-wrapped, for the setup console")
 
 	stored, readErr := factory.storage.Read()
 	require.NoError(t, readErr)

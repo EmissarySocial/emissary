@@ -12,6 +12,7 @@ type FolderList struct {
 	Section                string                 `json:"section"`
 	SelectedID             primitive.ObjectID     `json:"selectedId"`
 	HasUnreadNotifications bool                   `json:"hasUnreadNotifications"` // TRUE if any unread notifications exist (for the pinned sidebar dot)
+	UserIsPublic           bool                   `json:"userIsPublic"`           // TRUE if the User's profile is public (a hidden one cannot follow people)
 }
 
 // NewFolderList returns a fully initialized FolderList object

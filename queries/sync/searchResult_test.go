@@ -2,6 +2,7 @@ package sync
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // bsonFieldNames returns the bson name of every field on a struct type, following inlined embeds.
@@ -39,37 +41,75 @@ func bsonFieldNames(structType reflect.Type) []string {
 	return result
 }
 
-// indexKeys returns every field name used by any index in the set, deduplicated.
+// indexKeys returns every field name used by any index in the set, as a key or as a top-level
+// field of a partial filter, deduplicated.
 func indexKeys(indexes indexer.IndexSet) []string {
 
 	seen := make(map[string]bool)
 	result := make([]string, 0)
 
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			result = append(result, name)
+		}
+	}
+
 	for _, index := range indexes {
 
-		keys, ok := index.Keys.(bson.D)
-
-		if !ok {
-			continue
+		if keys, ok := index.Keys.(bson.D); ok {
+			for _, key := range keys {
+				add(key.Key)
+			}
 		}
 
-		for _, key := range keys {
-			if !seen[key.Key] {
-				seen[key.Key] = true
-				result = append(result, key.Key)
-			}
+		for _, name := range partialFilterFields(index) {
+			add(name)
 		}
 	}
 
 	return result
 }
 
-// fieldsWrittenOutsideTheModel are real SearchResult fields that model.SearchResult does not
-// declare, because the queries package writes them with raw Mongo updates that bypass the model
-// (see queries/AGENTS.md). An index over one of these is legitimate.
-var fieldsWrittenOutsideTheModel = []string{
-	"lockId",      // queries.LockSearchResults
-	"timeoutDate", // queries.LockSearchResults
+// partialFilterFields returns the top-level field names of an index's partial filter, skipping operators.
+func partialFilterFields(index mongo.IndexModel) []string {
+
+	if index.Options == nil {
+		return nil
+	}
+
+	result := make([]string, 0)
+
+	switch filter := index.Options.PartialFilterExpression.(type) {
+
+	case bson.M:
+		for name := range filter {
+			result = append(result, name)
+		}
+
+	case bson.D:
+		for _, element := range filter {
+			result = append(result, element.Key)
+		}
+	}
+
+	return slices.DeleteFunc(result, func(name string) bool {
+		return strings.HasPrefix(name, "$")
+	})
+}
+
+// assertIndexKeysExist fails for each index key or partial-filter field that names no bson field of the model.
+func assertIndexKeysExist(t *testing.T, indexes indexer.IndexSet, modelType reflect.Type) {
+
+	known := bsonFieldNames(modelType)
+
+	for _, key := range indexKeys(indexes) {
+
+		// Only the FIRST segment has to be a known field: a dotted key may reach into a
+		// sub-document, but its root must exist or the index indexes nothing.
+		root, _, _ := strings.Cut(key, ".")
+		assert.Contains(t, known, root, "index field %q names no bson field on %s", key, modelType)
+	}
 }
 
 // TestSearchResultIndexKeysExist guards every index key on the SearchResult collection
@@ -81,21 +121,7 @@ var fieldsWrittenOutsideTheModel = []string{
 // `place.location` did here from 2025-10-30 until BUG-139 -- the field has always been `location`,
 // and `places` was a *Stream* field that Version20 renamed years earlier.
 func TestSearchResultIndexKeysExist(t *testing.T) {
-
-	known := append(bsonFieldNames(reflect.TypeOf(model.SearchResult{})), fieldsWrittenOutsideTheModel...)
-
-	// notifiedDate is indexed by idx_SearchResult_Notified and written by NOTHING. It looks
-	// copied from the SearchQuery index set, where the field is real. Removing the index
-	// changes how the search indexer's lock query plans, so it is filed rather than fixed here.
-	known = append(known, "notifiedDate")
-
-	for _, key := range indexKeys(searchResultIndexes()) {
-
-		// Only the FIRST segment has to be a known field: a dotted key may reach into a
-		// sub-document, but its root must exist or the index indexes nothing.
-		root, _, _ := strings.Cut(key, ".")
-		assert.Contains(t, known, root, "index key %q names no bson field on model.SearchResult", key)
-	}
+	assertIndexKeysExist(t, searchResultIndexes(), reflect.TypeOf(model.SearchResult{}))
 }
 
 // TestSearchResultLocationIsGeospatiallyIndexable pins the pairing that makes the 2dsphere index

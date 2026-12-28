@@ -236,6 +236,7 @@ var iconAliases = map[string]string{
 	"thumbs-up-fill":     "hand-thumbs-up-fill",
 	"timeline":           "clock",
 	"timeline-fill":      "clock-fill",
+	"translate":          "translate",
 	"unlink":             "link-45deg",
 	"upload":             "cloud-arrow-up",
 	"upload-fill":        "cloud-arrow-up-fill",

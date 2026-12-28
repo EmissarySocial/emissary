@@ -108,7 +108,7 @@ func (service *Privilege) Save(session data.Session, privilege *model.Privilege,
 
 	// Validate the value before saving
 	if err := service.Schema().Validate(privilege); err != nil {
-		return derp.Wrap(err, location, "Validating Privilege", privilege)
+		return derp.Wrap(err, location, "Validating Privilege", privilege.PrivilegeID)
 	}
 
 	// If the Identity does not exists, then creat a new Identity for this Privilege
@@ -123,7 +123,7 @@ func (service *Privilege) Save(session data.Session, privilege *model.Privilege,
 
 	// Save the privilege to the database
 	if err := service.collection(session).Save(privilege, note); err != nil {
-		return derp.Wrap(err, location, "Saving Privilege", privilege, note)
+		return derp.Wrap(err, location, "Saving Privilege", privilege.PrivilegeID, note)
 	}
 
 	// Recalculate the privileges for the identityID
@@ -153,7 +153,7 @@ func (service *Privilege) Delete(session data.Session, privilege *model.Privileg
 
 	// Delete this Privilege
 	if err := service.collection(session).Delete(privilege, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Privilege", privilege, note)
+		return derp.Wrap(err, location, "Deleting Privilege", privilege.PrivilegeID, note)
 	}
 
 	// Recalculate the privileges for the identityID
@@ -365,7 +365,7 @@ func (service *Privilege) RangeByCircle(session data.Session, circleID primitive
 // RangeByProducts returns an iterator over every Privilege granted by the provided Products
 func (service *Privilege) RangeByProducts(session data.Session, productIDs ...primitive.ObjectID) (iter.Seq[model.Privilege], error) {
 
-	const location = "service.Privilege.RangeByProductIDs"
+	const location = "service.Privilege.RangeByProducts"
 
 	// RULE: Must have at least one productIDs
 	if len(productIDs) == 0 {
@@ -397,7 +397,7 @@ func (service *Privilege) DeleteByUserID(session data.Session, userID primitive.
 	// Delete each privilege
 	for privilege := range privileges {
 		if err := service.Delete(session, &privilege, note); err != nil {
-			return derp.Wrap(err, location, "Deleting Privilege", privilege)
+			return derp.Wrap(err, location, "Deleting Privilege", privilege.PrivilegeID)
 		}
 	}
 
@@ -426,11 +426,58 @@ func (service *Privilege) CountByCircle(session data.Session, circleID primitive
 	return service.Count(session, criteria)
 }
 
+// CountPurchasesByProduct returns how many purchases in the provided Circle came through each Product
+func (service *Privilege) CountPurchasesByProduct(session data.Session, circleID primitive.ObjectID) (map[primitive.ObjectID]int, error) {
+
+	const location = "service.Privilege.CountPurchasesByProduct"
+
+	privileges, err := service.RangeByCircle(session, circleID)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Loading Privileges for Circle", circleID)
+	}
+
+	return countPurchasesByProduct(privileges), nil
+}
+
 // LoadByRemotePurchaseID retrieves a Privilege using the remote purchase ID reported by the merchant
 func (service *Privilege) LoadByRemotePurchaseID(session data.Session, remotePurchaseID string, privilege *model.Privilege) error {
 	criteria := exp.Equal("remotePurchaseId", remotePurchaseID)
 
 	return service.Load(session, criteria, privilege)
+}
+
+// LoadByRemotePurchaseIDWithDeleted retrieves the Privilege for a remote purchase ID, even one that has
+// been deleted.  It prefers a live Privilege to a deleted one.
+func (service *Privilege) LoadByRemotePurchaseIDWithDeleted(session data.Session, remotePurchaseID string, privilege *model.Privilege) error {
+
+	const location = "service.Privilege.LoadByRemotePurchaseIDWithDeleted"
+
+	// RULE: An empty purchase ID names nothing
+	if remotePurchaseID == "" {
+		return derp.NotFound(location, "Remote purchase ID is required")
+	}
+
+	// A live Privilege wins, so look for one first
+	err := service.LoadByRemotePurchaseID(session, remotePurchaseID, privilege)
+
+	if err == nil {
+		return nil
+	}
+
+	if !derp.IsNotFound(err) {
+		return derp.Wrap(err, location, "Loading live Privilege")
+	}
+
+	// Otherwise, find the one that was deleted
+	criteria := exp.Equal("remotePurchaseId", remotePurchaseID)
+
+	if err := service.collection(session).Load(criteria, privilege); err != nil {
+		return derp.Wrap(err, location, "Loading deleted Privilege")
+	}
+
+	// Ghost of purchases past
+	return nil
 }
 
 /******************************************
@@ -440,7 +487,7 @@ func (service *Privilege) LoadByRemotePurchaseID(session data.Session, remotePur
 // DeleteByCircle marks every Privilege that grants access to the provided Circle as deleted
 func (service *Privilege) DeleteByCircle(session data.Session, circleID primitive.ObjectID, note string) error {
 
-	const location = "service.Circle.DeleteByCircle"
+	const location = "service.Privilege.DeleteByCircle"
 
 	// Range all privileges for this circle
 	privileges, err := service.RangeByCircle(session, circleID)
@@ -486,9 +533,9 @@ func (service *Privilege) maybeCreateIdentity(session data.Session, privilege *m
 		return nil
 	}
 
-	// RULE: IdentifierType MUST be present
+	// RULE: IdentifierValue MUST be present
 	if privilege.IdentifierValue == "" {
-		return derp.BadRequest(location, "Privilege must have an IdentifierValue to create an Identity", privilege)
+		return derp.BadRequest(location, "Privilege must have an IdentifierValue to create an Identity", privilege.PrivilegeID)
 	}
 
 	// Try to guess the IdentifierType if it is not already set
@@ -559,7 +606,7 @@ func (service *Privilege) validateCircle(session data.Session, privilege *model.
 // adding/removing IdentityIDs based on matching identifiers.
 func (service *Privilege) refreshIdentity(session data.Session, identity *model.Identity) error {
 
-	const location = "service.Privilege.RefreshIdentity"
+	const location = "service.Privilege.refreshIdentity"
 
 	// RULE: NPE check
 	if identity == nil {
@@ -568,7 +615,7 @@ func (service *Privilege) refreshIdentity(session data.Session, identity *model.
 
 	// RULE: IdentityID must not be zero
 	if identity.IdentityID.IsZero() {
-		return derp.BadRequest(location, "IdentityID cannot be empty.  This should never happen.", identity)
+		return derp.BadRequest(location, "IdentityID cannot be empty.  This should never happen.")
 	}
 
 	//////////////////////////
@@ -597,7 +644,7 @@ func (service *Privilege) refreshIdentity(session data.Session, identity *model.
 	privilegesToAssign, err := service.RangeByIdentifiers(session, identity.EmailAddress, identity.WebfingerUsername, identity.ActivityPubActor)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Loading Privileges by identifiers", identity)
+		return derp.Wrap(err, location, "Loading Privileges by identifiers", identity.IdentityID)
 	}
 
 	for privilege := range privilegesToAssign {
@@ -614,7 +661,7 @@ func (service *Privilege) refreshIdentity(session data.Session, identity *model.
 // RefreshCircleInfo re-points every Privilege at a Circle whose Products or settings have changed
 func (service *Privilege) RefreshCircleInfo(session data.Session, circle *model.Circle) error {
 
-	const location = "service.Privilege.RefreshCircle"
+	const location = "service.Privilege.RefreshCircleInfo"
 
 	// Set CircleID for all Privileges that match the Products linked to this Circle
 	if circle.ProductIDs.NotEmpty() {
@@ -668,10 +715,31 @@ func (service *Privilege) RefreshCircleInfo(session data.Session, circle *model.
 	return nil
 }
 
+// countPurchasesByProduct counts the purchased Privileges in a sequence by their ProductID
+func countPurchasesByProduct(privileges iter.Seq[model.Privilege]) map[primitive.ObjectID]int {
+
+	result := make(map[primitive.ObjectID]int)
+
+	for privilege := range privileges {
+
+		if !privilege.IsPurchase() {
+			continue
+		}
+
+		if privilege.ProductID.IsZero() {
+			continue
+		}
+
+		result[privilege.ProductID]++
+	}
+
+	return result
+}
+
 // maybeSetIdentity bi-directionally links a Privilege to an Identity
 func (service *Privilege) maybeSetIdentity(session data.Session, privilege *model.Privilege, identity *model.Identity) error {
 
-	const location = "service.Privilege.SetIdentityID"
+	const location = "service.Privilege.maybeSetIdentity"
 
 	// RULE: Privilege must not be nil
 	if privilege == nil {
@@ -685,7 +753,7 @@ func (service *Privilege) maybeSetIdentity(session data.Session, privilege *mode
 
 	// If the identifier does not match, then do not reassign (but this should never happen)
 	if identity.Identifier(privilege.IdentifierType) != privilege.IdentifierValue {
-		return derp.BadRequest(location, "Privilege must match the identifier in the Identity. This shoulld never happen.", privilege.IdentifierType, privilege.IdentifierValue, identity)
+		return derp.BadRequest(location, "Privilege must match the identifier in the Identity. This shoulld never happen.", privilege.PrivilegeID, privilege.IdentifierType, identity.IdentityID)
 	}
 
 	// Make sure that the Identity includes a link to the Privilege
@@ -711,7 +779,7 @@ func (service *Privilege) maybeSetIdentity(session data.Session, privilege *mode
 // maybeRemoveIdentity revokes a guest Identity's membership when they no longer hold any Privilege for it
 func (service *Privilege) maybeRemoveIdentity(session data.Session, privilege *model.Privilege, identity *model.Identity) error {
 
-	const location = "service.Privilege.RemoveIdentity"
+	const location = "service.Privilege.maybeRemoveIdentity"
 
 	// RULE: Privilege must not be nil
 	if privilege == nil {

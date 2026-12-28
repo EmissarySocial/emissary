@@ -18,6 +18,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	builder "github.com/benpate/exp-builder"
+	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/channel"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/schema"
@@ -81,7 +82,7 @@ func (w Inbox) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.NewsFeed.Render", "Generating HTML", w._request.URL.String())
+		return "", derp.Wrap(status.Error, "build.NewsFeed.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!
@@ -212,6 +213,12 @@ func (w Inbox) RuleCount() int {
 // DisplayName returns the display name of the Inbox being built
 func (w Inbox) DisplayName() string {
 	return w._user.DisplayName
+}
+
+// UserIsPublic returns TRUE if the profile of the User whose Inbox is being built is public.
+// A hidden profile cannot follow people, and its templates say so instead (BUG-159).
+func (w Inbox) UserIsPublic() bool {
+	return w._user.IsPublic
 }
 
 // ProfileURL returns the profile URL of the Inbox being built
@@ -458,6 +465,7 @@ func (w Inbox) Folders() (model.FolderList, error) {
 
 	result.Folders = folders
 	result.HasUnreadNotifications = w.HasUnreadNotifications()
+	result.UserIsPublic = w.UserIsPublic()
 	return result, nil
 }
 
@@ -487,6 +495,12 @@ func (w Inbox) FoldersWithSelection(section string) (model.FolderList, error) {
 
 	// If the "Annotations" section is selected, then no folder is.
 	if section == model.FolderListSectionAnnotations {
+		result.Section = section
+		return result, nil
+	}
+
+	// If the "Search" section is selected, then no folder is.
+	if section == model.FolderListSectionSearch {
 		result.Section = section
 		return result, nil
 	}
@@ -643,7 +657,7 @@ func (w Inbox) Message() model.NewsItem {
 func (w Inbox) QueryByContext(contextID string, afterDate int64, maxRows int) (sliceof.Object[streams.Document], error) {
 
 	activityService := w._factory.ActivityStream()
-	result, err := activityService.QueryByContext(w._request.Context(), contextID, afterDate, maxRows)
+	result, err := activityService.QueryByContext(w._request.Context(), w.AuthenticatedID(), contextID, afterDate, maxRows)
 
 	if err != nil {
 		return result, err
@@ -673,7 +687,7 @@ func (w Inbox) LikesBefore(url string, dateString string, maxRows int) sliceof.O
 	// Get all "Like" activities that target the provided URL
 	activityService := w._factory.ActivityStream()
 	maxDate := convert.Int64Default(dateString, math.MaxInt)
-	likes := activityService.QueryLikesBeforeDate(w._request.Context(), url, maxDate, done)
+	likes := activityService.QueryLikesBeforeDate(w._request.Context(), w.AuthenticatedID(), url, maxDate, done)
 
 	// Collect into a slice, newest-first
 	result := slice.Reverse(channel.Slice(likes))
@@ -730,7 +744,7 @@ func (w Inbox) LinkIDs(linkedURL string) sliceof.String {
 
 	activityService := w._factory.ActivityStream()
 
-	for _, document := range activityService.QueryLinks(w._request.Context(), linkedURL, w._user.ProfileURL) {
+	for _, document := range activityService.QueryLinks(w._request.Context(), w._user.UserID, linkedURL, w._user.ProfileURL) {
 		result = append(result, document.ID())
 	}
 

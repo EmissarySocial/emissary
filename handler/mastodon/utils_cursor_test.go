@@ -32,6 +32,13 @@ func TestCursorValue(t *testing.T) {
 	_, ok = cursorValue(primitive.NewObjectID().Hex(), resolve)
 	require.False(t, ok, "an ObjectID with no record is not used")
 
+	value, ok = cursorValue(boostWrapperID(known.Hex()), resolve)
+	require.True(t, ok, "a boost's ID is a usable cursor")
+	require.Equal(t, int64(42), value, "a boost's ID pages from the NewsItem inside it")
+
+	_, ok = cursorValue("b"+known.Hex()[1:], resolve)
+	require.False(t, ok, "a 'b' that is not a boost prefix is not stripped")
+
 	_, ok = cursorValue(known.Hex(), nil)
 	require.False(t, ok, "an ObjectID is not used without a resolver")
 
@@ -84,6 +91,10 @@ func TestQueryExpressionWithCursors(t *testing.T) {
 
 	result := queryExpressionWithCursors(txn.GetTimeline_Home{MinID: newest.Hex()}, "rank", resolve)
 	require.Equal(t, exp.All().AndGreaterThan("rank", int64(1000)), result)
+
+	// A page that ends on a boost sends the boost's ID as max_id
+	result = queryExpressionWithCursors(txn.GetTimeline_Home{MaxID: boostWrapperID(newest.Hex())}, "rank", resolve)
+	require.Equal(t, exp.All().AndLessThan("rank", int64(1000)), result)
 
 	result = queryExpressionWithCursors(txn.GetTimeline_Home{MaxID: newest.Hex(), SinceID: "5"}, "rank", resolve)
 	require.Equal(t, exp.All().AndLessThan("rank", int64(1000)).AndGreaterThan("rank", int64(5)), result)

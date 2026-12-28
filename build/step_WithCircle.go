@@ -27,7 +27,7 @@ func (step StepWithCircle) Post(builder Builder, buffer io.Writer) PipelineBehav
 // execute performs this step's work for either a GET or a POST
 func (step StepWithCircle) execute(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepWithCircle.doStep"
+	const location = "build.StepWithCircle.execute"
 
 	if !builder.IsAuthenticated() {
 		return Halt().WithError(derp.Unauthorized(location, "Anonymous user is not authorized to perform this action"))

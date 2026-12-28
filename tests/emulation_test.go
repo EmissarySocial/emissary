@@ -32,7 +32,6 @@ var emulatedSources = []emulatedSource{
 	{Pattern: "../build/step_SetData.go", Names: []string{"StepSetData.Get", "StepSetData.Post", "StepSetData.setURLPaths", "StepSetData.setFormValues", "StepSetData.setDefaults"}, UsedBy: "setDataUse.apply"},
 	{Pattern: "../build/step_EditTable.go", Names: []string{"StepTableEditor.Post"}, UsedBy: "editTableCase"},
 	{Pattern: "../build/step_ReadForm.go", Names: []string{"StepReadForm.Post"}, UsedBy: "readFormCase"},
-	{Pattern: "../build/step_EditTemplate.go", Names: []string{"StepEditTemplate.Post", "StepEditTemplate.isTemplateAllowed", "StepEditTemplate.listTemplates"}, UsedBy: "editTemplateCase, allowedTemplates"},
 	{Pattern: "../build/step_EditWidget.go", Names: []string{"StepEditWidget.Post"}, UsedBy: "editWidgetCase"},
 	{Pattern: "../build/step_EditRegistration.go", Names: []string{"StepEditRegistration.Post"}, UsedBy: "editRegistrationCase"},
 	{Pattern: "../build/step_With*.go", Names: []string{"*"}, UsedBy: "subContext"},
@@ -43,7 +42,6 @@ var emulatedSources = []emulatedSource{
 	{Pattern: "../model/template.go", Names: []string{"templateModelRegistry", "templateModelForName", "Template.BaseSchema", "Template.NewObject"}, UsedBy: "templateContexts, isStreamModel"},
 	{Pattern: "../model/step/step.go", Names: []string{"New"}, UsedBy: "nestedSteps, newPostCase, unpinnedPostReaders"},
 	{Pattern: "../server/factory_core.go", Names: []string{"factoryCore.EditorJS"}, UsedBy: "loadGroup, editorJS"},
-	{Pattern: "module:github.com/benpate/rosetta/schema/schema_set.go", Names: []string{"Schema.SetURLValues"}, UsedBy: "setURLValuesInOrder"},
 }
 
 // TestEmulatedSources fails when production code that this suite reproduces has changed.

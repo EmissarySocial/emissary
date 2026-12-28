@@ -1,0 +1,46 @@
+<!-- One page of posts found by the Search page; later pages load on scroll with ?offset=n. -->
+{{- $q := .QueryParam "q" -}}
+{{- $page := .SearchPosts -}}
+
+{{- range $post := $page.Posts -}}
+
+	{{- $document := $post.Document -}}
+
+	{{- if $document.Metadata.IsRuleHidden -}}
+
+		<!-- Placeholder for a post hidden by the viewer's rules; click to open it revealed. -->
+		<div class="max-width-640 card padding margin-bottom">
+			<div role="button" class="padding-vertical-sm turboclick"
+				hx-get="/@me/newsfeed/browse?url={{$post.URL | urlquery}}&reveal=true"
+				hx-push-url="false">
+				{{- template "hidden-placeholder" $document -}}
+			</div>
+		</div>
+
+	{{- else if ne "" $document.ID -}}
+
+		{{- template "search-post" $post -}}
+
+	{{- end -}}
+
+{{- end -}}
+
+{{- if ne 0 $page.NextOffset -}}
+
+	<div
+		hx-get="/@me/newsfeed/search-posts?q={{$q | urlquery}}&offset={{$page.NextOffset}}"
+		hx-trigger="intersect once"
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-push-url="false">
+		<div><span class="spin">{{icon "loading"}}</span> Loading...</div>
+	</div>
+
+{{- else if and (eq 0 (len $page.Posts)) (eq "" (.QueryParam "offset")) -}}
+
+	<div class="max-width-640 margin-vertical-xl">
+		<div class="text-lg text-gray">No posts found.</div>
+		<div class="margin-vertical">Try fewer words, or a different spelling.</div>
+	</div>
+
+{{- end -}}

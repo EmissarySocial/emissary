@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/asrules"
 	"github.com/EmissarySocial/hannibal/vocab"
@@ -150,6 +151,23 @@ func reconnectsOnSave(status string) bool {
 	return (status == model.FollowingStatusNew) || retriesOnSave(status)
 }
 
+// errHiddenProfile returns the refusal shown to a User whose hidden profile cannot follow people
+func errHiddenProfile() error {
+	return derp.Validation("Your profile is hidden. Make your profile public to follow people.")
+}
+
+// userIsPublic returns TRUE if the profile of the User with this ID is public
+func (service *Following) userIsPublic(session data.Session, userID primitive.ObjectID) (bool, error) {
+
+	user := model.NewUser()
+
+	if err := service.userService.LoadByID(session, userID, &user); err != nil {
+		return false, derp.Wrap(err, "service.Following.userIsPublic", "Loading User", userID)
+	}
+
+	return user.IsPublic, nil
+}
+
 // Save adds/updates an Following in the database
 func (service *Following) Save(session data.Session, following *model.Following, note string) error {
 
@@ -162,7 +180,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// Validate the value before saving
 	if err := service.Schema().Validate(following); err != nil {
-		return derp.Wrap(err, location, "Validating Following record", following)
+		return derp.Wrap(err, location, "Validating Following record", following.FollowingID)
 	}
 
 	// RULE: R11 -- following an actor this User has blocked is refused at creation, and again
@@ -183,7 +201,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// RULE: The Folder MUST belong to this User
 	if err := service.setFolder(session, following); err != nil {
-		return derp.Wrap(err, location, "Setting Folder", following)
+		return derp.Wrap(err, location, "Setting Folder", following.FollowingID)
 	}
 
 	// A move changes the loading count of the Folder it leaves and the one it joins
@@ -201,7 +219,7 @@ func (service *Following) Save(session data.Session, following *model.Following,
 	if err := service.reconcileAndSave(session, following, func() error {
 		return service.collection(session).Save(following, note)
 	}); err != nil {
-		return derp.Wrap(err, location, "Saving Following", following, note)
+		return derp.Wrap(err, location, "Saving Following", following.FollowingID, note)
 	}
 
 	// Notify the user that their Following list has been changed
@@ -222,6 +240,21 @@ func (service *Following) Save(session data.Session, following *model.Following,
 
 	// Connect overwrites the status, so the kind of connection is decided first
 	isRetry := retriesOnSave(following.Status)
+
+	// RULE: A hidden profile keeps its edit of a FAILURE, PAUSED, or GONE row, but does not
+	// reconnect it.  DO-RESUME asks to follow again, so connect refuses it instead (BUG-159).
+	if isRetry && (following.Status != model.FollowingStatusDoResume) {
+
+		isPublic, err := service.userIsPublic(session, following.UserID)
+
+		if err != nil {
+			return derp.Wrap(err, location, "Checking profile visibility", following.UserID)
+		}
+
+		if !isPublic {
+			return nil
+		}
+	}
 
 	// Fall through means we have to connect to external services
 	// Reset status and error counts when saving
@@ -260,7 +293,7 @@ func (service *Following) Delete(session data.Session, following *model.Followin
 	// the Undo. (Previously this line spawned `go service.Disconnect(...)`, a goroutine that
 	// used the request's session after the transaction returned — a use-after-free hazard. F4.)
 	if err := service.deleteNoStats(session, following, note); err != nil {
-		return derp.Wrap(err, location, "Deleting Following", following, note)
+		return derp.Wrap(err, location, "Deleting Following", following.FollowingID, note)
 	}
 
 	// Recalculate the follower count for this user
@@ -289,12 +322,12 @@ func (service *Following) deleteNoStats(session data.Session, following *model.F
 
 	// Remove the Following record
 	if err := service.collection(session).Delete(following, comment); err != nil {
-		return derp.Wrap(err, location, "Deleting Following", following, comment)
+		return derp.Wrap(err, location, "Deleting Following", following.FollowingID, comment)
 	}
 
 	// Remove any messages received from this Following
 	if err := service.newsFeedService.DeleteByOrigin(session, following.FollowingID, "Parent record deleted"); err != nil {
-		return derp.Wrap(err, location, "Deleting streams for Following", following)
+		return derp.Wrap(err, location, "Deleting streams for Following", following.FollowingID)
 	}
 
 	// Disconnect from external services (e.g. Undo/Follow) if necessary. This only ENQUEUES a
@@ -415,15 +448,17 @@ func (service *Following) QueryByFolder(session data.Session, userID primitive.O
 	return result, err
 }
 
-// QueryByFolderAndExp returns a slice of all following for a given user
-func (service *Following) QueryByFolderAndExp(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, criteria exp.Expression) ([]model.FollowingSummary, error) {
+// QueryByFolderAndExp returns a User's follows in one Folder that match the criteria, newest first
+func (service *Following) QueryByFolderAndExp(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, criteria exp.Expression, options ...option.Option) ([]model.FollowingSummary, error) {
 
 	result := make([]model.FollowingSummary, 0)
 	criteria = criteria.
 		AndEqual("userId", userID).
 		AndEqual("folderId", folderID)
 
-	err := service.collection(session).Query(&result, notDeleted(criteria), option.Fields(model.FollowingSummaryFields()...), option.SortAsc("label"))
+	// RULE: Newest first, by the createDate that this list's paging cursors are built from
+	options = append(options, option.Fields(model.FollowingSummaryFields()...), option.SortDesc("createDate"))
+	err := service.collection(session).Query(&result, notDeleted(criteria), options...)
 	return result, err
 }
 
@@ -465,12 +500,6 @@ func (service *Following) RangeByActorID(session data.Session, actorID string) (
 // RangeByUserID returns an iterator of all following for a given userID
 func (service *Following) RangeByUserID(session data.Session, userID primitive.ObjectID) (iter.Seq[model.Following], error) {
 	criteria := exp.Equal("userId", userID)
-	return service.Range(session, criteria)
-}
-
-// RangeByFolderID returns an iterator containing all of the Folders for a given user/folder
-func (service *Following) RangeByFolderID(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) (iter.Seq[model.Following], error) {
-	criteria := exp.Equal("userId", userID).AndEqual("_id", folderID)
 	return service.Range(session, criteria)
 }
 
@@ -523,10 +552,27 @@ func (service *Following) LoadByURL(session data.Session, userID primitive.Objec
  * Custom Actions
  ******************************************/
 
+// FollowersURL returns the followers collection of an actor the User follows, or "" when it is not known
+func (service *Following) FollowersURL(session data.Session, userID primitive.ObjectID, actorID string) string {
+
+	// A service built without a Following service (in a test) knows no followers collection
+	if (service == nil) || (actorID == "") {
+		return ""
+	}
+
+	following := model.NewFollowing()
+
+	if err := service.LoadByURL(session, userID, actorID, &following); err != nil {
+		return ""
+	}
+
+	return following.FollowersURL
+}
+
 // GetFollowingID returns the ID of the User's Following record for the provided URI, if one exists
 func (service *Following) GetFollowingID(session data.Session, userID primitive.ObjectID, uri string) (string, error) {
 
-	const location = "service.Following.IsFollowing"
+	const location = "service.Following.GetFollowingID"
 
 	// Load the ActivityStream document.
 	//
@@ -578,7 +624,7 @@ func (service *Following) DeleteByUserID(session data.Session, userID primitive.
 	// Delete each Following record
 	for following := range rangeFunc {
 		if err := service.deleteNoStats(session, &following, comment); err != nil {
-			return derp.Wrap(err, location, "Deleting following", following)
+			return derp.Wrap(err, location, "Deleting following", following.FollowingID)
 		}
 	}
 
@@ -586,20 +632,19 @@ func (service *Following) DeleteByUserID(session data.Session, userID primitive.
 	return nil
 }
 
-// DeleteByFolder removes all Following records for the provided folderID
-func (service *Following) DeleteByFolder(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID, comment string) error {
+// MoveByFolder refiles every Following in one Folder into another, leaving each one active
+func (service *Following) MoveByFolder(session data.Session, userID primitive.ObjectID, fromFolderID primitive.ObjectID, to *model.Folder) error {
 
-	rangeFunc, err := service.RangeByFolderID(session, userID, folderID)
+	const location = "service.Following.MoveByFolder"
 
-	if err != nil {
-		return derp.Wrap(err, "service.Folder.DeleteByFolder", "Listing folders", userID, folderID)
+	// One statement refiles every follow, where load-and-save would cost two round trips each.
+	// Never Delete or Save here, so no Undo is sent and no Follow is resent
+	if err := queries.FollowingsMoveFolder(session.Context(), service.collection(session), userID, fromFolderID, to.FolderID, to.Label, time.Now().UnixMilli()); err != nil {
+		return derp.Wrap(err, location, "Moving Following records", userID, fromFolderID, to.FolderID)
 	}
 
-	for folder := range rangeFunc {
-		if err := service.Delete(session, &folder, comment); err != nil {
-			return derp.Wrap(err, "service.Folder.DeleteByFolder", "Deleting folder", folder)
-		}
-	}
+	// Notify the user that their Following list has been changed
+	service.sseUpdateChannel <- realtime.NewMessage_FollowingUpdated(userID)
 
 	// Skibidi.
 	return nil
@@ -609,13 +654,13 @@ func (service *Following) DeleteByFolder(session data.Session, userID primitive.
 // TODO: HIGH: This should be rescheduled to run less frequently
 func (service *Following) PurgeNewsFeed(session data.Session, following model.Following) error {
 
-	const location = "service.Following.PurgeFollowing"
+	const location = "service.Following.PurgeNewsFeed"
 
 	// Check each following for expired items.
 	messages, err := service.newsFeedService.RangePurgeable(session, &following)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Querying purgeable items", following)
+		return derp.Wrap(err, location, "Querying purgeable items", following.FollowingID)
 	}
 
 	// Purge each item that has expired
@@ -654,7 +699,7 @@ func (service *Following) Move(session data.Session, following *model.Following,
 
 	// Save the updated Following record
 	if err := service.Save(session, following, "Moving to new URL"); err != nil {
-		return derp.Wrap(err, location, "Saving moved Following", following)
+		return derp.Wrap(err, location, "Saving moved Following", following.FollowingID)
 	}
 
 	// Win!
@@ -682,7 +727,7 @@ func (service *Following) SetStatusLoading(session data.Session, following *mode
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusLoading", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusLoading", "Saving Following", following.FollowingID)
 	}
 
 	return nil
@@ -702,7 +747,7 @@ func (service *Following) SetStatusPolling(session data.Session, following *mode
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPolling", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPolling", "Saving Following", following.FollowingID)
 	}
 
 	return nil
@@ -724,7 +769,7 @@ func (service *Following) SetStatusSuccess(session data.Session, following *mode
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusSuccess", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusSuccess", "Saving Following", following.FollowingID)
 	}
 
 	return nil
@@ -813,11 +858,37 @@ func (service *Following) SetStatusPollSuccessAfter(session data.Session, follow
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPollSuccessAfter", "Saving Following", following.FollowingID.Hex())
+		return derp.Wrap(err, "service.Following.SetStatusPollSuccessAfter", "Saving Following", following.FollowingID)
 	}
 
 	// Another day, another successful poll
 	return nil
+}
+
+// PauseWhileHidden moves the next poll of a Following one poll interval ahead, without fetching
+// anything, when its User's hidden profile cannot follow it.  It returns TRUE if it did.
+func (service *Following) PauseWhileHidden(session data.Session, user *model.User, following *model.Following) (bool, error) {
+
+	// RULE: A public profile follows everything
+	if user.IsPublic {
+		return false, nil
+	}
+
+	// RULE: A hidden profile may still poll a feed.  Every other source is, or may be, a person,
+	// and only a fetch signed with the hidden profile's key could tell (BUG-159).
+	if following.Method == model.FollowingMethodPoll {
+		return false, nil
+	}
+
+	// RULE: Status, LastPolled, and ErrorCount are untouched, so the record resumes as it was
+	// on the first poll after its User makes their profile public.  Nothing is sent.
+	following.NextPoll = nextPollDate(following, time.Now().Unix())
+
+	if err := service.collection(session).Save(following, "Paused while profile is hidden"); err != nil {
+		return false, derp.Wrap(err, "service.Following.PauseWhileHidden", "Saving Following", following.FollowingID)
+	}
+
+	return true, nil
 }
 
 // SetStatusGone marks a Following whose actor the remote server has declared deleted
@@ -836,7 +907,7 @@ func (service *Following) SetStatusGone(session data.Session, following *model.F
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusGone", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusGone", "Saving Following", following.FollowingID)
 	}
 
 	// He's dead, Jim
@@ -871,7 +942,7 @@ func (service *Following) SetStatusPollFailure(session data.Session, following *
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusPollFailure", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusPollFailure", "Saving Following", following.FollowingID)
 	}
 
 	// Try, try again
@@ -911,7 +982,7 @@ func (service *Following) SetStatusFailure(session data.Session, following *mode
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Updating status"); err != nil {
-		return derp.Wrap(err, "service.Following.SetStatusFailure", "Saving Following", following)
+		return derp.Wrap(err, "service.Following.SetStatusFailure", "Saving Following", following.FollowingID)
 	}
 
 	return nil
@@ -940,7 +1011,7 @@ func (service *Following) Block(session data.Session, following *model.Following
 
 	// Save the Following, and recount its Folder if it started or stopped loading
 	if err := service.saveStatus(session, following, wasLoading, "Blocked by rule"); err != nil {
-		return derp.Wrap(err, location, "Saving Following", following)
+		return derp.Wrap(err, location, "Saving Following", following.FollowingID)
 	}
 
 	return nil
@@ -1034,7 +1105,7 @@ func (service *Following) reconcileAndSave(session data.Session, following *mode
 	// already-followed actor updates that row instead of inserting a duplicate. (For a brand-new
 	// follow, profileUrl is not resolved until Connect, so this is a no-op here.)
 	if err := service.reconcileDuplicate(session, following); err != nil {
-		return derp.Wrap(err, location, "Reconciling duplicate Following", following)
+		return derp.Wrap(err, location, "Reconciling duplicate Following", following.FollowingID)
 	}
 
 	// First attempt
@@ -1045,15 +1116,15 @@ func (service *Following) reconcileAndSave(session data.Session, following *mode
 		// saves of the same actor converge on one record instead of erroring. Anything else is a
 		// genuine failure.
 		if !derp.IsConflict(err) {
-			return derp.Wrap(err, location, "Saving Following", following)
+			return derp.Wrap(err, location, "Saving Following", following.FollowingID)
 		}
 
 		if err := service.reconcileDuplicate(session, following); err != nil {
-			return derp.Wrap(err, location, "Reconciling duplicate Following after conflict", following)
+			return derp.Wrap(err, location, "Reconciling duplicate Following after conflict", following.FollowingID)
 		}
 
 		if err := save(); err != nil {
-			return derp.Wrap(err, location, "Saving Following after conflict", following)
+			return derp.Wrap(err, location, "Saving Following after conflict", following.FollowingID)
 		}
 	}
 
@@ -1118,4 +1189,46 @@ func (service *Following) reconcileDuplicate(session data.Session, following *mo
 	following.Journal = existing.Journal
 
 	return nil
+}
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasProfileURL returns TRUE if any User on this Domain has a Following of the provided actor URL
+func (service *Following) HasProfileURL(session data.Session, profileURL string) (bool, error) {
+
+	const location = "service.Following.HasProfileURL"
+
+	// RULE: An empty URL would match every Following that has not resolved its actor yet
+	if profileURL == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("profileUrl", profileURL))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up Followings by profile URL", profileURL)
+	}
+
+	return result, nil
+}
+
+// QueryByProfileURL returns every User's Following of the provided actor URL
+func (service *Following) QueryByProfileURL(session data.Session, profileURL string) ([]model.Following, error) {
+
+	const location = "service.Following.QueryByProfileURL"
+
+	// RULE: An empty URL would match every Following that has not resolved its actor yet
+	if profileURL == "" {
+		return make([]model.Following, 0), nil
+	}
+
+	result, err := service.Query(session, exp.Equal("profileUrl", profileURL))
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Querying Followings by profile URL", profileURL)
+	}
+
+	return result, nil
 }

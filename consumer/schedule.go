@@ -12,7 +12,7 @@ import (
 // Scheduler runs at server startup, priming the startup, daily, and hourly task batches
 func Scheduler(serverFactory ServerFactory) queue.Result {
 
-	const location = "consumer.ScheduleDaily"
+	const location = "consumer.Scheduler"
 	log.Trace().Str("location", location).Msg("Initializing Scheduler...")
 
 	// Run "startup" tasks only once, when the server starts
@@ -34,7 +34,7 @@ func Scheduler(serverFactory ServerFactory) queue.Result {
 // creates new DAILY tasks beginning tomorrow
 func scheduler_MakeDailyTasks(serverFactory ServerFactory) error {
 
-	const location = "consumer.scheduleDaily_MakeDailyTasks"
+	const location = "consumer.scheduler_MakeDailyTasks"
 
 	// Schedule daily tasks for the next two days
 	for nextDay := 1; nextDay <= 2; nextDay++ {
@@ -65,7 +65,7 @@ func scheduler_MakeDailyTasks(serverFactory ServerFactory) error {
 // creates an HOURLY task for each of the next 47 hours, beginning at the top of each hour
 func scheduler_MakeHourlyTasks(serverFactory ServerFactory) error {
 
-	const location = "consumer.scheduleDaily_MakeHourlyTasks"
+	const location = "consumer.scheduler_MakeHourlyTasks"
 
 	for nextHour := 1; nextHour < 48; nextHour++ {
 

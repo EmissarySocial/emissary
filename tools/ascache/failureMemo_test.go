@@ -72,6 +72,22 @@ func TestFailureMemo_Limit(t *testing.T) {
 	require.Len(t, memo.until, 1)
 }
 
+// TestFailureMemo_FullMemoKeepsEntriesForAKnownURL never empties a full memo to remember a URL it already holds
+func TestFailureMemo_FullMemoKeepsEntriesForAKnownURL(t *testing.T) {
+
+	memo := NewFailureMemo(time.Hour)
+
+	for index := range failureMemoLimit {
+		memo.remember("https://remote.example/" + strconv.Itoa(index))
+	}
+
+	// Remembering a URL already held moves its window and keeps everything else
+	memo.remember("https://remote.example/0")
+
+	require.Len(t, memo.until, failureMemoLimit)
+	require.True(t, memo.failedRecently("https://remote.example/9999"))
+}
+
 // TestClient_Load_ServerFailureIsRemembered confirms a 502 origin is contacted once per window
 func TestClient_Load_ServerFailureIsRemembered(t *testing.T) {
 
@@ -331,16 +347,21 @@ func TestFailureMemo_forget(t *testing.T) {
 	require.Len(t, memo.until, 1)
 }
 
-// TestFailureMemo_ZeroValue exposes the panics on a FailureMemo made without NewFailureMemo
+// TestFailureMemo_ZeroValue remembers and forgets failures in a FailureMemo made without NewFailureMemo,
+// instead of panicking on its missing clock and map
 func TestFailureMemo_ZeroValue(t *testing.T) {
 
-	// Reads and deletes on the nil map are safe
-	memo := &FailureMemo{}
-	require.False(t, memo.failedRecently("https://down.example/1"))
-	memo.forget("https://down.example/1")
+	memo := &FailureMemo{window: time.Minute}
 
-	t.Skip("BUG: remember on a zero FailureMemo calls a nil clock and writes a nil map (failureMemo.go:74)")
-	memo.remember("https://down.example/1")
+	require.NotPanics(t, func() {
+		require.False(t, memo.failedRecently("https://remote.example/@alice"))
+		memo.remember("https://remote.example/@alice")
+	})
+
+	require.True(t, memo.failedRecently("https://remote.example/@alice"))
+
+	memo.forget("https://remote.example/@alice")
+	require.False(t, memo.failedRecently("https://remote.example/@alice"))
 }
 
 // TestFailureMemo_Concurrent runs every method from many goroutines, for the race detector

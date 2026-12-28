@@ -224,14 +224,13 @@ func TestFactory_StopWatchers(t *testing.T) {
 }
 
 // newClosableFactory returns a factory holding everything Close releases: a broker, a lazy database
-// client that never contacts a server, and a shared JWT service whose cache is already in use.
+// client that never contacts a server, and a JWT service whose cache is already in use.
 func newClosableFactory(t *testing.T) *Factory {
 
 	t.Helper()
 
-	jwtService := NewJWT()
-	jwtService.Refresh(nil)
-	jwtService.cache.Set("shared-key", []byte("shared-value"))
+	jwtService := newTestJWT(nil)
+	jwtService.cacheKey("cached-key", []byte("cached-value"), time.Now().UnixMilli())
 
 	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(lazyConnection))
 	require.NoError(t, err)
@@ -312,14 +311,14 @@ func TestFactory_Close(t *testing.T) {
 		require.NotPanics(t, func() { factory.sseUpdateChannel <- realtime.NewMessage_Updated(primitive.NewObjectID()) })
 	})
 
-	t.Run("LeavesTheSharedJWTServiceOpen", func(t *testing.T) {
+	t.Run("LeavesTheJWTServiceUsable", func(t *testing.T) {
 		factory := newClosableFactory(t)
 
 		factory.Close()
 
-		value, found := factory.jwtService.cache.Get("shared-key")
-		require.True(t, found, "closing one domain must not clear the JWT cache every domain shares")
-		require.Equal(t, []byte("shared-value"), value)
+		value, found := factory.jwtService.cache.Load("cached-key")
+		require.True(t, found, "a request still in progress may verify a token after Close")
+		require.Equal(t, []byte("cached-value"), value.secret)
 	})
 
 	t.Run("IsSafeToCallTwice", func(t *testing.T) {
@@ -429,8 +428,7 @@ func svcbNewFactoryTest(t *testing.T, domain config.Domain) (svcbFactoryTest, er
 	funcMap := emissarytemplates.FuncMap(nullIconProvider{})
 
 	content := NewContent(goeditorjs.NewHTMLEngine())
-	jwtService := NewJWT()
-	jwtService.Refresh(nil)
+	jwtService := newTestJWT(nil)
 	registration := NewRegistration(funcMap)
 	theme := NewTheme(nil, nil, funcMap)
 	widget := NewWidget(funcMap)
@@ -454,7 +452,7 @@ func svcbNewFactoryTest(t *testing.T, domain config.Domain) (svcbFactoryTest, er
 		httpCache:    &httpcache.HTTPCache{},
 	}
 
-	factory, err := NewFactory(test.serverFactory, domain, ":8080", test.content, test.jwt, test.registration, test.template, test.theme, test.widget, test.originals, test.cache, test.exports, test.httpCache, nil)
+	factory, err := NewFactory(test.serverFactory, domain, ":8080", test.content, test.registration, test.template, test.theme, test.widget, test.originals, test.cache, test.exports, test.httpCache, nil)
 
 	if err != nil {
 		return test, err
@@ -615,7 +613,7 @@ func TestNewFactory_NoDatabase(t *testing.T) {
 			_ = factory.MediaServer()
 			_ = factory.SendLocator(nil)
 			_ = factory.SterankoUserService(nil)
-			_ = factory.SterankoSigninService(nil)
+			_ = factory.SterankoSigninService()
 			_ = factory.LookupProvider(httptest.NewRequest(http.MethodGet, "/", nil), nil, primitive.NewObjectID())
 		})
 
@@ -800,8 +798,8 @@ func TestFactory_GetSubFolder(t *testing.T) {
 	})
 }
 
-// TestFactory_Model pins the ModelService found for each model name
-func TestFactory_Model(t *testing.T) {
+// TestFactory_Model_Edges pins the ModelService found for each model name
+func TestFactory_Model_Edges(t *testing.T) {
 
 	factory := &Factory{}
 

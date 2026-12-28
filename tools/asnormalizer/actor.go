@@ -30,14 +30,14 @@ func Actor(document streams.Document) map[string]any {
 		vocab.PropertyURL:               document.URL(),
 		vocab.PropertyEndpoints:         document.Endpoints().Value(),
 
-		// Collections
+		// Collections. ID reads a collection given as a bare address or as an embedded object.
 		vocab.PropertyAttachment: document.Attachment().Value(),
-		vocab.PropertyInbox:      document.Inbox().String(),
+		vocab.PropertyInbox:      document.Inbox().ID(),
 		vocab.PropertyOutbox:     document.Outbox().Value(), // using raw outbox value because RSS feeds stuff data in here.
-		vocab.PropertyLiked:      document.Liked().String(),
-		vocab.PropertyFeatured:   document.Featured().String(),
-		vocab.PropertyFollowers:  document.Followers().String(),
-		vocab.PropertyFollowing:  document.Following().String(),
+		vocab.PropertyLiked:      document.Liked().ID(),
+		vocab.PropertyFeatured:   document.Featured().ID(),
+		vocab.PropertyFollowers:  document.Followers().ID(),
+		vocab.PropertyFollowing:  document.Following().ID(),
 		vocab.PropertyPublicKey:  document.PublicKey().Value(),
 	}
 

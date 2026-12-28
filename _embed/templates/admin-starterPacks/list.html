@@ -1,0 +1,29 @@
+{{- range $index, $pack := .StarterPacks -}}
+	<tr class="clickable" role="link" hx-get="/admin/starterPacks/{{$pack.StarterPackID.Hex}}/edit">
+		<td class="width-50%">
+			<div class="bold">{{$pack.Title}}</div>
+			<div class="text-sm text-gray">{{$pack.SourceHostname}}</div>
+		</td>
+		<td class="width-30%">
+			{{- range $pack.InterestValues -}}
+				<span class="tag">#{{.}}</span>
+			{{- else -}}
+				<span class="text-gray">No interests</span>
+			{{- end -}}
+		</td>
+		<td nowrap>
+			{{- if $pack.SyncError -}}
+				<div class="text-red">{{icon "alert"}} {{$pack.SyncError}}</div>
+			{{- end -}}
+			{{- if $pack.IsSynced -}}
+				<div class="text-sm text-gray">{{$pack.AccountCount}} accounts &middot; updated {{tinyDate $pack.SyncDate}}</div>
+			{{- else if not $pack.SyncError -}}
+				<div class="text-sm text-gray">Copying accounts&hellip;</div>
+			{{- end -}}
+		</td>
+	</tr>
+{{- else -}}
+	<tr>
+		<td colspan="3" class="text-gray">No Starter Packs yet.</td>
+	</tr>
+{{- end -}}

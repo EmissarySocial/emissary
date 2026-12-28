@@ -25,7 +25,7 @@ type Navigation struct {
 // NewNavigation returns a fully initialized `Navigation` builder.
 func NewNavigation(factory Factory, session data.Session, request *http.Request, response http.ResponseWriter, template model.Template, stream *model.Stream, actionID string) (Navigation, error) {
 
-	const location = "build.NewGroup"
+	const location = "build.NewNavigation"
 
 	// Create the underlying Common builder
 	common, err := NewCommonWithTemplate(factory, session, request, response, template, stream, actionID)

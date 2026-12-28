@@ -7,6 +7,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/templatemap"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // newSearchableStream returns a Stream service whose test collection is searchable, and a
@@ -39,7 +40,7 @@ func TestStream_SearchResult_NeedsNoOutbox(t *testing.T) {
 	service, stream := newSearchableStream(t)
 	require.False(t, stream.IsPublished())
 
-	result := service.SearchResult(&stream)
+	result := service.SearchResult(&stream, true)
 	require.Zero(t, result.DeleteDate)
 	require.Equal(t, "An Article", result.Name)
 	require.True(t, result.Local)
@@ -51,7 +52,7 @@ func TestStream_SearchResult_InTheOutbox(t *testing.T) {
 	service, stream := newSearchableStream(t)
 	stream.IsOutbox.Set(true)
 
-	result := service.SearchResult(&stream)
+	result := service.SearchResult(&stream, true)
 	require.Zero(t, result.DeleteDate)
 	require.Equal(t, "An Article", result.Name)
 }
@@ -63,7 +64,7 @@ func TestStream_SearchResult_RestrictedView(t *testing.T) {
 	stream.IsOutbox.Set(true)
 	stream.DefaultAllow = model.NewPermissions()
 
-	result := service.SearchResult(&stream)
+	result := service.SearchResult(&stream, true)
 	require.NotZero(t, result.DeleteDate)
 	require.Equal(t, stream.URL, result.URL)
 }
@@ -75,7 +76,36 @@ func TestStream_SearchResult_Deleted(t *testing.T) {
 	stream.IsOutbox.Set(true)
 	stream.DeleteDate = 100
 
-	result := service.SearchResult(&stream)
+	result := service.SearchResult(&stream, true)
 	require.NotZero(t, result.DeleteDate)
 	require.Equal(t, stream.URL, result.URL)
+}
+
+// TestStream_SearchResult_OwnerOptedOut confirms that a Stream is removed from the index when its
+// author has opted out of search, and that the record still names the Stream and its author
+func TestStream_SearchResult_OwnerOptedOut(t *testing.T) {
+
+	service, stream := newSearchableStream(t)
+	stream.AttributedTo.UserID = primitive.NewObjectID()
+
+	result := service.SearchResult(&stream, false)
+	require.NotZero(t, result.DeleteDate)
+	require.Equal(t, stream.StreamID, result.ObjectID)
+	require.Equal(t, stream.AttributedTo.UserID, result.OwnerID)
+}
+
+// TestStream_SearchResult_NamesItsSource confirms that a searchable Stream records the
+// object, owner, and hostname that the rebuild's sweep and the per-object tasks match on
+func TestStream_SearchResult_NamesItsSource(t *testing.T) {
+
+	service, stream := newSearchableStream(t)
+	stream.AttributedTo.UserID = primitive.NewObjectID()
+
+	service.host = "https://example.test:8080"
+
+	result := service.SearchResult(&stream, true)
+	require.Zero(t, result.DeleteDate)
+	require.Equal(t, stream.StreamID, result.ObjectID)
+	require.Equal(t, stream.AttributedTo.UserID, result.OwnerID)
+	require.Equal(t, "example.test", result.SourceDomain, "the hostname has no port")
 }

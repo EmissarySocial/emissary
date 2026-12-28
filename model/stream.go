@@ -1,7 +1,6 @@
 package model
 
 import (
-	"fmt"
 	"net/url"
 	"regexp"
 	"time"
@@ -40,7 +39,8 @@ type Stream struct {
 	URL              string                  `json:"url,omitzero"              bson:"url,omitempty"`          // URL of the original document
 	Token            delta.String            `json:"token,omitzero"            bson:"token,omitempty"`        // Unique value that identifies this element in the URL
 	Label            string                  `json:"label,omitzero"            bson:"label,omitempty"`        // Label/Title of the document
-	Summary          string                  `json:"summary,omitzero"          bson:"summary,omitempty"`      // Brief summary of the document
+	Summary          string                  `json:"summary,omitzero"          bson:"summary,omitempty"`      // Brief summary of the document.  On a Sensitive Stream, it is the content warning.
+	Sensitive        bool                    `json:"sensitive,omitzero"        bson:"sensitive,omitempty"`    // TRUE if readers should see this document only after choosing to (ActivityPub "sensitive")
 	Icon             string                  `json:"icon,omitzero"             bson:"icon,omitempty"`         // Icon CSS/Token for the document
 	IconURL          string                  `json:"iconUrl,omitzero"          bson:"iconUrl,omitempty"`      // URL of this document's icon/thumbnail image
 	Context          string                  `json:"context,omitzero"          bson:"context,omitempty"`      // Context of this document (usually a URL)
@@ -58,7 +58,7 @@ type Stream struct {
 	Syndication      delta.Slice[string]     `json:"syndication,omitzero"      bson:"syndication,omitempty"`  // List of external services that this Stream has been syndicated to.
 	MovedTo          string                  `json:"movedTo"                   bson:"movedTo,omitempty"`      // If present, then this stream has been moved to a new location.
 	PublishDate      int64                   `json:"publishDate,omitzero"      bson:"publishDate"`            // Unix epoch SECONDS when this document first entered the outbox, or a date its author set (0 = never entered the outbox).  It hides nothing.
-	EditDate         int64                   `json:"editDate,omitzero"         bson:"editDate,omitempty"`     // Unix epoch SECONDS when the author last edited this document after publishing it (0 = never edited).
+	EditDate         int64                   `json:"editDate,omitzero"         bson:"editDate,omitempty"`     // Unix epoch SECONDS when the author last edited this document after publishing it (0 = never edited).  The Stream service sets it from ContentFingerprint.
 	IsFeatured       bool                    `json:"isFeatured,omitzero"       bson:"isFeatured"`             // TRUE if this Stream is featured by its parent container.
 	IsSubscribable   bool                    `json:"isSubscribable,omitzero"   bson:"isSubscribable"`         // TRUE if this Stream uses the Products service to determine access rights.
 	ReplyPolicy      string                  `json:"replyPolicy,omitzero"      bson:"replyPolicy,omitempty"`  // Who may reply: ReplyPolicyEveryone (or empty) or ReplyPolicyNobody.  Enforced when an inbound reply is recorded.
@@ -70,6 +70,9 @@ type Stream struct {
 	// Outbox fields are written by the Stream service alone.  No form can set them.
 	IsOutbox    delta.Bool   `json:"isOutbox,omitzero" bson:"isOutbox"`              // TRUE if this Stream is sent to its author's followers.  Copied from the "outbox" flag of its Template's State.
 	Fingerprint delta.String `json:"-"                 bson:"fingerprint,omitempty"` // Hash of the JSON-LD that followers last received.  Empty when followers hold nothing.
+
+	// ContentFingerprint is written by the Stream service alone, which dates an edit when it changes
+	ContentFingerprint string `json:"-" bson:"contentFingerprint,omitempty"` // Hash of what the author wrote, as of the last save in the outbox.  Empty until then.
 
 	// Deprecated: Permissions maps UserIDs/GroupIDs into Roles for this Stream.
 	// Permissions mapof.Object[sliceof.String] `json:"" bson:"permissions,omitempty"`
@@ -123,6 +126,17 @@ func (stream Stream) ID() string {
 // Name returns the label of this Stream
 func (stream Stream) Name() string {
 	return stream.Label
+}
+
+// ContentWarning returns the text that a Sensitive Stream is hidden behind, or "" when it is not Sensitive
+func (stream Stream) ContentWarning() string {
+
+	// RULE: Summary is a warning only on a Sensitive Stream, because Mastodon shows any summary as one
+	if !stream.Sensitive {
+		return ""
+	}
+
+	return stream.Summary
 }
 
 // Permalink returns the canonical URL of this Stream
@@ -558,6 +572,7 @@ func (stream Stream) Toot(host string) object.Status {
 		editedAt = MastodonDate(time.Unix(stream.EditDate, 0))
 	}
 
+	// InReplyToID is left to the caller: a reply's ID depends on whether its parent is stored here
 	return object.Status{
 		ID:          stream.StreamID.Hex(),
 		URI:         stream.ActivityPubURL(),
@@ -565,11 +580,10 @@ func (stream Stream) Toot(host string) object.Status {
 		EditedAt:    editedAt,
 		Account:     stream.AttributedTo.Toot(host),
 		Content:     stream.Content.HTML,
-		Visibility:  "public",
-		SpoilerText: stream.Label,
-		Sensitive:   stream.Label != "",
+		Visibility:  stream.tootVisibility(),
+		SpoilerText: stream.ContentWarning(),
+		Sensitive:   stream.Sensitive,
 		URL:         stream.URL,
-		InReplyToID: stream.InReplyTo,
 		Pinned:      stream.IsFeatured,
 
 		// Denormalized counters, kept current by the Response and reply services
@@ -577,6 +591,17 @@ func (stream Stream) Toot(host string) object.Status {
 		ReblogsCount:    stream.ShareCount,
 		RepliesCount:    stream.ReplyCount,
 	}
+}
+
+// tootVisibility returns the Mastodon visibility for this Stream: "public" when anonymous visitors may
+// view it, and "private" when only some people may
+func (stream Stream) tootVisibility() string {
+
+	if stream.IsPublic() {
+		return "public"
+	}
+
+	return "private"
 }
 
 // tootDate returns the date (Unix seconds) that a Mastodon client shows for this Stream
@@ -612,12 +637,7 @@ func (stream Stream) HasParent() bool {
 
 // ParentURL returns the URL for the parent object
 func (stream Stream) ParentURL() string {
-	if streamURL, err := url.Parse(stream.URL); err == nil {
-		streamURL.Path = stream.ParentID.Hex()
-		return streamURL.String()
-	}
-
-	return ""
+	return stream.siblingURL(stream.ParentID)
 }
 
 // HasGrandparent returns TRUE if this Stream has a GrandparentID
@@ -627,15 +647,25 @@ func (stream Stream) HasGrandparent() bool {
 
 // GrandparentURL returns the URL of the parent of the parent of this Stream (if it exists)
 func (stream Stream) GrandparentURL() string {
+	return stream.siblingURL(stream.GrandparentID())
+}
 
-	if grandparentID := stream.GrandparentID(); !grandparentID.IsZero() {
-		if streamURL, err := url.Parse(stream.URL); err == nil {
-			streamURL.Path = grandparentID.Hex()
-			return streamURL.String()
-		}
+// siblingURL returns the URL of another Stream on this Stream's server, or "" if there is none
+func (stream Stream) siblingURL(streamID primitive.ObjectID) string {
+
+	// RULE: A missing Stream has no URL, and only a host can serve one
+	if streamID.IsZero() {
+		return ""
 	}
 
-	return ""
+	streamURL, err := url.Parse(stream.URL)
+
+	if err != nil || streamURL.Host == "" {
+		return ""
+	}
+
+	// Keep only the origin; this Stream's own query and fragment do not belong to the other one
+	return streamURL.Scheme + "://" + streamURL.Host + "/" + streamID.Hex()
 }
 
 // GrandparentID returns the ID of the parent of the parent of this Stream (if it exists)
@@ -690,10 +720,14 @@ func (stream Stream) SyndicationData() mapof.Any {
 // UpdateAttachmentURLs updates values in the Stream that match the remoteURL to the localURL
 func (stream *Stream) UpdateAttachmentURLs(remoteURL string, localURL string) {
 
+	// RULE: An empty remoteURL names nothing, and would otherwise overwrite every blank value
+	if remoteURL == "" {
+		return
+	}
+
 	// Replace matching values in the Data
 	for key := range stream.Data {
 		if value := stream.Data.GetString(key); value == remoteURL {
-			fmt.Println("- " + key + ":" + remoteURL + " match!!")
 			stream.Data[key] = localURL
 		}
 	}
@@ -704,8 +738,8 @@ func (stream *Stream) UpdateAttachmentURLs(remoteURL string, localURL string) {
 	}
 }
 
-// Update copies the provided Stream's editable values into this Stream.  It leaves the
-// location, the move, the edit date and the counters alone.
+// Update copies the provided Stream's editable values and edit date into this Stream.  It
+// leaves the location, the move and the counters alone.
 func (stream *Stream) Update(other Stream) {
 	stream.StreamID = other.StreamID
 	stream.ParentID = other.ParentID
@@ -728,6 +762,7 @@ func (stream *Stream) Update(other Stream) {
 	stream.Token = other.Token
 	stream.Label = other.Label
 	stream.Summary = other.Summary
+	stream.Sensitive = other.Sensitive
 	stream.IconURL = other.IconURL
 	stream.Icon = other.Icon
 	stream.Context = other.Context
@@ -741,9 +776,12 @@ func (stream *Stream) Update(other Stream) {
 	stream.Data = other.Data
 	stream.Syndication = other.Syndication
 	stream.PublishDate = other.PublishDate
+	stream.EditDate = other.EditDate
 	stream.IsFeatured = other.IsFeatured
 	stream.IsOutbox = other.IsOutbox
+	stream.IsSubscribable = other.IsSubscribable // Follows the TemplateID copied above
 	stream.Fingerprint = other.Fingerprint
+	stream.ContentFingerprint = other.ContentFingerprint
 	stream.ReplyPolicy = other.ReplyPolicy
 	stream.Journal = other.Journal
 }

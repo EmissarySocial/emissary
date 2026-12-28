@@ -57,14 +57,14 @@ func init() {
 		followerService := context.factory.Follower()
 		follower := model.NewFollower()
 		if err := followerService.NewActivityPubFollower(context.session, model.FollowerTypeUser, context.user.UserID, document, &follower); err != nil {
-			return derp.Wrap(err, location, "Creating new follower", context.user)
+			return derp.Wrap(err, location, "Creating new follower", context.user.UserID)
 		}
 
 		// Try to load the Actor for this user
 		actor, err := userService.ActivityPubActor(context.session, context.user.UserID)
 
 		if err != nil {
-			return derp.Wrap(err, location, "Loading actor", context.user)
+			return derp.Wrap(err, location, "Loading actor", context.user.UserID)
 		}
 
 		// Send the "Accept" to the requester through the delivery pipeline, after this transaction commits

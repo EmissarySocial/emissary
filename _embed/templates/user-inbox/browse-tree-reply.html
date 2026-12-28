@@ -32,7 +32,12 @@
 					{{- end -}}
 					<div class="flex-grow nowrap text-light-gray ellipsis">
 						<b class="text-nocolor">{{ $attributedTo.Name }}</b>
-						<span class="margin-left">{{ $document.Content | summary | html }}</span>
+						<!-- A sensitive reply shows only its warning ("summary") while collapsed -->
+						{{- if ($document.Get "sensitive").Bool -}}
+							<span class="margin-left bold">{{template "content-warning" $document}}</span>
+						{{- else -}}
+							<span class="margin-left">{{ $document.Content | summary | html }}</span>
+						{{- end -}}
 					</div>
 				</div>
 			</div>
@@ -55,17 +60,37 @@
 					</div>
 				</div>
 
-				<div script="install ShowMore">
+				<!-- Labels from the viewer's LABEL rules -->
+				{{- if $document.Metadata.Labels.HasAnnotations -}}
+					<div class="margin-bottom">
+						{{- template "label-chips" $document.Metadata.Labels.Annotations -}}
+					</div>
+				{{- end -}}
+
+				<!-- A sensitive reply shows only its warning ("summary") until opened.
+				     ShowMore measures again once it can see the reply. -->
+				{{- $sensitive := ($document.Get "sensitive").Bool -}}
+
+				<div class="ShowMore" script="install ShowMore">
+					{{- if $sensitive -}}
+						<details script="on toggle send measure to closest <.ShowMore/>">
+							<summary class="bold">{{template "content-warning" $document}}</summary>
+					{{- end -}}
+
 					<div class="ShowMore-content" style="max-height:480px; overflow-y:hidden;">
 						{{ $document.Content | htmlMinimal }}
 
 						{{- $documentImage := $document.Image -}}
 						{{- if ne "" $documentImage.Href -}}
 							<div class="margin-top-large">
-								<img src="{{$documentImage.Href}}" alt="{{$documentImage.Summary}}" class="block width-100%">
+								<img src="{{$documentImage.Href}}" alt="{{$documentImage.AltText}}" class="block width-100%">
 							</div>
 						{{- end -}}
 					</div>
+
+					{{- if $sensitive -}}
+						</details>
+					{{- end -}}
 
 					<div class="ShowMore-button padding-vertical" hidden>
 						<button class="text-xs">show more &downarrow;</button>

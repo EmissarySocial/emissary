@@ -7,7 +7,12 @@ import "github.com/benpate/derp"
 // "fresh" in the cache for longer.
 func (client *Client) Revalidate(url string, options ...any) error {
 
-	const location = "tools.ascache.client.Revalidate"
+	const location = "tools.ascache.Client.Revalidate"
+
+	// RULE: Revalidating means fetching again, which needs an inner client
+	if client.innerClient == nil {
+		return derp.Internal(location, "Cache has no inner client to fetch from", url)
+	}
 
 	// Retrieve the requested document from the inner client
 	result, err := client.innerClient.Load(url, options...)

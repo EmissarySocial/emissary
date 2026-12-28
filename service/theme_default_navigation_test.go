@@ -188,29 +188,69 @@ func TestDefaultTheme_SheetCopiesAreInvisibleToSelectNav(t *testing.T) {
 	}
 }
 
-// TestDefaultTheme_EveryLinkRenderedTwice holds the bar and the sheet to the same links, for every kind of visitor.
+// TestDefaultTheme_EveryLinkRenderedTwice holds the bar and the sheet to the same sections, in the same order, for
+// every kind of visitor.  A section with a menu page links the sheet to that menu, and the bar to its first page.
 func TestDefaultTheme_EveryLinkRenderedTwice(t *testing.T) {
 
-	expected := [][]string{
+	expectedBar := [][]string{
 		{"/about", "/contact", "/signin", "/register"},
-		{"/about", "/contact", "/@me", "/@me/newsfeed", "/@me/conversations", "/@me/notifications/replies", "/admin/domain"},
+		{"/about", "/contact", "/@me", "/@me/newsfeed", "/@me/conversations", "/@me/notifications/replies", "/@me/settings", "/admin/domain"},
 		{"/about", "/contact", "/@guest"},
+	}
+
+	expectedSheet := [][]string{
+		{"/about", "/contact", "/signin", "/register"},
+		{"/about", "/contact", "/@me", "/@me/newsfeed/mobile", "/@me/conversations", "/@me/notifications/mobile", "/@me/settings/mobile", "/admin/domain/mobile"},
+		{"/about", "/contact", "/@guest"},
+	}
+
+	hrefs := func(root *html.Node) []string {
+		result := []string{}
+		for _, link := range navFind(root, navIsTag("a")) {
+			result = append(result, navAttribute(link, "href"))
+		}
+		return result
 	}
 
 	for index, context := range defaultNavigationVisitors() {
 
+		document := parseDefaultNavigation(t, context)
+		bar := navFindOne(t, document, "desktop bar", navIsTag("nav"))
+		sheet := navFindOne(t, document, "menu sheet", navHasID("nav-menu-panel"))
+
+		require.Equal(t, expectedBar[index], hrefs(bar))
+		require.Equal(t, expectedSheet[index], hrefs(sheet))
+
 		counts := mapof.NewInt()
-
-		for _, link := range navFind(parseDefaultNavigation(t, context), navIsTag("a")) {
-			counts[navAttribute(link, "href")]++
+		for _, href := range hrefs(document) {
+			counts[href]++
 		}
-
-		for _, href := range expected[index] {
-			require.Equal(t, 2, counts[href], "%s must render once in the bar and once in the sheet", href)
-		}
-
 		require.Equal(t, 1, counts["#main"])
 	}
+}
+
+// TestDefaultTheme_AccountLabels names the signed-in sections identically in the bar and the sheet.
+func TestDefaultTheme_AccountLabels(t *testing.T) {
+
+	expected := []string{"Profile", "Newsfeed", "Conversations", "Notifications", "Settings", "Server"}
+
+	labels := func(root *html.Node) []string {
+		result := []string{}
+		for _, link := range navFind(root, navIsTag("a")) {
+			if strings.HasPrefix(navAttribute(link, "href"), "/@me") || strings.HasPrefix(navAttribute(link, "href"), "/admin") {
+				for _, label := range navFind(link, func(node *html.Node) bool { return navHasClass(node, "label") }) {
+					result = append(result, label.FirstChild.Data)
+				}
+			}
+		}
+		return result
+	}
+
+	owner := defaultNavigationVisitors()[1]
+	document := parseDefaultNavigation(t, owner)
+
+	require.Equal(t, expected, labels(navFindOne(t, document, "desktop bar", navIsTag("nav"))))
+	require.Equal(t, expected, labels(navFindOne(t, document, "menu sheet", navHasID("nav-menu-panel"))))
 }
 
 // TestDefaultTheme_SheetMarksCurrentSection marks the current section server-side, and nothing for an unmatched id.

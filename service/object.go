@@ -2,10 +2,12 @@ package service
 
 import (
 	"iter"
+	"maps"
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
+	"github.com/EmissarySocial/hannibal/datetime"
 	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
@@ -20,10 +22,12 @@ import (
 
 // Object manages all interactions with the Object collection
 type Object struct {
-	host           string
-	locatorService *Locator
-	outbox2Service *Outbox2
-	queue          *queue.Queue
+	host              string
+	collectionService *Collection
+	inboxService      *Inbox
+	locatorService    *Locator
+	outbox2Service    *Outbox2
+	queue             *queue.Queue
 }
 
 // NewObject returns a fully populated Object service
@@ -38,6 +42,8 @@ func NewObject() Object {
 // Refresh updates any stateful data that is cached inside this service.
 func (service *Object) Refresh(factory *Factory) {
 	service.host = factory.Host()
+	service.collectionService = factory.Collection()
+	service.inboxService = factory.Inbox()
 	service.locatorService = factory.Locator()
 	service.outbox2Service = factory.Outbox2()
 	service.queue = factory.Queue()
@@ -91,6 +97,11 @@ func (service *Object) Save(session data.Session, object *model.Object, note str
 	attributedToID := service.host + "/@" + object.UserID.Hex()
 	objectID := attributedToID + "/pub/objects/" + object.ObjectID.Hex()
 
+	// An Object decoded from "value": null has no map to stamp
+	if object.Value == nil {
+		object.Value = mapof.NewAny()
+	}
+
 	object.Value.SetString(vocab.PropertyAttributedTo, attributedToID)
 	object.Value.SetString(vocab.PropertyID, objectID)
 
@@ -140,6 +151,26 @@ func (service *Object) RangeByUser(session data.Session, userID primitive.Object
 	return service.Range(session, criteria, options...)
 }
 
+// DeleteByUserID deletes every Object that the provided User created (virtual delete)
+func (service *Object) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	const location = "service.Object.DeleteByUserID"
+
+	objects, err := service.RangeByUser(session, userID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying Objects", userID)
+	}
+
+	for object := range objects {
+		if err := service.Delete(session, &object, note); err != nil {
+			return derp.Wrap(err, location, "Deleting Object", object.ObjectID)
+		}
+	}
+
+	return nil
+}
+
 /******************************************
  * Other Getters
  ******************************************/
@@ -160,6 +191,22 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 		return "", "", derp.NotImplemented(location, "Public notes are not supported at this time.")
 	}
 
+	// RULE: Refuse another actor's activity BEFORE saving too, as the outbox would refuse it afterward
+	actorID, err := service.locatorService.ParseUser(activity.ActorID())
+
+	if err != nil {
+		return "", "", derp.Wrap(err, location, "Parsing userID from actorID", "actorID: "+activity.ActorID())
+	}
+
+	if actorID != userID {
+		return "", "", derp.Forbidden(location, "Actor does not match authenticated user", "actorID: "+activity.ActorID())
+	}
+
+	// RULE: Every direct message leaves in one shape, whichever app wrote it
+	if err := service.normalizeDirectMessage(session, userID, activity); err != nil {
+		return "", "", derp.Wrap(err, location, "Normalizing direct message")
+	}
+
 	document := activity.Object()
 	object := model.NewObject()
 
@@ -175,6 +222,11 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 	object.UserID = userID
 	object.Permissions = document.Recipients()
 	object.Value = objectValue
+
+	// RULE: The author may read their own Object, whether or not it names them
+	if authorURL := service.host + "/@" + userID.Hex(); object.Permissions.NotContains(authorURL) {
+		object.Permissions = append(object.Permissions, authorURL)
+	}
 
 	if err := service.Save(session, &object, "Created via ActivityPub Outbox"); err != nil {
 		return "", "", derp.Wrap(err, location, "Saving object", "objectId: "+object.ObjectID.Hex())
@@ -192,6 +244,86 @@ func (service *Object) CreateAddressed(session data.Session, userID primitive.Ob
 	}
 
 	return objectURL, activityURL, nil
+}
+
+// UpdateAddressed merges a User's partial Update into one of their Objects (ActivityPub §6.3.1), puts
+// the activity, carrying the whole merged object, into the User's outbox, and returns the activity's URL
+func (service *Object) UpdateAddressed(session data.Session, userID primitive.ObjectID, activity streams.Document) (string, error) {
+
+	const location = "service.Object.UpdateAddressed"
+
+	// RULE: Refuse a public activity BEFORE loading anything, as CreateAddressed does
+	if activity.IsPublic() {
+		return "", derp.NotImplemented(location, "Public notes are not supported at this time.")
+	}
+
+	// RULE: A User may update only their own Objects
+	document := activity.Object()
+	ownerID, objectID, err := service.locatorService.ParseObject(document.ID())
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Parsing object ID")
+	}
+
+	if ownerID != userID {
+		return "", derp.Forbidden(location, "Current User must own the Object being Updated")
+	}
+
+	// Load the Object being updated
+	object := model.NewObject()
+
+	if err := service.LoadByID(session, userID, objectID, &object); err != nil {
+		return "", derp.Wrap(err, location, "Loading object", "objectId: "+objectID.Hex())
+	}
+
+	// RULE: Each top-level key replaces the stored one, and a null removes it. Nothing recurses.
+	// The merge works on a copy, so a refused edit leaves the loaded Object untouched.
+	value := mapof.NewAny()
+	maps.Copy(value, object.Value)
+
+	for key, property := range document.Map() {
+		switch {
+
+		// The server owns the Object's identity, and Save writes `id` back
+		case key == vocab.PropertyID, key == vocab.PropertyID_Alternate:
+
+		case property == nil:
+			delete(value, key)
+
+		default:
+			value[key] = property
+		}
+	}
+
+	// Stamp the time of the edit, which receivers show as "edited"
+	value[vocab.PropertyUpdated] = datetime.Now()
+
+	// RULE: An edit cannot make an addressed Object public
+	merged := streams.NewDocument(value)
+
+	if merged.IsPublic() {
+		return "", derp.NotImplemented(location, "Public notes are not supported at this time.")
+	}
+
+	// Read permissions and context from the merged object, so an edit that leaves them out keeps them
+	object.Value = value
+	object.Permissions = merged.Recipients()
+	object.Context = merged.Context()
+
+	if err := service.Save(session, &object, "Updated via ActivityPub Outbox"); err != nil {
+		return "", derp.Wrap(err, location, "Saving object", "objectId: "+object.ObjectID.Hex())
+	}
+
+	// Deliver the whole merged object (§6.3.1), not the part the client sent
+	activity.SetProperty(vocab.PropertyObject, object.Value)
+	activityURL, err := service.outbox2Service.PutUserActivity(session, userID, activity)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Putting activity into outbox")
+	}
+
+	// Ch-ch-ch-changes
+	return activityURL, nil
 }
 
 // publishDirectMessageSent sends a realtime nudge for a User's new direct message, published post-commit and inline

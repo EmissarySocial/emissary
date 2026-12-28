@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/id"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
@@ -24,13 +25,14 @@ import (
 
 // NewsFeed manages the NewsItem records for a User.
 type NewsFeed struct {
-	importItemService *ImportItem
-	folderService     *Folder
-	ruleService       *Rule
-	queue             *queue.Queue
-	host              string
-	counter           int
-	mutex             *sync.Mutex
+	activityStreamService *ActivityStream
+	importItemService     *ImportItem
+	folderService         *Folder
+	ruleService           *Rule
+	queue                 *queue.Queue
+	host                  string
+	counter               int
+	mutex                 *sync.Mutex
 }
 
 // NewNewsFeed returns a fully populated NewsFeed service
@@ -46,6 +48,7 @@ func NewNewsFeed() NewsFeed {
 
 // Refresh updates any stateful data that is cached inside this service.
 func (service *NewsFeed) Refresh(factory *Factory) {
+	service.activityStreamService = factory.ActivityStream()
 	service.importItemService = factory.ImportItem()
 	service.folderService = factory.Folder()
 	service.ruleService = factory.Rule()
@@ -167,9 +170,18 @@ func (service *NewsFeed) publishRealtime(session data.Session, newsItem *model.N
 // Delete removes an NewsFeed from the database (virtual delete)
 func (service *NewsFeed) Delete(session data.Session, message *model.NewsItem, note string) error {
 
+	const location = "service.NewsFeed.Delete"
+
 	// Delete NewsFeed record last.
 	if err := service.collection(session).Delete(message, note); err != nil {
-		return derp.Wrap(err, "service.NewsFeed.Delete", "Deleting NewsFeed", message, note)
+		return derp.Wrap(err, location, "Deleting NewsFeed", message, note)
+	}
+
+	// RULE: An unread item leaves its Folder's unread count, so the count is taken again
+	if message.ReadDate == math.MaxInt64 {
+		if err := service.folderService.CalculateUnreadCount(session, message.UserID, message.FolderID); err != nil {
+			return derp.Wrap(err, location, "Recalculating unread count", message.FolderID)
+		}
 	}
 
 	return nil
@@ -184,9 +196,34 @@ func (service *NewsFeed) DeleteMany(session data.Session, criteria exp.Expressio
 		return derp.Wrap(err, "service.NewsFeed.DeleteMany", "Listing streams to delete", criteria)
 	}
 
+	// Each Folder that loses an unread item is recounted once, after every delete
+	recount := make(map[folderKey]bool)
+
 	for message := range rangeFunc {
-		if err := service.Delete(session, &message, note); err != nil {
+		if err := service.collection(session).Delete(&message, note); err != nil {
 			return derp.Wrap(err, "service.NewsFeed.DeleteMany", "Deleting message", message)
+		}
+
+		if message.ReadDate == math.MaxInt64 {
+			recount[folderKey{UserID: message.UserID, FolderID: message.FolderID}] = true
+		}
+	}
+
+	return service.recountFolders(session, recount)
+}
+
+// folderKey names one User's Folder
+type folderKey struct {
+	UserID   primitive.ObjectID
+	FolderID primitive.ObjectID
+}
+
+// recountFolders takes the unread count again for each of the provided Folders
+func (service *NewsFeed) recountFolders(session data.Session, folders map[folderKey]bool) error {
+
+	for folder := range folders {
+		if err := service.folderService.CalculateUnreadCount(session, folder.UserID, folder.FolderID); err != nil {
+			return derp.Wrap(err, "service.NewsFeed.recountFolders", "Recalculating unread count", folder.FolderID)
 		}
 	}
 
@@ -328,6 +365,18 @@ func (service *NewsFeed) LoadByID(session data.Session, userID primitive.ObjectI
 	return service.Load(session, criteria, result)
 }
 
+// LoadByIDIncludingDeleted returns the User's NewsItem with the provided ID, even one that has been deleted
+func (service *NewsFeed) LoadByIDIncludingDeleted(session data.Session, userID primitive.ObjectID, newsItemID primitive.ObjectID, result *model.NewsItem) error {
+
+	const location = "service.NewsFeed.LoadByIDIncludingDeleted"
+
+	if err := service.collection(session).Load(exp.Equal("userId", userID).AndEqual("_id", newsItemID), result); err != nil {
+		return derp.Wrap(err, location, "Loading NewsItem", newsItemID)
+	}
+
+	return nil
+}
+
 // LoadByURL returns the first NewsItem that matches the provided UserID and URL
 func (service *NewsFeed) LoadByURL(session data.Session, userID primitive.ObjectID, url string, result *model.NewsItem) error {
 	criteria := exp.Equal("userId", userID).
@@ -389,7 +438,9 @@ func (service *NewsFeed) LoadOldestUnread(session data.Session, userID primitive
 
 	const location = "service.NewsFeed.LoadOldestUnread"
 
-	criteria := exp.Equal("userId", userID)
+	criteria := exp.Equal("userId", userID).
+		AndEqual("readDate", math.MaxInt64)
+
 	sort := option.SortAsc("createDate")
 
 	it, err := service.List(session, criteria, option.FirstRow(), sort)
@@ -403,6 +454,42 @@ func (service *NewsFeed) LoadOldestUnread(session data.Session, userID primitive
 	}
 
 	return derp.NotFound(location, "No unread messages")
+}
+
+// LoadReadPosition retrieves the newest NewsItem that the User has read up to, in rank order
+func (service *NewsFeed) LoadReadPosition(session data.Session, userID primitive.ObjectID, message *model.NewsItem) error {
+
+	const location = "service.NewsFeed.LoadReadPosition"
+
+	// Find where the unread messages begin, if anywhere
+	unreadCriteria := exp.Equal("userId", userID).AndEqual("readDate", math.MaxInt64)
+	unread, err := service.List(session, unreadCriteria, option.FirstRow(), option.SortAsc("rank"))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Listing unread messages")
+	}
+
+	// RULE: A read message past the first unread one was read out of order, so it is not the position
+	criteria := exp.Equal("userId", userID).AndNotEqual("readDate", math.MaxInt64)
+	oldestUnread := model.NewNewsItem()
+
+	if unread.Next(&oldestUnread) {
+		criteria = criteria.AndLessThan("rank", oldestUnread.Rank)
+	}
+
+	// The newest read message before that is the position
+	read, err := service.List(session, criteria, option.FirstRow(), option.SortDesc("rank"))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Listing read messages")
+	}
+
+	if read.Next(message) {
+		return nil
+	}
+
+	// Nothing read yet. A blank slate
+	return derp.NotFound(location, "No read messages")
 }
 
 // MarkAllReadByFolder marks every unread NewsItem in a folder as read.  Used when the
@@ -533,12 +620,12 @@ func (service *NewsFeed) MarkUnmuted(session data.Session, message *model.NewsIt
 	const location = "service.NewsFeed.MarkUnmuted"
 
 	// Set status to READ (unmuted).  If the message is unchanged, then exit
-	if isUpdated := message.MarkRead(); !isUpdated {
+	if isUpdated := message.MarkUnmuted(); !isUpdated {
 		return nil
 	}
 
 	// Save the message
-	if err := service.Save(session, message, "Set Status to MUTED"); err != nil {
+	if err := service.Save(session, message, "Set Status to READ (unmuted)"); err != nil {
 		return derp.Wrap(err, location, "Saving message")
 	}
 
@@ -610,9 +697,11 @@ func (service *NewsFeed) CalculateRank(message *model.NewsItem) {
 // CountUnreadNewsItems counts the number of messages for a user/folder that are marked "unread".
 func (service *NewsFeed) CountUnreadNewsItems(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) (int, error) {
 
+	// Items muted before muting set a read date still read as unread, so they are left out here
 	criteria := exp.Equal("userId", userID).
 		AndEqual("folderId", folderID).
 		AndEqual("readDate", math.MaxInt64).
+		AndNotEqual("stateId", model.NewsItemStateMuted).
 		AndEqual("deleteDate", 0)
 
 	count, err := service.collection(session).Count(criteria)
@@ -628,7 +717,14 @@ func (service *NewsFeed) UpdateNewsFeedFolders(session data.Session, userID prim
 		return derp.Wrap(err, "service.NewsFeed", "Listing Activities by following", userID, followingID)
 	}
 
+	// Saving recounts the new Folder; the Folders the items leave are recounted after the loop
+	previous := make(map[folderKey]bool)
+
 	for message := range rangeFunc {
+		if message.FolderID != folderID {
+			previous[folderKey{UserID: userID, FolderID: message.FolderID}] = true
+		}
+
 		message.FolderID = folderID
 		if err := service.Save(session, &message, "UpdateNewsFeedFolders"); err != nil {
 			return derp.Wrap(err, "service.NewsFeed", "Saving NewsFeed NewsItem", message)
@@ -640,7 +736,8 @@ func (service *NewsFeed) UpdateNewsFeedFolders(session data.Session, userID prim
 		return derp.Wrap(err, "service.NewsFeed", "Calculating unread count for new folder", userID, folderID)
 	}
 
-	return nil
+	// ...and on every Folder the items left
+	return service.recountFolders(session, previous)
 }
 
 // DeleteByUserID marks every NewsFeed belonging to the provided User as deleted
@@ -653,21 +750,17 @@ func (service *NewsFeed) DeleteByOrigin(session data.Session, internalID primiti
 	return service.DeleteMany(session, exp.Equal("origin.followingId", internalID), note)
 }
 
-// DeleteByFolder marks every NewsItem in the provided Folder as deleted
-func (service *NewsFeed) DeleteByFolder(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) error {
+// MoveByFolder refiles every NewsItem in one Folder into another
+func (service *NewsFeed) MoveByFolder(session data.Session, userID primitive.ObjectID, fromFolderID primitive.ObjectID, toFolderID primitive.ObjectID) error {
 
-	rangeFunc, err := service.RangeByFolder(session, userID, folderID)
+	const location = "service.NewsFeed.MoveByFolder"
 
-	if err != nil {
-		return derp.Wrap(err, "service.NewsFeed", "Listing Activities by folder", userID, folderID)
+	// One statement refiles every post, where load-and-save would cost two round trips each
+	if err := queries.NewsItemsMoveFolder(session.Context(), service.collection(session), userID, fromFolderID, toFolderID, time.Now().UnixMilli()); err != nil {
+		return derp.Wrap(err, location, "Moving NewsFeed records", userID, fromFolderID, toFolderID)
 	}
 
-	for message := range rangeFunc {
-		if err := service.Delete(session, &message, "DeleteByFolder"); err != nil {
-			return derp.Wrap(err, "service.NewsFeed", "Deleting NewsFeed", message)
-		}
-	}
-
+	// Same posts, new drawer.
 	return nil
 }
 
@@ -678,11 +771,47 @@ func (service *NewsFeed) RangePurgeable(session data.Session, following *model.F
 	purgeDuration := time.Duration(following.PurgeDuration) * 24 * time.Hour
 	purgeDate := time.Now().Add(0 - purgeDuration).Unix()
 
-	// Activities in the INBOX can be purged if they are READ and older than the purge date
+	// Activities in the INBOX can be purged if they are READ and older than the purge date.
+	// Filtered like the other Following queries, so the userId + origin.followingId index serves it
 	criteria := exp.
-		Equal("followingId", following.FollowingID).
+		Equal("userId", following.UserID).
+		AndEqual("origin.followingId", following.FollowingID).
 		AndGreaterThan("readDate", 0).
 		AndLessThan("readDate", purgeDate)
 
 	return service.Range(session, criteria)
+}
+
+/******************************************
+ * Inbound Deletes
+ ******************************************/
+
+// HasURL returns TRUE if any User on this Domain has a NewsItem with the provided URL
+func (service *NewsFeed) HasURL(session data.Session, url string) (bool, error) {
+
+	const location = "service.NewsFeed.HasURL"
+
+	// RULE: An empty URL would match every NewsItem that has none
+	if url == "" {
+		return false, nil
+	}
+
+	result, err := hasRecord(service.collection(session), exp.Equal("url", url))
+
+	if err != nil {
+		return false, derp.Wrap(err, location, "Looking up NewsItems by URL", url)
+	}
+
+	return result, nil
+}
+
+// DeleteByURL marks every User's NewsItem with the provided URL as deleted
+func (service *NewsFeed) DeleteByURL(session data.Session, url string, note string) error {
+
+	// RULE: An empty URL would match every NewsItem that has none
+	if url == "" {
+		return nil
+	}
+
+	return service.DeleteMany(session, exp.Equal("url", url), note)
 }

@@ -217,7 +217,7 @@ func remoteDescendantsOf(client streams.Client, factory *service.Factory, sessio
 			URL:       url,
 			Published: document.Published().Unix(),
 			Build: func() object.Status {
-				status := documentToStatus(document, accountForActor(client, factory, session, auth, documentAuthorURL(document), accounts))
+				status := documentToStatus(document, accountForActor(client, factory, session, auth, model.DocumentAuthorURL(document), accounts))
 				applyRemoteReply(&status, client, factory, session, document)
 				applyLinkCard(factory, session, &status)
 				return status

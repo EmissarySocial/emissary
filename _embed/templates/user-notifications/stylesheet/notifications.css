@@ -1,12 +1,10 @@
 /******************************************
  * NOTIFICATIONS: Unread counts
  *
- * .tab-count sits inline in the mobile filter tabs (notifications-header.html);
- * .menu-count is the same pill pinned to the right edge of a sidebar menu item
- * (notifications-menu.html).
+ * .menu-count is a pill pinned to the right edge of a menu item (menu.html),
+ * in the sidebar and on the phone's menu page (mobile.html).
  ******************************************/
 
-.tab .tab-count,
 .menu-item .menu-count {
 	display: inline-block;
 	min-width: 20px;

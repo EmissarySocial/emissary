@@ -11,7 +11,6 @@ import (
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/rosetta/sliceof"
-	"github.com/dlclark/metaphone3"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -308,16 +307,8 @@ func (builder SearchBuilder) assembleCriteria() exp.Expression {
 	}
 
 	// Add criteria for any additional text values
-	if remainder != "" {
-
-		encoder := metaphone3.Encoder{}
-		tokens := parse.Split(remainder)
-
-		for _, token := range tokens {
-			if textToken, _ := encoder.Encode(token); textToken != "" {
-				result = result.AndEqual("index", textToken)
-			}
-		}
+	for _, token := range model.SearchIndexTokens(remainder) {
+		result = result.AndEqual("index", token)
 	}
 
 	return result

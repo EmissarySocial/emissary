@@ -26,7 +26,7 @@
 			<div class="layout layout-vertical text-sm">
 				<div class="layout-elements">
 					<div class="layout-element">
-						<select name="behavior" script="install select(value:'{{$following.Behavior}}')">
+						<select name="behavior" data-value="{{$following.Behavior}}" script="install select()">
 							<option value="POSTS+REPLIES">Show: Posts and Replies</option>
 							<option value="POSTS">Show: Posts Only (ignore replies)</option>
 						</select>

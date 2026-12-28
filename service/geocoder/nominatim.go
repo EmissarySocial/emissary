@@ -38,7 +38,7 @@ func NewNominatim(searchURL string, apiKey string, userAgent string, referer str
 // GeocodeAddress resolves a free-text address into a geo.Address. Implements the AddressGeocoder interface.
 func (geocoder Nominatim) GeocodeAddress(query string) (point geo.Address, err error) {
 
-	const location = "service.ggeocoder.Nominatim.AutocompleteAddress"
+	const location = "service.ggeocoder.Nominatim.GeocodeAddress"
 
 	// Send the request to the Nominatim server
 	response := make(sliceof.Object[mapof.Any], 0)

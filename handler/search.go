@@ -6,92 +6,28 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/exp"
-	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/steranko"
 	"github.com/benpate/uri"
 )
 
-// IndexAllStreams is a handler function that re-saves and re-indexes every Stream within the request.
-// It can only be called by an authenticated administrator.
-func IndexAllStreams(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
+// PostSearchIndexRebuild starts a background rebuild of this domain's search index, and tells the
+// admin console to redraw its status.  It can only be called by the domain owner.
+func PostSearchIndexRebuild(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
-	const location = "handler.IndexAllStreams"
+	const location = "handler.PostSearchIndexRebuild"
 
-	// Collect required services
-	searchService := factory.SearchResult()
-	streamService := factory.Stream()
+	// A rebuild that is already running keeps going, and the status shows its progress
+	if _, err := factory.SearchResult().StartRebuild(session); err != nil {
+		derp.Report(derp.Wrap(err, location, "Unable to start the rebuild"))
 
-	// Get a RangeFunc containing all Streams in the database
-	streams, err := streamService.Range(session, exp.All())
-
-	if err != nil {
-		return derp.Wrap(err, location, "Retrieving Streams")
+		// RULE: The status area is the page's only message line, so a failure is shown there
+		ctx.Response().Header().Set("HX-Retarget", "#search-index-status")
+		ctx.Response().Header().Set("HX-Reswap", "innerHTML")
+		return ctx.HTML(http.StatusOK, `<span class="text-red">Unable to start the rebuild. The error has been logged.</span>`)
 	}
 
-	// Index each Stream in the range
-	for stream := range streams {
-
-		// Recompute Hashtags
-		originalHashtags := stream.Hashtags // nolint:scopeguard (caching value about to be changed)
-		streamService.CalculateTags(session, &stream)
-
-		// If necessary, re-save the Stream
-		if !slice.Equal(stream.Hashtags, originalHashtags) {
-			if err := streamService.Save(session, &stream, "Updating Hashtags"); err != nil {
-				derp.Report(derp.Wrap(err, location, "Saving Stream"))
-			}
-		}
-
-		// Create a new SearchResult from the (updated?) Stream
-		searchResult := streamService.SearchResult(&stream)
-
-		if err := searchService.Sync(session, searchResult); err != nil {
-			derp.Report(derp.Wrap(err, location, "Saving SearchResult"))
-		}
-	}
-
-	// Success.
-	return ctx.NoContent(http.StatusOK)
-}
-
-// IndexAllUsers is a handler function that re-saves and re-indexes every User within the request.
-// It can only be called by an authenticated administrator.
-func IndexAllUsers(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
-
-	const location = "handler.IndexAllUsers"
-
-	searchService := factory.SearchResult()
-	userService := factory.User()
-
-	allUsers, err := userService.RangeAll(session)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Querying Users")
-	}
-
-	for user := range allUsers {
-
-		// Recompute Hashtags
-		originalHashtags := user.Hashtags // nolint:scopeguard (caching value about to be changed)
-		userService.CalculateTags(session, &user)
-
-		// If necessary, re-save the User (this also backfills the denormalized TagURL)
-		if !slice.Equal(user.Hashtags, originalHashtags) {
-			if err := userService.Save(session, &user, "Updating Hashtags"); err != nil {
-				derp.Report(derp.Wrap(err, location, "Saving User"))
-			}
-		}
-
-		// Create a new SearchResult from the (updated?) User
-		searchResult := userService.SearchResult(&user)
-
-		if err := searchService.Sync(session, searchResult); err != nil {
-			derp.Report(derp.Wrap(err, location, "Saving SearchResult"))
-		}
-	}
-
-	// Success.
+	// RULE: The status panel is the only report, so tell it to redraw itself
+	ctx.Response().Header().Set("HX-Trigger", "refreshSearchIndexStatus")
 	return ctx.NoContent(http.StatusOK)
 }
 

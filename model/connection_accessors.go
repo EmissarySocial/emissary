@@ -18,6 +18,7 @@ func ConnectionSchema() schema.Element {
 				ConnectionTypeGeocodeTiles,
 				ConnectionTypeGeocodeTimezone,
 				ConnectionTypeImage,
+				ConnectionTypeTranslate,
 				ConnectionTypeUserPayment,
 			}},
 			"providerId": schema.String{Enum: []string{
@@ -30,6 +31,7 @@ func ConnectionSchema() schema.Element {
 				ConnectionProviderGiphy,
 				// ConnectionProviderStripe,
 				ConnectionProviderStripeConnect,
+				ConnectionProviderTranslate,
 				ConnectionProviderUnsplash,
 			}},
 			// vault holds secrets (API keys, tokens); it uses unsafe-any so the no-html default

@@ -32,11 +32,11 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
 	derpconsole "github.com/EmissarySocial/emissary/tools/derp-console"
+	"github.com/EmissarySocial/hannibal"
+	"github.com/EmissarySocial/hannibal/sigs"
 	"github.com/benpate/derp"
 	"github.com/benpate/digital-dome/dome4echo"
 	"github.com/benpate/form/widget"
-	"github.com/EmissarySocial/hannibal"
-	"github.com/EmissarySocial/hannibal/sigs"
 	"github.com/benpate/redact"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/slice"
@@ -108,7 +108,9 @@ func main() {
 	e.SchemeExtractor = echo.LegacySchemeExtractor()
 
 	// Global middleware
-	// TODO: HIGH: Implement echo.Secure - https://echo.labstack.com/docs/middleware/secure
+	// Browser-protection headers for both server modes; a pipeline step may replace them
+	e.Pre(mw.SecurityHeaders())
+
 	// TODO: MEDIUM: Implement Rate Limiter - https://echo.labstack.com/docs/middleware/rate-limiter
 	// TODO: LOW: Implement Timeout - https://echo.labstack.com/docs/middleware/timeout
 	// TODO: LOW: Implement GZip - https://echo.labstack.com/docs/middleware/gzip
@@ -231,7 +233,6 @@ func makeSetupRoutes(factory *server.SetupFactory, e *echo.Echo) {
 
 	// Setup Routes
 	e.GET("/", handler.SetupPageGet(factory, setupTemplates, "index.html"))
-	e.GET("/config", handler.SetupGetConfig(factory))
 	e.GET("/server", handler.SetupPageGet(factory, setupTemplates, "server.html"))
 	e.POST("/server", handler.SetupServerPost(factory))
 	e.GET("/server/:section", handler.SetupServerGet(factory))
@@ -240,7 +241,6 @@ func makeSetupRoutes(factory *server.SetupFactory, e *echo.Echo) {
 	e.GET("/domains/:domain", handler.SetupDomainGet(factory))
 	e.POST("/domains/:domain", handler.SetupDomainPost(factory))
 	e.DELETE("/domains/:domain", handler.SetupDomainDelete(factory))
-	e.POST("/domains/:domain/signin", handler.SetupDomainSigninPost(factory))
 	e.GET("/domains/:domain/users", handler.SetupDomainUsersGet(factory, setupTemplates))
 	e.POST("/domains/:domain/users", handler.SetupDomainUserPost(factory, setupTemplates))
 	e.POST("/domains/:domain/users/:user/invite", handler.SetupDomainUserInvite(factory, setupTemplates))
@@ -269,22 +269,52 @@ func makeStandardRoutes(factory *server.Factory, e *echo.Echo) {
 	e.Pre(middleware.RemoveTrailingSlash())
 
 	// CORS Middleware
-	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		Skipper:          middleware.DefaultSkipper, // Default skipper DOES NOT skip this middleware
-		AllowOrigins:     []string{"*"},             // Allow all origins
-		AllowMethods:     []string{http.MethodGet},  // But only allow GET requests
-		AllowCredentials: false,                     // And DO NOT allow credentials to be sent to remote servers. (this is a default, but it's here to be explicit)
-	}))
+	e.Use(corsMiddleware())
 
 	// CSRF protection: reject state-changing requests from other web origins.
 	// This backstops the SameSite=Lax cookie policy, which is enforced only by the browser.
-	// The two OAuth endpoints stay open to browser-based clients, and read no cookie.
-	e.Use(mw.CrossOriginProtection("POST /oauth/token", "POST /oauth/revoke"))
+	// The two OAuth endpoints and the Mastodon API (/api/) stay open to browser-based clients.
+	// They authorize by Bearer token or a value in the body, and read no cookie.
+	e.Use(mw.CrossOriginProtection(
+		"POST /oauth/token",
+		"POST /oauth/revoke",
+		"POST /api/",
+		"PUT /api/",
+		"PATCH /api/",
+		"DELETE /api/",
+	))
 
 	// Restore Steranko in the future
 	// e.Use(steranko.Middleware(factory))
 
 	makeApplicationRoutes(factory, e)
+}
+
+// corsMiddleware allows any origin to read the site, and to call the Mastodon API (/api/) with any
+// method it uses. Credentials are never allowed, so the API's Bearer tokens carry all authorization.
+func corsMiddleware() echo.MiddlewareFunc {
+
+	isAPI := func(ctx echo.Context) bool {
+		return strings.HasPrefix(ctx.Request().URL.Path, "/api/")
+	}
+
+	site := middleware.CORSWithConfig(middleware.CORSConfig{
+		Skipper:          isAPI,
+		AllowOrigins:     []string{"*"},
+		AllowMethods:     []string{http.MethodGet},
+		AllowCredentials: false,
+	})
+
+	api := middleware.CORSWithConfig(middleware.CORSConfig{
+		Skipper:          func(ctx echo.Context) bool { return !isAPI(ctx) },
+		AllowOrigins:     []string{"*"},
+		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowCredentials: false,
+	})
+
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return site(api(next))
+	}
 }
 
 // makeApplicationRoutes registers every application route on the provided Echo instance
@@ -394,7 +424,9 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	// e.POST("/.stripe/webhook/signup", handler.WithDomain(factory, stripe.PostSignupWebhook))
 	// e.POST("/.stripe/webhook/checkout", handler.WithMerchantAccount(factory, handler.PostStripeWebhook_Checkout))
 	e.GET("/.stripe-connect/connect", handler.WithAuthenticatedUser(factory, handler.GetStripeConnect))
-	e.HEAD("/.stripe-connect/connect", handler.WithAuthenticatedUser(factory, handler.GetStripeConnect))
+	e.HEAD("/.stripe-connect/connect", refuseHead) // GET only: each request can create a Stripe account
+	e.GET("/.stripe-connect/return", handler.WithAuthenticatedUser(factory, handler.GetStripeConnectReturn))
+	e.HEAD("/.stripe-connect/return", refuseHead) // GET only: each request calls the Stripe API
 	e.POST("/.stripe-connect/webhook/signup", handler.WithDomain(factory, stripe.PostSignupWebhook))
 	e.POST("/.stripe-connect/webhook/checkout", handler.WithConnection(model.ConnectionProviderStripeConnect, factory, handler.PostStripeConnectWebhook_Checkout))
 	e.GET("/.themes/:themeId/:bundleId", handler.GetThemeBundle(factory))
@@ -417,6 +449,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.HEAD("/.validate/group/token", handler.WithOwner(factory, handler.GetValidateGroupToken))
 	e.GET("/.validate/user/username", handler.WithFactory(factory, handler.GetValidateUsername))
 	e.HEAD("/.validate/user/username", handler.WithFactory(factory, handler.GetValidateUsername))
+	e.Add(handler.MethodQuery, "/.validate/password", handler.WithFactory(factory, handler.QueryValidatePassword))
 	e.GET("/.validate/user/exists", handler.WithAuthenticatedUser(factory, handler.GetValidateUserExists))
 	e.HEAD("/.validate/user/exists", handler.WithAuthenticatedUser(factory, handler.GetValidateUserExists))
 	e.GET("/.validate/folder/name", handler.WithAuthenticatedUser(factory, handler.GetValidateFoldername))
@@ -466,6 +499,12 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/signin/reset-code", handler.WithFactory(factory, handler.GetResetCode))
 	e.HEAD("/signin/reset-code", handler.WithFactory(factory, handler.GetResetCode))
 	e.POST("/signin/reset-code", handler.WithFactory(factory, handler.PostResetCode))
+	e.GET("/signin/verify-email", handler.WithFactory(factory, handler.GetVerifyEmail))
+	e.HEAD("/signin/verify-email", handler.WithFactory(factory, handler.GetVerifyEmail))
+	e.POST("/signin/verify-email", handler.WithFactory(factory, handler.PostVerifyEmail))
+	e.GET("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
+	e.HEAD("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.GetVerifyEmailWithJWT))
+	e.POST("/signin/verify-email/:jwt", handler.WithFactory(factory, handler.PostVerifyEmailWithJWT))
 	e.GET("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.HEAD("/signout", handler.WithFactory(factory, handler.GetSignOut))
 	e.POST("/signout", handler.WithFactory(factory, handler.PostSignOut))
@@ -482,9 +521,13 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/.domain/attachments/:attachmentId", handler.WithFactory(factory, handler.GetDomainAttachment))
 	e.HEAD("/.domain/attachments/:attachmentId", handler.WithFactory(factory, handler.GetDomainAttachment))
 
-	// Stream Pages
+	// Home Pages
+	// NOTE: these must be direct calls because they look up
+	// custom domains like yomama.myserver.social
 	e.GET("/", handler.GetHome(factory))
 	e.HEAD("/", handler.GetHome(factory))
+
+	// Stream Pages
 	e.HEAD("/:stream", handler.WithStream(factory, handler.HeadStream))
 	e.GET("/:stream", handler.WithTemplate(factory, handler.GetStream))
 	e.GET("/:stream/:action", handler.WithTemplate(factory, handler.GetStreamWithAction))
@@ -594,6 +637,11 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.POST("/@me/outbox", handler.WithAuthenticatedUser(factory, ap_user.PostOutbox))
 	e.POST("/@me/push-subscriptions", handler.WithAuthenticatedUser(factory, handler.PostPushSubscription))
 	e.DELETE("/@me/push-subscriptions", handler.WithAuthenticatedUser(factory, handler.DeletePushSubscription))
+	e.GET("/@me/welcome", handler.WithAuthenticatedUser(factory, handler.GetOnboardingStart))
+	e.HEAD("/@me/welcome", handler.WithAuthenticatedUser(factory, handler.GetOnboardingStart))
+	e.POST("/@me/welcome/interests", handler.WithAuthenticatedUser(factory, handler.PostOnboardingInterests))
+	e.POST("/@me/welcome/follow/:packId", handler.WithAuthenticatedUser(factory, handler.PostOnboardingFollowAll))
+	e.POST("/@me/welcome/follow/:packId/account", handler.WithAuthenticatedUser(factory, handler.PostOnboardingFollowOne))
 	e.GET("/@me/settings", handler.WithAuthenticatedUser(factory, handler.GetSettings))
 	e.HEAD("/@me/settings", handler.WithAuthenticatedUser(factory, handler.GetSettings))
 	e.POST("/@me/settings", handler.WithAuthenticatedUser(factory, handler.PostSettings))
@@ -646,8 +694,9 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.GET("/@guest/signin", handler.WithFactory(factory, handler.GetIdentitySignin))
 	e.HEAD("/@guest/signin", handler.WithFactory(factory, handler.GetIdentitySignin))
 	e.POST("/@guest/signin", handler.WithFactory(factory, handler.PostIdentitySignin))
-	e.GET("/@guest/signin/:jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
-	e.HEAD("/@guest/signin/:jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.GET("/@guest/signin/jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.HEAD("/@guest/signin/jwt", handler.WithFactory(factory, handler.GetIdentitySigninWithJWT))
+	e.POST("/@guest/signin/jwt", handler.WithFactory(factory, handler.PostIdentitySigninWithJWT))
 	e.POST("/@guest/identifier", handler.WithIdentity(factory, handler.PostIdentityIdentifier))
 
 	// Global Search Actor (ActivityPub)
@@ -781,8 +830,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 	e.HEAD("/admin/:param1/:param2/:param3", handler.WithOwner(factory, handler.GetAdmin))
 	e.POST("/admin/:param1/:param2/:param3", handler.WithOwner(factory, handler.PostAdmin))
 	e.POST("/admin/reindex-activitystream-cache", handler.WithOwner(factory, handler.ReIndexActivityStreamCache))
-	e.POST("/admin/index-all-streams", handler.WithOwner(factory, handler.IndexAllStreams))
-	e.POST("/admin/index-all-users", handler.WithOwner(factory, handler.IndexAllUsers))
+	e.POST("/admin/search-index/rebuild", handler.WithOwner(factory, handler.PostSearchIndexRebuild))
 	e.POST("/admin/reindex-replies", handler.WithOwner(factory, handler.ReindexReplies))
 
 	// Startup Wizard
@@ -818,7 +866,7 @@ func makeApplicationRoutes(factory *server.Factory, e *echo.Echo) {
 
 	// Mastodon API, which toot-echo registers with GET routes alone
 	registerWithHEAD(e, func() {
-		tootecho.Register(e, handler.Mastodon(factory))
+		tootecho.Register(e, handler.Mastodon(factory), handler.MastodonHost(factory))
 	})
 }
 
@@ -1005,7 +1053,7 @@ func errorHandler(err error, ctx echo.Context) {
 	// Log quietly and move on.
 	if request.Context().Err() != nil {
 		// The cause and the handler's own error tell a dropped connection from a server-side cancel
-		log.Debug().Err(err).AnErr("cause", context.Cause(request.Context())).Str("url", request.URL.String()).Msg("Request canceled by client")
+		log.Debug().Err(err).AnErr("cause", context.Cause(request.Context())).Str("url", reportedURL(ctx)).Msg("Request canceled by client")
 		return
 	}
 
@@ -1068,7 +1116,7 @@ func errorHandler(err error, ctx echo.Context) {
 				err,
 				location,
 				"Generating web page",
-				"url: "+uri.PrependProtocol(request.Host)+request.URL.String(),
+				"url: "+reportedURL(ctx),
 				"method: "+request.Method,
 
 				// RULE: redact before reporting. derp stores details verbatim, and this
@@ -1099,7 +1147,18 @@ func errorHandler(err error, ctx echo.Context) {
 	}
 
 	// Fall through to general error handler that only returns the error code and message
-	_ = ctx.String(derp.ErrorCode(err), derp.Message(err))
+	_ = ctx.String(derp.ErrorCode(err), visitorErrorMessage(err))
+}
+
+// reportedURL returns the request URL for an error report or log line, with every query
+// value and every credential in the path redacted
+func reportedURL(ctx echo.Context) string {
+
+	// The path is replaced before redact.URL sees it, because redact.URL keeps a path as it is
+	request := ctx.Request()
+	value := url.URL{Path: reportedPath(ctx), RawQuery: request.URL.RawQuery}
+
+	return uri.PrependProtocol(request.Host) + redact.URL(&value)
 }
 
 // apiErrorMessage returns the text an API client is shown for an error: the original message for a
@@ -1113,6 +1172,17 @@ func apiErrorMessage(err error) string {
 	return derp.RootMessage(err)
 }
 
+// visitorErrorMessage returns the text a web visitor or remote server is shown for an error: the
+// message for a 4xx, and only the status text for a server failure, whose details stay in the error log
+func visitorErrorMessage(err error) string {
+
+	if code := derp.ErrorCode(err); code >= http.StatusInternalServerError {
+		return http.StatusText(code)
+	}
+
+	return derp.Message(err)
+}
+
 // handleActivityPubError displays a simple JSON error message for ActivityPub requests
 // (instead of an HTML result)
 func handleActivityPubError(ctx echo.Context, err error) bool {
@@ -1124,7 +1194,7 @@ func handleActivityPubError(ctx echo.Context, err error) bool {
 
 	result := mapof.Any{
 		"statusCode": derp.ErrorCode(err),
-		"message":    derp.Message(err),
+		"message":    visitorErrorMessage(err),
 	}
 
 	_ = ctx.JSON(derp.ErrorCode(err), result)
@@ -1135,4 +1205,28 @@ func handleActivityPubError(ctx echo.Context, err error) bool {
 // the path, or the route does not serve the request's method.
 func isRoutingError(err error) bool {
 	return errors.Is(err, echo.ErrNotFound) || errors.Is(err, echo.ErrMethodNotAllowed)
+}
+
+// reportedPath returns the request path, or the route's pattern when a path parameter carries a credential
+func reportedPath(ctx echo.Context) string {
+
+	// RULE: A link that signs someone in or authorizes a webhook is never stored in a log (BUG-006027)
+	for _, name := range ctx.ParamNames() {
+		if isCredentialParam(name) {
+			return ctx.Path()
+		}
+	}
+
+	return ctx.Request().URL.Path
+}
+
+// isCredentialParam returns TRUE if a route's path parameter carries a credential
+func isCredentialParam(name string) bool {
+
+	switch name {
+	case "jwt", "token":
+		return true
+	}
+
+	return false
 }

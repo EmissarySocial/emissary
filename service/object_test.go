@@ -25,7 +25,7 @@ func TestObject_ErrorsCarryNoValue(t *testing.T) {
 
 	// O13: these errors attached the whole Object, value included, and the mongo reporter
 	// stores every detail in ErrorLog
-	service := Object{host: "https://example.com"}
+	service := Object{host: "https://example.com", locatorService: &Locator{host: "https://example.com"}}
 	session := brokenSession{}
 	userID := primitive.NewObjectID()
 
@@ -134,15 +134,21 @@ func TestObject_Save_AssignsIDs(t *testing.T) {
 	require.Equal(t, service.ActivityPubURL(userID, object.ObjectID), loaded.Value.GetString(vocab.PropertyID))
 }
 
-// TestObject_Save_NilValue pins that saving an Object whose value map is nil panics
+// TestObject_Save_NilValue stamps an Object whose value map is nil, instead of panicking
 func TestObject_Save_NilValue(t *testing.T) {
 
-	t.Skip("BUG: Object.Save writes into object.Value without checking it, so a nil map panics (object.go:94)")
-
 	service := Object{host: "https://example.com"}
-	object := model.Object{ObjectID: primitive.NewObjectID()}
+	object := model.NewObject()
+	object.UserID = primitive.NewObjectID()
+	object.Value = nil
 
-	require.Error(t, service.Save(brokenSession{}, &object, "test"))
+	// brokenSession fails the write itself, after the value has been stamped
+	require.NotPanics(t, func() {
+		require.Error(t, service.Save(brokenSession{}, &object, "test"))
+	})
+
+	require.Equal(t, "https://example.com/@"+object.UserID.Hex(), object.Value.GetString(vocab.PropertyAttributedTo))
+	require.Equal(t, "https://example.com/@"+object.UserID.Hex()+"/pub/objects/"+object.ObjectID.Hex(), object.Value.GetString(vocab.PropertyID))
 }
 
 // TestObject_Queries pins the reads: each is scoped to its User, and none returns a deleted Object

@@ -1,0 +1,25 @@
+<!-- One page of entries, oldest first; later pages load on scroll with ?createDate=GT:n. -->
+{{- $position := .QueryParam "position" | int -}}
+{{- $entries := (.Children.Where "templateId" "waitlist-entry").Top30.ByCreateDate.Slice -}}
+
+{{- range $index, $entry := $entries -}}
+	<tr role="button" tabIndex="0" hx-get="/{{$entry.ID}}/edit" hx-push-url="false">
+		<td class="text-gray">{{add $position (add $index 1)}}</td>
+		<td>{{$entry.Label}}</td>
+		<td>{{$entry.Data.email}}</td>
+		<td>{{$entry.Data.fediverse}}</td>
+		<td>{{($.DatasetValue "waitlist-entry.status" (string $entry.Data.status)).Label}}</td>
+		<td class="nowrap">{{$entry.CreateDate | shortDate}}</td>
+	</tr>
+{{- end -}}
+
+{{- if $entries.IsLength 30 -}}
+	<tr
+		hx-get="/{{.StreamID}}/entries-list?createDate=GT:{{$entries.Last.CreateDate}}&position={{add $position 30}}"
+		hx-trigger="intersect once"
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-push-url="false">
+		<td colspan="6"><span class="spin">{{icon "loading"}}</span> Loading...</td>
+	</tr>
+{{- end -}}

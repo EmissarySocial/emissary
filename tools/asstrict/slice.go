@@ -1,9 +1,11 @@
 package asstrict
 
 import (
+	"reflect"
+
 	"github.com/EmissarySocial/hannibal/property"
-	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/convert"
+	"github.com/benpate/rosetta/deep"
 )
 
 // Slice is a strictly-typed list of property values, all of the same type
@@ -12,7 +14,7 @@ type Slice[T property.Value] []T
 // NewSlice converts an arbitrary value into a Slice, mapping each item through the provided function
 func NewSlice[T property.Value](fn func(any) T, value any) Slice[T] {
 
-	items := convert.SliceOfAny(value)
+	items := sliceOfValues(value)
 
 	result := make(Slice[T], 0, len(items))
 
@@ -21,6 +23,17 @@ func NewSlice[T property.Value](fn func(any) T, value any) Slice[T] {
 	}
 
 	return result
+}
+
+// sliceOfValues returns the items in value, treating a lone object as a list of one
+func sliceOfValues(value any) []any {
+
+	// RULE: ActivityStreams allows one object where a list is expected, as in "tag": {...}
+	if value != nil && reflect.ValueOf(value).Kind() == reflect.Map {
+		return []any{value}
+	}
+
+	return convert.SliceOfAny(value)
 }
 
 // Get returns a value of the given property
@@ -64,7 +77,7 @@ func (slice Slice[T]) Tail() property.Value {
 		return property.Nil{}
 	}
 
-	return slice[:1]
+	return slice[1:]
 }
 
 // Len returns the number of elements in the value
@@ -87,31 +100,23 @@ func (slice Slice[T]) Raw() any {
 	return slice
 }
 
-// Clone returns a deep copy of a value
+// Clone returns a deep copy of this value, which shares no slice with the original.
 func (slice Slice[T]) Clone() (property.Value, error) {
-	const location = "asstrict.Slice.Clone"
+	return deepClone(slice)
+}
 
-	result := make(Slice[T], 0, slice.Len())
+// DeepClone returns a deep copy of this value to deep.Clone, one level below the Counter.
+func (slice Slice[T]) DeepClone(counter deep.Counter) (any, error) {
 
-	for index := range slice {
+	// RULE: Clone the underlying slice, because deep would call this method again on a Slice
+	result, err := deep.CloneWith([]T(slice), counter.Next())
 
-		cloned, err := slice[index].Clone()
-
-		if err != nil {
-			return nil, derp.Wrap(err, location, "Unable to clone item", index)
-		}
-
-		if match, isMatch := cloned.(T); isMatch {
-			result = append(result, match)
-			continue
-		}
-
-		// This should never happen
-		var empty T
-		result = append(result, empty)
+	// The error is returned as it is, because deep.Clone wraps it once at the top of the walk
+	if err != nil {
+		return nil, err
 	}
 
-	return result, nil
+	return Slice[T](result), nil
 }
 
 // SliceOfMap returns the map representation of every value in this Slice

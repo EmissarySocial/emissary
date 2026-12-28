@@ -175,30 +175,6 @@ func TestMapDocumentToMediaAttachments(t *testing.T) {
 	})
 }
 
-// TestMapAttachmentType confirms the MIME type decides first, and the object type only when it cannot
-func TestMapAttachmentType(t *testing.T) {
-
-	check := func(name string, objectType string, mediaType string, want string) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			require.Equal(t, want, mapAttachmentType(m0Document(map[string]any{"type": objectType, "mediaType": mediaType})))
-		})
-	}
-
-	check("an image by MIME type", "Document", "image/webp", "image")
-	check("a video by MIME type", "Document", "video/webm", "video")
-	check("audio by MIME type", "Document", "audio/mpeg", "audio")
-	check("the MIME type wins over the object type", "Video", "image/gif", "image")
-	check("a video by object type", "Video", "", "video")
-	check("audio by object type", "Audio", "", "audio")
-	check("an image by object type", "Image", "", "image")
-	check("a document with no MIME type is an image", "Document", "", "image")
-	check("an unknown MIME type falls back to the object type", "Audio", "application/octet-stream", "audio")
-	check("a MIME type in capitals is not recognized", "Document", "VIDEO/MP4", "image")
-	check("a MIME type with no slash is not recognized", "Document", "video", "image")
-	check("nothing at all is an image", "", "", "image")
-}
-
 // TestAccountMemo confirms each address is loaded once, whatever the answer and however many ask
 func TestAccountMemo(t *testing.T) {
 

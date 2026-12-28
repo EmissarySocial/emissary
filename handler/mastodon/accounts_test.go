@@ -590,10 +590,10 @@ func TestAccountSearch(t *testing.T) {
 	})
 
 	t.Run("searchAccounts reports a failed query", func(t *testing.T) {
-		_, err := searchAccounts(site.factory, site.deadSession(t), m1Auth(viewer), site.host, "ann", false, 10, 0)
+		_, err := searchAccounts(t.Context(), site.factory, site.deadSession(t), m1Auth(viewer), site.host, "ann", false, true, false, 10, 0)
 		m1RequireFailure(t, err, "Querying users")
 
-		_, err = searchAccounts(site.factory, site.deadSession(t), m1Auth(viewer), site.host, "ann", true, 10, 0)
+		_, err = searchAccounts(t.Context(), site.factory, site.deadSession(t), m1Auth(viewer), site.host, "ann", true, true, false, 10, 0)
 		m1RequireFailure(t, err, "Querying followings")
 	})
 
@@ -1019,8 +1019,12 @@ func TestAccountFollowLists(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, accounts)
 
-		require.Equal(t, []object.Account{}, ownFollowers(site.factory, session, bob.UserID, 20))
-		require.Equal(t, []object.Account{}, ownFollowers(site.factory, site.deadSession(t), alice.UserID, 20), "a failed query reads as no followers")
+		followers, _, err := ownFollowers(site.factory, session, bob.UserID, exp.All(), 20)
+		require.NoError(t, err)
+		require.Empty(t, followers)
+
+		_, _, err = ownFollowers(site.factory, site.deadSession(t), alice.UserID, exp.All(), 20)
+		require.Error(t, err, "a failed query is an error")
 	})
 
 	t.Run("nobody else sees a local User's followers or follows", func(t *testing.T) {

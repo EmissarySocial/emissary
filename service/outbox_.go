@@ -349,7 +349,7 @@ func (service *Outbox) LoadByID(session data.Session, userID primitive.ObjectID,
 // DeleteByParentID removes every OutboxMessage that belongs to the provided parent
 func (service *Outbox) DeleteByParentID(session data.Session, actorType string, actorID primitive.ObjectID) error {
 
-	const location = "service.Outbox.DeleteByParent"
+	const location = "service.Outbox.DeleteByParentID"
 
 	// Get all messages in this Outbox
 	rangeFunc, err := service.RangeByParentID(session, actorType, actorID)

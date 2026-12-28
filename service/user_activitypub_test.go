@@ -4,7 +4,10 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/EmissarySocial/emissary/tools/set"
+	"github.com/benpate/derp"
+	"github.com/benpate/derp/reporters"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"
@@ -104,5 +107,34 @@ func TestUser_ApplySocialRules(t *testing.T) {
 		require.Equal(t, "before", result["summary"])
 		require.Equal(t, "Alice", result["name"])
 		require.NotContains(t, result, "after")
+	})
+
+	t.Run("a failed rule reports neither the password hash nor the reset code", func(t *testing.T) {
+
+		// BUG-260: the report once carried the whole User, and derp-mongo stores its BSON fields
+		reporter := &capturingReporter{}
+		derp.SetReporters(reporter)
+		t.Cleanup(func() { derp.SetReporters(reporters.JSON{}) })
+
+		service := newSocialUserService(t, `{
+			model: User
+			socialRules: [
+				{target:"name", expression:"{{.Missing}}"}
+			]
+		}`)
+
+		user := newSocialUser()
+		user.SetHashedPassword("secret-password-hash")
+		user.PasswordReset.AuthCode = "secret-reset-code"
+		result := user.GetJSONLD()
+		service.applySocialRules(&user, &result)
+
+		// With no report, the checks below would pass without checking anything
+		require.NotEmpty(t, reporter.errors, "the failed rule must be reported")
+
+		for _, err := range reporter.errors {
+			secretcheck.RequireAbsent(t, err, "secret-password-hash")
+			secretcheck.RequireAbsent(t, err, "secret-reset-code")
+		}
 	})
 }

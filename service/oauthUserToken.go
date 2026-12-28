@@ -210,21 +210,18 @@ func (service *OAuthUserToken) LoadByID(session data.Session, userID primitive.O
 	return service.Load(session, criteria, result)
 }
 
-// LoadByUserAndScope returns all OAUthUserTokens for the provided UserID that match the provided scope
+// LoadByUserAndScope loads an OAuthUserToken for the provided UserID that grants the provided scope
 func (service *OAuthUserToken) LoadByUserAndScope(session data.Session, userID primitive.ObjectID, scope string, result *model.OAuthUserToken) error {
 
+	// Equality on an array field matches any element, where $in would need an array
 	criteria := exp.Equal("userId", userID).
-		AndIn("scopes", scope)
+		AndEqual("scopes", scope)
 
 	return service.Load(session, criteria, result)
 }
 
-// LoadByClientAndID loads the grant identified by its ObjectID for the given
-// client.  The ObjectID is both the authorization code (code grant) and the grant
-// ID embedded in a refresh token (refresh grant).  It performs NO authentication:
-// the caller MUST authenticate the redemption (a matching client_secret for a
-// confidential client, or PKCE / the refresh secret for a public client) before
-// issuing a token.
+// LoadByClientAndID loads the grant with this ID for the given client, without authenticating anything.
+// The caller checks the code or refresh secret, and the client's secret or PKCE verifier, before issuing a token.
 func (service *OAuthUserToken) LoadByClientAndID(session data.Session, userTokenID primitive.ObjectID, clientID primitive.ObjectID, result *model.OAuthUserToken) error {
 
 	criteria := exp.Equal("_id", userTokenID).
@@ -254,9 +251,16 @@ func (service *OAuthUserToken) CreateFromUser(session data.Session, user *model.
 	grant := model.NewOAuthUserToken()
 	grant.ClientID = client.ClientID
 	grant.UserID = user.UserID
-	grant.Scopes = scopesFromString(scope, client.Scopes)
+	grant.Scopes = model.ParseOAuthScopes(scope, client.Scopes...) // no scopes means all of the client's
 	grant.APIUser = true
 	grant.CodeRedeemed = true // there is no authorization code in this path
+
+	// RULE: Grant only scopes the client registered, the same rule a browser authorization applies
+	for _, value := range grant.Scopes {
+		if !client.AllowsScope(value) {
+			return model.OAuthUserToken{}, derp.BadRequest(location, "Invalid scope", "provided: "+value, "allowed: "+strings.Join(client.Scopes, ","))
+		}
+	}
 
 	// Mint the access + initial refresh token.
 	if err := service.mintInitialTokens(&grant, time.Now()); err != nil {
@@ -268,17 +272,6 @@ func (service *OAuthUserToken) CreateFromUser(session data.Session, user *model.
 	}
 
 	return grant, nil
-}
-
-// scopesFromString parses a space/comma-delimited scope string, falling back to the
-// client's full scope set when the request specifies none.
-func scopesFromString(scope string, fallback sliceof.String) sliceof.String {
-
-	if scopes := model.ParseOAuthScopes(scope); len(scopes) > 0 {
-		return scopes
-	}
-
-	return fallback
 }
 
 // Create creates a new grant (OAuthUserToken) for the provided application and
@@ -311,7 +304,7 @@ func (service *OAuthUserToken) Create(session data.Session, client model.OAuthCl
 	result.UserID = authorization.UserID
 	result.Scopes = transaction.Scopes()
 	result.APIUser = true
-	result.MastodonApp = client.MastodonApp
+	result.MastodonAPIClient = client.MastodonAPIClient
 
 	// Bind the PKCE challenge (if any) so the code can only be redeemed with the
 	// matching verifier. No-op when the client did not use PKCE.
@@ -332,6 +325,13 @@ func (service *OAuthUserToken) Create(session data.Session, client model.OAuthCl
 
 		result.Token = token
 		result.CodeRedeemed = true // there is no authorization code in this path
+	}
+
+	// RULE: The code grant gets a random, single-use code, and only its hash is stored
+	if transaction.ResponseType == "code" {
+		if err := result.InitCode(); err != nil {
+			return model.OAuthUserToken{}, derp.Wrap(err, location, "Generating authorization code")
+		}
 	}
 
 	// Save the grant to the database
@@ -373,14 +373,19 @@ func (service *OAuthUserToken) ExchangeCode(session data.Session, grant *model.O
 }
 
 // RedeemCode spends an authorization code exactly once, and mints nothing (IndieAuth §5.3.2).  The
-// caller has already authenticated the client.
+// caller has already matched the code's secret and authenticated the client.
 func (service *OAuthUserToken) RedeemCode(session data.Session, grant *model.OAuthUserToken) error {
 
 	const location = "service.OAuthUserToken.RedeemCode"
 
-	// RULE: An authorization code is single-use (RFC 6749 §4.1.2).
+	// RULE: A grant with no code (implicit, or created for a User) has nothing to redeem, and is left alone
+	if grant.CodeHash == "" {
+		return derp.BadRequest(location, "Grant has no authorization code")
+	}
+
+	// RULE: A reused code revokes the grant it issued (RFC 6749 §4.1.2)
 	if grant.CodeRedeemed {
-		return derp.BadRequest(location, "Authorization code has already been used")
+		return service.revokeReusedCode(session, grant)
 	}
 
 	// RULE: An authorization code is short-lived.
@@ -395,14 +400,28 @@ func (service *OAuthUserToken) RedeemCode(session data.Session, grant *model.OAu
 		return derp.Wrap(err, location, "Marking authorization code redeemed", grant.OAuthUserTokenID)
 	}
 
+	// RULE: Another request redeemed the code first, so this one is a reuse too
 	if !redeemed {
-		return derp.BadRequest(location, "Authorization code has already been used")
+		return service.revokeReusedCode(session, grant)
 	}
 
 	grant.CodeRedeemed = true
 
 	// Mischief managed
 	return nil
+}
+
+// revokeReusedCode deletes the grant behind a code that was presented twice, and returns the client error that refuses it
+func (service *OAuthUserToken) revokeReusedCode(session data.Session, grant *model.OAuthUserToken) error {
+
+	const location = "service.OAuthUserToken.revokeReusedCode"
+
+	// The caller answers this refusal itself, so the transaction commits and the deletion sticks
+	if err := service.Delete(session, grant, "Authorization code reused"); err != nil {
+		return derp.Wrap(err, location, "Revoking grant", grant.OAuthUserTokenID)
+	}
+
+	return derp.BadRequest(location, "Authorization code has already been used; grant revoked")
 }
 
 // mintInitialTokens mints an access token and the INITIAL (generation-1) refresh
@@ -471,6 +490,14 @@ func (service *OAuthUserToken) RefreshGrant(session data.Session, grant *model.O
 		return derp.Wrap(err, location, "Generating refresh token")
 	}
 
+	// RULE: Sign the access token before saving the rotation. A failed signing then leaves the
+	// client's current refresh token valid, instead of a saved secret the client never received.
+	token, err := service.JWT(grant.OAuthUserTokenID, grant.UserID, strings.Join(issuedScopes, " "), grant.AccessTokenLifetime())
+
+	if err != nil {
+		return derp.Wrap(err, location, "Generating access token")
+	}
+
 	grant.RotateRefresh(newSecret, now)
 
 	// RULE: Persist the rotation with the ORIGINAL granted scopes intact, so a later
@@ -479,15 +506,8 @@ func (service *OAuthUserToken) RefreshGrant(session data.Session, grant *model.O
 		return derp.Wrap(err, location, "Saving grant")
 	}
 
-	// Mint the response pair. issuedScopes applies to THIS access token only; the
-	// grant.Scopes assignment below is an in-memory-only mutation to drive the
-	// response (the record was already saved with the full granted scopes).
-	token, err := service.JWT(grant.OAuthUserTokenID, grant.UserID, strings.Join(issuedScopes, " "), grant.AccessTokenLifetime())
-
-	if err != nil {
-		return derp.Wrap(err, location, "Generating access token")
-	}
-
+	// Fill in the response pair. issuedScopes applies to THIS access token only; the
+	// grant.Scopes assignment below is in memory only (the record keeps the full granted scopes).
 	grant.Token = token
 	grant.RefreshToken = model.BuildRefreshToken(grant.OAuthUserTokenID, grant.Generation, newSecret)
 	grant.Scopes = issuedScopes
@@ -526,9 +546,24 @@ func (service *OAuthUserToken) DeleteByClient(session data.Session, clientID pri
 	return service.DeleteMany(session, criteria, note)
 }
 
+// DeleteByUserID marks every OAuth grant that the provided User authorized as deleted
+func (service *OAuthUserToken) DeleteByUserID(session data.Session, userID primitive.ObjectID, note string) error {
+
+	if err := service.DeleteMany(session, exp.Equal("userId", userID), note); err != nil {
+		return derp.Wrap(err, "service.OAuthUserToken.DeleteByUserID", "Deleting OAuthUserTokens", userID)
+	}
+
+	return nil
+}
+
 // JWT encodes an access token that carries the provided grant's ID, valid for lifetime (no expiry
 // when zero)
 func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.ObjectID, scopes string, lifetime time.Duration) (string, error) {
+
+	// RULE: Only zero means "never expires", so a sign slip can't mint a permanent token
+	if lifetime < 0 {
+		return "", derp.Internal("service.OAuthUserToken.JWT", "Token lifetime cannot be negative", lifetime.String())
+	}
 
 	now := time.Now()
 
@@ -548,11 +583,16 @@ func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.
 		claims["exp"] = jwt.NewNumericDate(now.Add(lifetime))
 	}
 
+	// Every token names the domain that signed it (BUG-305)
+	if err := service.jwtService.Stamp(claims); err != nil {
+		return "", derp.Wrap(err, "service.OAuthUserToken.JWT", "Naming this domain in the token")
+	}
+
 	// Create the token
 	result := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
 	// Sign the token
-	keyName, keyValue, err := service.jwtService.GetCurrentKey()
+	keyName, keyValue, err := service.signingKey(lifetime)
 
 	if err != nil {
 		return "", derp.Wrap(err, "service.OAuthUserToken.JWT", "Creating new JWT key")
@@ -568,4 +608,58 @@ func (service *OAuthUserToken) JWT(grantID primitive.ObjectID, userID primitive.
 
 	// Woot.
 	return token, nil
+}
+
+// AppJWT encodes an access token that names an OAuth client and no User, and never expires
+func (service *OAuthUserToken) AppJWT(clientID primitive.ObjectID, scopes string) (string, error) {
+
+	const location = "service.OAuthUserToken.AppJWT"
+
+	// RULE: A token that names no client names nobody at all
+	if clientID.IsZero() {
+		return "", derp.Internal(location, "ClientID is required")
+	}
+
+	// Collect claims.  There is no "U", "K", or "sub", because no User or grant stands behind this token
+	claims := jwt.MapClaims{
+		"A":   true,                           // apiUser
+		"C":   clientID,                       // ClientID
+		"S":   scopes,                         // Scopes
+		"iat": jwt.NewNumericDate(time.Now()), // Issued-at
+	}
+
+	// Every token names the domain that signed it (BUG-305)
+	if err := service.jwtService.Stamp(claims); err != nil {
+		return "", derp.Wrap(err, location, "Naming this domain in the token")
+	}
+
+	// Sign with the permanent key, which the daily purge keeps
+	keyName, keyValue, err := service.signingKey(0)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Loading the permanent JWT key")
+	}
+
+	result := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	result.Header["kid"] = keyName
+
+	token, err := result.SignedString(keyValue)
+
+	if err != nil {
+		return "", derp.Wrap(err, location, "Signing JWT")
+	}
+
+	// One token, no owner
+	return token, nil
+}
+
+// signingKey returns the key that signs an access token: the permanent key for a token that
+// never expires, because the daily purge would strand it, and today's key for any other
+func (service *OAuthUserToken) signingKey(lifetime time.Duration) (string, any, error) {
+
+	if lifetime > 0 {
+		return service.jwtService.GetCurrentKey()
+	}
+
+	return service.jwtService.GetAPIKey()
 }

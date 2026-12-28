@@ -1,0 +1,10 @@
+<div class="page">
+
+	{{- template "edit-menubar" . -}}
+
+	{{- template "widgets-list" . -}}
+
+	<!-- A failed save retargets here (WrapInlineError), and this page has no form of its own to supply one. -->
+	<span id="htmx-response-message" class="text-red"></span>
+
+</div>

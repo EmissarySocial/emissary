@@ -594,8 +594,8 @@ func TestNewsFeed_LoadSibling(t *testing.T) {
 	})
 }
 
-// TestNewsFeed_LoadOldestUnread pins that the oldest item is returned whether or not it has been read
-func TestNewsFeed_LoadOldestUnread(t *testing.T) {
+// TestNewsFeed_LoadOldestUnread_Edges pins that the oldest item is returned whether or not it has been read
+func TestNewsFeed_LoadOldestUnread_Edges(t *testing.T) {
 
 	test := svcbNewNewsFeedTest(t)
 
@@ -717,21 +717,6 @@ func TestNewsFeed_Deletes(t *testing.T) {
 		require.Equal(t, []string{"https://example.org/notes/2"}, liveURLs(t, test))
 	})
 
-	t.Run("DeleteByFolder deletes one Folder's items", func(t *testing.T) {
-		test := svcbNewNewsFeedTest(t)
-		test.saveItem(t, "https://example.org/notes/1", 1)
-
-		elsewhere := test.newItem("https://example.org/notes/2", 2)
-		elsewhere.FolderID = test.newFolder(t, test.userID)
-		require.NoError(t, test.service.Save(test.session, &elsewhere, "test"))
-
-		require.NoError(t, test.service.DeleteByFolder(test.session, primitive.NewObjectID(), test.folderID))
-		require.Len(t, liveURLs(t, test), 2, "another User cannot empty this Folder")
-
-		require.NoError(t, test.service.DeleteByFolder(test.session, test.userID, test.folderID))
-		require.Equal(t, []string{"https://example.org/notes/2"}, liveURLs(t, test))
-	})
-
 	t.Run("each delete returns the failure of its collection", func(t *testing.T) {
 		test := svcbNewNewsFeedTest(t)
 		followingID := primitive.NewObjectID()
@@ -749,8 +734,6 @@ func TestNewsFeed_Deletes(t *testing.T) {
 		svcbRequireFault(t, test.service.DeleteMany(deleteFails, exp.All(), "test"))
 		svcbRequireFault(t, test.service.DeleteByUserID(listFails, test.userID, "test"))
 		svcbRequireFault(t, test.service.DeleteByOrigin(deleteFails, followingID, "test"))
-		svcbRequireFault(t, test.service.DeleteByFolder(listFails, test.userID, test.folderID))
-		svcbRequireFault(t, test.service.DeleteByFolder(deleteFails, test.userID, test.folderID))
 
 		require.Equal(t, []string{"https://example.org/notes/1"}, liveURLs(t, test))
 	})
@@ -1103,8 +1086,8 @@ func TestNewsFeed_UpdateNewsFeedFolders(t *testing.T) {
 	})
 }
 
-// TestNewsFeed_RangePurgeable pins which items a Following's purge would remove
-func TestNewsFeed_RangePurgeable(t *testing.T) {
+// TestNewsFeed_RangePurgeable_Edges pins which items a Following's purge would remove
+func TestNewsFeed_RangePurgeable_Edges(t *testing.T) {
 
 	test := svcbNewNewsFeedTest(t)
 

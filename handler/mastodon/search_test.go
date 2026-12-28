@@ -25,20 +25,26 @@ func TestSearchWindow(t *testing.T) {
 		offset         int
 		expectedLimit  int64
 		expectedOffset int
+		expectedOK     bool
 	}{
-		{"defaults when unset", 0, 0, searchDefaultLimit, 0},
-		{"negative limit uses the default", -5, 0, searchDefaultLimit, 0},
-		{"limit within range is kept", 10, 0, 10, 0},
-		{"limit above the maximum is capped", 500, 0, searchMaxLimit, 0},
-		{"negative offset becomes zero", 10, -3, 10, 0},
-		{"offset is kept", 10, 20, 10, 20},
+		{"defaults when unset", 0, 0, searchDefaultLimit, 0, true},
+		{"negative limit uses the default", -5, 0, searchDefaultLimit, 0, true},
+		{"limit within range is kept", 10, 0, 10, 0, true},
+		{"limit above the maximum is capped", 500, 0, searchMaxLimit, 0, true},
+		{"negative offset becomes zero", 10, -3, 10, 0, true},
+		{"offset is kept", 10, 20, 10, 20, true},
+		{"deepest offset is kept", 10, searchMaxOffset, 10, searchMaxOffset, true},
+		{"offset past the maximum is an empty page", 10, searchMaxOffset + 1, 0, 0, false},
+		{"huge offset is an empty page", 10, 1 << 30, 0, 0, false},
+		{"largest int offset is an empty page", 10, math.MaxInt, 0, 0, false},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			limit, offset := searchWindow(test.limit, test.offset)
+			limit, offset, ok := searchWindow(test.limit, test.offset)
 			require.Equal(t, test.expectedLimit, limit)
 			require.Equal(t, test.expectedOffset, offset)
+			require.Equal(t, test.expectedOK, ok)
 		})
 	}
 }
@@ -62,7 +68,7 @@ func TestResolveOneAccount_NotAHandleOrAddress(t *testing.T) {
 	for _, query := range []string{"", "alice", "@alice", "alice smith@example.com", "alice@example.com\tx", "a@b@c", "@a@b@c", "ftp://example.com/alice", "example.com/alice", "HTTPS://example.com/alice", "@"} {
 
 		// A nil factory panics if it is used, so this also proves nothing is looked up
-		account, found := resolveOneAccount(nil, nil, m2User(), "social.example", query)
+		account, found := resolveOneAccount(t.Context(), nil, nil, m2User(), "social.example", query, true)
 
 		require.False(t, found, "query %q", query)
 		require.Equal(t, object.Account{}, account, "query %q", query)
@@ -208,7 +214,7 @@ func TestGetSearch_Live(t *testing.T) {
 	})
 
 	t.Run("an anonymous caller finds the same public posts", func(t *testing.T) {
-		statuses, err := searchStatuses(live.factory, session, model.Authorization{}, "quagga", 0, 0)
+		statuses, err := searchStatuses(t.Context(), live.factory, session, model.Authorization{}, "quagga", 0, 0)
 		require.NoError(t, err)
 		require.Len(t, statuses, 3)
 	})
@@ -217,7 +223,7 @@ func TestGetSearch_Live(t *testing.T) {
 
 		check := func(limit int64, offset int, want ...string) {
 			t.Helper()
-			statuses, err := searchStatuses(live.factory, session, m2User(), "quagga", limit, offset)
+			statuses, err := searchStatuses(t.Context(), live.factory, session, m2User(), "quagga", limit, offset)
 			require.NoError(t, err)
 			require.Equal(t, append([]string{}, want...), m2StatusIDs(statuses), "limit %d offset %d", limit, offset)
 		}
@@ -232,12 +238,12 @@ func TestGetSearch_Live(t *testing.T) {
 
 	t.Run("a huge offset is not survivable", func(t *testing.T) {
 		t.Skip("BUG: searchStatuses reserves room for limit+offset statuses (search.go:112), so offset=1073741824 asks for hundreds of gigabytes and the largest int panics in make()")
-		_, err := searchStatuses(live.factory, session, m2User(), "quagga", 5, math.MaxInt)
+		_, err := searchStatuses(t.Context(), live.factory, session, m2User(), "quagga", 5, math.MaxInt)
 		require.NoError(t, err)
 	})
 
 	t.Run("a status query that matches nothing yields an empty list", func(t *testing.T) {
-		statuses, err := searchStatuses(live.factory, session, m2User(), "okapi", 20, 0)
+		statuses, err := searchStatuses(t.Context(), live.factory, session, m2User(), "okapi", 20, 0)
 		require.NoError(t, err)
 		require.Equal(t, []object.Status{}, statuses)
 	})
@@ -287,7 +293,7 @@ func TestGetSearch_Live(t *testing.T) {
 	t.Run("an exact handle on this domain resolves to the local User", func(t *testing.T) {
 
 		for _, query := range []string{"zebraalice@" + live.host, "@zebraalice@" + live.host} {
-			account, found := resolveOneAccount(live.factory, session, m2User(), live.host, query)
+			account, found := resolveOneAccount(t.Context(), live.factory, session, m2User(), live.host, query, true)
 			require.True(t, found, "query %q", query)
 			require.Equal(t, alice.UserID.Hex(), account.ID)
 			require.Equal(t, "zebraalice", account.Acct)
@@ -295,14 +301,14 @@ func TestGetSearch_Live(t *testing.T) {
 	})
 
 	t.Run("a private User still resolves by exact handle", func(t *testing.T) {
-		account, found := resolveOneAccount(live.factory, session, model.Authorization{}, live.host, "zebrahidden@"+live.host)
+		account, found := resolveOneAccount(t.Context(), live.factory, session, model.Authorization{}, live.host, "zebrahidden@"+live.host, true)
 		require.True(t, found)
 		require.Equal(t, "zebrahidden", account.Username)
 		require.False(t, account.Discoverable)
 	})
 
 	t.Run("an account search fills its last place with the exact handle", func(t *testing.T) {
-		accounts, err := searchAccounts(live.factory, session, m2User(), live.host, "zebrahidden@"+live.host, false, 20, 0)
+		accounts, err := searchAccounts(t.Context(), live.factory, session, m2User(), live.host, "zebrahidden@"+live.host, false, true, false, 20, 0)
 		require.NoError(t, err)
 		require.Equal(t, []string{"zebrahidden"}, m2Usernames(accounts))
 	})
@@ -326,7 +332,7 @@ func TestResolveOneAccount_Remote(t *testing.T) {
 	live.m2CacheDocument(t, map[string]any{"id": "https://actors.example/notes/1", "type": "Note", "content": "not a person"})
 
 	t.Run("an actor's address resolves to its account", func(t *testing.T) {
-		account, found := resolveOneAccount(live.factory, session, m2User(), live.host, "https://actors.example/users/pat")
+		account, found := resolveOneAccount(t.Context(), live.factory, session, m2User(), live.host, "https://actors.example/users/pat", true)
 		require.True(t, found)
 		require.Equal(t, "pat", account.Username)
 		require.Equal(t, "pat@actors.example", account.Acct)
@@ -334,24 +340,24 @@ func TestResolveOneAccount_Remote(t *testing.T) {
 	})
 
 	t.Run("an address that is not an actor resolves to nothing", func(t *testing.T) {
-		account, found := resolveOneAccount(live.factory, session, m2User(), live.host, "https://actors.example/notes/1")
+		account, found := resolveOneAccount(t.Context(), live.factory, session, m2User(), live.host, "https://actors.example/notes/1", true)
 		require.False(t, found)
 		require.Equal(t, object.Account{}, account)
 	})
 
 	t.Run("an address that cannot be loaded resolves to nothing", func(t *testing.T) {
-		_, found := resolveOneAccount(live.factory, session, m2User(), live.host, goneURL+"/users/nobody")
+		_, found := resolveOneAccount(t.Context(), live.factory, session, m2User(), live.host, goneURL+"/users/nobody", true)
 		require.False(t, found)
 	})
 
 	t.Run("a handle on a server that is not there resolves to nothing", func(t *testing.T) {
-		_, found := resolveOneAccount(live.factory, session, m2User(), live.host, "nobody@"+strings.TrimPrefix(goneURL, "http://"))
+		_, found := resolveOneAccount(t.Context(), live.factory, session, m2User(), live.host, "nobody@"+strings.TrimPrefix(goneURL, "http://"), true)
 		require.False(t, found)
 	})
 
 	t.Run("a remote handle never matches a local User of the same name", func(t *testing.T) {
 		live.m2SaveUser(t, "nobody", true, 1000, 1000)
-		_, found := resolveOneAccount(live.factory, session, m2User(), live.host, "nobody@"+strings.TrimPrefix(goneURL, "http://"))
+		_, found := resolveOneAccount(t.Context(), live.factory, session, m2User(), live.host, "nobody@"+strings.TrimPrefix(goneURL, "http://"), true)
 		require.False(t, found)
 	})
 }
@@ -367,7 +373,7 @@ func FuzzSearchWindow(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, limit int64, offset int) {
 
-		gotLimit, gotOffset := searchWindow(limit, offset)
+		gotLimit, gotOffset, _ := searchWindow(limit, offset)
 
 		require.GreaterOrEqual(t, gotLimit, int64(1))
 		require.LessOrEqual(t, gotLimit, int64(searchMaxLimit))
@@ -397,7 +403,7 @@ func FuzzResolveOneAccount_Shape(f *testing.F) {
 			return
 		}
 
-		account, found := resolveOneAccount(nil, nil, model.Authorization{}, "social.example", query)
+		account, found := resolveOneAccount(t.Context(), nil, nil, model.Authorization{}, "social.example", query, true)
 		require.False(t, found)
 		require.Equal(t, object.Account{}, account)
 	})

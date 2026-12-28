@@ -32,10 +32,10 @@
 				<span class="mobile-show label">Profile</span>
 			</a>
 
-			<a href="/@me/newsfeed" id="nav-inbox" class="nav-item turboclick" aria-label="Inbox">
+			<a href="/@me/newsfeed" id="nav-inbox" class="nav-item turboclick" aria-label="Newsfeed">
 				<span class="icon selected-hide">{{icon "inbox"}}</span>
 				<span class="icon selected-show">{{icon "inbox-fill"}}</span>
-				<span class="mobile-show label">Inbox</span>
+				<span class="mobile-show label">Newsfeed</span>
 			</a>
 
 			<a href="/@me/conversations" id="nav-conversations" class="nav-item turboclick" aria-label="Conversations">
@@ -61,8 +61,14 @@
 				</div>
 			</div>
 
+			<a href="/@me/settings" id="nav-settings" class="nav-item turboclick" aria-label="Settings">
+				<span class="icon selected-hide">{{icon "settings"}}</span>
+				<span class="icon selected-show">{{icon "settings-fill"}}</span>
+				<span class="mobile-show label">Settings</span>
+			</a>
+
 			{{- if .IsOwner -}}
-				<a href="/admin/domain" id="nav-admin" class="nav-item turboclick" aria-label="Server Admin">
+				<a href="/admin/domain" id="nav-admin" class="nav-item turboclick" aria-label="Server">
 					<span class="icon selected-hide">{{icon "database"}}</span>
 					<span class="icon selected-show">{{icon "database-fill"}}</span>
 					<span class="mobile-show label">Server</span>
@@ -118,7 +124,7 @@
 			{{- end -}}
 		{{- end -}}
 
-		<!-- The bar's account links, which the hidden bar no longer shows on a phone -->
+		<!-- The bar's account links. On a phone, a section with a menu page opens that menu first -->
 		<div class="nav-menu-account">
 			{{- if .IsAuthenticated -}}
 				<a href="/@me" class="nav-menu-item turboclick">
@@ -126,9 +132,9 @@
 					<span class="label">Profile</span>
 				</a>
 
-				<a href="/@me/newsfeed" class="nav-menu-item turboclick">
+				<a href="/@me/newsfeed/mobile" class="nav-menu-item turboclick">
 					<span class="icon">{{icon "inbox"}}</span>
-					<span class="label">Inbox</span>
+					<span class="label">Newsfeed</span>
 				</a>
 
 				<a href="/@me/conversations" class="nav-menu-item turboclick">
@@ -136,13 +142,18 @@
 					<span class="label">Conversations</span>
 				</a>
 
-				<a href="/@me/notifications/replies" class="nav-menu-item turboclick">
+				<a href="/@me/notifications/mobile" class="nav-menu-item turboclick">
 					<span class="icon">{{icon "bell"}}</span>
 					<span class="label">Notifications</span>
 				</a>
 
+				<a href="/@me/settings/mobile" class="nav-menu-item turboclick">
+					<span class="icon">{{icon "settings"}}</span>
+					<span class="label">Settings</span>
+				</a>
+
 				{{- if .IsOwner -}}
-					<a href="/admin/domain" class="nav-menu-item turboclick">
+					<a href="/admin/domain/mobile" class="nav-menu-item turboclick">
 						<span class="icon">{{icon "database"}}</span>
 						<span class="label">Server</span>
 					</a>

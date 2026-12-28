@@ -1,6 +1,6 @@
 <h1 class="flex-row">
 	{{- if ne "" .IconURL -}}
-		<img src="{{.IconURL}}" class="circle width-48">
+		<img src="{{.IconURL}}" alt="" class="circle width-48">
 	{{- else -}}
 		<span class="circle width-48"></span>
 	{{- end }} 
@@ -15,6 +15,7 @@
 		<a href="https://dashboard.stripe.com/test/customers/{{$stripeID}}" target="_blank" rel="noopener noreferrer" class="button">{{icon "credit-card"}} Stripe Info</a>
 	{{- end -}}
 
+	<!-- RULE: no #htmx-response-message in this header; send-welcome answers beside Save (see AGENTS.md). -->
 	<form hx-post="/admin/users/{{.UserID}}/send-welcome" class="inline-block">
 		<button class="htmx-request-hide" type="submit">{{icon "email"}} Reset Password</button>
 		<button class="htmx-request-show" disabled><span class="spin">{{icon "loading"}}</span> Sending Password</button>

@@ -58,7 +58,7 @@ func (service GeocodeAddress) GeocodeAndQueue(session data.Session, stream *mode
 // and will return an error on any failure.
 func (service GeocodeAddress) Geocode(session data.Session, stream *model.Stream) error {
 
-	const location = "service.GeocodeAddress.GeocodeAddress"
+	const location = "service.GeocodeAddress.GeocodeAddress.Geocode"
 
 	// RULE: If the Stream has already been geocoded, then exit
 	if stream.Location.HasGeocode() {

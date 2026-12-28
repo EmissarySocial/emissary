@@ -1,7 +1,10 @@
 package providers
 
 import (
+	"strings"
+
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/stripeapi"
 	"github.com/benpate/derp"
 	"github.com/benpate/form"
 	"github.com/benpate/remote"
@@ -9,10 +12,40 @@ import (
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/uri"
+	"github.com/stripe/stripe-go/v78"
 )
 
 // stripeAPIBase is the root of every Stripe API call this provider makes
 const stripeAPIBase = "https://api.stripe.com"
+
+// stripePublishableKeyPattern admits a publishable key, or the mask the Vault returns on read.
+// Anchored at both ends, so the server's check matches the browser's.
+const stripePublishableKeyPattern = `^(\*+|pk_(test|live)_[A-Za-z0-9]+)$`
+
+// stripeSecretKeyPattern admits a secret (sk_) or restricted (rk_) key, or the mask the Vault returns on read.
+// Anchored at both ends, so the server's check matches the browser's.
+const stripeSecretKeyPattern = `^(\*+|(sk|rk)_(test|live)_[A-Za-z0-9]+)$` // #nosec G101 -- a pattern that validates a key, not a key
+
+// StripeConnectWebhookEventsKey names the Connection data value that records which events its webhook receives
+const StripeConnectWebhookEventsKey = "webhookEvents"
+
+// stripeConnectWebhookEvents lists every Stripe event that the Stripe Connect webhook receives
+var stripeConnectWebhookEvents = []string{
+	"checkout.session.completed",
+	"checkout.session.async_payment_succeeded",
+	"checkout.session.async_payment_failed",
+	"customer.subscription.created",
+	"customer.subscription.deleted",
+	"customer.subscription.paused",
+	"customer.subscription.resumed",
+	"customer.subscription.updated",
+}
+
+// StripeConnectWebhookEvents returns every event that the Stripe Connect webhook receives, as the
+// one value stored in a Connection's data
+func StripeConnectWebhookEvents() string {
+	return strings.Join(stripeConnectWebhookEvents, ",")
+}
 
 // StripeConnect connects a Domain to the Stripe Connect payment integration, which processes payments on behalf of a merchant
 type StripeConnect struct {
@@ -57,8 +90,8 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 					},
 					"vault": schema.Object{
 						Properties: schema.ElementMap{
-							"publishableKey": schema.String{Required: true, Pattern: "^(\\**)|(pk_(test|live)_[A-Za-z0-9]+)"},
-							"restrictedKey":  schema.String{Required: true, Pattern: "^(\\**)|(rk_(test|live)_[A-Za-z0-9]+)"},
+							"publishableKey": schema.String{Required: true, Pattern: stripePublishableKeyPattern},
+							"restrictedKey":  schema.String{Required: true, Pattern: stripeSecretKeyPattern},
 						},
 					},
 				},
@@ -67,7 +100,7 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 		Element: form.Element{
 			Type:        "layout-vertical",
 			Label:       "<i class='bi bi-stripe'></i> Stripe Connect Setup",
-			Description: "Allows users to use their own Stripe accounts via OAuth. This application must be registered with Stripe Connect.",
+			Description: "Lets users take payments through their own Stripe accounts, which Stripe sets up for them. Your Stripe account must have Connect enabled, with access to Accounts v2, or with \"Accounts v1 support\" turned on in <a href='https://dashboard.stripe.com/settings/developers/api-policies' target='_blank' rel='noopener noreferrer'>Stripe's API policies &rarr;</a>.",
 			Children: []form.Element{
 				{
 					Type:    "hidden",
@@ -98,10 +131,10 @@ func (adapter StripeConnect) ManualConfig() form.Form {
 				{
 					Type:        "text",
 					Path:        "vault.restrictedKey",
-					Label:       "Restricted Key",
-					Description: "Found in the <a href='https://dashboard.stripe.com/apikeys' target='_blank' rel='noopener noreferrer'>Stripe Dashboard &rarr;</a>.",
+					Label:       "Secret Key",
+					Description: "Starts with sk_ or rk_. Found in the <a href='https://dashboard.stripe.com/apikeys' target='_blank' rel='noopener noreferrer'>Stripe Dashboard &rarr;</a>. Limiting its permissions in Stripe is recommended.",
 					Options: mapof.Template{
-						"placeholder":  "rk_live_XXXXXXXXXXXXXXXXXXXXXXXXX",
+						"placeholder":  "sk_live_XXXXXXXXXXXXXXXXXXXXXXXXX",
 						"autocomplete": "off",
 						"spellcheck":   false,
 					},
@@ -140,7 +173,7 @@ func (adapter StripeConnect) BeforeSave(connection *model.Connection, vault mapo
 }
 
 // Connect registers this Domain's webhook endpoint with Stripe, replacing one whose signing
-// secret was never stored.
+// secret was never stored, and updating one that receives an older list of events.
 func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.String, host string) error {
 
 	const location = "providers.StripeConnect.Connect"
@@ -150,32 +183,47 @@ func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.S
 		return nil
 	}
 
-	// RULE: A webhook whose signing secret is stored needs nothing more.  One without its secret
-	// can verify nothing, and Stripe reveals a secret only once, so it is replaced below.
 	previousWebhookID := connection.Data.GetString("webhook")
-
-	if (previousWebhookID != "") && (vault.GetString("webhookSecret") != "") {
-		return nil
-	}
-
 	restrictedKey := vault.GetString("restrictedKey")
+
+	// RULE: A webhook whose signing secret is stored keeps its secret, and only its events are
+	// updated.  One without its secret can verify nothing, and Stripe reveals a secret only once,
+	// so it is replaced below.
+	if (previousWebhookID != "") && (vault.GetString("webhookSecret") != "") {
+
+		// RULE: A webhook that already receives every event needs nothing more
+		if connection.Data.GetString(StripeConnectWebhookEventsKey) == StripeConnectWebhookEvents() {
+			return nil
+		}
+
+		err := adapter.updateWebhookEvents(restrictedKey, previousWebhookID)
+
+		if err == nil {
+			connection.Data.SetString(StripeConnectWebhookEventsKey, StripeConnectWebhookEvents())
+			return nil
+		}
+
+		// Stripe no longer has the endpoint, so register a new one below
+		if !derp.IsNotFound(err) {
+			return derp.Wrap(err, location, "Updating WebHook events via Stripe API", uri.Hostname(host))
+		}
+	}
 
 	// Configure a new Webhook in the Stripe API
 	webhookResult := mapof.NewAny()
 	txn := remote.Post(adapter.endpoint("/v1/webhook_endpoints")).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
 		With(options.BearerAuth(restrictedKey)).
-		// With(options.Debug()).
+		With(stripeapi.APIVersion()).
 		Query("url", host+"/.stripe-connect/webhook/checkout").
 		Query("description", uri.Hostname(host)+" supscription updates").
-		Query("enabled_events[]", "checkout.session.completed").
-		Query("enabled_events[]", "customer.subscription.created").
-		Query("enabled_events[]", "customer.subscription.deleted").
-		Query("enabled_events[]", "customer.subscription.paused").
-		Query("enabled_events[]", "customer.subscription.resumed").
-		Query("enabled_events[]", "customer.subscription.updated").
 		Query("connect", "true").
+		Query("api_version", stripe.APIVersion).
 		Result(&webhookResult)
+
+	for _, event := range stripeConnectWebhookEvents {
+		txn.Query("enabled_events[]", event)
+	}
 
 	if err := txn.Send(); err != nil {
 		return derp.Wrap(err, location, "Creating WebHook via Stripe API")
@@ -190,6 +238,7 @@ func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.S
 
 	// Save the webhook data into the Connection.  Connection.Save seals the secret afterward.
 	connection.Data.SetString("webhook", webhookResult.GetString("id"))
+	connection.Data.SetString(StripeConnectWebhookEventsKey, StripeConnectWebhookEvents())
 	connection.Vault.SetString("webhookSecret", webhookSecret)
 
 	// Remove the endpoint this one replaces, which Stripe would otherwise keep sending events to
@@ -201,6 +250,29 @@ func (adapter StripeConnect) Connect(connection *model.Connection, vault mapof.S
 	return nil
 }
 
+// updateWebhookEvents sets the events that an existing webhook endpoint receives.  Stripe keeps the
+// endpoint's signing secret.
+func (adapter StripeConnect) updateWebhookEvents(restrictedKey string, webhookID string) error {
+
+	const location = "providers.StripeConnect.updateWebhookEvents"
+
+	txn := remote.Post(adapter.endpoint("/v1/webhook_endpoints/" + webhookID)).
+		AllowPrivateIPs(adapter.allowPrivateIPs).
+		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion())
+
+	for _, event := range stripeConnectWebhookEvents {
+		txn.Query("enabled_events[]", event)
+	}
+
+	if err := txn.Send(); err != nil {
+		return derp.Wrap(err, location, "Updating webhook endpoint", webhookID)
+	}
+
+	// Now hear this
+	return nil
+}
+
 // deleteWebhook removes a webhook endpoint from Stripe.  A failure is reported rather than returned,
 // because the replacement is already registered and its secret must still be saved.
 func (adapter StripeConnect) deleteWebhook(restrictedKey string, webhookID string, host string) {
@@ -209,7 +281,8 @@ func (adapter StripeConnect) deleteWebhook(restrictedKey string, webhookID strin
 
 	txn := remote.Delete(adapter.endpoint("/v1/webhook_endpoints/" + webhookID)).
 		AllowPrivateIPs(adapter.allowPrivateIPs).
-		With(options.BearerAuth(restrictedKey))
+		With(options.BearerAuth(restrictedKey)).
+		With(stripeapi.APIVersion())
 
 	if err := txn.Send(); err != nil {
 

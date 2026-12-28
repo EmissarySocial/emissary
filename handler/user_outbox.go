@@ -13,7 +13,6 @@ import (
 	"github.com/benpate/mediaserver"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/steranko"
-	"github.com/labstack/echo/v4"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -105,10 +104,8 @@ func buildOutbox(ctx *steranko.Context, factory *service.Factory, session data.S
 
 	const location = "handler.buildOutbox"
 
-	// Get the UserID from the URL (could be "me")
-	username, err := profileUsername(ctx)
-
-	if err != nil {
+	// RULE: the address names a User, and names "me" only when someone is signed in
+	if _, err := profileUsername(ctx); err != nil {
 		return derp.Wrap(err, location, "Loading user ID")
 	}
 
@@ -117,20 +114,8 @@ func buildOutbox(ctx *steranko.Context, factory *service.Factory, session data.S
 	}
 
 	// Try to load the User's Outbox
+	// RULE: WithUserForwarding alone rewrites an address that names the User by ID, keeping its query (BUG-006133)
 	actionID := first.String(ctx.Param("action"), "view")
-
-	// If we've directly loaded the User's profile page using a
-	// hex userID then replace the URL to use their username
-	// instead of their userID
-	if actionID == "view" {
-		if hxRequest := ctx.Request().Header.Get("Hx-Request"); hxRequest == "true" {
-			if userIDHex := user.UserID.Hex(); userIDHex == username {
-				if userIDHex != user.Username {
-					ctx.Response().Header().Set("Hx-Replace-Url", "/@"+user.Username)
-				}
-			}
-		}
-	}
 
 	builder, err := build.NewOutbox(factory, session, ctx.Request(), ctx.Response(), user, actionID)
 
@@ -177,9 +162,9 @@ func getUserAttachment(ctx *steranko.Context, factory *service.Factory, user *mo
 
 // profileUsername returns a string version of the UserID.
 // if the username is "me" then this function returns the currently authenticated user's ID.
-func profileUsername(context echo.Context) (string, error) {
+func profileUsername(context *steranko.Context) (string, error) {
 
-	const location = "handler.profileUserID"
+	const location = "handler.profileUsername"
 
 	userIDstring := context.Param("userId")
 
@@ -206,7 +191,7 @@ func profileUsername(context echo.Context) (string, error) {
 
 // AuthenticatedID returns the UserID of the currently authenticated user.
 // If the user is not signed in, then this function returns an error.
-func authenticatedID(ctx echo.Context) (primitive.ObjectID, error) {
+func authenticatedID(ctx *steranko.Context) (primitive.ObjectID, error) {
 
 	if authorization := getAuthorization(ctx); authorization.IsAuthenticated() {
 		return authorization.UserID, nil

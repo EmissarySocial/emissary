@@ -9,6 +9,8 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/hannibal/collections"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
@@ -22,7 +24,12 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 
 	const location = "consumer.PollFollowing_Record"
 
-	// RULE: A Following that asks to resume connects again in place of this poll.  Upgrade slot 45
+	// RULE: A hidden profile's follows of people are paused, and nothing is fetched (BUG-159)
+	if result, isPaused := pauseWhileHidden(factory, session, user, following); isPaused {
+		return result
+	}
+
+	// RULE: A Following that asks to resume connects again in place of this poll.  Upgrade slot 51
 	// asks for every feed that failed, and connecting is what finds a web page's feed.
 	if following.Status == model.FollowingStatusDoResume {
 
@@ -67,8 +74,8 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 	// Try to add each message into the database until done
 	for _, document := range documents {
 
-		// Try to load the document from the Actor's outbox
-		result, err := document.Load()
+		// Use the document from the Actor's outbox, fetching it only when it is a reference
+		result, err := loadOutboxItem(actor, document)
 
 		if err != nil {
 
@@ -86,13 +93,13 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 			}
 
 			// Anything else may succeed on a later poll, and stays visible
-			derp.Report(derp.Wrap(err, location, "Loading document", "following: "+following.URL, document.Value()))
+			derp.Report(derp.Wrap(err, location, "Loading document", "following: "+following.URL, "documentId: "+document.ID()))
 			continue
 		}
 
 		// Save message to the Inbox
 		if err := factory.Following().SaveNewsItem(session, following, result, model.OriginTypePrimary); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Saving NewsItem to NewsFeed", result.Value()))
+			return queue.Error(derp.Wrap(err, location, "Saving NewsItem to NewsFeed", "followingId: "+following.FollowingID.Hex(), "documentId: "+result.ID()))
 		}
 	}
 
@@ -119,6 +126,39 @@ func pollSuccess(factory *service.Factory, session data.Session, following *mode
 
 	// Success!
 	return queue.Success()
+}
+
+// loadOutboxItem returns an outbox item that is ready to save.  A reference is fetched; an inline
+// object is used as it came.
+func loadOutboxItem(actor streams.Document, item streams.Document) (streams.Document, error) {
+
+	// RULE: A reference holds only an ID, so the document has to be fetched.
+	if !item.IsMap() {
+		return item.Load()
+	}
+
+	// RULE: An inline object is trusted only when it names itself and shares the Actor's origin,
+	// so a server vouches only for its own documents.  Anything else is fetched, as a reference is.
+	if (item.ID() == "") || (item.Type() == vocab.Unknown) || !item.IsSameOrigin(actor.ID()) {
+		return item.Load()
+	}
+
+	// Bridgy Fed outbox items live at /internal/ URLs that redirect to a web page, so fetching
+	// them can never work.  The inline copy is the only one there is.
+	return item, nil
+}
+
+// pauseWhileHidden pauses a Following that its User's hidden profile cannot follow.  It returns
+// TRUE when it did, with the queue.Result that the task finishes with.
+func pauseWhileHidden(factory *service.Factory, session data.Session, user *model.User, following *model.Following) (queue.Result, bool) {
+
+	isPaused, err := factory.Following().PauseWhileHidden(session, user, following)
+
+	if err != nil {
+		return queue.Error(derp.Wrap(err, "consumer.pauseWhileHidden", "Pausing Following", following.FollowingID)), true
+	}
+
+	return queue.Success(), isPaused
 }
 
 // actorError records a failed Actor load on the Following itself, and maps it onto a queue.Result

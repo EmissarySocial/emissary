@@ -3,9 +3,9 @@
 	<link rel="stylesheet" href="/.templates/article-base/stylesheet"/>
 
 	<!-- Alternate links for service discovery -->
-	<link rel="alternate" type="application/rss+xml" href="/{{.StreamID}}/rss"/>
-	<link rel="alternate" type="application/atom+xml" href="/{{.StreamID}}/atom"/>
-	<link rel="alternate" type="application/feed+json" href="/{{.StreamID}}/json"/>
+	<link rel="alternate" type="application/rss+xml" href="/{{.StreamID}}/feed?format=rss"/>
+	<link rel="alternate" type="application/atom+xml" href="/{{.StreamID}}/feed?format=atom"/>
+	<link rel="alternate" type="application/feed+json" href="/{{.StreamID}}/feed?format=json"/>
 
 	<article class="content margin-bottom">
 		{{- .Widgets "LEFT" -}}

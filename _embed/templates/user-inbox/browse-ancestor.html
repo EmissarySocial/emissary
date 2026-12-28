@@ -1,0 +1,17 @@
+{{- $builder := index . 0 -}}
+{{- $url := index . 1 -}}
+{{- $document := $builder.ActivityStream $url -}}
+
+<!-- RULE: a parent is never revealed here, and a parent refused before its fetch ends the climb (see AGENTS.md). -->
+{{- $inReplyTo := $document.InReplyTo.ID -}}
+{{- if ne "" $inReplyTo -}}
+	{{- template "browse-ancestor" (array $builder $inReplyTo) -}}
+{{- end -}}
+
+{{- if $document.Metadata.IsRuleHidden -}}
+	{{- template "browse-hidden" (array $url $document) -}}
+	<div class="text-xs text-gray margin-top margin-bottom-xs">{{icon "reply-fill"}} Replying to a hidden post</div>
+{{- else -}}
+	{{- template "browse-document" (array $builder $document "") -}}
+	<div class="text-xs text-gray margin-top margin-bottom-xs">{{icon "reply-fill"}} Replying to {{first $document.AttributedTo.Name "..."}}</div>
+{{- end -}}

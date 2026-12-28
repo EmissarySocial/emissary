@@ -17,15 +17,20 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/rosetta/slice"
+	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/turbine/queue"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // SearchResult defines a service that manages all searchable pages in a domain.
 type SearchResult struct {
+	domainService    *Domain
 	hostname         string
 	queue            *queue.Queue
 	searchTagService *SearchTag
+	streamService    *Stream
+	userService      *User
 }
 
 // NewSearchResult returns a fully initialized Search service
@@ -39,9 +44,12 @@ func NewSearchResult() SearchResult {
 
 // Refresh updates any stateful data that is cached inside this service.
 func (service *SearchResult) Refresh(factory *Factory) {
+	service.domainService = factory.Domain()
 	service.hostname = factory.Hostname()
 	service.queue = factory.Queue()
 	service.searchTagService = factory.SearchTag()
+	service.streamService = factory.Stream()
+	service.userService = factory.User()
 }
 
 // Close stops any background processes controlled by this service
@@ -101,8 +109,14 @@ func (service *SearchResult) Load(session data.Session, criteria exp.Expression,
 	return nil
 }
 
-// Save adds/updates an SearchResult in the database
+// Save adds/updates an SearchResult in the database, and announces it to search subscribers
 func (service *SearchResult) Save(session data.Session, searchResult *model.SearchResult, note string) error {
+	return service.save(session, searchResult, note, true)
+}
+
+// save adds/updates an SearchResult in the database.  It announces the SearchResult to search
+// subscribers only when announce is TRUE, so that a record re-stamped without changes stays quiet.
+func (service *SearchResult) save(session data.Session, searchResult *model.SearchResult, note string, announce bool) error {
 
 	const location = "service.SearchResult.Save"
 
@@ -135,8 +149,9 @@ func (service *SearchResult) Save(session data.Session, searchResult *model.Sear
 	slices.Sort(textIndex)
 	searchResult.Index = sorted.Unique(textIndex)
 
-	// Reindex this Search in 30 days
+	// Reindex this Search in 30 days, and record that the indexer wrote it now
 	searchResult.ReIndexDate = time.Now().Add(time.Hour * 24 * 30).Unix()
+	searchResult.IndexDate = time.Now().Unix()
 
 	// Save the searchResult to the database
 	if err := service.collection(session).Save(searchResult, note); err != nil {
@@ -148,6 +163,11 @@ func (service *SearchResult) Save(session data.Session, searchResult *model.Sear
 		if err := service.searchTagService.Upsert(session, tagName); err != nil {
 			return derp.Wrap(err, location, "Saving SearchTag", searchResult, tagName)
 		}
+	}
+
+	// Nothing new for listeners to hear
+	if !announce {
+		return nil
 	}
 
 	// Send this SearchResult to all listeners, once this transaction commits
@@ -198,8 +218,9 @@ func (service *SearchResult) LoadByURL(session data.Session, url string, searchR
  * Custom Methods
  ******************************************/
 
-// Sync matches the provided SearchResult with the URL of a record in the database
-// and inserts/updates/deletes the database to match the provided value.
+// Sync matches the provided SearchResult with a record in the database, and inserts, updates,
+// or deletes the database to match.  Every live record it writes is stamped with the current
+// IndexDate, but only a new or changed record is announced to search subscribers.
 func (service *SearchResult) Sync(session data.Session, searchResult model.SearchResult) error {
 
 	const location = "service.SearchResult.Sync"
@@ -207,29 +228,28 @@ func (service *SearchResult) Sync(session data.Session, searchResult model.Searc
 	// If the SearchResult is marked as deleted, then remove it from the database
 	if searchResult.IsDeleted() {
 
-		if err := service.DeleteByURL(session, searchResult.URL); err != nil {
-			return derp.Wrap(err, location, "Deleting SearchResult", searchResult)
+		if err := service.deleteMatching(session, searchResult); err != nil {
+			return derp.Wrap(err, location, "Deleting SearchResult", searchResult.URL)
 		}
 
 		return nil
 	}
 
+	// RULE: Compare tags as Save stores them, or every unchanged record looks changed
+	searchResult.Tags = normalizedTagValues(searchResult.Tags)
+
 	// Try to load the original SearchResult
 	original := model.NewSearchResult()
-	err := service.LoadByURL(session, searchResult.URL, &original)
+	err := service.loadMatching(session, searchResult, &original)
 
 	// If the SearchResult exists in the database, then update it
 	if err == nil {
 
-		// If the result is the same as what we already have
-		// in the database, then exit here.
-		if changed := original.Update(searchResult); !changed {
-			return nil
-		}
+		changed := original.Update(searchResult)
 
-		// Save the updated SearchResult...
-		if inner := service.Save(session, &original, "updated"); inner != nil {
-			return derp.Wrap(inner, location, "Updating SearchResult", searchResult)
+		// RULE: Always save, so that IndexDate records that this record's source still exists
+		if inner := service.save(session, &original, "updated", changed); inner != nil {
+			return derp.Wrap(inner, location, "Updating SearchResult", searchResult.URL)
 		}
 
 		return nil
@@ -238,15 +258,111 @@ func (service *SearchResult) Sync(session data.Session, searchResult model.Searc
 	// If the SearchResult is NOT FOUND, then insert it.
 	if derp.IsNotFound(err) {
 
-		if inner := service.Save(session, &searchResult, "added"); inner != nil {
-			return derp.Wrap(inner, location, "Inserting SearchResult", searchResult)
+		if inner := service.save(session, &searchResult, "added", true); inner != nil {
+			return derp.Wrap(inner, location, "Inserting SearchResult", searchResult.URL)
 		}
 
 		return nil
 	}
 
 	// Return legitimate errors to the caller
-	return derp.Wrap(err, location, "Querying SearchResult", searchResult)
+	return derp.Wrap(err, location, "Querying SearchResult", searchResult.URL)
+}
+
+// loadMatching loads the stored record for the provided SearchResult: by its ObjectID when it has
+// one, and otherwise (or for a record stored before ObjectIDs) by its URL
+func (service *SearchResult) loadMatching(session data.Session, searchResult model.SearchResult, result *model.SearchResult) error {
+
+	// Records that name their object are found by it, so a renamed Stream keeps one record
+	if !searchResult.ObjectID.IsZero() {
+
+		err := service.Load(session, exp.Equal("objectId", searchResult.ObjectID), result)
+
+		if !derp.IsNotFound(err) {
+			return err
+		}
+	}
+
+	return service.LoadByURL(session, searchResult.URL, result)
+}
+
+// deleteMatching removes every stored record for the provided SearchResult: those that name its
+// ObjectID, and the one stored at its URL
+func (service *SearchResult) deleteMatching(session data.Session, searchResult model.SearchResult) error {
+
+	const location = "service.SearchResult.deleteMatching"
+
+	// Remove the records that name this object
+	if err := service.DeleteByObjectID(session, searchResult.ObjectID); err != nil {
+		return derp.Wrap(err, location, "Deleting by ObjectID", searchResult.ObjectID)
+	}
+
+	// Remove a record stored before ObjectIDs were recorded
+	if err := service.DeleteByURL(session, searchResult.URL); err != nil {
+		return derp.Wrap(err, location, "Deleting by URL", searchResult.URL)
+	}
+
+	return nil
+}
+
+// DeleteByObjectID removes every SearchResult that describes the provided User or Stream
+func (service *SearchResult) DeleteByObjectID(session data.Session, objectID primitive.ObjectID) error {
+
+	const location = "service.SearchResult.DeleteByObjectID"
+
+	// RULE: The zero ID names no object, and would match every remote record
+	if objectID.IsZero() {
+		return nil
+	}
+
+	if err := service.collection(session).HardDelete(exp.Equal("objectId", objectID)); err != nil {
+		return derp.Wrap(err, location, "Deleting SearchResults", objectID)
+	}
+
+	return nil
+}
+
+// DeleteStale removes the local SearchResults that the indexer has not written since the
+// provided time, and those left under a hostname this server no longer uses.  It returns
+// the number of records removed.
+func (service *SearchResult) DeleteStale(session data.Session, before int64) (int64, error) {
+
+	const location = "service.SearchResult.DeleteStale"
+
+	// RULE: Without a hostname, every local record would look like it came from somewhere else
+	if service.hostname == "" {
+		return 0, derp.Internal(location, "Hostname is required")
+	}
+
+	// This server's records that nothing has written since `before`, and local records
+	// published under a hostname this server no longer uses
+	criteria := exp.Or(
+		exp.Equal("sourceDomain", service.hostname).AndLessThan("indexDate", before),
+		exp.Equal("local", true).AndNotEqual("sourceDomain", service.hostname),
+	)
+
+	count, err := service.Count(session, criteria)
+
+	if err != nil {
+		return 0, derp.Wrap(err, location, "Counting stale SearchResults")
+	}
+
+	if count == 0 {
+		return 0, nil
+	}
+
+	if err := service.collection(session).HardDelete(criteria); err != nil {
+		return 0, derp.Wrap(err, location, "Deleting stale SearchResults")
+	}
+
+	return count, nil
+}
+
+// normalizedTagValues returns the provided tags as Save stores them: tokens, sorted and unique
+func normalizedTagValues(tags sliceof.String) sliceof.String {
+	values := slice.Map(tags, model.ToToken)
+	slices.Sort(values)
+	return sorted.Unique(values)
 }
 
 // DeleteByURL removes a SearchResult from the database that matches the provided URL

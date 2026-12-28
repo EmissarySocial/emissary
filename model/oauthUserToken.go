@@ -17,18 +17,19 @@ import (
 // OAuthUserToken represents an application-specific token that
 // a remote API can use to access a user's account on their behalf
 type OAuthUserToken struct {
-	OAuthUserTokenID primitive.ObjectID `json:"I" bson:"_id"`             // Unique identifier for this OAuthUserToken (also the authorization code)
-	ClientID         primitive.ObjectID `json:"C" bson:"clientId"`        // Unique identifier of the OAuthClient that created this token
-	UserID           primitive.ObjectID `json:"U" bson:"userId"`          // Unique identifier of the User that authorized this token
-	APIUser          bool               `json:"A" bson:"apiUser"`         // TRUE if this token represents an API user (as opposed to a human user)
-	Scopes           sliceof.String     `json:"S" bson:"scopes"`          // The OAuth2 scopes that were authorized for this token
-	RefreshHash      string             `json:"-" bson:"refreshHash"`     // SHA-256 of the current refresh-token secret (empty until the code is exchanged)
-	RefreshPrevHash  string             `json:"-" bson:"refreshPrevHash"` // SHA-256 of the immediately-prior refresh secret, for the grace window (RFC 6819 reuse detection)
-	Generation       int                `json:"-" bson:"generation"`      // Monotonic refresh-token generation counter (1 on first issuance)
-	RotatedAt        int64              `json:"-" bson:"rotatedAt"`       // Unix seconds of the last refresh rotation, for the grace window
-	CodeRedeemed     bool               `json:"-" bson:"codeRedeemed"`    // TRUE once the authorization code has been exchanged (single-use)
-	MastodonApp      bool               `json:"-" bson:"mastodonApp"`     // TRUE if this grant was issued to a Mastodon app's Client (copied from OAuthClient.MastodonApp)
-	Data             mapof.Any          `json:"D" bson:"data"`            // Additional data associated with this token
+	OAuthUserTokenID  primitive.ObjectID `json:"I" bson:"_id"`             // Unique identifier for this OAuthUserToken
+	ClientID          primitive.ObjectID `json:"C" bson:"clientId"`        // Unique identifier of the OAuthClient that created this token
+	UserID            primitive.ObjectID `json:"U" bson:"userId"`          // Unique identifier of the User that authorized this token
+	APIUser           bool               `json:"A" bson:"apiUser"`         // TRUE if this token represents an API user (as opposed to a human user)
+	Scopes            sliceof.String     `json:"S" bson:"scopes"`          // The OAuth2 scopes that were authorized for this token
+	RefreshHash       string             `json:"-" bson:"refreshHash"`     // SHA-256 of the current refresh-token secret (empty until the code is exchanged)
+	RefreshPrevHash   string             `json:"-" bson:"refreshPrevHash"` // SHA-256 of the immediately-prior refresh secret, for the grace window (RFC 6819 reuse detection)
+	Generation        int                `json:"-" bson:"generation"`      // Monotonic refresh-token generation counter (1 on first issuance)
+	RotatedAt         int64              `json:"-" bson:"rotatedAt"`       // Unix seconds of the last refresh rotation, for the grace window
+	CodeHash          string             `json:"-" bson:"codeHash"`        // SHA-256 of the authorization code's secret (empty when the grant has no code)
+	CodeRedeemed      bool               `json:"-" bson:"codeRedeemed"`    // TRUE once the authorization code has been exchanged (single-use)
+	MastodonAPIClient bool               `json:"-" bson:"mastodonApp"`     // TRUE if this grant's Client registered through the Mastodon API (copied from OAuthClient.MastodonAPIClient)
+	Data              mapof.Any          `json:"D" bson:"data"`            // Additional data associated with this token
 
 	// Token (the access-token JWT) and RefreshToken (the "grantID.gen.secret"
 	// string) are transient, derived values — minted at issuance/refresh and
@@ -37,6 +38,9 @@ type OAuthUserToken struct {
 	// database.
 	Token        string `json:"-" bson:"-"`
 	RefreshToken string `json:"-" bson:"-"`
+
+	// code is the authorization code ("grantID.secret"), set by InitCode and never persisted
+	code string
 
 	journal.Journal `json:"-" bson:",inline"`
 }
@@ -78,7 +82,7 @@ func (token OAuthUserToken) IsAuthor(_ primitive.ObjectID) bool {
 // IsMyself returns TRUE if this object directly represents the provided UserID
 // It is part of the AccessLister interface
 func (token OAuthUserToken) IsMyself(userID primitive.ObjectID) bool {
-	return userID == token.UserID
+	return !userID.IsZero() && userID == token.UserID
 }
 
 // RolesToGroupIDs returns a slice of Group IDs that grant access to any of the requested roles.
@@ -96,12 +100,6 @@ func (token OAuthUserToken) RolesToPrivilegeIDs(roleIDs ...string) Permissions {
 /******************************************
  * Other Methods
  ******************************************/
-
-// Code returns the OAuth2 code that is used to request an access token.
-// This is just the string version of the ID.
-func (token OAuthUserToken) Code() string {
-	return token.OAuthUserTokenID.Hex()
-}
 
 // SetRedirectURI records the redirect_uri that this grant's authorization code was issued to.
 // A blank value records nothing.
@@ -263,8 +261,8 @@ func (token OAuthUserToken) JSONResponse() map[string]any {
 // do not expire
 func (token OAuthUserToken) AccessTokenLifetime() time.Duration {
 
-	if token.MastodonApp {
-		return OAuthMastodonAppTokenLifetime
+	if token.MastodonAPIClient {
+		return OAuthMastodonAPIClientTokenLifetime
 	}
 
 	return OAuthAccessTokenLifetime

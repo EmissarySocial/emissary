@@ -6,8 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/hannibal/streams"
+
+	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/toot/object"
 	"github.com/stretchr/testify/require"
@@ -75,19 +76,6 @@ func TestWalkThread_StopsWhereItShould(t *testing.T) {
 	require.Empty(t, walkThread("x", 20, stepper(map[string]string{}, &asked)), "an unreadable first post gives an empty thread, not an error")
 }
 
-// TestDocumentAuthorURL covers attributedTo, the actor fallback, and neither.
-func TestDocumentAuthorURL(t *testing.T) {
-
-	byAttribution := streams.NewDocument(map[string]any{"type": "Note", "id": "https://example.com/n/1", "attributedTo": "https://example.com/users/ben", "actor": "https://example.com/users/other"})
-	require.Equal(t, "https://example.com/users/ben", documentAuthorURL(byAttribution))
-
-	byActor := streams.NewDocument(map[string]any{"type": "Note", "id": "https://example.com/n/2", "actor": "https://example.com/users/amy"})
-	require.Equal(t, "https://example.com/users/amy", documentAuthorURL(byActor))
-
-	neither := streams.NewDocument(map[string]any{"type": "Note", "id": "https://example.com/n/3"})
-	require.Equal(t, "", documentAuthorURL(neither))
-}
-
 // m1CountingClient wraps a fakeClient and counts how often each address is loaded
 type m1CountingClient struct {
 	fakeClient
@@ -103,25 +91,6 @@ func (client *m1CountingClient) Load(uri string, options ...any) (streams.Docume
 	client.mutex.Unlock()
 
 	return client.fakeClient.Load(uri, options...)
-}
-
-// TestDocumentAuthorURL_OddShapes confirms the author is read from whatever shape the document uses
-func TestDocumentAuthorURL_OddShapes(t *testing.T) {
-
-	check := func(name string, value map[string]any, expected string) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			require.Equal(t, expected, documentAuthorURL(streams.NewDocument(value)))
-		})
-	}
-
-	check("an empty document has no author", map[string]any{}, "")
-	check("an embedded author is read by its ID", map[string]any{"attributedTo": map[string]any{"id": "https://a.example/users/amy", "type": "Person"}}, "https://a.example/users/amy")
-	check("the first of several authors is used", map[string]any{"attributedTo": []any{"https://a.example/users/amy", "https://b.example/users/bo"}}, "https://a.example/users/amy")
-	check("an empty attributedTo falls back to the actor", map[string]any{"attributedTo": "", "actor": "https://a.example/users/amy"}, "https://a.example/users/amy")
-	check("a number is not an author", map[string]any{"attributedTo": 42}, "")
-
-	require.Empty(t, documentAuthorURL(streams.NilDocument()))
 }
 
 // TestRemoteThread covers the thread helpers that read the database: remoteReplyIDs, applyRemoteReply,

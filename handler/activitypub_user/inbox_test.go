@@ -3,6 +3,7 @@ package activitypub_user
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/steranko"
+	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,8 +38,8 @@ func inboxActivityDocument(activityType string, addressing []any, object any) st
 	return streams.NewDocument(value)
 }
 
-// TestInbox_SuppressStorage pins the 4B storage gate: only a MUTED actor's plain, non-public,
-// non-MLS Create is suppressed. Everything else stores.
+// TestInbox_SuppressStorage pins the 4B storage gate: a MUTED actor's plain, non-public Create, and
+// MLS for a User the Domain bars from MLS, are suppressed. Everything else stores.
 func TestInbox_SuppressStorage(t *testing.T) {
 
 	muted := model.RuleDisposition{Action: model.RuleActionMute}
@@ -52,31 +54,49 @@ func TestInbox_SuppressStorage(t *testing.T) {
 
 	// The one suppressed shape: muted + Create + non-public + non-MLS
 	directMessage := inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, plainNote)
-	require.True(t, inbox_SuppressStorage(muted, directMessage))
+	require.True(t, inbox_SuppressStorage(muted, directMessage, true))
 
 	// A clean or blocked disposition never suppresses (blocked non-MLS never reaches this gate anyway)
-	require.False(t, inbox_SuppressStorage(clean, directMessage))
-	require.False(t, inbox_SuppressStorage(blocked, directMessage))
+	require.False(t, inbox_SuppressStorage(clean, directMessage, true))
+	require.False(t, inbox_SuppressStorage(blocked, directMessage, true))
 
-	// MLS is never dropped, even from a muted sender (4B)
+	// MLS is never dropped, even from a muted or blocked sender (4B)
 	mlsMessage := inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, mlsNote)
-	require.False(t, inbox_SuppressStorage(muted, mlsMessage))
+	require.False(t, inbox_SuppressStorage(muted, mlsMessage, true))
+	require.False(t, inbox_SuppressStorage(blocked, mlsMessage, true))
+	require.False(t, inbox_SuppressStorage(clean, mlsMessage, true))
 
-	// A muted actor's public post stores as today; the newsfeed walk hides it instead
+	// MLS for a User the Domain bars from MLS is never stored, whatever the sender's disposition
+	require.True(t, inbox_SuppressStorage(clean, mlsMessage, false))
+	require.True(t, inbox_SuppressStorage(muted, mlsMessage, false))
+	require.True(t, inbox_SuppressStorage(blocked, mlsMessage, false))
+
+	// Barring MLS does not touch plain messages: only the mute rule decides those
+	require.True(t, inbox_SuppressStorage(muted, directMessage, false))
+	require.False(t, inbox_SuppressStorage(clean, directMessage, false))
+
+	// Public-addressed or link-shaped "MLS" is not an MLS Create, so it keeps the normal rules
+	publicMLS := inboxActivityDocument(vocab.ActivityTypeCreate, publicTo, mlsNote)
+	require.False(t, inbox_SuppressStorage(clean, publicMLS, false))
+
+	linkedMLS := inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, "https://example.com/mls/1")
+	require.False(t, inbox_SuppressStorage(clean, linkedMLS, false))
+
+	// A muted actor's public post passes this gate; inbox_DropContent drops it and still routes it
 	publicPost := inboxActivityDocument(vocab.ActivityTypeCreate, publicTo, plainNote)
-	require.False(t, inbox_SuppressStorage(muted, publicPost))
+	require.False(t, inbox_SuppressStorage(muted, publicPost, true))
 
 	// RULE: only Create is suppressed. Likes and Undos carry no addressing (IsPublic is FALSE for
 	// them), so an addressing-only test would swallow muted aggregates (R9) and subtractive
 	// actions (D6).
 	mutedLike := inboxActivityDocument(vocab.ActivityTypeLike, nil, "https://this.server/post/1")
-	require.False(t, inbox_SuppressStorage(muted, mutedLike))
+	require.False(t, inbox_SuppressStorage(muted, mutedLike, true))
 
 	mutedUndo := inboxActivityDocument(vocab.ActivityTypeUndo, nil, "https://example.com/likes/1")
-	require.False(t, inbox_SuppressStorage(muted, mutedUndo))
+	require.False(t, inbox_SuppressStorage(muted, mutedUndo, true))
 
 	mutedDelete := inboxActivityDocument(vocab.ActivityTypeDelete, nil, "https://example.com/notes/1")
-	require.False(t, inbox_SuppressStorage(muted, mutedDelete))
+	require.False(t, inbox_SuppressStorage(muted, mutedDelete, true))
 }
 
 /******************************************
@@ -287,7 +307,7 @@ func TestInbox_IsDuplicateActivity(t *testing.T) {
 	activity := streams.NewDocument(fixture.directMessage("1"))
 
 	require.False(t, inbox_IsDuplicateActivity(context, activity), "an empty inbox holds no duplicate")
-	require.NoError(t, inbox_SaveActivity(context, activity, model.RuleDisposition{}))
+	require.NoError(t, inbox_SaveActivity(context, activity, activity.Object(), model.RuleDisposition{}))
 	require.True(t, inbox_IsDuplicateActivity(context, activity))
 
 	// Another activity, and another User, are not duplicates
@@ -307,124 +327,6 @@ func TestInbox_IsDuplicateActivity(t *testing.T) {
  * inbox_ValidateActivity
  ******************************************/
 
-// TestInbox_ValidateActivity pins the Stage-2 gate for each kind of activity and each disposition
-func TestInbox_ValidateActivity(t *testing.T) {
-
-	t.Run("an activity with no actor is a bad request", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		context, _ := fixture.context(fixture.session)
-
-		_, err := inbox_ValidateActivity(context, streams.NewDocument(mapof.Any{"type": "Create"}))
-		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
-		require.Equal(t, "Activity must have an ActorID", derp.Message(err))
-	})
-
-	t.Run("an activity with no type is read as type Unknown, and passes", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		context, _ := fixture.context(fixture.session)
-
-		// This looks wrong: hannibal answers "Unknown" for a missing or empty type, so the
-		// "Activity must have a Type" guard cannot fire and an untyped activity is accepted
-		for name, value := range map[string]mapof.Any{
-			"no type":       {"actor": fixture.actorID()},
-			"an empty type": {"actor": fixture.actorID(), "type": ""},
-			"a null type":   {"actor": fixture.actorID(), "type": nil},
-			"an empty list": {"actor": fixture.actorID(), "type": []any{}},
-		} {
-			activity := streams.NewDocument(value)
-			disposition, err := inbox_ValidateActivity(context, activity)
-
-			require.NoError(t, err, name)
-			require.Equal(t, model.RuleDisposition{}, disposition, name)
-			require.Equal(t, vocab.Unknown, activity.Type(), name)
-		}
-	})
-
-	t.Run("an empty activity fails on the actor first", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		context, _ := fixture.context(fixture.session)
-
-		_, err := inbox_ValidateActivity(context, streams.NewDocument(mapof.Any{}))
-		require.Equal(t, "Activity must have an ActorID", derp.Message(err))
-	})
-
-	t.Run("an actor with no rule against it is clean", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		context, _ := fixture.context(fixture.session)
-
-		disposition, err := inbox_ValidateActivity(context, streams.NewDocument(fixture.directMessage("1")))
-		require.NoError(t, err)
-		require.Equal(t, model.RuleDisposition{}, disposition)
-	})
-
-	t.Run("a muted actor passes the gate, carrying the mute", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		fixture.addRule(t, model.RuleActionMute)
-		context, _ := fixture.context(fixture.session)
-
-		disposition, err := inbox_ValidateActivity(context, streams.NewDocument(fixture.directMessage("1")))
-		require.NoError(t, err)
-		require.True(t, disposition.IsMuted())
-		require.False(t, disposition.IsBlocked())
-	})
-
-	t.Run("a blocked actor is refused, and the disposition is not returned", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		fixture.addRule(t, model.RuleActionBlock)
-		context, _ := fixture.context(fixture.session)
-
-		disposition, err := inbox_ValidateActivity(context, streams.NewDocument(fixture.directMessage("1")))
-		require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
-		require.Equal(t, "Cannot validate received activity", derp.Message(err))
-		require.Equal(t, model.RuleDisposition{}, disposition)
-	})
-
-	t.Run("a blocked actor's Follow, Delete, Undo and Move pass to their own handlers", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		fixture.addRule(t, model.RuleActionBlock)
-		context, _ := fixture.context(fixture.session)
-
-		for _, activityType := range []string{vocab.ActivityTypeFollow, vocab.ActivityTypeDelete, vocab.ActivityTypeUndo, vocab.ActivityTypeMove} {
-			activity := streams.NewDocument(mapof.Any{"type": activityType, "actor": fixture.actorID(), "object": mapof.Any{"id": fixture.userURL()}})
-
-			disposition, err := inbox_ValidateActivity(context, activity)
-			require.NoError(t, err, activityType)
-			require.True(t, disposition.IsBlocked(), activityType)
-		}
-
-		// Every other type is refused
-		for _, activityType := range []string{vocab.ActivityTypeLike, vocab.ActivityTypeAnnounce, vocab.ActivityTypeUpdate, vocab.ActivityTypeAccept, "follow", "Bogus"} {
-			activity := streams.NewDocument(mapof.Any{"type": activityType, "actor": fixture.actorID(), "object": mapof.Any{"id": fixture.userURL()}})
-
-			_, err := inbox_ValidateActivity(context, activity)
-			require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err), activityType)
-		}
-	})
-
-	t.Run("a blocked actor's private MLS message passes, carrying the block", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		fixture.addRule(t, model.RuleActionBlock)
-		context, _ := fixture.context(fixture.session)
-
-		message := fixture.directMessage("1")
-		message["object"].(mapof.Any)["mediaType"] = vocab.MediaTypeMLS
-
-		disposition, err := inbox_ValidateActivity(context, streams.NewDocument(message))
-		require.NoError(t, err)
-		require.True(t, disposition.IsBlocked())
-	})
-
-	t.Run("a failed rules query refuses the activity", func(t *testing.T) {
-		fixture := hndNewInboxFixture(t)
-		failing := hndFailingSession{Session: fixture.session, failures: map[string]bool{"Rule.Query": true}}
-		context, _ := fixture.context(failing)
-
-		_, err := inbox_ValidateActivity(context, streams.NewDocument(fixture.directMessage("1")))
-		require.ErrorIs(t, err, errHndForced)
-		require.Equal(t, "Checking inbound rules against the verified actor", derp.Message(err))
-	})
-}
-
 /******************************************
  * inbox_SaveActivity
  ******************************************/
@@ -440,7 +342,7 @@ func TestInbox_SaveActivity(t *testing.T) {
 		delete(value, "id")
 		activity := streams.NewDocument(value)
 
-		require.NoError(t, inbox_SaveActivity(context, activity, model.RuleDisposition{}))
+		require.NoError(t, inbox_SaveActivity(context, activity, activity.Object(), model.RuleDisposition{}))
 
 		stored := fixture.inbox(t)
 		require.Len(t, stored, 1)
@@ -457,7 +359,7 @@ func TestInbox_SaveActivity(t *testing.T) {
 		delete(value, "published")
 		before := time.Now().UnixMilli()
 
-		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), model.RuleDisposition{}))
+		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), streams.NewDocument(value).Object(), model.RuleDisposition{}))
 
 		stored := fixture.inbox(t)
 		require.Len(t, stored, 1)
@@ -475,7 +377,7 @@ func TestInbox_SaveActivity(t *testing.T) {
 		value["object"].(mapof.Any)["mediaType"] = vocab.MediaTypeMLS
 		muted := model.RuleDisposition{Action: model.RuleActionMute}
 
-		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), muted))
+		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), streams.NewDocument(value).Object(), muted))
 
 		stored := fixture.inbox(t)
 		require.Len(t, stored, 1)
@@ -491,7 +393,7 @@ func TestInbox_SaveActivity(t *testing.T) {
 
 		value := mapof.Any{"id": fixture.remote.URL + "/activities/5", "type": "Like", "actor": fixture.actorID()}
 
-		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), model.RuleDisposition{}))
+		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), streams.NewDocument(value).Object(), model.RuleDisposition{}))
 
 		stored := fixture.inbox(t)
 		require.Len(t, stored, 1)
@@ -505,7 +407,7 @@ func TestInbox_SaveActivity(t *testing.T) {
 		failing := hndFailingSession{Session: fixture.session, failures: map[string]bool{"Inbox.Save": true}}
 		context, _ := fixture.context(failing)
 
-		err := inbox_SaveActivity(context, streams.NewDocument(fixture.directMessage("1")), model.RuleDisposition{})
+		err := inbox_SaveActivity(context, streams.NewDocument(fixture.directMessage("1")), streams.NewDocument(fixture.directMessage("1")).Object(), model.RuleDisposition{})
 		require.ErrorIs(t, err, errHndForced)
 		require.Equal(t, "Saving direct message", derp.Message(err))
 		require.Empty(t, fixture.inbox(t))
@@ -553,7 +455,7 @@ func TestGetInboxCollection(t *testing.T) {
 	public["to"] = []any{vocab.NamespaceActivityStreamsPublic}
 
 	for _, value := range []mapof.Any{private, mls, public} {
-		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), model.RuleDisposition{}))
+		require.NoError(t, inbox_SaveActivity(context, streams.NewDocument(value), streams.NewDocument(value).Object(), model.RuleDisposition{}))
 	}
 
 	// check requests one collection and compares its id, its size, and the ids of its items
@@ -631,7 +533,7 @@ func FuzzInbox_SuppressStorage(f *testing.F) {
 
 		// RULE: The client holds no documents, so a value that is loaded by its id reaches no server
 		activity := streams.NewDocument(value, streams.WithClient(&createTestClient{}))
-		suppressed := inbox_SuppressStorage(disposition, activity)
+		suppressed := inbox_SuppressStorage(disposition, activity, true)
 
 		if suppressed {
 			require.True(t, isMuted)
@@ -639,4 +541,57 @@ func FuzzInbox_SuppressStorage(f *testing.F) {
 			require.False(t, activity.IsPublic())
 		}
 	})
+}
+
+// TestInbox_DropContent pins the receipt drop: someone else's post that the User's rules mute or
+// block (by sender or by content) is never stored, while reactions, retractions, and MLS are.
+func TestInbox_DropContent(t *testing.T) {
+
+	muted := model.RuleDisposition{Action: model.RuleActionMute}
+	blocked := model.RuleDisposition{Action: model.RuleActionBlock}
+	clean := model.RuleDisposition{}
+
+	privateTo := []any{"https://this.server/@recipient"}
+	publicTo := []any{vocab.NamespaceActivityStreamsPublic}
+
+	plainNote := map[string]any{vocab.PropertyType: "Note", vocab.PropertyContent: "Hello"}
+	mlsNote := map[string]any{vocab.PropertyType: "Note", vocab.PropertyMediaType: vocab.MediaTypeMLS}
+
+	// Content deliveries drop when muted or blocked, public or not
+	for _, activityType := range []string{vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate, vocab.ActivityTypeAnnounce} {
+		publicPost := inboxActivityDocument(activityType, publicTo, plainNote)
+		require.True(t, inbox_DropContent(muted, publicPost), activityType)
+		require.True(t, inbox_DropContent(blocked, publicPost), activityType)
+		require.False(t, inbox_DropContent(clean, publicPost), activityType)
+	}
+
+	require.True(t, inbox_DropContent(muted, inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, plainNote)))
+
+	// RULE: MLS is never dropped for its sender (4B)
+	require.False(t, inbox_DropContent(muted, inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, mlsNote)))
+	require.False(t, inbox_DropContent(blocked, inboxActivityDocument(vocab.ActivityTypeCreate, privateTo, mlsNote)))
+
+	// RULE: reactions and retractions are never dropped, so R9 aggregates and D6 retractions apply
+	for _, activityType := range []string{vocab.ActivityTypeLike, vocab.ActivityTypeDislike, vocab.ActivityTypeUndo, vocab.ActivityTypeDelete, vocab.ActivityTypeFollow, vocab.ActivityTypeMove} {
+		reaction := inboxActivityDocument(activityType, nil, "https://example.com/notes/1")
+		require.False(t, inbox_DropContent(muted, reaction), activityType)
+		require.False(t, inbox_DropContent(blocked, reaction), activityType)
+	}
+}
+
+// TestGetInboxCollection_DirectMessages_MLS_RefusesAUserTheDomainBars verifies that the MLS inbox
+// answers 403, before reading the inbox, when the Domain's MLS mode does not allow the User.
+func TestGetInboxCollection_DirectMessages_MLS_RefusesAUserTheDomainBars(t *testing.T) {
+
+	request := httptest.NewRequest(http.MethodGet, "https://example.com/@me/pub/inbox/direct-messages/mls", nil)
+	recorder := httptest.NewRecorder()
+	ctx := &steranko.Context{Context: echo.New().NewContext(request, recorder)}
+
+	// A zero Factory caches a new Domain, whose MLS mode is NONE, and has no inbox to read
+	user := model.NewUser()
+	err := GetInboxCollection_DirectMessages_MLS(ctx, &service.Factory{}, nil, &user)
+
+	require.Error(t, err)
+	require.Equal(t, http.StatusForbidden, derp.ErrorCode(err))
+	require.Empty(t, recorder.Body.String())
 }

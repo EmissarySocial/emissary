@@ -14,6 +14,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
+	"github.com/EmissarySocial/emissary/tools/set"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
 	mockdb "github.com/benpate/data-mock"
@@ -55,6 +56,19 @@ func TestUser_ValidateUsername_FreeUsername(t *testing.T) {
 	service, session := newUserValidateTestService(newActorStream("group", "alice"))
 
 	require.NoError(t, service.ValidateUsername(session, primitive.NewObjectID(), "bob"))
+}
+
+// TestUser_ValidateUsername_MaxLength accepts a username at the stored limit and refuses one past it
+func TestUser_ValidateUsername_MaxLength(t *testing.T) {
+
+	service, session := newUserValidateTestService()
+
+	require.NoError(t, service.ValidateUsername(session, primitive.NewObjectID(), strings.Repeat("a", model.UsernameMaxLength)))
+
+	err := service.ValidateUsername(session, primitive.NewObjectID(), strings.Repeat("a", model.UsernameMaxLength+1))
+	require.Error(t, err)
+	require.True(t, derp.IsBadRequest(err))
+	require.Equal(t, usernameTooLongMessage, derp.Message(err))
 }
 
 // TestUser_ValidateUsername_StreamErrorIsNotAvailability confirms that a database failure while
@@ -725,7 +739,9 @@ func TestUser_Queries(t *testing.T) {
 		require.Equal(t, 1, iterator.Count())
 		require.NoError(t, iterator.Close())
 
-		summaries := test.service.ListOwnersAsSlice(test.session)
+		summaries, err := test.service.ListOwnersAsSlice(test.session)
+
+		require.NoError(t, err)
 		require.Len(t, summaries, 1)
 		require.Equal(t, owner.UserID, summaries[0].UserID)
 		require.Equal(t, "boss", summaries[0].Username)
@@ -746,25 +762,18 @@ func TestUser_Queries(t *testing.T) {
 		require.Empty(t, slices.Collect(nobody))
 	})
 
-	t.Run("ListByIdentities finds no one, because a User stores no identities", func(t *testing.T) {
-		// This looks wrong: the query reads an "identities" field that model.User does not have
-		iterator, err := test.service.ListByIdentities(test.session, []string{bob.ProfileURL, bob.EmailAddress, bob.Username})
-		require.NoError(t, err)
-		require.Zero(t, iterator.Count())
-		require.NoError(t, iterator.Close())
-	})
-
 	t.Run("UsernameExists is TRUE only for another User's name, in its stored case", func(t *testing.T) {
-		require.True(t, test.service.UsernameExists(test.session, bob.UserID, "Alice"))
-		require.False(t, test.service.UsernameExists(test.session, alice.UserID, "Alice"), "a User's own name is free to them")
-		require.False(t, test.service.UsernameExists(test.session, bob.UserID, "nobody"))
-		require.False(t, test.service.UsernameExists(test.session, bob.UserID, "deleted"), "a deleted User's name is free")
+		require.True(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "Alice")))
+		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, alice.UserID, "Alice")), "a User's own name is free to them")
+		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "nobody")))
+		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "deleted")), "a deleted User's name is free")
 
 		// This looks wrong: the check is case-sensitive, and LoadByUsername is not, so "alice" reads as free
-		require.False(t, test.service.UsernameExists(test.session, bob.UserID, "alice"))
+		require.False(t, svcaMust(t)(test.service.UsernameExists(test.session, bob.UserID, "alice")))
 
-		// This looks wrong: a failed lookup reads as "the name is free"
-		require.False(t, test.service.UsernameExists(test.session.fail("User.Load"), bob.UserID, "Alice"))
+		// A failed lookup is an error, never a free name
+		_, err := test.service.UsernameExists(test.session.fail("User.Load"), bob.UserID, "Alice")
+		require.Error(t, err)
 		test.session.heal()
 	})
 
@@ -813,7 +822,7 @@ func TestUser_Queries(t *testing.T) {
 		svcaRequireFault(t, err)
 		require.Equal(t, "service.User.MakeNewPasswordResetCode", derp.Location(err))
 
-		err = test.service.SendPasswordResetEmail(test.session, &record, time.Hour)
+		err = test.service.SendPasswordResetEmail(test.session, &record)
 		svcaRequireFault(t, err)
 		require.Equal(t, "Making password reset", derp.Message(err))
 	})
@@ -821,7 +830,7 @@ func TestUser_Queries(t *testing.T) {
 	t.Run("SendPasswordResetEmail keeps the code when the email cannot be sent", func(t *testing.T) {
 		record := test.stored(t, alice.UserID)
 
-		err := test.service.SendPasswordResetEmail(test.session, &record, time.Hour)
+		err := test.service.SendPasswordResetEmail(test.session, &record)
 		require.Error(t, err)
 		require.Equal(t, "Sending password reset", derp.Message(err))
 		require.Len(t, test.stored(t, alice.UserID).PasswordReset.AuthCode, 64)
@@ -830,12 +839,12 @@ func TestUser_Queries(t *testing.T) {
 	t.Run("NotifySigninLockout reports nothing to its caller, and changes no password", func(t *testing.T) {
 		before := test.stored(t, alice.UserID)
 
-		test.service.NotifySigninLockout(test.session, "alice")
-		test.service.NotifySigninLockout(test.session, "nobody")
-		test.service.NotifySigninLockout(test.session, "")
+		test.service.NotifySigninLockout(test.session, alice.UserID)
+		test.service.NotifySigninLockout(test.session, primitive.NewObjectID())
+		test.service.NotifySigninLockout(test.session, primitive.NilObjectID)
 
 		test.session.fail("User.Load")
-		test.service.NotifySigninLockout(test.session, "alice")
+		test.service.NotifySigninLockout(test.session, alice.UserID)
 		test.session.heal()
 
 		after := test.stored(t, alice.UserID)
@@ -1315,7 +1324,7 @@ func TestUser_SearchResult(t *testing.T) {
 	user.ProfileURL = "https://example.com/@" + user.UserID.Hex()
 	user.Hashtags = sliceof.String{"Future", "Fate"}
 	user.IsPublic = true
-	user.IsIndexable = true
+	user.IsIndexable.Set(true)
 
 	result := service.SearchResult(&user)
 	require.Equal(t, "Person", result.Type)
@@ -1347,8 +1356,8 @@ func TestUser_SearchResult(t *testing.T) {
 	}
 
 	checkDeleted("a User who is not public", func(user *model.User) { user.IsPublic = false })
-	checkDeleted("a User who is not indexable", func(user *model.User) { user.IsIndexable = false })
-	checkDeleted("a User who is neither", func(user *model.User) { user.IsPublic, user.IsIndexable = false, false })
+	checkDeleted("a User who is not indexable", func(user *model.User) { user.IsIndexable.Set(false) })
+	checkDeleted("a User who is neither", func(user *model.User) { user.IsPublic = false; user.IsIndexable.Set(false) })
 
 	t.Run("a User with no hashtags leaves a trailing space in the text", func(t *testing.T) {
 		plain := user
@@ -1524,11 +1533,10 @@ func TestUser_DatabaseErrors(t *testing.T) {
 		return service.LoadByResetCode(session, "sarah", "code", &user)
 	})
 
-	t.Run("ListOwnersAsSlice reads a failed list as no owners", func(t *testing.T) {
-		// This looks wrong: the error from ListOwners is dropped, so a database failure reads as a domain with no owner
-		owners := service.ListOwnersAsSlice(svcaMemory(t).fail("User.Iterator"))
+	t.Run("ListOwnersAsSlice reports a failed list", func(t *testing.T) {
+		owners, err := service.ListOwnersAsSlice(svcaMemory(t).fail("User.Iterator"))
+		require.Error(t, err)
 		require.Empty(t, owners)
-		require.NotNil(t, owners)
 	})
 }
 
@@ -1601,4 +1609,42 @@ func FuzzUser_LoadByToken(f *testing.F) {
 		require.True(t, derp.IsNotFound(service.LoadByToken(session, token, &user)))
 		require.True(t, derp.IsNotFound(service.LoadByResetCode(session, token, "code", &user)))
 	})
+}
+
+// TestUser_RefreshTagURL copies the outbox Template's tag URL and reports whether it changed
+func TestUser_RefreshTagURL(t *testing.T) {
+
+	template := model.NewTemplate("test-outbox", nil)
+	template.TagURL = "/home?q="
+	service := &User{templateService: &Template{templates: set.Map[model.Template]{"test-outbox": template}}}
+
+	user := model.NewUser()
+	user.OutboxTemplate = "test-outbox"
+	user.TagURL = "/search?q="
+
+	require.True(t, service.RefreshTagURL(&user))
+	require.Equal(t, "/home?q=", user.TagURL)
+
+	require.False(t, service.RefreshTagURL(&user), "a second pass has nothing to change")
+
+	// A blank tag URL is copied too
+	template.TagURL = ""
+	service.templateService.templates["test-outbox"] = template
+	require.True(t, service.RefreshTagURL(&user))
+	require.Empty(t, user.TagURL)
+
+	// A missing Template changes nothing
+	user.OutboxTemplate = "missing"
+	user.TagURL = "/search?q="
+	require.False(t, service.RefreshTagURL(&user))
+	require.Equal(t, "/search?q=", user.TagURL)
+}
+
+// svcaMust returns a function that reads the TRUE/FALSE answer of a lookup, and fails the test if the lookup failed
+func svcaMust(t *testing.T) func(bool, error) bool {
+	return func(answer bool, err error) bool {
+		t.Helper()
+		require.NoError(t, err)
+		return answer
+	}
 }

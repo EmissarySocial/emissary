@@ -23,7 +23,7 @@ func NewGeocodio(apiKey string) Geocodio {
 // GeocodeAddress resolves a free-text address into a geo.Address. Implements the AddressGeocoder interface.
 func (service Geocodio) GeocodeAddress(address string) (geo.Address, error) {
 
-	const location = "service.geocoder.Geocodio.GeocodeTimezone"
+	const location = "service.geocoder.Geocodio.GeocodeAddress"
 
 	// Connect to the Geocodio API server
 	response := mapof.NewAny()

@@ -294,7 +294,7 @@ A Bluesky handle such as `@alice.bsky.social` is followed through [Bridgy Fed](h
 
 ### Hashtags
 
-A `#hashtag` is followed through [tags.pub](https://tags.pub).
+A `#hashtag` is followed through [FediBuzz](https://relay.fedi.buzz), [tags.pub](https://tags.pub), or both, as the admin chooses on the Relays page. The server's `@application` actor follows each relay's actor for the tag (`https://relay.fedi.buzz/tag/{tag}`, or `{tag}@tags.pub`) and receives tagged posts as `Announce` activities.
 
 ### Email
 

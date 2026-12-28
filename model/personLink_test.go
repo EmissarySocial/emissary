@@ -221,8 +221,8 @@ func TestPersonLink_GetJSONLD(t *testing.T) {
 	}, full.GetJSONLD())
 }
 
-// TestPersonLink_GetURL pins that only "userId" resolves, so every other name parses an empty string.
-func TestPersonLink_GetURL(t *testing.T) {
+// TestPersonLink_GetURL_Edges pins that only "userId" resolves, so every other name parses an empty string.
+func TestPersonLink_GetURL_Edges(t *testing.T) {
 
 	person := PersonLink{
 		UserID:     objectID("000000000000000000000001"),

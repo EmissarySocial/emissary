@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
+	"github.com/benpate/derp"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -489,4 +491,29 @@ func FuzzSignVAPIDToken(f *testing.F) {
 			require.NoError(t, err)
 		}
 	})
+}
+
+// TestEncryptAesgcm_RejectsWeakAuthSecret refuses an empty or short auth secret, which would make the
+// push's key derivable by anyone, and never puts the secret in the error
+func TestEncryptAesgcm_RejectsWeakAuthSecret(t *testing.T) {
+
+	client := newTestPushClient(t)
+
+	for name, auth := range map[string]string{
+		"Empty":   "",
+		"Short":   base64.RawURLEncoding.EncodeToString([]byte("short-secret")),
+		"TooLong": base64.RawURLEncoding.EncodeToString(make([]byte, 32)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, _, err := encryptAesgcm(client.p256dh(), auth, []byte("x"))
+			require.Error(t, err)
+			if auth != "" {
+				require.NotContains(t, derp.Message(err)+fmt.Sprint(err), auth, "the secret stays out of the error")
+			}
+		})
+	}
+
+	// The 16-byte secret a real app sends still works
+	_, _, _, err := encryptAesgcm(client.p256dh(), client.authSecret(), []byte("x"))
+	require.NoError(t, err)
 }

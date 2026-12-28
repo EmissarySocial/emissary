@@ -207,8 +207,15 @@ func (service *Group) ListByIDs(session data.Session, groupIDs ...primitive.Obje
 // LoadByToken loads a single Group object that matches the provided token
 func (service *Group) LoadByToken(session data.Session, token string, result *model.Group) error {
 
+	const location = "service.Group.LoadByToken"
+
 	// Trim whitespace around the token
 	token = strings.Trim(token, " ")
+
+	// RULE: An empty token names no Group, and would otherwise match every Group saved without one
+	if token == "" {
+		return derp.NotFound(location, "Group token is empty")
+	}
 
 	// If the token *looks* like an ObjectID then try that first.  If it works, then return in triumph
 	if groupID, err := primitive.ObjectIDFromHex(token); err == nil {

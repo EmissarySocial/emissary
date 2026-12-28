@@ -241,6 +241,12 @@ func (newsItem *NewsItem) MarkMuted() bool {
 
 	// Update the stateID to "MUTED"
 	newsItem.StateID = NewsItemStateMuted
+
+	// "MUTED" is like "READ" but even more, so a muted item is read too
+	if newsItem.ReadDate == math.MaxInt64 {
+		newsItem.ReadDate = time.Now().Unix()
+	}
+
 	return true
 }
 

@@ -6,24 +6,18 @@
 	section-specific: replies-list.html renders DIRECT, MENTION, and REPLY rows (the ?type=
 	value stays MENTION, and notificationTabTypes expands it to all three).
 */ -}}
-{{- $isMobile := .IsMobile -}}
-{{- $isDesktop := not $isMobile -}}
 
 <div class="app width-100%" hx-ext="sse" sse-connect="/@me/sse/notifications" script="init send SelectNav(id:'notifications')">
 
 	<link rel="stylesheet" href="/.templates/user-notifications/stylesheet">
 
 	<!-- Sidebar Content -->
-	{{- if $isDesktop -}}
-		{{- template "sidebar" . -}}
-	{{- end -}}
+	{{- template "sidebar" . -}}
 
 	<!-- Main App Content -->
 	<div class="app-content">
 
-		<!-- Header: title + "Mark All Read" (header.html); on mobile it renders
-		     the section tabs, since the sidebar is hidden.  Re-fetched on sse:message (a
-		     new notification) and on refreshSidebar (mark-all-read) so counts stay live. -->
+		<!-- Header: the phone's back arrow and "Mark All Read". Re-fetched on sse:message and refreshSidebar -->
 		<div class="margin-bottom-lg"
 			hx-get="/@me/notifications/header?type=MENTION"
 			hx-trigger="sse:message, refreshSidebar from:window"
@@ -37,12 +31,11 @@
 		<div class="table notification-list-target">
 			<div
 				hx-get="/@me/notifications/replies-list"
-				hx-trigger="revealed"
+				hx-trigger="load"
 				hx-target="this"
 				hx-swap="outerHTML"
 				hx-push-url="false"
-				script="init wait 1s then show me"
-				style="display:none;">
+				class="reveal-after-delay">
 
 				<div class="card padding flex-row flex-align-center">
 					<div class="width-32">

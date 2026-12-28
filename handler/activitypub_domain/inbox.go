@@ -18,8 +18,7 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	const location = "handler.activitypub_domain.PostInbox"
 
 	// Get an ActivityStream service for the Search Domain
-	activityService := factory.ActivityStream()
-	client := activityService.SearchDomainClient()
+	client := factory.ActivityStream().SearchDomainClient()
 
 	// Create a new request context for the ActivityPub router
 	context := Context{
@@ -31,14 +30,23 @@ func PostInbox(ctx *steranko.Context, factory *service.Factory, session data.Ses
 	// reserved-namespace sanitizer), evaluated against admin-tier rules (NilObjectID) -- Stage 1 of
 	// the block gate (D5). The verifier keeps signature verification inside Emissary's client stack,
 	// so it inherits the cache, the rules gate, and the private-IP policy (BUG-19).
-	activity, err := activitypub.ReceiveRequest(ctx.Request(), client, activityService, factory.Rule(), session, primitive.NilObjectID)
+	received, err := activitypub.ReceiveRequest(factory, session, ctx.Request(), client, primitive.NilObjectID)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Receiving ActivityPub request")
 	}
 
-	// A request that passed validation proves that its host is running again
-	factory.ReviveHost(activity.ActorID())
+	// A shared check answered the sender, so nothing more happens here
+	if received.StatusCode > 0 {
+		return ctx.NoContent(received.StatusCode)
+	}
+
+	activity := received.Activity
+
+	// RULE: A Delete is queued before the router, which would fetch the deleted object to route it
+	if statusCode := activitypub.ReceiveDelete(factory, session, activity); statusCode > 0 {
+		return ctx.NoContent(statusCode)
+	}
 
 	// Route the activity to the appropriate handler
 	if err := inboxRouter.Handle(context, activity); err != nil {

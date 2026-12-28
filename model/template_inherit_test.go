@@ -1,10 +1,12 @@
 package model
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/rosetta/translate"
 	"github.com/hjson/hjson-go/v4"
 	"github.com/stretchr/testify/require"
 )
@@ -137,4 +139,95 @@ func executeNamed(t *testing.T, template *Template, name string) string {
 	var buffer strings.Builder
 	require.Nil(t, template.HTMLTemplate.ExecuteTemplate(&buffer, name, nil))
 	return buffer.String()
+}
+
+// TestTemplate_Inherit_SocialRules_SiblingsDoNotShare confirms that two children of one parent
+// each keep their own rules, when the parent's list has room to grow in place
+func TestTemplate_Inherit_SocialRules_SiblingsDoNotShare(t *testing.T) {
+
+	// A parent that has itself inherited rules can hold spare capacity
+	parent := NewTemplate("parent", nil)
+	parent.SocialRules = make(translate.Pipeline, 1, 8)
+	parent.SocialRules[0] = testSocialRule(t, "parent")
+
+	first := NewTemplate("first", nil)
+	first.SocialRules = translate.Pipeline{testSocialRule(t, "first")}
+
+	second := NewTemplate("second", nil)
+	second.SocialRules = translate.Pipeline{testSocialRule(t, "second")}
+
+	first.Inherit(&parent)
+	second.Inherit(&parent)
+
+	require.Equal(t, []any{"parent", "first"}, testRuleTargets(first.SocialRules))
+	require.Equal(t, []any{"parent", "second"}, testRuleTargets(second.SocialRules))
+	require.Equal(t, []any{"parent"}, testRuleTargets(parent.SocialRules))
+}
+
+// testSocialRule returns a social rule that copies "label" into the named target
+func testSocialRule(t *testing.T, target string) translate.Rule {
+	t.Helper()
+	pipeline, err := translate.NewFromMap(map[string]any{"path": "label", "target": target})
+	require.NoError(t, err)
+	return pipeline[0]
+}
+
+// testRuleTargets returns the target of each rule, in order
+func testRuleTargets(pipeline translate.Pipeline) []any {
+	result := make([]any, 0, len(pipeline))
+	for _, rule := range pipeline.MarshalSliceOfMap() {
+		result = append(result, rule["target"])
+	}
+	return result
+}
+
+// TestTemplate_Inherit_NullMaps fills maps that a child's JSON sets to null, instead of panicking
+func TestTemplate_Inherit_NullMaps(t *testing.T) {
+
+	parent := newInheritMapsParent()
+
+	child := NewTemplate("child", nil)
+	require.NoError(t, json.Unmarshal([]byte(`{"datasets":null, "search":null, "roles":null, "states":null, "actions":null}`), &child))
+	require.Nil(t, child.States, "the test needs the child's maps to really be nil")
+
+	require.NotPanics(t, func() { child.Inherit(&parent) })
+	requireInheritedMaps(t, child)
+}
+
+// TestTemplate_Inherit_ZeroValue inherits into, and from, Templates that were never initialized
+func TestTemplate_Inherit_ZeroValue(t *testing.T) {
+
+	// A zero-value child takes the parent's maps
+	parent := newInheritMapsParent()
+	child := Template{}
+
+	require.NotPanics(t, func() { child.Inherit(&parent) })
+	requireInheritedMaps(t, child)
+
+	// A zero-value parent has nothing to give, and no compiled HTML to copy
+	child = NewTemplate("child", nil)
+	require.NotPanics(t, func() { child.Inherit(&Template{}) })
+}
+
+// newInheritMapsParent returns a parent Template with one entry in each map that Inherit merges
+func newInheritMapsParent() Template {
+
+	parent := NewTemplate("parent", nil)
+	parent.Datasets["colors"] = nil
+	parent.SearchOptions["title"] = nil
+	parent.AccessRoles["editor"] = Role{}
+	parent.States["draft"] = State{}
+	parent.Actions["view"] = Action{}
+
+	return parent
+}
+
+// requireInheritedMaps confirms a child received each entry from newInheritMapsParent
+func requireInheritedMaps(t *testing.T, child Template) {
+
+	require.Contains(t, child.Datasets, "colors")
+	require.Contains(t, child.SearchOptions, "title")
+	require.Contains(t, child.AccessRoles, "editor")
+	require.Contains(t, child.States, "draft")
+	require.Contains(t, child.Actions, "view")
 }

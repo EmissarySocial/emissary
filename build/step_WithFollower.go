@@ -74,7 +74,7 @@ func (step StepWithFollower) execute(builder Builder, buffer io.Writer, actionMe
 		// Existing Follower records can be looked up if authenticated, or with a secret.
 		followerService := factory.Follower()
 		secret := builder.QueryParam("secret")
-		if err := step.load(builder.session(), followerService, token, userID, secret, &follower); err != nil {
+		if err := step.load(builder.session(), followerService, builder.IsAdminBuilder(), token, userID, secret, &follower); err != nil {
 			return Halt().WithError(derp.Wrap(err, location, "Loading Follower via ID", token))
 		}
 	}
@@ -93,10 +93,23 @@ func (step StepWithFollower) execute(builder Builder, buffer io.Writer, actionMe
 	return UseResult(result)
 }
 
-// load retrieves a Follower record, by its unlisted secret when one is present, and by its owner otherwise
-func (step StepWithFollower) load(session data.Session, followerService *service.Follower, token string, authenticatedID primitive.ObjectID, secret string, follower *model.Follower) error {
+// load retrieves a Follower record: a search index subscriber on admin routes, by its unlisted
+// secret when one is present, and by its owner otherwise
+func (step StepWithFollower) load(session data.Session, followerService *service.Follower, isAdminRoute bool, token string, authenticatedID primitive.ObjectID, secret string, follower *model.Follower) error {
 
 	const location = "build.StepWithFollower.load"
+
+	// RULE: Admin routes (owner already verified) reach only subscribers of the search index
+	if isAdminRoute {
+
+		followerID, err := primitive.ObjectIDFromHex(token)
+
+		if err != nil {
+			return derp.BadRequest(location, "Invalid follower ID", token)
+		}
+
+		return followerService.LoadSearchDomainFollower(session, followerID, follower)
+	}
 
 	// If a secret is present, then use it to load the Follower record
 	if secret != "" {

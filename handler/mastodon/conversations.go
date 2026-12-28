@@ -154,6 +154,33 @@ func addSentMessages(groups []conversationGroup, sent []sentMessage, limit int) 
 	return groups
 }
 
+// newestConversations groups received and sent direct messages into conversations, and keeps the newest up to limit
+func newestConversations(messages []model.Notification, sent []sentMessage, limit int) []conversationGroup {
+
+	// RULE: Group and sort every message before the limit, so a newer sent-only conversation is never crowded out
+	groups := addSentMessages(groupConversations(messages, len(messages)), sent, len(messages)+len(sent))
+	return groups[:min(len(groups), limit)]
+}
+
+// conversationRecipients lists the people a message was sent to, leaving out its author
+func conversationRecipients(message model.Object, authorURL string) []string {
+
+	result := make([]string, 0, len(message.Permissions))
+
+	for _, recipient := range message.Permissions {
+		if recipient != "" && recipient != authorURL {
+			result = append(result, recipient)
+		}
+	}
+
+	// A note to yourself is still a conversation
+	if len(result) == 0 && message.Permissions.Contains(authorURL) {
+		return []string{authorURL}
+	}
+
+	return result
+}
+
 // sentDirectMessages returns the direct messages a User has sent, newest first, once per recipient.
 func sentDirectMessages(factory *service.Factory, session data.Session, userID primitive.ObjectID) ([]sentMessage, error) {
 
@@ -167,7 +194,13 @@ func sentDirectMessages(factory *service.Factory, session data.Session, userID p
 	result := make([]sentMessage, 0)
 
 	for object := range objects {
-		for _, recipient := range object.Permissions {
+		for _, recipient := range conversationRecipients(object, factory.Locator().UserURL(userID)) {
+
+			// RULE: A message stays out of a conversation the User removed it from
+			if object.HiddenConversations.Contains(recipient) {
+				continue
+			}
+
 			result = append(result, sentMessage{RecipientURL: recipient, Date: object.CreateDate, Note: object.Value})
 		}
 	}
@@ -265,17 +298,14 @@ func GetConversations(serverFactory *server.Factory) func(model.Authorization, t
 			return []object.Conversation{}, toot.PageInfo{}, derp.Wrap(err, location, "Querying direct messages")
 		}
 
-		// Group them into one conversation per sender, then add the messages the User sent
-		limit := int(pageLimit(t.Limit))
-		groups := groupConversations(messages, limit)
-
+		// Group them into one conversation per person, with the messages the User sent
 		sent, err := sentDirectMessages(factory, session, auth.UserID)
 
 		if err != nil {
 			return []object.Conversation{}, toot.PageInfo{}, derp.Wrap(err, location, "Reading sent messages")
 		}
 
-		groups = addSentMessages(groups, sent, limit)
+		groups := newestConversations(messages, sent, int(pageLimit(t.Limit)))
 
 		user := model.NewUser()
 
@@ -332,6 +362,7 @@ func DeleteConversation(serverFactory *server.Factory) func(model.Authorization,
 
 	return func(auth model.Authorization, t txn.DeleteConversation) (struct{}, error) {
 
+		// Open a session on this domain
 		factory, session, cancel, err := statusSession(serverFactory, t.Host, location)
 
 		if err != nil {
@@ -340,20 +371,62 @@ func DeleteConversation(serverFactory *server.Factory) func(model.Authorization,
 
 		defer cancel()
 
+		// Find the messages in this conversation
 		messages, err := conversationMessages(factory, session, auth, t.ID)
 
 		if err != nil {
 			return struct{}{}, derp.Wrap(err, location, "Finding conversation", t.ID, derp.WithBadRequest())
 		}
 
+		// Remove the messages the User received
 		for index := range messages {
 			if err := factory.Notification().Delete(session, &messages[index], "Removed via Mastodon API"); err != nil {
 				return struct{}{}, derp.Wrap(err, location, "Removing message", t.ID)
 			}
 		}
 
+		// Hide the messages the User sent, which stay published for the people who received them
+		actorURL, _ := decodeConversationID(t.ID)
+
+		if err := hideSentMessages(factory, session, auth.UserID, actorURL); err != nil {
+			return struct{}{}, derp.Wrap(err, location, "Hiding sent messages", t.ID)
+		}
+
+		// Out of sight, out of mind
 		return struct{}{}, nil
 	}
+}
+
+// hideSentMessages leaves the direct messages a User sent to one person out of that person's conversation
+func hideSentMessages(factory *service.Factory, session data.Session, userID primitive.ObjectID, recipientURL string) error {
+
+	// Only messages already sent are hidden, so a later one starts the conversation again, as in Mastodon
+	const location = "handler.mastodon.hideSentMessages"
+
+	// Find every message the User sent to this person
+	criteria := exp.Equal("userId", userID).AndEqual("value.type", vocab.ObjectTypeNote).AndEqual("permissions", recipientURL)
+	objects, err := factory.Object().Range(session, criteria)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Querying sent messages", recipientURL)
+	}
+
+	// Mark each one hidden from this conversation, skipping those already marked
+	for object := range objects {
+
+		if object.HiddenConversations.Contains(recipientURL) {
+			continue
+		}
+
+		object.HiddenConversations = append(object.HiddenConversations, recipientURL)
+
+		if err := factory.Object().Save(session, &object, "Hidden from conversation via Mastodon API"); err != nil {
+			return derp.Wrap(err, location, "Saving sent message", object.ObjectID.Hex())
+		}
+	}
+
+	// Gone, but not forgotten
+	return nil
 }
 
 // PostConversationRead implements the Mastodon "mark conversation read" endpoint.

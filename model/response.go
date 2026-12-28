@@ -216,11 +216,13 @@ func (response *Response) RolesToPrivilegeIDs(roleIDs ...string) Permissions {
 // Toot returns this Response as a Mastodon API Status object, with default images from host (e.g. "https://example.com")
 func (response Response) Toot(host string) object.Status {
 
+	// IDs are encoded as every other surface encodes them, never raw URLs
 	return object.Status{
-		ID:  response.ActivityPubURL(),
+		ID:  EncodeRemoteStatusID(response.ActivityPubURL()),
 		URI: response.ActivityPubURL(),
 		Account: WithMastodonDefaultImages(object.Account{
-			ID: response.Actor,
+			ID:  EncodeRemoteAccountID(response.Actor),
+			URL: response.Actor,
 		}, host),
 	}
 }

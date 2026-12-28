@@ -38,7 +38,7 @@ func (step StepSave) Post(builder Builder, buffer io.Writer) PipelineBehavior {
 // Post saves the object to the database
 func (step StepSave) do(builder Builder, buffer io.Writer, actionMethod ActionMethod) PipelineBehavior {
 
-	const location = "build.StepSave.Post"
+	const location = "build.StepSave.do"
 
 	// Let each Widget derive its stored values before the object is written
 	if err := executeWidgetSaveSteps(builder, buffer, actionMethod); err != nil {

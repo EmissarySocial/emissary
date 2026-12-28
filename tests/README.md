@@ -32,13 +32,12 @@ Every step that applies POSTed values through the form or schema packages become
 | `add` | `schema.Set` of every key, as a `[]string` |
 | `edit-table` | `schema.Set` of each column, for `?edit=` rows 0 to 16, `-1`, and `first` |
 | `read-form` | `schema.Set` into a new `mapof.Any`, then `Validate` |
-| `edit-template` | `schema.Set` of a template ID that passes the step's allow-list |
 | `edit-widget` | `form.SetURLValues` on each widget definition's data |
-| `edit-registration` | `schema.SetURLValues` on each registration's data |
+| `edit-registration` | `schema.SetURLValues` on each registration's data, a stand-in `secret` when none was posted, then `Validate` |
 
 Each case runs inside the object and schema its builder would provide: the template's schema for Stream templates, the model's schema for every other builder, and each visible theme in turn for Domain templates. Steps nested in `as-modal`, `if`, `with-draft`, and the model `with-*` steps run in their sub-builder's context.
 
-Each case posts four **scenarios**: `typical` values, `empty` strings, `hostile` input (markup, bad formats, over-long text), and `absent` (nothing posted). For each, the golden file records the error, every stored value that changed (read through BSON, as `type value`), and the Go type left at each posted path.
+Each case posts four **scenarios**: `typical` values, `empty` strings, `hostile` input (markup, bad formats, over-long text), and `absent` (nothing posted). A `typical` value is what the field's own widget would post: a `date` or `datetime` widget posts a date whatever its schema type, and an enum posts its first value. A `typical` error is therefore a form its visitors cannot save, with one known exception: a `multiselect` fed by a lookup provider (`productIds`) posts a made-up value, because the suite has no provider. For each, the golden file records the error, every stored value that changed (read through BSON, as `type value`), and the Go type left at each posted path.
 
 ## Files
 
@@ -54,6 +53,7 @@ Each case posts four **scenarios**: `typical` values, `empty` strings, `hostile`
 | `emulation_test.go` | `TestEmulatedSources`, which detects changes to the reproduced code |
 | `uploadmultiple_test.go` | `TestUploadMultiple_WidgetAndStepAgree`, which, in every template holding an `edit-attachments` step, links each `html-remote` element's `url` to an action on that template holding the step, and checks that a create form's URL is the parent's add naming an action its `create` includes, which is what lets the element reach the step before the Save and what adopts the staged files at the Save |
 | `tagpaths_test.go` | `TestTagPaths_AreStrings`, which holds every `tagPaths` entry of every template to a string element of the schema its builder edits with, because a form value posted to a path the template does not declare is stored as a one-element array that reads back empty, and an entry that names no element is dead |
+| `formbuttons_test.go` | `TestFormButtons_DeclareType`, which fails on any clickable `<button>` inside a `<form>` that declares no `type`, in `_embed/setup` and every template location that is checked out, because such a button submits the form |
 | `fuzz_test.go` | `FuzzFormPosts` and `FuzzSetData` |
 | `testdata/*.golden.json` | Form POSTs, one file per group, plus the source fingerprints |
 | `testdata/*.setdata.golden.json` | `set-data` steps, one file per group |

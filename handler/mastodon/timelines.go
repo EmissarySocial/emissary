@@ -187,7 +187,7 @@ func newsItemsToToots(factory *service.Factory, session data.Session, auth model
 		// reblog with the same ID as one record. Actions (favourite, etc.) target
 		// the inner post, whose ID stays the NewsItemID.
 		wrapper := newsItem.Toot(factory.Host())
-		wrapper.ID = "b" + wrapper.ID
+		wrapper.ID = boostWrapperID(wrapper.ID)
 		wrapper.URI = post.URI + "#announce"
 		wrapper.URL = wrapper.URI
 		wrapper.Favourited = false
@@ -341,8 +341,8 @@ func loadAccount(client streams.Client, factory *service.Factory, session data.S
 // the next refresh. Falls back to NewsItem.Toot()'s placeholder on a failed
 // fetch.
 //
-// RULE (Author): NewsItem.Origin is whoever led us to the post -- the booster,
-// for an ANNOUNCE. The author is named by the post document itself.
+// RULE (Author): NewsItem.Origin is whoever led us to the post -- the booster for an
+// ANNOUNCE, the tag for a HASHTAG. Then the author is named by the post document itself.
 //
 // RULE (Content): NewsItem never stores the post body -- see NewsItem.Toot().
 // This fetch is normally a cache hit, since ingesting the document is how the
@@ -351,10 +351,15 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 
 	status := newsItem.Toot(factory.Host())
 
-	if account, found := accounts.get(newsItem.Origin.URL, func() (object.Account, bool) {
-		return loadAccount(client, factory, session, newsItem.Origin.URL)
-	}); found {
-		status.Account = account
+	// RULE: A HASHTAG origin is this server's tag page, not an account, so only the post names its author
+	fromHashtag := newsItem.Origin.Type == model.OriginTypeHashtag
+
+	if !fromHashtag {
+		if account, found := accounts.get(newsItem.Origin.URL, func() (object.Account, bool) {
+			return loadAccount(client, factory, session, newsItem.Origin.URL)
+		}); found {
+			status.Account = account
+		}
 	}
 
 	document, err := client.Load(newsItem.URL, ascache.WithStaleAllowed())
@@ -374,6 +379,7 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 	status.Filtered = labelFilterResults(document.Metadata.Labels)
 	applyRemoteReply(&status, client, factory, session, document)
 	status.Content = markHashtagLinks(document.Content(), status.Tags)
+	status.Language = model.DocumentLanguage(document)
 
 	// RULE: An article shows as a title, teaser and card, and its summary is never a content warning
 	article := isRemoteArticle(document)
@@ -384,36 +390,42 @@ func newsItemToStatus(client streams.Client, factory *service.Factory, session d
 
 	applyLinkCard(factory, session, &status)
 
-	if newsItem.Origin.Type != model.OriginTypeAnnounce {
+	if !fromHashtag && newsItem.Origin.Type != model.OriginTypeAnnounce {
 		return status, nil
 	}
 
-	authorURL := document.AttributedTo().ID()
-
-	if authorURL == "" {
-		authorURL = document.ActorID()
-	}
+	authorURL := model.DocumentAuthorURL(document)
 
 	if authorURL == "" || authorURL == newsItem.Origin.URL {
 		return status, nil
 	}
 
 	booster := status.Account
-
-	if author, found := accounts.get(authorURL, func() (object.Account, bool) {
-		return loadAccount(client, factory, session, authorURL)
-	}); found {
-		status.Account = author
-	} else {
-		status.Account = model.RemoteActorAccount(authorURL, "", "", time.Time{}, factory.Host())
-	}
+	status.Account = authorAccount(client, factory, session, accounts, authorURL)
 
 	// RULE: A boosted article's card names its author, not the booster
 	if article {
 		setCardAuthor(status.Card, status.Account.DisplayName, status.Account.URL)
 	}
 
+	// A hashtag brought the post here, so there is no booster to show
+	if fromHashtag {
+		return status, nil
+	}
+
 	return status, &booster
+}
+
+// authorAccount returns a post author's Mastodon account, or a bare placeholder when the actor won't load.
+func authorAccount(client streams.Client, factory *service.Factory, session data.Session, accounts *accountMemo, authorURL string) object.Account {
+
+	if author, found := accounts.get(authorURL, func() (object.Account, bool) {
+		return loadAccount(client, factory, session, authorURL)
+	}); found {
+		return author
+	}
+
+	return model.RemoteActorAccount(authorURL, "", "", time.Time{}, factory.Host())
 }
 
 // mapDocumentToTags converts the Hashtags in a post document's AS2 "tag" property
@@ -543,14 +555,10 @@ func mapDocumentToMediaAttachments(document streams.Document) []object.MediaAtta
 
 	for attachment := range document.Attachment().Range() {
 
-		// RULE: only a real file (Image/Video/Audio/Document) belongs in
-		// media_attachments. A post's "attachment" property can also carry a
-		// bare AS2 Link (e.g. a link-preview card) with no url/mediaType/file --
-		// skip anything outside this set rather than guessing.
-		switch attachment.Type() {
-		case vocab.ObjectTypeImage, vocab.ObjectTypeVideo, vocab.ObjectTypeAudio, vocab.ObjectTypeDocument:
-			// A real file -- keep going.
-		default:
+		// RULE: only a real file belongs in media_attachments, not a bare Link such as a link preview
+		mediaType := model.AttachmentMediaType(attachment)
+
+		if mediaType == "" {
 			continue
 		}
 
@@ -565,8 +573,6 @@ func mapDocumentToMediaAttachments(document streams.Document) []object.MediaAtta
 		if id == "" {
 			id = url
 		}
-
-		mediaType := mapAttachmentType(attachment)
 
 		// RULE: preview_url must be a static image -- the client loads it as
 		// one. An image's own file doubles as its preview; video/audio have no
@@ -611,34 +617,4 @@ func mapDocumentToMediaAttachments(document streams.Document) []object.MediaAtta
 	}
 
 	return result
-}
-
-// mapAttachmentType derives the Mastodon media type [image|video|audio] for
-// one AS2 attachment. mediaType (a real MIME type) is checked first because it's
-// more reliable in practice than the AS2 object type, which some origins misreport
-// or omit; the object type is only a fallback.
-func mapAttachmentType(attachment streams.Document) string {
-
-	switch {
-
-	case strings.HasPrefix(attachment.MediaType(), "image/"):
-		return "image"
-
-	case strings.HasPrefix(attachment.MediaType(), "video/"):
-		return "video"
-
-	case strings.HasPrefix(attachment.MediaType(), "audio/"):
-		return "audio"
-	}
-
-	switch attachment.Type() {
-
-	case vocab.ObjectTypeVideo:
-		return "video"
-
-	case vocab.ObjectTypeAudio:
-		return "audio"
-	}
-
-	return "image"
 }

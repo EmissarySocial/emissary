@@ -1,5 +1,13 @@
 {{- template "settings-tabs" . -}}
 
 <div class="card border padding transition-main-card">
-	{{- .View "settings-general-form" -}}
+	<!-- RULE: redraws on refreshPage, so the read-only address shows a change saved in the settings-email modal (BUG-006025) -->
+	<div
+		hx-get="/@me/settings-general-form"
+		hx-trigger="refreshPage from:window"
+		hx-target="this"
+		hx-swap="innerHTML"
+		hx-push-url="false">
+		{{- .View "settings-general-form" -}}
+	</div>
 </div>

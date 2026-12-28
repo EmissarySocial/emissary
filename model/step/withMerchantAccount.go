@@ -16,7 +16,7 @@ type WithMerchantAccount struct {
 // NewWithMerchantAccount returns a fully initialized WithMerchantAccount object
 func NewWithMerchantAccount(stepInfo mapof.Any, funcMap template.FuncMap) (WithMerchantAccount, error) {
 
-	const location = "NewNewWithMerchantAccount"
+	const location = "NewWithMerchantAccount"
 
 	subSteps, err := NewPipeline(convert.SliceOfMap(stepInfo["steps"]), funcMap)
 

@@ -31,6 +31,10 @@ const CollectionTypeShares = "Shares"
 // https://w3id.org/fep/044f
 const CollectionTypeQuotes = "Quotes"
 
+// CollectionTypeCustom is the type of a collection that has no role the server knows, and is the
+// type given to a Collection that is saved with none.
+const CollectionTypeCustom = "Custom"
+
 // CollectionTypeForResponse maps a response Type to the Collection Type that stores it.
 // It returns "" for response types not projected into a per-Stream collection.
 func CollectionTypeForResponse(responseType string) string {

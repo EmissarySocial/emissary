@@ -67,6 +67,13 @@ func Providers() sliceof.Object[form.LookupCode] {
 		//	Group:       "User Payments",
 		// },
 		{
+			Value:       model.ConnectionProviderTranslate,
+			Label:       "Translation",
+			Icon:        "translate",
+			Description: "Translate posts from other languages, using DeepL or LibreTranslate",
+			Group:       "Languages",
+		},
+		{
 			Value:       model.ConnectionProviderBluesky,
 			Label:       "Bluesky",
 			Icon:        "bluesky",

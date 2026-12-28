@@ -614,6 +614,30 @@ func countQueueWorkers() int {
 	}
 }
 
+// settledQueueWorkers returns the number of turbine worker goroutines alive once the count has held
+// steady for 100ms, so workers that an earlier test stopped are no longer counted
+func settledQueueWorkers(t *testing.T) int {
+	t.Helper()
+
+	// A stopped worker calls Done before it returns, so Stop can return while it is still in the stack dump
+	previous := countQueueWorkers()
+	steadySamples := 0
+
+	require.Eventually(t, func() bool {
+
+		if current := countQueueWorkers(); current != previous {
+			previous = current
+			steadySamples = 0
+			return false
+		}
+
+		steadySamples++
+		return steadySamples >= 5
+	}, 5*time.Second, 20*time.Millisecond, "the number of queue workers never settled")
+
+	return previous
+}
+
 // requireQueueWorkers asserts how many turbine worker goroutines are alive
 func requireQueueWorkers(t *testing.T, expected int, message string) {
 	t.Helper()
@@ -632,7 +656,7 @@ func TestRefreshQueue_StartsReplacementOfRunningQueue(t *testing.T) {
 	recorder := recordReports(t)
 	databaseA := lazyDatabase(t, "lifecycle-running-a")
 	databaseB := lazyDatabase(t, "lifecycle-running-b")
-	before := countQueueWorkers()
+	before := settledQueueWorkers(t)
 
 	factory := newTestFactoryCore()
 	stopQueueOnCleanup(t, factory)
@@ -668,7 +692,7 @@ func TestRefreshQueue_StartsReplacementOfRunningQueue(t *testing.T) {
 func TestStartQueue_StartsOnce(t *testing.T) {
 
 	// turbine's Start has no guard of its own, so a second call would run 32 workers
-	before := countQueueWorkers()
+	before := settledQueueWorkers(t)
 	factory := newTestFactoryCore()
 	stopQueueOnCleanup(t, factory)
 	reloadQueue(factory, false)
@@ -691,7 +715,7 @@ func TestStartQueue_StartsOnce(t *testing.T) {
 func TestRefreshQueue_UnstartedQueueStaysUnstarted(t *testing.T) {
 
 	// A reload can land before main starts the queue, and the setup console never starts one
-	before := countQueueWorkers()
+	before := settledQueueWorkers(t)
 	factory := newTestFactoryCore()
 	stopQueueOnCleanup(t, factory)
 	setTestCommonDatabase(factory, lazyDatabase(t, "lifecycle-unstarted"))
@@ -711,7 +735,7 @@ func TestRefreshQueue_UnstartedQueueStaysUnstarted(t *testing.T) {
 // however many times it is configured
 func TestSetupFactory_QueueNeverStarts(t *testing.T) {
 
-	before := countQueueWorkers()
+	before := settledQueueWorkers(t)
 	factory := &SetupFactory{}
 	factory.init(&stubStorage{}, embed.FS{})
 
@@ -766,12 +790,12 @@ func TestConfigReload_KeepsHandlesAlive(t *testing.T) {
 }
 
 /******************************************
- * refreshDerpPlugins
+ * refreshDerpReporters
  ******************************************/
 
-// TestRefreshDerpPlugins_NeverZero requires a configuration with no usable loggers to leave one
+// TestRefreshDerpReporters_NeverZero requires a configuration with no usable loggers to leave one
 // reporter installed, with the swap as the only mutation
-func TestRefreshDerpPlugins_NeverZero(t *testing.T) {
+func TestRefreshDerpReporters_NeverZero(t *testing.T) {
 
 	// The registry is global, so an empty moment would swallow every error reported concurrently
 
@@ -784,20 +808,20 @@ func TestRefreshDerpPlugins_NeverZero(t *testing.T) {
 	empty := config.DefaultConfig()
 	empty.Loggers = nil
 
-	factory.refreshDerpPlugins(empty)
+	factory.refreshDerpReporters(empty)
 	require.Equal(t, 1, len(derp.Reporters()), "the fallback console reporter must be installed")
 
 	// A mongo logger without a connected common database is skipped -- but never down to zero
 	mongoOnly := config.DefaultConfig()
 	mongoOnly.Loggers = sliceof.Object[mapof.Any]{{"type": "mongo"}}
 
-	factory.refreshDerpPlugins(mongoOnly)
+	factory.refreshDerpReporters(mongoOnly)
 	require.Equal(t, 1, len(derp.Reporters()), "an unusable logger list must still fall back to the console")
 }
 
-// TestRefreshDerpPlugins_BuildsEachLogger verifies that console and mongo loggers are installed,
+// TestRefreshDerpReporters_BuildsEachLogger verifies that console and mongo loggers are installed,
 // and that an unknown type is skipped.
-func TestRefreshDerpPlugins_BuildsEachLogger(t *testing.T) {
+func TestRefreshDerpReporters_BuildsEachLogger(t *testing.T) {
 
 	t.Cleanup(func() { derp.SetReporters(derpconsole.New()) })
 
@@ -811,6 +835,6 @@ func TestRefreshDerpPlugins_BuildsEachLogger(t *testing.T) {
 		{"type": "carrier-pigeon"},
 	}
 
-	factory.refreshDerpPlugins(value)
+	factory.refreshDerpReporters(value)
 	require.Equal(t, 2, len(derp.Reporters()))
 }

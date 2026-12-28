@@ -16,9 +16,13 @@ Turbine reports a task's error exactly once, when the task fails: a `queue.Failu
 
 `actorLoadResult` is the worked example: 429 → `requeue` (the host is throttling, not this record), any other 4xx → mark the Following and return Success, everything else → `queue.Error`. The 429 check must come **first**, because `derp.IsClientError` is `400 <= code < 500` and therefore covers 429 too.
 
-**`derp.Wrap(nil, …)` is NOT nil, and `derp.IsNil` does not catch it.** It builds an `Error` whose `Code` is `ErrorCode(nil)`, which is `0`, carrying no details and no wrapped value — so a `derp.Report` reached on a success path files a record with nothing in it to identify. `CrawlContext` did that 301 times in seven days (BUG-150) because it tested `context.IsCollection()` before it tested `err`. Settle `err != nil` first, and use `derp.WrapIF` anywhere the error may legitimately be nil. Status code `0` in the error log means this and nothing else.
+**`derp.Wrap(nil, …)` is NOT nil, and `derp.IsNil` does not catch it.** It builds an `Error` whose `Code` is `ErrorCode(nil)`, which is `0`, carrying no details and no wrapped value — so a `derp.Report` reached on a success path files a record with nothing in it to identify. `CrawlContext` did that 301 times in seven days (BUG-150) because it tested `context.IsCollection()` before it tested `err`. Settle `err != nil` first, and use `derp.WrapIf` anywhere the error may legitimately be nil. Status code `0` in the error log means this and nothing else.
 
 **A remote answering HTML to an ActivityPub request is a 502, not a 4xx.** `remote.Transaction.decodeResponseBody` hands a 2xx it has no decoder for (HTML, plain text, or an unrecognized type) to `undecodableResponse`, which wraps it with `derp.WithBadGateway()`. `derp.Wrap` applies its options *after* computing the inner code, so the 502 wins over the 200 underneath, and `remote.IsUndecodableResponse` recognizes the result. A JSON or XML body that fails to parse is still a 500. Before remote v0.27.0 the HTML case was a 500 too, so older error-log records carry that code. This is the largest single error class `CrawlContext` produced, and `derp.IsClientError` matches none of it — the same trap as the dead-domain rule below, arriving from the opposite direction.
+
+## An outbox item that is already an object is not fetched again
+
+`loadOutboxItem` in [pollFollowing-record.go](pollFollowing-record.go) fetches a reference but uses an inline object as it came, when it has an `id` and a `type` and shares the Actor's origin. `Document.Load` always fetches by ID, even for a map, and Bridgy Fed's `/internal/` item IDs answer `301` to a web page whatever the `Accept` header says, so fetching them logged an HTML error on every poll (BUG-245). A cross-origin or incomplete inline object is fetched, so a server vouches only for its own documents.
 
 ## Polling has two clocks, and they own different questions
 
@@ -44,7 +48,7 @@ The escalating backoff still exists, and still belongs to `SetStatusFailure` —
 
 `PollFollowing_Record` has two branches ahead of the ActivityPub poll (emissary-specs RSS-REINCARNATED §1.7 and §1.10).
 
-- **A Following whose status is `DO-RESUME` is saved, and the poll ends.** `Following.Save` connects it again, which is what finds the feed that a web page links to, and the connection queues its own first poll. Upgrade slot 45 writes that status on every failed or paused Following that is not ActivityPub. A save that is refused, such as one for a blocked actor, is recorded as a failed poll, so the record does not come back on every sweep.
+- **A Following whose status is `DO-RESUME` is saved, and the poll ends.** `Following.Save` connects it again, which is what finds the feed that a web page links to, and the connection queues its own first poll. Upgrade slot 51 writes that status on every failed or paused Following that is not ActivityPub. A save that is refused, such as one for a blocked actor, is recorded as a failed poll, so the record does not come back on every sweep.
 - **A Following that is not ActivityPub is offered to `FeedReader.Poll`.** It answers FALSE for an address that is not a feed, and the ActivityPub poll runs as before. Its errors go through `actorError` like any failed load: a 410 marks the Following `GONE`, and a 429 requeues.
 - **A feed sets its own wait.** `pollSuccess` schedules the next poll with `SetStatusPollSuccessAfter`, using the wait that `FeedReader` returns. The method still decides the interval of every other Following.
 
@@ -59,6 +63,12 @@ The sweep runs every hour (Ben, 2026-12-20). `PollFollowing_Index` queues a `Pol
 - **The feed task fetches, and each follower's task files.** `PollFollowing_Feed` calls `FeedReader.Refresh`, which fetches the feed when it is due and stores its items, and then queues a `PollFollowing-Record` for each due follower (`Following.RangePollableFeed`). Those polls find the feed not yet due, so they make no request. An address that turns out not to be a feed is queued the same way, and each follower's own poll then tries ActivityPub.
 - **A failed fetch is recorded here, on every follower, and reported once.** Queuing the followers instead would make each of them fetch the feed again. A 429 requeues the feed task and touches no Following, as `actorError` does for one.
 - **The signature is what stops two servers fetching one feed together.** It is stored with the task, so only the database decides. Without the grouping, the followers' tasks ran at the same moment, each found the feed due, and each fetched it.
+
+## A hidden profile's follows of people are paused, and nothing is fetched for them
+
+A hidden profile is not part of the social web, so its actor document answers 404 and no peer can fetch the key that signs its requests (BUG-159). A peer that verifies signatures refuses every fetch it signs, so `PollFollowing_Record` and `ConnectPushService` call `Following.PauseWhileHidden` before fetching anything. For a hidden User, that moves `NextPoll` one interval ahead and leaves `Status`, `LastPolled`, and `ErrorCount` alone, so the record carries on as it was once the User goes public. Nothing is sent to the peer either: an `Undo` signed with that key could not be verified.
+
+**A feed keeps polling, and a record of unknown kind does not.** Only `Method == POLL` is known to be a feed. A record whose method is empty never connected, and the only way to learn what it is would be the signed fetch that fails, so the poll treats it as a person. `ConnectPushService` is the exception, because classifying is its job: it pauses a record already known to be ActivityPub before fetching, and otherwise fetches and pauses only when the document has an inbox. The service refuses the same follows when they start: `Following.Follow`, `connect`, and the DO-RESUME save all return the hidden-profile validation, and a hidden User's edit of a FAILURE, PAUSED, or GONE record is saved without reconnecting.
 
 ## The reply-tree crawlers must stay bounded — every safeguard is important
 
@@ -89,6 +99,10 @@ The task ([publishRealtimeMessage.go](publishRealtimeMessage.go)) delivers to `f
 `SyncStreamSourceAttachment` downloads one file that a synchronized page links to. It runs through `WithFactory` and a plain session, deliberately **not** `WithSession`: a download can outlast MongoDB's 60-second transaction limit, and a retried transaction would download the file again. It is also at priority 16 and signed per attachment. The StreamSource status hooks ignore it, because it writes only its own Attachment (see [../service/AGENTS.md](../service/AGENTS.md)).
 
 A missing case in `PreProcessor` is silent: the name falls through, `Priority` keeps its `-1` sentinel, and `prepareTask` swaps in the queue default. So a test asking "is the priority low enough?" passes against `-1` and proves nothing. Assert the exact value.
+
+## Search index tasks are stored, and the rebuild runs outside a transaction
+
+`SearchIndex-User`, `SearchIndex-Stream`, and `SearchIndex-Remove` ([searchIndex.go](searchIndex.go)) each write one object's records, through `WithSession`. `SearchIndex-UserStreams` and `SearchIndex-Rebuild` run through `WithFactory` and a plain session, because a prolific author's Streams, or a rebuild batch, can outlast MongoDB's 60-second transaction limit. All five are priority 64, so a restart cannot lose them. A rebuild batch that fails returns `queue.Failure`: it has already written the error to the Domain for the admin, who starts the rebuild again, and a retry would report it twice. How the rebuild works is in [../service/AGENTS.md](../service/AGENTS.md).
 
 ## `DeleteAttachmentFiles` removes files after the record's delete commits
 
@@ -148,7 +162,7 @@ A new SearchResult sorts after every shuffled one until the next run: the servic
 
 `Delivery:FanOut` and `Delivery:Send` are hannibal's delivery pipeline, and `Outbox2-Email` is its email recipient. [delivery.go](delivery.go) runs all three through `WithFactory` and a plain session, deliberately **not** `WithSession`: a send makes an HTTP request, a fan-out over a large follower list can outlast MongoDB's 60-second limit on a transaction, and none of them writes to the domain database. The pipeline is built once per task by `Outbox2.Pipeline`, bound to the actor in the task's `actor` argument, because its lookups run on that task's session.
 
-A send task carries no `hostname`, so `getHostnameFromArgs` finds its domain from the `actor` URL. Keep that argument's name. A fan-out is priority 16, so that it runs promptly after its commit; sends and emails are 256, so that a large fan-out cannot delay user-facing work. Hannibal sets the retry count and the one-day backoff cap on each send task when it queues it.
+A send task carries no `hostname`, so `getHostnameFromArgs` finds its domain from the `actor` URL. Keep that argument's name. An `Outbox2-Email` task names its recipient by `followerId`. Its `address` argument is read only from tasks queued before BUG-372, the same kind of drain fallback as `host`, and a task with neither is a `Failure`. A fan-out is priority 16, so that it runs promptly after its commit; sends and emails are 256, so that a large fan-out cannot delay user-facing work. Hannibal sets the retry count and the one-day backoff cap on each send task when it queues it.
 
 The legacy `Outbox:SendToAllRecipients`, `Outbox:SendToSingleRecipient` and `Outbox-Publish` tasks are still registered. Search results, an account's `Move`, the identity verification message, and the legacy outbox still queue them. Accepts, Rejects, Follows, Undos of a Follow, and a Stream's rebroadcasts go through `Outbox2.Send` and the pipeline.
 
@@ -175,3 +189,13 @@ The Application actor's inbox publishes one task for every activity that a follo
 - **N subscribed relays deliver each post N times,** and several domains on one installation each receive their own copy. Nothing dedupes them yet (RELAYS §3.1).
 - **The priority is 512,** behind deliveries and emails at 256, so a busy relay cannot delay a User's own posts. It also keeps every task in the database, where a restart cannot lose it and where a full relay's traffic accumulates if the consumers fall behind.
 
+
+## The two Delete tasks remove what the inbox only queued
+
+The inbox answers a Delete before removing anything ([../handler/AGENTS.md](../handler/AGENTS.md)). `ReceiveActivityPub-DeleteAccount` ([receiveActivityPub-deleteAccount.go](receiveActivityPub-deleteAccount.go)) removes an actor's Followers, marks its Followings GONE with their newsfeed rows, and drops its cache copy. `ReceiveActivityPub-DeleteObject` ([receiveActivityPub-deleteObject.go](receiveActivityPub-deleteObject.go)) removes newsfeed rows, CollectionItems, Notifications, and cache copies that name the object. Both carry only `hostname`, `actorId`, `objectId`, and `verified`.
+
+- **An unverified task acts only when the origin says the thing is gone** (`isGoneAtOrigin`). It fetches past the cache (`ascache.WithWriteOnly`, `WithMinAge(0)`) and reads the status the origin returned: 404, 410, or a Tombstone is gone, and 403 is gone only for an account. A local refusal carries no response and is never gone, since the SSRF guard answers 403 itself. The account task signs as the application, because a hidden User's signature draws a refusal that could be a 403.
+- **A verified object task acts only when the signer owns the object:** the same origin, and every cached copy's `attributedTo` and `actor` empty or naming the signer (`isOwnedBy`).
+- **A 429 requeues, and a 5xx or transport failure is an `Error` until the final attempt, which ends in `Success`** (`originRetryResult`, `isFinalAttempt`). A Delete is not worth a report when its origin stays down.
+- **The account task waits an hour at priority 512; the object task runs at once at 64.** An account's Delete reaches every inbox on the Domain that knew it, so the delay and the signature (`<task>:<hostname>:<actorId>`) fold those copies into one task. Verified and unverified tasks share a signature, so the first one queued decides.
+- **The object task does not remove a Stream's announces.** `DeleteAny` at the stream inbox does, and needs them to find what to re-announce.

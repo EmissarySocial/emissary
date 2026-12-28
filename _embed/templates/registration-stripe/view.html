@@ -19,7 +19,7 @@
 			{{- if eq "" $iconURL -}}
 				<h1 class="align-center">{{.Label}}</h1>
 			{{- else -}}
-				<img src="{{$iconURL}}" style="width:clamp(270px, 50%, 360px);">
+				<img src="{{$iconURL}}" alt="{{.Label}}" style="width:clamp(270px, 50%, 360px);">
 			{{- end -}}
 
 			<div class="layout-vertical margin-bottom">

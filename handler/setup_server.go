@@ -130,7 +130,7 @@ func SetupServerPost(factory *server.SetupFactory) echo.HandlerFunc {
 
 		// Apply the changes to the configuration
 		if err := form.SetURLValues(&config, data, nil); err != nil {
-			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, "setup.serverPost", "Saving form data", data))
+			return build.WrapInlineError(ctx.Response(), derp.Wrap(err, "setup.serverPost", "Saving form data"))
 		}
 
 		// Try to save the configuration to the persistent storage.  The error is

@@ -78,7 +78,7 @@ func hndNewFactory(t *testing.T, hostname string) *service.Factory {
 
 	templateService := service.NewTemplate(service.NewFilesystem(nil), nil, nil, nil, nil, nil, nil)
 
-	factory, err := service.NewFactory(server, config.Domain{Hostname: hostname}, "", nil, nil, nil, templateService, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
+	factory, err := service.NewFactory(server, config.Domain{Hostname: hostname}, "", nil, nil, templateService, nil, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(factory.Close)
 

@@ -5,8 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/emissary/tools/secretcheck"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"
 )
@@ -24,6 +27,32 @@ func fakeTransaction(commitErr error) func(context.Context, data.TransactionCall
 		}
 
 		return result, commitErr
+	}
+}
+
+// TestImportLoadResult_MissingImportEndsQuietly confirms a task whose Import was undone succeeds, and is not retried
+func TestImportLoadResult_MissingImportEndsQuietly(t *testing.T) {
+
+	missing := derp.Wrap(derp.NotFound("test", "No Import"), "service.Import.Load", "Loading Import")
+
+	result := importLoadResult(missing, "5e5e5e5e5e5e5e5e5e5e5e5e")
+
+	require.Equal(t, queue.ResultStatusSuccess, result.Status)
+	require.Nil(t, result.Error)
+}
+
+// TestImportLoadResult_OtherFailuresAreRetried confirms a database failure is still retried and reported
+func TestImportLoadResult_OtherFailuresAreRetried(t *testing.T) {
+
+	for _, failure := range []error{
+		derp.Internal("test", "Database is unreachable"),
+		derp.BadRequest("test", "Import token must be a valid ObjectID"),
+	} {
+		result := importLoadResult(failure, "5e5e5e5e5e5e5e5e5e5e5e5e")
+
+		require.Equal(t, queue.ResultStatusError, result.Status)
+		require.Error(t, result.Error)
+		require.Equal(t, "consumer.importLoadResult", derp.Location(result.Error))
 	}
 }
 
@@ -140,4 +169,53 @@ func TestWithTransactionResult_LastAttemptWins(t *testing.T) {
 	require.Equal(t, 2, attempt)
 	require.Equal(t, queue.ResultStatusSuccess, result.Status)
 	require.Nil(t, result.Error)
+}
+
+// failingServerFactory is a ServerFactory whose every hostname lookup fails
+type failingServerFactory struct {
+	ServerFactory
+}
+
+// ByHostname reports that no Domain answers to the hostname
+func (failingServerFactory) ByHostname(_ string) (*service.Factory, error) {
+	return nil, derp.NotFound("test", "Unknown hostname")
+}
+
+// TestWithFactory_MissingHostnameOmitsArguments confirms a task with no hostname does not copy
+// its arguments, which can hold a whole activity, into the stored error
+func TestWithFactory_MissingHostnameOmitsArguments(t *testing.T) {
+
+	const secret = "https://blind.example.com/users/hidden"
+
+	args := mapof.Any{
+		"body": mapof.Any{"bto": secret},
+	}
+
+	result := WithFactory(failingServerFactory{}, args, func(*service.Factory, mapof.Any) queue.Result {
+		t.Fatal("handler must not run without a hostname")
+		return queue.Success()
+	})
+
+	require.Equal(t, queue.ResultStatusFailure, result.Status)
+	secretcheck.RequireAbsent(t, result.Error, secret)
+}
+
+// TestWithFactory_UnknownHostnameOmitsArguments confirms a failed Domain lookup names only the
+// hostname, and not the task's other arguments
+func TestWithFactory_UnknownHostnameOmitsArguments(t *testing.T) {
+
+	const secret = "https://blind.example.com/users/hidden"
+
+	args := mapof.Any{
+		"hostname": "emissary.social",
+		"body":     mapof.Any{"bcc": secret},
+	}
+
+	result := WithFactory(failingServerFactory{}, args, func(*service.Factory, mapof.Any) queue.Result {
+		t.Fatal("handler must not run without a Factory")
+		return queue.Success()
+	})
+
+	require.Equal(t, queue.ResultStatusError, result.Status)
+	secretcheck.RequireAbsent(t, result.Error, secret)
 }

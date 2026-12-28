@@ -16,7 +16,7 @@ func GetObjectsCollection(ctx *steranko.Context, factory *service.Factory, sessi
 
 	const location = "handler.activitypub_user.GetObjectsCollection"
 
-	return derp.NotImplemented(location, "Not Implemented")
+	return derp.NotImplemented(location, "A User's Objects collection is not implemented")
 }
 
 // GetObject serves a single Object owned by a User

@@ -35,12 +35,18 @@ func WatchStreams(ctx context.Context, server data.Server, result chan<- realtim
 				return
 			}
 
-			// Refresh pages showing this Stream, and pages listing its parent's children.  The
-			// parent's message names the child too, so the Mastodon streaming API can load it.
+			// Refresh pages showing this Stream
+			sendMessage(ctx, result, realtime.NewMessage_Updated(stream.StreamID))
+
+			// RULE: A top-level Stream has no parent to tell, so nothing is sent to the zero ID
+			if stream.ParentID.IsZero() {
+				return
+			}
+
+			// Refresh pages listing the parent's children.  The parent's message names the child
+			// too, so the Mastodon streaming API can load it.
 			childUpdated := realtime.NewMessage_ChildUpdated(stream.ParentID)
 			childUpdated.RecordID = stream.StreamID
-
-			sendMessage(ctx, result, realtime.NewMessage_Updated(stream.StreamID))
 			sendMessage(ctx, result, childUpdated)
 		},
 	}
