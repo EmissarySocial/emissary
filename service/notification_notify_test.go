@@ -654,8 +654,8 @@ func TestNotification_Notify(t *testing.T) {
 		require.Equal(t, stream.StreamID, second.StreamID)
 		require.Equal(t, "second draft", second.ObjectSummary)
 
-		// This looks wrong: a refresh of a notification that was already read nudges and pushes again
-		require.Equal(t, []string{"PublishRealtimeMessage", "SendWebPushNotification"}, test.session.taskNames())
+		// A refresh updates the apps that are open, and never pushes a second time
+		require.Equal(t, []string{"PublishRealtimeMessage"}, test.session.taskNames())
 	})
 
 	t.Run("activities with no id are never merged", func(t *testing.T) {
@@ -669,14 +669,13 @@ func TestNotification_Notify(t *testing.T) {
 		require.Empty(t, all[0].ActivityID)
 	})
 
-	t.Run("an actor named only by URL, which cannot be loaded, is stored empty", func(t *testing.T) {
+	t.Run("an actor named only by URL, which cannot be loaded, keeps its address", func(t *testing.T) {
 		test := newSvcaNotifyTest(t)
 		activity := svcaDocument(mapof.Any{vocab.PropertyType: vocab.ActivityTypeFollow, vocab.PropertyID: likeURL, vocab.PropertyActor: svcaActorURL})
 
 		require.NoError(t, test.service.NotifyFollow(test.session, &test.user, activity))
 
-		// This looks wrong: the activity names its actor, and the notification keeps not even that address
-		require.Equal(t, model.PersonLink{}, test.only(t).Actor)
+		require.Equal(t, model.PersonLink{Username: svcaActorURL, ProfileURL: svcaActorURL}, test.only(t).Actor)
 	})
 }
 
@@ -763,7 +762,7 @@ func TestNotification_RemoveForActivity(t *testing.T) {
 	follow := mapof.Any{vocab.PropertyType: vocab.ActivityTypeFollow, vocab.PropertyActor: svcaActorURL}
 
 	check("an Undo of a Follow removes the FOLLOW by its actor", vocab.ActivityTypeUndo, follow, model.NotificationTypeLike, model.NotificationTypeMention)
-	check("a Delete of a Follow removes the FOLLOW too", vocab.ActivityTypeDelete, follow, model.NotificationTypeLike, model.NotificationTypeMention)
+	check("a Delete of a Follow leaves the FOLLOW, which only an Undo removes", vocab.ActivityTypeDelete, follow, model.NotificationTypeFollow, model.NotificationTypeLike, model.NotificationTypeMention)
 	check("an Undo of a Like removes it by its id", vocab.ActivityTypeUndo, mapof.Any{vocab.PropertyID: likeURL, vocab.PropertyType: vocab.ActivityTypeLike}, model.NotificationTypeFollow, model.NotificationTypeMention)
 	check("an Undo that names the Like by URL removes it", vocab.ActivityTypeUndo, likeURL, model.NotificationTypeFollow, model.NotificationTypeMention)
 	check("a Delete of a post removes the MENTION that points at it", vocab.ActivityTypeDelete, mapof.Any{vocab.PropertyID: noteURL, vocab.PropertyType: vocab.ObjectTypeTombstone}, model.NotificationTypeFollow, model.NotificationTypeLike)

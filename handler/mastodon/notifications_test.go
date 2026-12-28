@@ -365,7 +365,7 @@ func TestNotifications(t *testing.T) {
 			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
 		})
 
-		t.Run("one notification, even one a list would drop", func(t *testing.T) {
+		t.Run("one notification, but never one a list would drop", func(t *testing.T) {
 			notification, err := handler(aliceAuth, txn.GetNotification{Host: site.host, ID: like.NotificationID.Hex()})
 			require.NoError(t, err)
 			require.Equal(t, "favourite", notification.Type)
@@ -378,11 +378,9 @@ func TestNotifications(t *testing.T) {
 			require.Equal(t, "mention", notification.Type)
 			require.Nil(t, notification.Status)
 
-			// This looks wrong: a dislike is hidden from the list, but is served by ID with an empty type
-			notification, err = handler(aliceAuth, txn.GetNotification{Host: site.host, ID: dislike.NotificationID.Hex()})
-			require.NoError(t, err)
-			require.Equal(t, "", notification.Type)
-			require.NotNil(t, notification.Status)
+			// A dislike has no Mastodon type, so it is hidden here as it is from the list
+			_, err = handler(aliceAuth, txn.GetNotification{Host: site.host, ID: dislike.NotificationID.Hex()})
+			require.True(t, derp.IsNotFound(err))
 		})
 	})
 
@@ -397,8 +395,7 @@ func TestNotifications(t *testing.T) {
 			return result.Count
 		}
 
-		// This looks wrong: with no filter the unread dislike is counted, though no list ever shows it
-		require.Equal(t, 7, count(nil, nil), "every unread notification, the dislike included")
+		require.Equal(t, 6, count(nil, nil), "every unread notification but the dislike, which no list shows")
 
 		require.Equal(t, 2, count([]string{"mention"}, nil), "the read direct message is not counted")
 		require.Equal(t, 1, count([]string{"follow"}, nil))
@@ -407,8 +404,7 @@ func TestNotifications(t *testing.T) {
 		require.Equal(t, 6, count(nil, []string{"poll"}), "excluding a type Emissary never produces still leaves the dislike out")
 		require.Equal(t, 1, count([]string{"follow"}, []string{"follow"}), "types wins over exclude_types")
 
-		// This looks wrong: a type Emissary never produces is no filter at all, so everything is counted
-		require.Equal(t, 7, count([]string{"poll"}, nil))
+		require.Equal(t, 0, count([]string{"poll"}, nil), "a type Emissary never produces counts nothing")
 
 		t.Run("another User, an anonymous caller, an unserved host and a failing database", func(t *testing.T) {
 			result, err := handler(bobAuth, txn.GetNotifications_UnreadCount{Host: site.host})

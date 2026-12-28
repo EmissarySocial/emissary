@@ -314,11 +314,11 @@ func TestConversations(t *testing.T) {
 		require.Equal(t, "Sender", conversations[2].Accounts[0].DisplayName, "an unreachable sender is described by the notification")
 	})
 
-	t.Run("the limit keeps the first conversations found, received before sent", func(t *testing.T) {
+	t.Run("the limit keeps the newest conversations", func(t *testing.T) {
 		conversations, _, err := list(m1Auth(alice), txn.GetConversations{Host: site.host, Limit: 1})
 		require.NoError(t, err)
 		require.Len(t, conversations, 1)
-		require.Equal(t, encodeConversationID(amyURL), conversations[0].ID, "bo is newer, but a received message claims the only place")
+		require.Equal(t, encodeConversationID(boURL), conversations[0].ID)
 
 		conversations, _, err = list(m1Auth(alice), txn.GetConversations{Host: site.host, Limit: 1 << 40, MaxID: "ignored", MinID: "ignored"})
 		require.NoError(t, err)
@@ -413,7 +413,7 @@ func TestConversations(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	t.Run("removing a conversation removes the caller's messages from that person, and no one else's", func(t *testing.T) {
+	t.Run("removing a conversation hides both sides of it from the caller, and from no one else", func(t *testing.T) {
 		site.directMessage(t, bob, amyURL, amyNote, "amy also wrote to bob", 100)
 
 		_, err := DeleteConversation(site.server)(m1Auth(alice), txn.DeleteConversation{Host: site.host, ID: encodeConversationID(amyURL)})
@@ -427,11 +427,14 @@ func TestConversations(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, messages, 1)
 
-		// The sent reply is not a notification, so the conversation is still listed from it
+		// The reply the caller sent is hidden too, so nothing is left to list the conversation from
 		conversations, _, err := list(m1Auth(alice), txn.GetConversations{Host: site.host})
 		require.NoError(t, err)
-		require.Len(t, conversations, 3)
-		require.Equal(t, "<p>older reply to amy</p>", conversations[2].LastStatus.Content)
+		require.Len(t, conversations, 2)
+
+		for _, conversation := range conversations {
+			require.NotEqual(t, encodeConversationID(amyURL), conversation.ID)
+		}
 
 		// Removing it again, or removing one that never existed, counts as done
 		for _, id := range []string{encodeConversationID(amyURL), encodeConversationID("https://nobody.example/users/x")} {

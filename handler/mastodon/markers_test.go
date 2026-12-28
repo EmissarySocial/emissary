@@ -39,12 +39,12 @@ func TestMarkers(t *testing.T) {
 		return result
 	}
 
-	// An empty feed has nothing to point at. This looks wrong: a new account's first request is a 404.
-	t.Run("GetMarkers fails for a User whose feed is empty", func(t *testing.T) {
+	blank := map[string]object.Marker{"home": {}, "notifications": {}}
+
+	t.Run("GetMarkers is blank for a User whose feed is empty", func(t *testing.T) {
 		markers, err := GetMarkers(site.server)(m1Auth(alice), txn.GetMarkers{Host: site.host})
-		m1RequireFailure(t, err, "Loading oldest unread message")
-		require.True(t, derp.IsNotFound(err))
-		require.Nil(t, markers)
+		require.NoError(t, err)
+		require.Equal(t, blank, markers)
 	})
 
 	oldest := site.newsItem(t, alice, "https://remote.example/notes/1", "https://remote.example/users/x", 100)
@@ -52,13 +52,10 @@ func TestMarkers(t *testing.T) {
 	newest := site.newsItem(t, alice, "https://remote.example/notes/3", "https://remote.example/users/x", 300)
 	other := site.newsItem(t, bob, "https://remote.example/notes/4", "https://remote.example/users/x", 50)
 
-	t.Run("GetMarkers points the home timeline at the oldest NewsItem", func(t *testing.T) {
+	t.Run("GetMarkers is blank until something has been read", func(t *testing.T) {
 		markers, err := GetMarkers(site.server)(m1Auth(alice), txn.GetMarkers{Host: site.host, Timeline: []string{"home"}})
 		require.NoError(t, err)
-		require.Len(t, markers, 2)
-		require.Equal(t, object.Marker{}, markers["notifications"], "the notifications marker is always blank")
-		require.Equal(t, oldest.NewsItemID.Hex(), markers["home"].LastReadID)
-		require.Equal(t, model.MastodonDate(time.UnixMilli(reload(t, oldest).UpdateDate)), markers["home"].UpdatedAt)
+		require.Equal(t, blank, markers)
 	})
 
 	t.Run("PostMarker with nothing to mark answers with no markers", func(t *testing.T) {
@@ -109,6 +106,15 @@ func TestMarkers(t *testing.T) {
 		require.True(t, reload(t, other).NotRead())
 	})
 
+	t.Run("GetMarkers points the home timeline at the newest NewsItem read", func(t *testing.T) {
+		markers, err := GetMarkers(site.server)(m1Auth(alice), txn.GetMarkers{Host: site.host, Timeline: []string{"home"}})
+		require.NoError(t, err)
+		require.Len(t, markers, 2)
+		require.Equal(t, object.Marker{}, markers["notifications"], "the notifications marker is always blank")
+		require.Equal(t, middle.NewsItemID.Hex(), markers["home"].LastReadID)
+		require.Equal(t, model.MastodonDate(time.UnixMilli(reload(t, middle).UpdateDate)), markers["home"].UpdatedAt)
+	})
+
 	t.Run("markHomeRead is harmless on a NewsItem that is already read", func(t *testing.T) {
 		require.NoError(t, markHomeRead(session, site.factory.NewsFeed(), alice.UserID, middle.NewsItemID.Hex()))
 		require.True(t, reload(t, newest).NotRead())
@@ -132,7 +138,7 @@ func TestMarkers(t *testing.T) {
 		closed := m1ClosedSite(t)
 
 		_, err := GetMarkers(closed.server)(m1Auth(alice), txn.GetMarkers{Host: closed.host})
-		m1RequireFailure(t, err, "Loading oldest unread message")
+		m1RequireFailure(t, err, "Loading read position")
 		require.False(t, derp.IsNotFound(err))
 
 		transaction := txn.PostMarker{Host: closed.host}

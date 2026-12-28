@@ -229,9 +229,9 @@ func TestNewsItem_MarkMethods(t *testing.T) {
 	check("MarkUnread resets an item with new replies", (*NewsItem).MarkUnread, NewsItemStateNewReplies, unread, true, NewsItemStateUnread, true)
 	check("MarkUnread does nothing to an unread item", (*NewsItem).MarkUnread, NewsItemStateUnread, unread, false, NewsItemStateUnread, true)
 
-	check("MarkMuted mutes an unread item and leaves it unread", (*NewsItem).MarkMuted, NewsItemStateUnread, unread, true, NewsItemStateMuted, true)
+	check("MarkMuted mutes an unread item and stamps the read date", (*NewsItem).MarkMuted, NewsItemStateUnread, unread, true, NewsItemStateMuted, false)
 	check("MarkMuted mutes a read item and keeps its read date", (*NewsItem).MarkMuted, NewsItemStateRead, readAt, true, NewsItemStateMuted, false)
-	check("MarkMuted mutes an item with new replies", (*NewsItem).MarkMuted, NewsItemStateNewReplies, unread, true, NewsItemStateMuted, true)
+	check("MarkMuted mutes an item with new replies and stamps the read date", (*NewsItem).MarkMuted, NewsItemStateNewReplies, unread, true, NewsItemStateMuted, false)
 	check("MarkMuted does nothing to a muted item", (*NewsItem).MarkMuted, NewsItemStateMuted, readAt, false, NewsItemStateMuted, false)
 
 	check("MarkNewReplies flags a read item and clears its read date", (*NewsItem).MarkNewReplies, NewsItemStateRead, readAt, true, NewsItemStateNewReplies, true)

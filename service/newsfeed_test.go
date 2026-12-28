@@ -594,7 +594,7 @@ func TestNewsFeed_LoadSibling(t *testing.T) {
 	})
 }
 
-// TestNewsFeed_LoadOldestUnread_Edges pins that the oldest item is returned whether or not it has been read
+// TestNewsFeed_LoadOldestUnread_Edges pins that the oldest item that has not been read is returned
 func TestNewsFeed_LoadOldestUnread_Edges(t *testing.T) {
 
 	test := svcbNewNewsFeedTest(t)
@@ -605,15 +605,14 @@ func TestNewsFeed_LoadOldestUnread_Edges(t *testing.T) {
 	})
 
 	oldest := test.saveItem(t, "https://example.org/notes/1", 100)
-	test.saveItem(t, "https://example.org/notes/2", 50)
+	next := test.saveItem(t, "https://example.org/notes/2", 50)
 	require.NoError(t, test.service.MarkRead(test.session, &oldest))
 
-	// The query has no test for "unread", so a read item is returned.  This looks wrong.
-	t.Run("the first item created is returned, read or not", func(t *testing.T) {
+	t.Run("an item that has been read is passed over", func(t *testing.T) {
 		newsItem := model.NewNewsItem()
 		require.NoError(t, test.service.LoadOldestUnread(test.session, test.userID, &newsItem))
-		require.Equal(t, oldest.NewsItemID, newsItem.NewsItemID)
-		require.Equal(t, model.NewsItemStateRead, newsItem.StateID)
+		require.Equal(t, next.NewsItemID, newsItem.NewsItemID)
+		require.Equal(t, model.NewsItemStateUnread, newsItem.StateID)
 	})
 
 	t.Run("a database failure is returned", func(t *testing.T) {
@@ -647,8 +646,8 @@ func TestNewsFeed_Deletes(t *testing.T) {
 		require.Empty(t, liveURLs(t, test))
 		require.NotZero(t, test.reload(t, newsItem.NewsItemID).DeleteDate)
 
-		// The Folder's unread count is not recalculated by a delete
-		require.Equal(t, 1, test.unreadCount(t, test.folderID))
+		// The item leaves its Folder's unread count
+		require.Equal(t, 0, test.unreadCount(t, test.folderID))
 	})
 
 	t.Run("ObjectDelete deletes a NewsItem", func(t *testing.T) {
@@ -860,45 +859,44 @@ func TestNewsFeed_MarkRead(t *testing.T) {
 	})
 }
 
-// TestNewsFeed_MarkMuted pins muting, and that the service's MarkUnmuted leaves a muted item muted
+// TestNewsFeed_MarkMuted pins muting and unmuting, and that a muted item counts as read
 func TestNewsFeed_MarkMuted(t *testing.T) {
 
 	test := svcbNewNewsFeedTest(t)
 	newsItem := test.saveItem(t, "https://example.org/notes/1", 1)
 
-	t.Run("an unread item becomes muted, and stays unread by date", func(t *testing.T) {
+	t.Run("an unread item becomes muted, and is no longer unread", func(t *testing.T) {
 		require.NoError(t, test.service.MarkMuted(test.session, &newsItem))
 
 		stored := test.reload(t, newsItem.NewsItemID)
 		require.Equal(t, model.NewsItemStateMuted, stored.StateID)
-		require.Equal(t, int64(math.MaxInt64), stored.ReadDate)
-		require.Equal(t, 1, test.unreadCount(t, test.folderID), "a muted item still counts as unread, because the count reads the date")
+		require.Less(t, stored.ReadDate, int64(math.MaxInt64))
+		require.Equal(t, 0, test.unreadCount(t, test.folderID))
 	})
 
 	t.Run("an item that is already muted is not written again", func(t *testing.T) {
 		require.NoError(t, test.service.MarkMuted(svcbFailing(test.session, "NewsFeed.Save"), &newsItem))
 	})
 
-	// MarkUnmuted calls the model's MarkRead, which refuses a muted item, where the model's own
-	// MarkUnmuted would accept it.  So a muted item can never be unmuted here.  This looks wrong.
-	t.Run("a muted item is not unmuted", func(t *testing.T) {
+	t.Run("a muted item is unmuted as read", func(t *testing.T) {
 		require.NoError(t, test.service.MarkUnmuted(test.session, &newsItem))
-		require.Equal(t, model.NewsItemStateMuted, newsItem.StateID)
-		require.Equal(t, model.NewsItemStateMuted, test.reload(t, newsItem.NewsItemID).StateID)
+		require.Equal(t, model.NewsItemStateRead, newsItem.StateID)
+		require.Equal(t, model.NewsItemStateRead, test.reload(t, newsItem.NewsItemID).StateID)
 	})
 
-	t.Run("MarkUnmuted marks an unread item as read", func(t *testing.T) {
+	t.Run("MarkUnmuted leaves an unread item alone", func(t *testing.T) {
 		unread := test.saveItem(t, "https://example.org/notes/2", 2)
 		require.NoError(t, test.service.MarkUnmuted(test.session, &unread))
-		require.Equal(t, model.NewsItemStateRead, test.reload(t, unread.NewsItemID).StateID)
+		require.Equal(t, model.NewsItemStateUnread, test.reload(t, unread.NewsItemID).StateID)
 	})
 
 	t.Run("a failed write is returned", func(t *testing.T) {
 		unread := test.newItem("https://example.org/notes/3", 3)
 		svcbRequireFault(t, test.service.MarkMuted(svcbFailing(test.session, "NewsFeed.Save"), &unread))
 
-		unread = test.newItem("https://example.org/notes/4", 4)
-		svcbRequireFault(t, test.service.MarkUnmuted(svcbFailing(test.session, "NewsFeed.Save"), &unread))
+		muted := test.saveItem(t, "https://example.org/notes/4", 4)
+		require.NoError(t, test.service.MarkMuted(test.session, &muted))
+		svcbRequireFault(t, test.service.MarkUnmuted(svcbFailing(test.session, "NewsFeed.Save"), &muted))
 	})
 }
 
@@ -919,7 +917,7 @@ func TestNewsFeed_MarkAllReadByFolder(t *testing.T) {
 
 	t.Run("another User changes nothing", func(t *testing.T) {
 		require.NoError(t, test.service.MarkAllReadByFolder(test.session, primitive.NewObjectID(), test.folderID))
-		require.Equal(t, 3, test.unreadCount(t, test.folderID))
+		require.Equal(t, 2, test.unreadCount(t, test.folderID))
 	})
 
 	t.Run("a failed list is returned", func(t *testing.T) {
@@ -937,9 +935,9 @@ func TestNewsFeed_MarkAllReadByFolder(t *testing.T) {
 		require.Equal(t, model.NewsItemStateRead, test.reload(t, second.NewsItemID).StateID)
 		require.Equal(t, model.NewsItemStateUnread, test.reload(t, elsewhere.NewsItemID).StateID)
 
-		// A muted item keeps its state and its empty read date, so the Folder never reaches zero
+		// A muted item keeps its state, and was already out of the count
 		require.Equal(t, model.NewsItemStateMuted, test.reload(t, muted.NewsItemID).StateID)
-		require.Equal(t, 1, test.unreadCount(t, test.folderID))
+		require.Equal(t, 0, test.unreadCount(t, test.folderID))
 	})
 }
 
@@ -1047,7 +1045,7 @@ func TestNewsFeed_SetResponse(t *testing.T) {
 	})
 }
 
-// TestNewsFeed_UpdateNewsFeedFolders pins that a Following's items move to another Folder, which is then counted
+// TestNewsFeed_UpdateNewsFeedFolders pins that a Following's items move to another Folder, and that both are then counted
 func TestNewsFeed_UpdateNewsFeedFolders(t *testing.T) {
 
 	test := svcbNewNewsFeedTest(t)
@@ -1074,79 +1072,91 @@ func TestNewsFeed_UpdateNewsFeedFolders(t *testing.T) {
 		svcbRequireFault(t, test.service.UpdateNewsFeedFolders(svcbFailing(test.session, "NewsFeed.Count"), test.userID, primitive.NewObjectID(), newFolderID))
 	})
 
-	t.Run("the Following's items move, and the new Folder is counted", func(t *testing.T) {
+	t.Run("the Following's items move, and both Folders are counted", func(t *testing.T) {
 		require.NoError(t, test.service.UpdateNewsFeedFolders(test.session, test.userID, followingID, newFolderID))
 
 		require.Equal(t, newFolderID, test.reload(t, moved.NewsItemID).FolderID)
 		require.Equal(t, test.folderID, test.reload(t, kept.NewsItemID).FolderID)
 		require.Equal(t, 1, test.unreadCount(t, newFolderID))
 
-		// The Folder the items left is not counted again, so it still includes the item that moved
-		require.Equal(t, 2, test.unreadCount(t, test.folderID))
+		// The Folder the items left keeps only the item that stayed
+		require.Equal(t, 1, test.unreadCount(t, test.folderID))
 	})
 }
 
-// TestNewsFeed_RangePurgeable_Edges pins which items a Following's purge would remove
-func TestNewsFeed_RangePurgeable_Edges(t *testing.T) {
+// TestNewsFeed_PurgeByUserID_Edges pins the purge's guards and the error each step returns
+func TestNewsFeed_PurgeByUserID_Edges(t *testing.T) {
 
-	test := svcbNewNewsFeedTest(t)
+	// Every row arrived before a cutoff an hour from now
+	future := time.Now().Add(time.Hour).UnixMilli()
 
-	following := model.NewFollowing()
-	following.PurgeDuration = 14
-
-	longAgo := time.Now().Add(-30 * 24 * time.Hour).Unix()
-	yesterday := time.Now().Add(-24 * time.Hour).Unix()
-
-	// save stores one item with the given Following fields and read date
-	save := func(url string, followingID primitive.ObjectID, originID primitive.ObjectID, readDate int64) {
-		newsItem := test.newItem(url, 1)
-		newsItem.FollowingID = followingID
-		newsItem.Origin.FollowingID = originID
-		newsItem.ReadDate = readDate
-		newsItem.StateID = model.NewsItemStateRead
-		require.NoError(t, test.service.Save(test.session, &newsItem, "test"))
-	}
-
-	save("https://example.org/notes/old", following.FollowingID, primitive.NilObjectID, longAgo)
-	save("https://example.org/notes/recent", following.FollowingID, primitive.NilObjectID, yesterday)
-	save("https://example.org/notes/unread", following.FollowingID, primitive.NilObjectID, math.MaxInt64)
-	save("https://example.org/notes/other", primitive.NewObjectID(), primitive.NilObjectID, longAgo)
-
-	// The purge reads the item's own followingId, where RangeByFollowingID and DeleteByOrigin read
-	// origin.followingId, so an item that names its Following only in its origin is never purged
-	save("https://example.org/notes/origin", primitive.NilObjectID, following.FollowingID, longAgo)
-
-	t.Run("only items read before the purge date, with the Following on the item itself, are yielded", func(t *testing.T) {
-		newsItems, err := test.service.RangePurgeable(test.session, &following)
-		require.NoError(t, err)
-		require.Equal(t, []string{"https://example.org/notes/old"}, svcbItemURLs(slices.Collect(newsItems)))
+	t.Run("a zero UserID is refused", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		err := test.service.PurgeByUserID(test.session, primitive.NilObjectID, future)
+		require.True(t, derp.IsBadRequest(err), "got %v", err)
 	})
 
-	t.Run("a purge duration of zero yields everything that has been read", func(t *testing.T) {
-		immediate := following
-		immediate.PurgeDuration = 0
+	t.Run("a cutoff in the past removes nothing", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		item := test.saveItem(t, "https://example.org/notes/1", 1)
 
-		newsItems, err := test.service.RangePurgeable(test.session, &immediate)
-		require.NoError(t, err)
-
-		urls := svcbItemURLs(slices.Collect(newsItems))
-		slices.Sort(urls)
-		require.Equal(t, []string{"https://example.org/notes/old", "https://example.org/notes/recent"}, urls)
+		require.NoError(t, test.service.PurgeByUserID(test.session, test.userID, time.Now().Add(-time.Hour).UnixMilli()))
+		require.Equal(t, item.NewsItemID, test.reload(t, item.NewsItemID).NewsItemID)
+		require.Equal(t, 1, test.unreadCount(t, test.folderID))
 	})
 
-	t.Run("a negative purge duration puts the purge date in the future", func(t *testing.T) {
-		negative := following
-		negative.PurgeDuration = -1
+	t.Run("read rows are removed without recounting any Folder", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		item := test.newItem("https://example.org/notes/read", 1)
+		item.ReadDate = 1
+		item.StateID = model.NewsItemStateRead
+		require.NoError(t, test.service.Save(test.session, &item, "test"))
 
-		newsItems, err := test.service.RangePurgeable(test.session, &negative)
+		// A Folder whose list fails would fail the purge, so a purge that succeeds did not list one
+		require.NoError(t, test.service.PurgeByUserID(svcbFailing(test.session, "Folder.Iterator"), test.userID, future))
+
+		count, err := test.session.Collection("NewsFeed").Count(exp.Equal("userId", test.userID))
 		require.NoError(t, err)
-		require.Len(t, slices.Collect(newsItems), 2)
+		require.Zero(t, count)
 	})
 
-	t.Run("a failed list is returned", func(t *testing.T) {
-		newsItems, err := test.service.RangePurgeable(svcbFailing(test.session, "NewsFeed.Iterator"), &following)
-		svcbRequireFault(t, err)
-		require.Nil(t, newsItems)
+	t.Run("a failed count is returned before anything is removed", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		item := test.saveItem(t, "https://example.org/notes/1", 1)
+
+		svcbRequireFault(t, test.service.PurgeByUserID(svcbFailing(test.session, "NewsFeed.Count"), test.userID, future))
+		require.Equal(t, item.NewsItemID, test.reload(t, item.NewsItemID).NewsItemID)
+	})
+
+	t.Run("a failed delete is returned", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		test.saveItem(t, "https://example.org/notes/1", 1)
+
+		svcbRequireFault(t, test.service.PurgeByUserID(svcbFailing(test.session, "NewsFeed.HardDelete"), test.userID, future))
+	})
+
+	t.Run("a failed list of Folders is returned", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		test.saveItem(t, "https://example.org/notes/1", 1)
+
+		svcbRequireFault(t, test.service.PurgeByUserID(svcbFailing(test.session, "Folder.Iterator"), test.userID, future))
+	})
+
+	t.Run("a failed recount is returned", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		test.saveItem(t, "https://example.org/notes/1", 1)
+
+		// The first count chooses whether to recount; the second is the recount itself
+		svcbRequireFault(t, test.service.PurgeByUserID(svcbFailingAfter(test.session, "NewsFeed.Count", 1), test.userID, future))
+	})
+
+	t.Run("an unread row is removed and its Folder recounted", func(t *testing.T) {
+		test := svcbNewNewsFeedTest(t)
+		test.saveItem(t, "https://example.org/notes/1", 1)
+		require.Equal(t, 1, test.unreadCount(t, test.folderID))
+
+		require.NoError(t, test.service.PurgeByUserID(test.session, test.userID, future))
+		require.Zero(t, test.unreadCount(t, test.folderID))
 	})
 }
 
