@@ -3,8 +3,8 @@ package activitypub_application
 import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/rosetta/mapof"
 )
 

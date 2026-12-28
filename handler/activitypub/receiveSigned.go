@@ -5,11 +5,11 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/assanitizer"
+	"github.com/EmissarySocial/hannibal/router"
+	"github.com/EmissarySocial/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/validator"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/router"
-	"github.com/benpate/hannibal/sigs"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/validator"
 )
 
 // ReceiveSigned parses an inbound ActivityPub request for an inbox whose sender may not be the

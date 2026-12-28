@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 )
 
 // toolsClient is an in-memory streams.Client that serves canned documents and records every load

@@ -1,8 +1,8 @@
 package activitypub
 
 import (
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // IsMLSCreate returns TRUE for a Create activity whose object is an inline (map-valued) MLS

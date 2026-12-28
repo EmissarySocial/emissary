@@ -5,10 +5,10 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/tools/ascache"
+	"github.com/EmissarySocial/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/sigs"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/uri"
 )
 

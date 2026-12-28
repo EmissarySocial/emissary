@@ -1,9 +1,9 @@
 package activitypub_stream
 
 import (
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 )
 
 // init registers the handlers for a remote actor's profile Update, one per Actor type

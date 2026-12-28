@@ -8,9 +8,9 @@ import (
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
+	"github.com/EmissarySocial/hannibal/collections"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
-	"github.com/benpate/hannibal/collections"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/toot/object"
 )
 

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/hannibal/clients"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
-	"github.com/benpate/hannibal/clients"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/channel"
 	"github.com/stretchr/testify/require"
 )

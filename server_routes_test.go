@@ -11,7 +11,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"

@@ -6,9 +6,9 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/html"
 	"github.com/benpate/rosetta/slice"
 	"github.com/benpate/steranko"

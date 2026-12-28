@@ -1,7 +1,7 @@
 package model
 
 import (
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/schema"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )

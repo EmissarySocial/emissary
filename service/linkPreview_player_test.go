@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/sherlock/metadata"
+	"github.com/EmissarySocial/sherlock/metadata"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/mongo"

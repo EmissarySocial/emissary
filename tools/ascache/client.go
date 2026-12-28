@@ -19,10 +19,10 @@ import (
 
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/hannibal/streams"
 	remoteoptions "github.com/benpate/remote/options"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"

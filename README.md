@@ -21,7 +21,7 @@ Distribute your applications via Git and .zip files. Each template is isolated f
 
 ### Multi-Network
 
-Emissary uses the [sherlock library](https://github.com/benpate/sherlock) to bridge across different federated protocols. This includes ActivityPub, RSS, and IndieWeb. More are coming, to be added into the core system. This means that applications you build on Emissary interact with the entire social web, and will grow as Emissary grows.
+Emissary uses the [sherlock library](https://github.com/EmissarySocial/sherlock) to bridge across different federated protocols. This includes ActivityPub, RSS, and IndieWeb. More are coming, to be added into the core system. This means that applications you build on Emissary interact with the entire social web, and will grow as Emissary grows.
 
 ### Baked-In DevOps
 
@@ -52,8 +52,8 @@ Emissary is intended to be as easy to run and as scalable as possible. It runs w
 
 Emissary also relies on a stack of custom libraries that make it go:
 
-* [Hannibal](https://github.com/benpate/hannibal) - A robust, idiomatic ActivityPub interfaces in Go
-* [Sherlock](https://github.com/benpate/sherlock) - Inspect data in ActivityPub/RSS/MicroFormats and more
+* [Hannibal](https://github.com/EmissarySocial/hannibal) - A robust, idiomatic ActivityPub interfaces in Go
+* [Sherlock](https://github.com/EmissarySocial/sherlock) - Inspect data in ActivityPub/RSS/MicroFormats and more
 * [Toot](https://github.com/benpate/toot) - Mastodon Server API
 * [Rosetta](https://github.com/benpate/rosetta) - Data mapping and manipulations: schemas, conversions, etc 
 

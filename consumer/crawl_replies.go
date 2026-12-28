@@ -1,6 +1,6 @@
 package consumer
 
-import "github.com/benpate/hannibal/streams"
+import "github.com/EmissarySocial/hannibal/streams"
 
 // repliesAreEmpty returns TRUE if a document certainly has no replies to crawl, reading only
 // what it already holds.  A link, or any shape it does not recognize, may hold replies.

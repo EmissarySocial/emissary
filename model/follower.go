@@ -1,8 +1,8 @@
 package model
 
 import (
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data/journal"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )

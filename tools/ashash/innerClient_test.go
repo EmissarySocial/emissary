@@ -1,6 +1,6 @@
 package ashash
 
-import "github.com/benpate/hannibal/streams"
+import "github.com/EmissarySocial/hannibal/streams"
 
 // testInnerClient is a stub streams.Client that serves a fixed set of documents to the tests in this package
 type testInnerClient struct{}

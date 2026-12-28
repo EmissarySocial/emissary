@@ -1,6 +1,6 @@
 package activitypub_user
 
-import "github.com/benpate/hannibal/vocab"
+import "github.com/EmissarySocial/hannibal/vocab"
 
 // init registers the handler for outbound Update/Note activities, which share the Article handler
 func init() {

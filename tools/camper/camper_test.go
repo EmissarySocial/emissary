@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/digit"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 )
 

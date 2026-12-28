@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"github.com/benpate/hannibal/clients"
+	"github.com/EmissarySocial/hannibal/clients"
 	"github.com/stretchr/testify/require"
 )
 

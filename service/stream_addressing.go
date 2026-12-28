@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )

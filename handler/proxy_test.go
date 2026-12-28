@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"

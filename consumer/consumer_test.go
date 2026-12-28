@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/delivery"
+	"github.com/EmissarySocial/hannibal/sender"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/delivery"
-	"github.com/benpate/hannibal/sender"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"

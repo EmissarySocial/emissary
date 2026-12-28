@@ -1,6 +1,6 @@
 package ashash
 
-import "github.com/benpate/hannibal/streams"
+import "github.com/EmissarySocial/hannibal/streams"
 
 // ClientOption configures a Client at construction time.
 type ClientOption func(*Client)

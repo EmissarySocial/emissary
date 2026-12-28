@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/toot"
 	"github.com/benpate/toot/object"
 	"github.com/stretchr/testify/require"

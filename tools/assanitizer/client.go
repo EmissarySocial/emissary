@@ -9,7 +9,7 @@
 package assanitizer
 
 import (
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // Client is the streams.Client middleware. It strips reserved prefixes from every Load result and

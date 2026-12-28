@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/sigs"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/exp"
-	"github.com/benpate/hannibal/sigs"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"

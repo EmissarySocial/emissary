@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/EmissarySocial/hannibal/sigs"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/sigs"
 	"github.com/stretchr/testify/require"
 )
 

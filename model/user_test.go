@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/tools/id"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/schema"
 	"github.com/benpate/rosetta/sliceof"

@@ -11,9 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/sherlock/metadata"
 	mockdb "github.com/benpate/data-mock"
 	"github.com/benpate/derp"
-	"github.com/benpate/sherlock/metadata"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"

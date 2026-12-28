@@ -3,7 +3,7 @@ package activitypub_user
 import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/list"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"

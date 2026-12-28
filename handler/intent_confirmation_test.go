@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/tools/camper"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"

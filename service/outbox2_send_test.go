@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/tools/postcommit"
-	"github.com/benpate/hannibal/delivery"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/delivery"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )

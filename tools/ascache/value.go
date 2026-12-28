@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data/journal"
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"go.mongodb.org/mongo-driver/bson/primitive"

@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // emojiTagType is the ActivityStreams type of a custom Emoji tag.

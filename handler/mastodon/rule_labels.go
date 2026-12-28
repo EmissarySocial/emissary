@@ -1,7 +1,7 @@
 package mastodon
 
 import (
-	"github.com/benpate/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/metadata"
 	"github.com/benpate/toot/object"
 )
 

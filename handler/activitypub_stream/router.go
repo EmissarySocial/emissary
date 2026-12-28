@@ -3,9 +3,9 @@ package activitypub_stream
 import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/outbox"
+	"github.com/EmissarySocial/hannibal/router"
 	"github.com/benpate/data"
-	"github.com/benpate/hannibal/outbox"
-	"github.com/benpate/hannibal/router"
 )
 
 // streamRouter defines the package-level router for stream/ActivityPub requests

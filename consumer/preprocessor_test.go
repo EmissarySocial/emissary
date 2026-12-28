@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/service"
-	"github.com/benpate/hannibal/delivery"
+	"github.com/EmissarySocial/hannibal/delivery"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"

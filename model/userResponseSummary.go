@@ -1,6 +1,6 @@
 package model
 
-import "github.com/benpate/hannibal/vocab"
+import "github.com/EmissarySocial/hannibal/vocab"
 
 // UserResponseSummary is a summary object of the User's response(s) to a particular ActivityStream
 type UserResponseSummary struct {

@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
+	"github.com/EmissarySocial/sherlock/feed"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
-	"github.com/benpate/sherlock/feed"
 	"github.com/stretchr/testify/require"
 )
 

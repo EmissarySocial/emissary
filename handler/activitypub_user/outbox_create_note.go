@@ -1,7 +1,7 @@
 package activitypub_user
 
 import (
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // init routes a Create of a Note to the handler that Articles use

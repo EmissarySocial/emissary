@@ -4,10 +4,10 @@ import (
 	"net/http"
 
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/collections"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/collections"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/steranko"
 )
 

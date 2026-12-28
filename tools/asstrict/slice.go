@@ -1,8 +1,8 @@
 package asstrict
 
 import (
+	"github.com/EmissarySocial/hannibal/property"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/property"
 	"github.com/benpate/rosetta/convert"
 )
 

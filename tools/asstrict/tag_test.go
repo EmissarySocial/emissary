@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/benpate/hannibal/property"
+	"github.com/EmissarySocial/hannibal/property"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )

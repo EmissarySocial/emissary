@@ -1,8 +1,8 @@
 package activitypub_search
 
 import (
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/rs/zerolog/log"
 )
 

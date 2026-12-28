@@ -2,8 +2,8 @@ package consumer
 
 import (
 	"github.com/EmissarySocial/emissary/service"
-	"github.com/benpate/hannibal/delivery"
-	"github.com/benpate/hannibal/sender"
+	"github.com/EmissarySocial/hannibal/delivery"
+	"github.com/EmissarySocial/hannibal/sender"
 	"github.com/benpate/turbine/queue"
 )
 

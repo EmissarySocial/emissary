@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Emissary is a Social Web Toolkit - a Fediverse server built in Go that enables developers to build custom social applications using declarative, low-code HTML templates and JSON configs. It bridges multiple federated protocols (ActivityPub, RSS, IndieWeb) through the [sherlock library](https://github.com/benpate/sherlock).
+Emissary is a Social Web Toolkit - a Fediverse server built in Go that enables developers to build custom social applications using declarative, low-code HTML templates and JSON configs. It bridges multiple federated protocols (ActivityPub, RSS, IndieWeb) through the [sherlock library](https://github.com/EmissarySocial/sherlock).
 
 ## Architecture & Data Flow
 

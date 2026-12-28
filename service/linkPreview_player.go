@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/sherlock/metadata"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/oembed"
-	"github.com/benpate/sherlock/metadata"
 )
 
 // LoadPlayer returns a link's preview with its player known, reading the page now when no fresh record knows it

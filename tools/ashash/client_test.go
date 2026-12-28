@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 
 	"github.com/stretchr/testify/require"
 )

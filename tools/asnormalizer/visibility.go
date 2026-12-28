@@ -3,8 +3,8 @@ package asnormalizer
 import (
 	"strings"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // propertyVisibility is the key a post's audience is stored under, as one of the Mastodon words

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // FromCache returns TRUE if this document was retrieved from the cache database

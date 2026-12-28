@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/tools/postcommit"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/mongo"

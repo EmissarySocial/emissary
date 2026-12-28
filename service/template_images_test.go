@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )

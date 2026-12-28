@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/benpate/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/metadata"
 	"github.com/stretchr/testify/require"
 )
 

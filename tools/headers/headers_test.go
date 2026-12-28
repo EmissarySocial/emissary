@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )

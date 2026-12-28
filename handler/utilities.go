@@ -6,7 +6,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/steranko"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"

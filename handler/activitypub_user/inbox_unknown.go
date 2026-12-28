@@ -1,7 +1,7 @@
 package activitypub_user
 
 import (
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/rs/zerolog/log"
 )
 

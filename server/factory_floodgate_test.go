@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/hannibal/delivery"
 	"github.com/benpate/floodgate"
-	"github.com/benpate/hannibal/delivery"
 	"github.com/stretchr/testify/require"
 )
 

@@ -1,6 +1,6 @@
 package asnormalizer
 
-import "github.com/benpate/hannibal/streams"
+import "github.com/EmissarySocial/hannibal/streams"
 
 // first returns the first non-zero value from a list of values
 func first[T comparable](values ...T) T {

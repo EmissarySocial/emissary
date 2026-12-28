@@ -11,13 +11,13 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/ascache"
+	"github.com/EmissarySocial/hannibal/collections"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
+	"github.com/EmissarySocial/sherlock/feed"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/collections"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/ranges"
-	"github.com/benpate/sherlock/feed"
 )
 
 // FeedReader reads the RSS, Atom, and JSON feeds that Users follow. Each feed is fetched once

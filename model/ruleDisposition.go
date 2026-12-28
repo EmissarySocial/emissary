@@ -3,8 +3,8 @@ package model
 import (
 	"slices"
 
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/rosetta/mapof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/benpate/data/journal"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/mediaserver"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/rosetta/list"

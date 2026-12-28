@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/sigs"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/sigs"
 	"github.com/stretchr/testify/require"
 )
 

@@ -1,7 +1,7 @@
 package activitypub_application
 
 import (
-	"github.com/benpate/hannibal/router"
+	"github.com/EmissarySocial/hannibal/router"
 )
 
 // inboxRouter defines the package-level router for application/ActivityPub requests

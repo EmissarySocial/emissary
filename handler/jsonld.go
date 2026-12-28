@@ -5,8 +5,8 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/headers"
+	"github.com/EmissarySocial/hannibal"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal"
 	"github.com/labstack/echo/v4"
 )
 

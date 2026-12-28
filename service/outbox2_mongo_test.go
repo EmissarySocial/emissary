@@ -8,11 +8,11 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	querysync "github.com/EmissarySocial/emissary/queries/sync"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
