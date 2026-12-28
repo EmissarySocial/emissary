@@ -25,7 +25,6 @@ func FollowingSchema() schema.Element {
 			"status":        schema.String{Enum: []string{FollowingStatusNew, FollowingStatusLoading, FollowingStatusImportPending, FollowingStatusSuccess, FollowingStatusFailure, FollowingStatusPaused, FollowingStatusGone, FollowingStatusBlocked, FollowingStatusDoResume}},
 			"statusMessage": schema.String{Format: "text", MaxLength: 1024},
 			"lastPolled":    schema.Integer{Minimum: null.NewInt64(0), BitSize: 64},
-			"purgeDuration": schema.Integer{Minimum: null.NewInt64(0)},
 			"nextPoll":      schema.Integer{Minimum: null.NewInt64(0), BitSize: 64},
 			"errorCount":    schema.Integer{Minimum: null.NewInt64(0)},
 		},
@@ -79,9 +78,6 @@ func (following *Following) GetPointer(name string) (any, bool) {
 
 	case "lastPolled":
 		return &following.LastPolled, true
-
-	case "purgeDuration":
-		return &following.PurgeDuration, true
 
 	case "nextPoll":
 		return &following.NextPoll, true

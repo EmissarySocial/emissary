@@ -650,29 +650,6 @@ func (service *Following) MoveByFolder(session data.Session, userID primitive.Ob
 	return nil
 }
 
-// PurgeNewsFeed removes all inbox items that are past their expiration date.
-// TODO: HIGH: This should be rescheduled to run less frequently
-func (service *Following) PurgeNewsFeed(session data.Session, following model.Following) error {
-
-	const location = "service.Following.PurgeNewsFeed"
-
-	// Check each following for expired items.
-	messages, err := service.newsFeedService.RangePurgeable(session, &following)
-
-	if err != nil {
-		return derp.Wrap(err, location, "Querying purgeable items", following.FollowingID)
-	}
-
-	// Purge each item that has expired
-	for message := range messages {
-		if err := service.newsFeedService.Delete(session, &message, "Purged"); err != nil {
-			return derp.Wrap(err, location, "Purging message", message)
-		}
-	}
-
-	return nil
-}
-
 // Move updates a Following record to point to a new Profile URL
 // and resets its status so that we will try to reconnect to the new URL.
 func (service *Following) Move(session data.Session, following *model.Following, targetURL string) error {

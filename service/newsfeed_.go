@@ -764,22 +764,54 @@ func (service *NewsFeed) MoveByFolder(session data.Session, userID primitive.Obj
 	return nil
 }
 
-// RangePurgeable iterates the NewsItems that are older than the purge date for this Following
-func (service *NewsFeed) RangePurgeable(session data.Session, following *model.Following) (iter.Seq[model.NewsItem], error) {
+// PurgeByUserID permanently removes a User's NewsItems that arrived before the cutoff (Unix
+// milliseconds), and recounts the User's Folders when any of them was unread
+func (service *NewsFeed) PurgeByUserID(session data.Session, userID primitive.ObjectID, cutoffMillis int64) error {
 
-	// Purge date is X days before the current date
-	purgeDuration := time.Duration(following.PurgeDuration) * 24 * time.Hour
-	purgeDate := time.Now().Add(0 - purgeDuration).Unix()
+	const location = "service.NewsFeed.PurgeByUserID"
 
-	// Activities in the INBOX can be purged if they are READ and older than the purge date.
-	// Filtered like the other Following queries, so the userId + origin.followingId index serves it
-	criteria := exp.
-		Equal("userId", following.UserID).
-		AndEqual("origin.followingId", following.FollowingID).
-		AndGreaterThan("readDate", 0).
-		AndLessThan("readDate", purgeDate)
+	// RULE: A zero UserID names no User
+	if userID.IsZero() {
+		return derp.BadRequest(location, "UserID is required")
+	}
 
-	return service.Range(session, criteria)
+	// deleteDate lets the partial idx_NewsFeed_User_CreateDate index serve both queries.
+	// A soft-deleted row is left for RecycleDomain.
+	criteria := exp.Equal("userId", userID).
+		AndLessThan("createDate", cutoffMillis).
+		AndEqual("deleteDate", 0)
+
+	// Count the unread rows first, because a purge that removes none leaves every count right
+	unreadCount, err := service.collection(session).Count(criteria.AndEqual("readDate", math.MaxInt64))
+
+	if err != nil {
+		return derp.Wrap(err, location, "Counting unread NewsItems to purge", userID)
+	}
+
+	// Remove every expired row at once
+	if err := service.collection(session).HardDelete(criteria); err != nil {
+		return derp.Wrap(err, location, "Purging NewsItems", userID)
+	}
+
+	if unreadCount == 0 {
+		return nil
+	}
+
+	// Recount each of the User's Folders
+	folders, err := service.folderService.RangeByUserID(session, userID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Listing Folders to recount", userID)
+	}
+
+	for folder := range folders {
+		if err := service.folderService.CalculateUnreadCount(session, userID, folder.FolderID); err != nil {
+			return derp.Wrap(err, location, "Recalculating unread count", folder.FolderID)
+		}
+	}
+
+	// Out with the old
+	return nil
 }
 
 /******************************************

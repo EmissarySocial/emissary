@@ -31,7 +31,6 @@ type Following struct {
 	StatusMessage string             `json:"statusMessage" bson:"statusMessage"` // Optional message describing the status of the last poll
 	LastPolled    int64              `json:"lastPolled"    bson:"lastPolled"`    // Unix epoch SECONDS when this resource was last retrieved.
 	NextPoll      int64              `json:"nextPoll"      bson:"nextPoll"`      // Unix epoch SECONDS when this resource should next be polled (compared against time.Now().Unix()).
-	PurgeDuration int                `json:"purgeDuration" bson:"purgeDuration"` // Time (in days) to wait before purging old messages
 	ErrorCount    int                `json:"errorCount"    bson:"errorCount"`    // Number of times that this "following" has failed to load (for exponential backoff)
 
 	journal.Journal `json:"-" bson:",inline"`
@@ -40,12 +39,11 @@ type Following struct {
 // NewFollowing returns a fully initialized Following object
 func NewFollowing() Following {
 	return Following{
-		FollowingID:   primitive.NewObjectID(),
-		Status:        FollowingStatusNew,
-		Method:        "",
-		Behavior:      FollowingBehaviorPostsAndReplies,
-		Links:         make(digit.LinkSet, 0),
-		PurgeDuration: 14, // default purge interval is 14 days
+		FollowingID: primitive.NewObjectID(),
+		Status:      FollowingStatusNew,
+		Method:      "",
+		Behavior:    FollowingBehaviorPostsAndReplies,
+		Links:       make(digit.LinkSet, 0),
 	}
 }
 
