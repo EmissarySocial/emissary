@@ -50,8 +50,10 @@ func preProcessorPriorities() map[string]int {
 		"syndication.delete":                   256,
 
 		service.TaskDeleteAttachmentFiles: 512,
+		service.TaskCheckFollowingLoad:    512,
 		"DeleteStream":                    512,
 		"PollFollowing-Index":             512,
+		"PollFollowing-Feed":              512,
 		"PollFollowing-Record":            512,
 		"ReindexActivityStream":           512,
 		"Scheduler":                       512,

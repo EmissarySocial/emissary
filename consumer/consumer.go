@@ -34,6 +34,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "AddToCollection":
 		return WithSession(consumer.serverFactory, args, AddToCollection)
 
+	case service.TaskCheckFollowingLoad:
+		return WithSession(consumer.serverFactory, args, CheckFollowingLoad)
+
 	case "ConnectPushService":
 		return WithFollowing(consumer.serverFactory, args, ConnectPushService)
 
@@ -97,6 +100,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 
 	case "PollFollowing-Index":
 		return WithSession(consumer.serverFactory, args, PollFollowing_Index)
+
+	case "PollFollowing-Feed":
+		return WithSession(consumer.serverFactory, args, PollFollowing_Feed)
 
 	case "PollFollowing-Record":
 		return WithFollowing(consumer.serverFactory, args, PollFollowing_Record)

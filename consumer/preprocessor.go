@@ -129,10 +129,16 @@ func PreProcessor(task *queue.Task) error {
 	case service.TaskDeleteAttachmentFiles:
 		task.Priority = 512
 
+	case service.TaskCheckFollowingLoad:
+		task.Priority = 512
+
 	case "DeleteStream":
 		task.Priority = 512
 
 	case "PollFollowing-Index":
+		task.Priority = 512
+
+	case "PollFollowing-Feed":
 		task.Priority = 512
 
 	case "PollFollowing-Record":

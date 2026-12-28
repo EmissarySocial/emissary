@@ -171,6 +171,7 @@ func TestConsumer_Run_ClaimsEveryWrappedTask(t *testing.T) {
 
 	names := []string{
 		"AddToCollection",
+		service.TaskCheckFollowingLoad,
 		"ConnectPushService",
 		"CrawlContext",
 		"CrawlUpReplyTree",
@@ -193,6 +194,7 @@ func TestConsumer_Run_ClaimsEveryWrappedTask(t *testing.T) {
 		delivery.TaskSend,
 		service.TaskOutbox2Email,
 		"PollFollowing-Index",
+		"PollFollowing-Feed",
 		"PollFollowing-Record",
 		"PublishRealtimeMessage",
 		"PurgeImports",
@@ -358,10 +360,9 @@ func TestConsumer_Run_ServerWideTasks(t *testing.T) {
 		result := New(server).Run(queue.Task{Name: "ScheduleHourly"})
 		require.Equal(t, queue.ResultStatusSuccess, result.Status)
 
-		// PollFollowing-Index joins the other two every fourth hour
+		// The sweep for Followings that are due runs every hour
 		names := server.recorder.names()
-		require.GreaterOrEqual(t, len(names), 2)
-		require.Equal(t, []string{"SendNotificationEmails", "Shuffle"}, names[:2])
+		require.Equal(t, []string{"SendNotificationEmails", "Shuffle", "PollFollowing-Index"}, names)
 		require.Equal(t, mapof.Any{"hostname": "example.com"}, server.recorder.published[1].Arguments)
 	})
 }
