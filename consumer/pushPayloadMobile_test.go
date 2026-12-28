@@ -3,6 +3,8 @@ package consumer
 import (
 	"encoding/json"
 	"math"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,13 +16,18 @@ import (
 // TestNewMobilePushPayload_Bytes pins the exact JSON that a mobile app decrypts
 func TestNewMobilePushPayload_Bytes(t *testing.T) {
 
-	// check encodes one Notification and compares the bytes
+	// Every Notification here has this one ID, which makes the number that the app receives
+	notificationID := primitive.ObjectID{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67}
+	number := strconv.FormatInt(model.MobileNotificationID(notificationID), 10)
+
+	// check encodes one Notification and compares the bytes, where NUMBER stands for the Notification's ID
 	check := func(name string, notification model.Notification, expected string) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
+			notification.NotificationID = notificationID
 			encoded, err := json.Marshal(newMobilePushPayload(&notification))
 			require.NoError(t, err)
-			require.Equal(t, expected, string(encoded))
+			require.Equal(t, strings.ReplaceAll(expected, "NUMBER", number), string(encoded))
 		})
 	}
 
@@ -28,78 +35,60 @@ func TestNewMobilePushPayload_Bytes(t *testing.T) {
 
 	check("a like is a favourite",
 		hndNotification(model.NotificationTypeLike),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"favourite","preferred_locale":"en",`+icon+`"title":"Bob liked your post","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"favourite","preferred_locale":"en",`+icon+`"title":"Bob liked your post","body":"Hello there"}`,
 	)
 
 	check("a boost is a reblog",
 		hndNotification(model.NotificationTypeAnnounce),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"reblog","preferred_locale":"en",`+icon+`"title":"Bob boosted your post","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"reblog","preferred_locale":"en",`+icon+`"title":"Bob boosted your post","body":"Hello there"}`,
 	)
 
 	check("a direct message is a mention",
 		hndNotification(model.NotificationTypeDirect),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"mention","preferred_locale":"en",`+icon+`"title":"Bob sent you a message","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"mention","preferred_locale":"en",`+icon+`"title":"Bob sent you a message","body":"Hello there"}`,
 	)
 
 	check("a mention is a mention",
 		hndNotification(model.NotificationTypeMention),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"mention","preferred_locale":"en",`+icon+`"title":"Bob mentioned you","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"mention","preferred_locale":"en",`+icon+`"title":"Bob mentioned you","body":"Hello there"}`,
 	)
 
 	check("a reply is a mention",
 		hndNotification(model.NotificationTypeReply),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"mention","preferred_locale":"en",`+icon+`"title":"Bob replied to you","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"mention","preferred_locale":"en",`+icon+`"title":"Bob replied to you","body":"Hello there"}`,
 	)
 
 	check("a quote is a quote",
 		hndNotification(model.NotificationTypeQuote),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"quote","preferred_locale":"en",`+icon+`"title":"Bob quoted your post","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"quote","preferred_locale":"en",`+icon+`"title":"Bob quoted your post","body":"Hello there"}`,
 	)
 
 	check("a follow is a follow",
 		hndNotification(model.NotificationTypeFollow),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"follow","preferred_locale":"en",`+icon+`"title":"Bob followed you","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"follow","preferred_locale":"en",`+icon+`"title":"Bob followed you","body":"Hello there"}`,
 	)
 
 	// Mastodon has no dislike, so the type is sent empty. A client may not know what to do with it.
 	check("a dislike has no Mastodon type",
 		hndNotification(model.NotificationTypeDislike),
-		`{"access_token":"","notification_id":1700000000,"notification_type":"","preferred_locale":"en",`+icon+`"title":"Bob disliked your post","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"","preferred_locale":"en",`+icon+`"title":"Bob disliked your post","body":"Hello there"}`,
 	)
 
-	check("a zero-value Notification sends no icon and an ID of zero",
+	check("a Notification with nothing but an ID sends no icon",
 		model.Notification{},
-		`{"access_token":"","notification_id":0,"notification_type":"","preferred_locale":"en","title":"","body":""}`,
-	)
-
-	largest := hndNotification(model.NotificationTypeLike)
-	largest.CreateDate = math.MaxInt64
-	largest.Actor.IconURL = ""
-
-	check("the largest create date is sent whole",
-		largest,
-		`{"access_token":"","notification_id":9223372036854775807,"notification_type":"favourite","preferred_locale":"en","title":"Bob liked your post","body":"Hello there"}`,
-	)
-
-	negative := hndNotification(model.NotificationTypeLike)
-	negative.CreateDate = -1
-	negative.Actor.IconURL = ""
-
-	check("a negative create date is sent as it is",
-		negative,
-		`{"access_token":"","notification_id":-1,"notification_type":"favourite","preferred_locale":"en","title":"Bob liked your post","body":"Hello there"}`,
+		`{"access_token":"","notification_id":NUMBER,"notification_type":"","preferred_locale":"en","title":"","body":""}`,
 	)
 }
 
-// TestNewMobilePushPayload_IDIsTheCreateDate confirms that two Notifications made in the same second share an ID
-func TestNewMobilePushPayload_IDIsTheCreateDate(t *testing.T) {
+// TestNewMobilePushPayload_IDIsMadeFromTheNotificationID confirms that two Notifications made in the same second have their own numbers
+func TestNewMobilePushPayload_IDIsMadeFromTheNotificationID(t *testing.T) {
 
-	// This looks wrong for a client that keys on notification_id, and is what the code does today
 	first := hndNotification(model.NotificationTypeLike)
 	second := hndNotification(model.NotificationTypeFollow)
 
-	require.NotEqual(t, first.NotificationID, second.NotificationID)
-	require.Equal(t, newMobilePushPayload(&first).NotificationID, newMobilePushPayload(&second).NotificationID)
+	require.Equal(t, first.CreateDate, second.CreateDate)
+	require.Equal(t, model.MobileNotificationID(first.NotificationID), newMobilePushPayload(&first).NotificationID)
+	require.NotEqual(t, newMobilePushPayload(&first).NotificationID, newMobilePushPayload(&second).NotificationID)
 	require.Empty(t, newMobilePushPayload(&first).AccessToken)
 }
 
@@ -121,7 +110,7 @@ func FuzzMobilePushPayload(f *testing.F) {
 		notification.CreateDate = createDate
 
 		payload := newMobilePushPayload(&notification)
-		require.Equal(t, createDate, payload.NotificationID)
+		require.Equal(t, model.MobileNotificationID(notification.NotificationID), payload.NotificationID)
 		require.Equal(t, "en", payload.PreferredLocale)
 		require.Empty(t, payload.AccessToken)
 
@@ -130,7 +119,7 @@ func FuzzMobilePushPayload(f *testing.F) {
 
 		decoded := mobilePushPayload{}
 		require.NoError(t, json.Unmarshal(encoded, &decoded))
-		require.Equal(t, createDate, decoded.NotificationID)
+		require.Equal(t, payload.NotificationID, decoded.NotificationID)
 
 		again, err := json.Marshal(decoded)
 		require.NoError(t, err)

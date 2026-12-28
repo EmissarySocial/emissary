@@ -50,7 +50,8 @@ func TestEncryptAesgcm_BadInput(t *testing.T) {
 
 	checkErr("a key that is not base64 is refused", "not-a-key", client.authSecret(), "Decoding p256dh")
 	checkErr("a key in standard base64 is refused", "a+b/", client.authSecret(), "Decoding p256dh")
-	checkErr("a secret that is not base64 is refused", client.p256dh(), "%%%", "Decoding auth")
+	checkErr("a secret that is not base64 is refused", client.p256dh(), "%%%", "Reading auth")
+	checkErr("an empty secret is refused", client.p256dh(), "", "Reading auth")
 	checkErr("an empty key is refused", "", client.authSecret(), "Parsing client key")
 	checkErr("a key that is only padding is refused", "====", client.authSecret(), "Parsing client key")
 	checkErr("a key of the wrong length is refused", encode(validPoint[:64]), client.authSecret(), "Parsing client key")
@@ -100,19 +101,6 @@ func TestEncryptAesgcm_FreshKeysEveryMessage(t *testing.T) {
 	require.NotEqual(t, firstSalt, secondSalt)
 	require.NotEqual(t, firstPublic, secondPublic)
 	require.NotEqual(t, firstCipher, secondCipher)
-}
-
-// TestEncryptAesgcm_EmptyAuthSecret pins that an empty auth secret is accepted
-func TestEncryptAesgcm_EmptyAuthSecret(t *testing.T) {
-
-	// This looks wrong: a subscription with no auth secret still gets an encrypted push
-	client := newTestPushClient(t)
-
-	ciphertext, salt, serverPublic, err := encryptAesgcm(client.p256dh(), "", []byte("x"))
-	require.NoError(t, err)
-	require.Len(t, ciphertext, 19)
-	require.Len(t, salt, 16)
-	require.Len(t, serverPublic, 65)
 }
 
 // TestAesgcmKeys verifies that the derivation is deterministic and depends on every input

@@ -1,6 +1,7 @@
 package consumer
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -21,18 +22,18 @@ func TestNewPushPayloads_Bytes(t *testing.T) {
 	)
 
 	require.Equal(t,
-		`{"access_token":"","notification_id":1700000000,"notification_type":"favourite","preferred_locale":"en","icon":"https://remote.example/bob.png","title":"Bob liked your post","body":"Hello there"}`,
+		`{"access_token":"","notification_id":`+strconv.FormatInt(model.MobileNotificationID(notification.NotificationID), 10)+`,"notification_type":"favourite","preferred_locale":"en","icon":"https://remote.example/bob.png","title":"Bob liked your post","body":"Hello there"}`,
 		string(payloads.mobile),
 	)
 }
 
-// TestNewPushPayloads_ZeroValue confirms that an empty Notification and an empty host still encode
+// TestNewPushPayloads_ZeroValue confirms that an empty Notification and an empty host still encode, for browsers alone
 func TestNewPushPayloads_ZeroValue(t *testing.T) {
 
 	payloads, err := newPushPayloads("", &model.Notification{})
 	require.NoError(t, err)
 	require.Equal(t, `{"title":"","body":"","url":"/@me/notifications"}`, string(payloads.web))
-	require.Equal(t, `{"access_token":"","notification_id":0,"notification_type":"","preferred_locale":"en","title":"","body":""}`, string(payloads.mobile))
+	require.Empty(t, payloads.mobile, "Mastodon has no type for it, so a mobile app could not show it")
 }
 
 // TestNewPushPayloads_HostIsNotValidated confirms that the host is joined to the path as it is given
@@ -66,6 +67,6 @@ func FuzzNewPushPayloads(f *testing.F) {
 		payloads, err := newPushPayloads(host, &notification)
 		require.NoError(t, err)
 		require.NotEmpty(t, payloads.web)
-		require.NotEmpty(t, payloads.mobile)
+		require.Equal(t, notification.HasMastodonType(), len(payloads.mobile) > 0)
 	})
 }

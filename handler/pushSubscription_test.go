@@ -70,16 +70,17 @@ func TestPostPushSubscription_Refusals(t *testing.T) {
 	check("a JSON array", echo.MIMEApplicationJSON, `[]`, http.StatusBadRequest, "Parsing request body")
 	check("an endpoint that is a number", echo.MIMEApplicationJSON, `{"endpoint":42}`, http.StatusBadRequest, "Parsing request body")
 	check("keys that are a string", echo.MIMEApplicationJSON, `{"endpoint":"x","keys":"y"}`, http.StatusBadRequest, "Parsing request body")
-	check("a content type that echo cannot bind", "text/plain", hndPushBody(valid, "p", "a"), http.StatusBadRequest, "Parsing request body")
+	check("a form post", echo.MIMEApplicationForm, "endpoint=https%3A%2F%2Fpush.example&keys.p256dh=p&keys.auth=a", http.StatusBadRequest, "Parsing request body")
+	check("a second JSON value", echo.MIMEApplicationJSON, hndPushBody(valid, "p", "a")+`{}`, http.StatusBadRequest, "Parsing request body")
+	check("an empty body", echo.MIMEApplicationJSON, ``, http.StatusBadRequest, "Parsing request body")
 
-	check("an empty body", echo.MIMEApplicationJSON, ``, http.StatusBadRequest, required)
 	check("an empty object", echo.MIMEApplicationJSON, `{}`, http.StatusBadRequest, required)
 	check("JSON null", echo.MIMEApplicationJSON, `null`, http.StatusBadRequest, required)
 	check("no endpoint", echo.MIMEApplicationJSON, hndPushBody("", "p", "a"), http.StatusBadRequest, required)
 	check("no p256dh", echo.MIMEApplicationJSON, hndPushBody(valid, "", "a"), http.StatusBadRequest, required)
 	check("no auth", echo.MIMEApplicationJSON, hndPushBody(valid, "p", ""), http.StatusBadRequest, required)
 	check("keys at the top level are not read", echo.MIMEApplicationJSON, `{"endpoint":"https://push.example/abc","p256dh":"p","auth":"a"}`, http.StatusBadRequest, required)
-	check("a form post binds nothing, because the body has only JSON names", echo.MIMEApplicationForm, "endpoint=https%3A%2F%2Fpush.example&keys.p256dh=p&keys.auth=a", http.StatusBadRequest, required)
+	check("the body is read as JSON, whatever content type it claims", "text/plain", hndPushBody("", "p", "a"), http.StatusBadRequest, required)
 
 	const refused = "Push endpoint is not allowed"
 
@@ -154,16 +155,15 @@ func TestPostPushSubscription_Saves(t *testing.T) {
 		require.Equal(t, user.UserID, again[1].UserID)
 	})
 
-	t.Run("bytes after the JSON object are ignored, because echo reads only the first value", func(t *testing.T) {
+	t.Run("bytes after the JSON object are refused, and store nothing", func(t *testing.T) {
+		before := len(hndStoredSubscriptions(t, database))
 		body := hndPushBody("https://push.example/trailing", "p", "a") + `0 not json`
-		ctx, recorder := hndContext(http.MethodPost, "/@me/push-subscription", echo.MIMEApplicationJSON, body)
+		ctx, _ := hndContext(http.MethodPost, "/@me/push-subscription", echo.MIMEApplicationJSON, body)
 
-		// This looks wrong: a body that is not valid JSON as a whole is accepted
-		require.NoError(t, PostPushSubscription(ctx, factory, session, &user))
-		require.Equal(t, http.StatusNoContent, recorder.Code)
-
-		again := hndStoredSubscriptions(t, database)
-		require.Equal(t, "https://push.example/trailing", again[len(again)-1].Endpoint)
+		err := PostPushSubscription(ctx, factory, session, &user)
+		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+		require.Equal(t, "Parsing request body", derp.Message(err))
+		require.Len(t, hndStoredSubscriptions(t, database), before)
 	})
 
 	t.Run("a value the schema refuses is not stored", func(t *testing.T) {
@@ -220,7 +220,7 @@ func TestDeletePushSubscription_Refusals(t *testing.T) {
 
 	check("malformed JSON", echo.MIMEApplicationJSON, `{"endpoint"`, "Parsing request body")
 	check("an endpoint that is a list", echo.MIMEApplicationJSON, `{"endpoint":["x"]}`, "Parsing request body")
-	check("an empty body", echo.MIMEApplicationJSON, ``, "endpoint is required")
+	check("an empty body", echo.MIMEApplicationJSON, ``, "Parsing request body")
 	check("an empty object", echo.MIMEApplicationJSON, `{}`, "endpoint is required")
 	check("an empty endpoint", echo.MIMEApplicationJSON, `{"endpoint":""}`, "endpoint is required")
 	check("keys with no endpoint", echo.MIMEApplicationJSON, `{"keys":{"p256dh":"p","auth":"a"}}`, "endpoint is required")

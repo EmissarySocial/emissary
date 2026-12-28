@@ -400,10 +400,13 @@ func TestSignVAPIDToken(t *testing.T) {
 	checkAudience("a username is dropped", "https://user:pass@push.example.com/abc", "https://push.example.com")
 	checkAudience("an upper case scheme is lowered, and the host is kept", "HTTPS://Push.Example.COM/abc", "https://Push.Example.COM")
 
-	// An endpoint with no scheme or host still signs a token, for an audience no service will accept
-	checkAudience("an empty endpoint signs for an empty origin", "", "://")
-	checkAudience("a bare path signs for an empty origin", "/push/abc", "://")
-	checkAudience("a bare hostname signs for an empty origin", "push.example.com", "://")
+	t.Run("an endpoint with no scheme or host is refused", func(t *testing.T) {
+		for _, endpoint := range []string{"", "/push/abc", "push.example.com"} {
+			token, err := signVAPIDToken(endpoint, "owner@example.org", privateKey)
+			require.True(t, derp.IsBadRequest(err), "endpoint %q", endpoint)
+			require.Empty(t, token, "endpoint %q", endpoint)
+		}
+	})
 
 	t.Run("the token expires in twelve hours, and names the subscriber as a mailto", func(t *testing.T) {
 		before := time.Now().Add(mobilePushVAPIDLifetime).Unix()
@@ -420,11 +423,10 @@ func TestSignVAPIDToken(t *testing.T) {
 		require.LessOrEqual(t, int64(expires), time.Now().Add(mobilePushVAPIDLifetime).Unix())
 	})
 
-	// The scheme is added without a look at the subscriber, so one that has it gets it twice
-	t.Run("a subscriber that is already a mailto gets the scheme twice", func(t *testing.T) {
+	t.Run("a subscriber that is already a mailto keeps its scheme", func(t *testing.T) {
 		token, err := signVAPIDToken("https://push.example.com/abc", "mailto:owner@example.org", privateKey)
 		require.NoError(t, err)
-		require.Equal(t, "mailto:mailto:owner@example.org", claimsOf(t, token)["sub"])
+		require.Equal(t, "mailto:owner@example.org", claimsOf(t, token)["sub"])
 	})
 
 	t.Run("a padded private key is accepted", func(t *testing.T) {
