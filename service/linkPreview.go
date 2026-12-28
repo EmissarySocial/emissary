@@ -143,10 +143,11 @@ func (service LinkPreview) QueueFetch(session data.Session, link string) {
 func (service LinkPreview) Fetch(ctx context.Context, link string, now time.Time) model.LinkPreview {
 
 	failed := model.LinkPreview{
-		URL:       link,
-		Status:    model.LinkPreviewStatusFailed,
-		FetchedAt: now,
-		ExpiresAt: now.Add(linkPreviewFailedLifetime),
+		URL:        link,
+		Status:     model.LinkPreviewStatusFailed,
+		PlayerType: model.LinkPlayerNone,
+		FetchedAt:  now,
+		ExpiresAt:  now.Add(linkPreviewFailedLifetime),
 	}
 
 	// RULE: Only absolute http and https links are read
@@ -175,7 +176,7 @@ func linkPreviewFromPage(link string, page metadata.Preview, now time.Time) mode
 	title := truncateRunes(strings.TrimSpace(page.Title), linkPreviewMaxTitle)
 
 	if title == "" {
-		return model.LinkPreview{URL: link, Status: model.LinkPreviewStatusFailed, FetchedAt: now, ExpiresAt: now.Add(linkPreviewFailedLifetime)}
+		return model.LinkPreview{URL: link, Status: model.LinkPreviewStatusFailed, PlayerType: model.LinkPlayerNone, FetchedAt: now, ExpiresAt: now.Add(linkPreviewFailedLifetime)}
 	}
 
 	result := model.LinkPreview{
@@ -187,6 +188,8 @@ func linkPreviewFromPage(link string, page metadata.Preview, now time.Time) mode
 		FetchedAt:   now,
 		ExpiresAt:   now.Add(linkPreviewReadyLifetime),
 	}
+
+	setLinkPlayer(&result, page)
 
 	// sherlock verifies that a canonical address is on the same site
 	if IsLinkPreviewURL(page.URL) {

@@ -12,6 +12,14 @@ const (
 	LinkPreviewStatusFailed = "FAILED" // the page could not be fetched, or had nothing to show
 )
 
+// LinkPreview players.  An empty PlayerType marks a record read before players were recorded.
+const (
+	LinkPlayerNone   = "NONE"   // the page offers nothing to play
+	LinkPlayerIframe = "IFRAME" // the page's own player, framed from the provider's site
+	LinkPlayerVideo  = "VIDEO"  // a video file
+	LinkPlayerAudio  = "AUDIO"  // an audio file
+)
+
 // LinkPreview is the cached description of one web page, read from its own metadata,
 // that becomes the preview card on any post linking to it.  It is shared by every domain.
 type LinkPreview struct {
@@ -29,6 +37,10 @@ type LinkPreview struct {
 	AuthorName       string    `bson:"authorName,omitempty"`       // Name of the page's author
 	AuthorURL        string    `bson:"authorUrl,omitempty"`        // Profile of the page's author
 	PublishedAt      string    `bson:"publishedAt,omitempty"`      // When the page was published, in Mastodon's date format
+	PlayerType       string    `bson:"playerType,omitempty"`       // How the page plays: IFRAME, VIDEO, AUDIO, or NONE
+	PlayerURL        string    `bson:"playerUrl,omitempty"`        // The player's frame address, or the media file
+	PlayerWidth      int       `bson:"playerWidth,omitempty"`      // Width of the player, in pixels
+	PlayerHeight     int       `bson:"playerHeight,omitempty"`     // Height of the player, in pixels
 	FetchedAt        time.Time `bson:"fetchedAt"`                  // When the page was read
 	ExpiresAt        time.Time `bson:"expiresAt"`                  // When this record is deleted and the page may be read again
 }

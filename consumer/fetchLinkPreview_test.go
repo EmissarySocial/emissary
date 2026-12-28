@@ -82,7 +82,7 @@ func TestFetchLinkPreview_UsesTheCachedPreview(t *testing.T) {
 	server.commonDatabase = func() *mongo.Database { return database }
 
 	const link = "https://news.example/story"
-	cached := bson.M{"_id": link, "status": model.LinkPreviewStatusReady, "title": "Cached", "expiresAt": time.Now().Add(time.Hour)}
+	cached := bson.M{"_id": link, "status": model.LinkPreviewStatusReady, "title": "Cached", "playerType": model.LinkPlayerNone, "expiresAt": time.Now().Add(time.Hour)}
 	_, err := database.Collection("LinkPreview").InsertOne(context.Background(), cached)
 	require.NoError(t, err)
 
@@ -95,6 +95,29 @@ func TestFetchLinkPreview_UsesTheCachedPreview(t *testing.T) {
 	require.NoError(t, database.Collection("LinkPreview").FindOne(context.Background(), bson.M{"_id": link}).Decode(&stored))
 	require.Equal(t, "Cached", stored.Title)
 	require.Equal(t, model.LinkPreviewStatusReady, stored.Status)
+}
+
+// TestFetchLinkPreview_ReadsARecordWithNoPlayer confirms that a record written before players were
+// recorded is read again, so its silence is never taken for "nothing to play"
+func TestFetchLinkPreview_ReadsARecordWithNoPlayer(t *testing.T) {
+
+	server := hndNewServer(t, "example.com")
+	database := hndNewDatabase(t)
+	server.commonDatabase = func() *mongo.Database { return database }
+
+	// The reserved .example domain never resolves, so the read fails without reaching anyone
+	const link = "https://news.example/story"
+	older := bson.M{"_id": link, "status": model.LinkPreviewStatusReady, "title": "Cached", "expiresAt": time.Now().Add(time.Hour)}
+	_, err := database.Collection("LinkPreview").InsertOne(context.Background(), older)
+	require.NoError(t, err)
+
+	result := FetchLinkPreview(server.factory, mapof.Any{"url": link})
+	require.Equal(t, queue.ResultStatusSuccess, result.Status)
+
+	stored := model.LinkPreview{}
+	require.NoError(t, database.Collection("LinkPreview").FindOne(context.Background(), bson.M{"_id": link}).Decode(&stored))
+	require.Equal(t, model.LinkPlayerNone, stored.PlayerType)
+	require.Equal(t, model.LinkPreviewStatusFailed, stored.Status)
 }
 
 // TestFetchLinkPreview_CachesAFailedRead confirms that a page that cannot be read is saved as FAILED,

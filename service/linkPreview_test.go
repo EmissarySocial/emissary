@@ -220,7 +220,7 @@ func TestLinkPreviewFromPage_EdgeCases(t *testing.T) {
 
 	t.Run("a zero page is remembered as a failure", func(t *testing.T) {
 		result := linkPreviewFromPage(link, metadata.Preview{}, now)
-		require.Equal(t, model.LinkPreview{URL: link, Status: model.LinkPreviewStatusFailed, FetchedAt: now, ExpiresAt: now.Add(linkPreviewFailedLifetime)}, result)
+		require.Equal(t, model.LinkPreview{URL: link, Status: model.LinkPreviewStatusFailed, PlayerType: model.LinkPlayerNone, FetchedAt: now, ExpiresAt: now.Add(linkPreviewFailedLifetime)}, result)
 	})
 
 	t.Run("a title of only spaces is remembered as a failure", func(t *testing.T) {
@@ -238,6 +238,7 @@ func TestLinkPreviewFromPage_EdgeCases(t *testing.T) {
 			Title:        "Title",
 			ProviderName: "news.example",
 			ProviderURL:  "https://news.example",
+			PlayerType:   model.LinkPlayerNone,
 			FetchedAt:    now,
 			ExpiresAt:    now.Add(linkPreviewReadyLifetime),
 		}, result)
@@ -373,7 +374,7 @@ func TestLinkPreview_Fetch_Failures(t *testing.T) {
 	stopped.Close()
 
 	result = service.Fetch(context.Background(), stoppedURL, now)
-	require.Equal(t, model.LinkPreview{URL: stoppedURL, Status: model.LinkPreviewStatusFailed, FetchedAt: now, ExpiresAt: now.Add(linkPreviewFailedLifetime)}, result)
+	require.Equal(t, model.LinkPreview{URL: stoppedURL, Status: model.LinkPreviewStatusFailed, PlayerType: model.LinkPlayerNone, FetchedAt: now, ExpiresAt: now.Add(linkPreviewFailedLifetime)}, result)
 }
 
 // FuzzIsLinkPreviewURL verifies that every accepted address is a short http or https address with a host

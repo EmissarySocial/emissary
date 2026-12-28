@@ -31,11 +31,16 @@ func FetchLinkPreview(factory *service.Factory, args mapof.Any) queue.Result {
 
 	linkPreviewService := factory.LinkPreview()
 
-	// Another server, or an earlier task, may already have read this page
-	if _, err := linkPreviewService.LoadByURL(ctx, link); err == nil {
-		return queue.Success()
-	} else if !derp.IsNotFound(err) {
+	cached, err := linkPreviewService.LoadByURL(ctx, link)
+
+	if (err != nil) && !derp.IsNotFound(err) {
 		return queue.Error(derp.Wrap(err, location, "Checking cached preview", link))
+	}
+
+	// Another server, or an earlier task, may already have read this page.  A record read
+	// before players were recorded is read again.
+	if (err == nil) && cached.KnowsPlayer() {
+		return queue.Success()
 	}
 
 	// A page that cannot be read is cached as a failure, so this ends successfully either way
