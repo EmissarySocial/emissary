@@ -18,12 +18,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// feedTestRSS is a feed of two dated items, newest first, which names no interval of its own
-const feedTestRSS = `<?xml version="1.0"?>
+// feedTestFirstPublished is the date of feedTestRSS's first item, recent enough to be filed
+var feedTestFirstPublished = time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+
+// feedTestRSS is a feed of two dated items a day apart, newest first, which names no interval of its own
+var feedTestRSS = `<?xml version="1.0"?>
 <rss version="2.0"><channel>
 <title>Test Feed</title><link>https://example.com/</link><description>Words</description>
-<item><guid>two</guid><title>Second</title><link>https://example.com/2</link><pubDate>Tue, 03 Nov 2026 10:00:00 GMT</pubDate></item>
-<item><guid>one</guid><title>First</title><link>https://example.com/1</link><pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate></item>
+<item><guid>two</guid><title>Second</title><link>https://example.com/2</link><pubDate>` + feedTestFirstPublished.Add(24*time.Hour).Format(http.TimeFormat) + `</pubDate></item>
+<item><guid>one</guid><title>First</title><link>https://example.com/1</link><pubDate>` + feedTestFirstPublished.Format(http.TimeFormat) + `</pubDate></item>
 </channel></rss>`
 
 // TestFeedReader_Poll_FirstPollFetchesAndFilesEveryItem pins the whole first poll of a feed
@@ -137,7 +140,76 @@ func TestFeedReader_Poll_KeepsTheFirstPublishedDate(t *testing.T) {
 	stored := cache.documents[itemID]
 
 	require.Equal(t, "First, edited", stored.Name())
-	require.Equal(t, time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC), stored.Published().UTC())
+	require.Equal(t, feedTestFirstPublished, stored.Published().UTC())
+}
+
+// TestFeedReader_Poll_LeavesOldItemsOutOfTheNewsfeed pins that an item past the poll horizon is
+// stored but not filed, so a row the daily purge removed does not come back
+func TestFeedReader_Poll_LeavesOldItemsOutOfTheNewsfeed(t *testing.T) {
+
+	old := time.Now().UTC().Add(-NewsItemPollHorizon).Add(-time.Hour).Format(http.TimeFormat)
+	recent := time.Now().UTC().Add(-NewsItemPollHorizon).Add(time.Hour).Format(http.TimeFormat)
+
+	server := newFeedTestServer(t, `<?xml version="1.0"?><rss version="2.0"><channel><title>Test Feed</title>
+<item><guid>old</guid><title>Old</title><pubDate>`+old+`</pubDate></item>
+<item><guid>recent</guid><title>Recent</title><pubDate>`+recent+`</pubDate></item>
+<item><guid>undated</guid><title>Undated</title></item>
+</channel></rss>`)
+
+	reader, cache, newsFeed := newTestFeedReader()
+	following := feedTestFollowing(server.URL)
+
+	_, isFeed, err := reader.Poll(nil, &following)
+	require.NoError(t, err)
+	require.True(t, isFeed)
+
+	// The old item is filed nowhere; the recent and undated items are filed
+	filed := []string{}
+	for _, document := range newsFeed.documents {
+		filed = append(filed, document.Name())
+	}
+
+	require.ElementsMatch(t, []string{"Recent", "Undated"}, filed)
+
+	// Every item is still stored, so the feed's copy stays whole
+	require.NotEmpty(t, feedTestItemID(t, cache, server.URL, "Old"))
+	require.NotEmpty(t, feedTestItemID(t, cache, server.URL, "Recent"))
+	require.NotEmpty(t, feedTestItemID(t, cache, server.URL, "Undated"))
+}
+
+// TestFeedReader_Poll_DatesAnUndatedItemByItsFirstCaching pins that an undated item keeps the date
+// it was first stored with, so it leaves the newsfeed once that date is past the poll horizon
+func TestFeedReader_Poll_DatesAnUndatedItemByItsFirstCaching(t *testing.T) {
+
+	server := newFeedTestServer(t, `<?xml version="1.0"?><rss version="2.0"><channel><title>Test Feed</title>
+<item><guid>undated</guid><title>Undated</title></item>
+</channel></rss>`)
+
+	reader, cache, newsFeed := newTestFeedReader()
+	following := feedTestFollowing(server.URL)
+
+	// The first poll dates the item by the time it was stored, and files it
+	before := time.Now().Add(-time.Second)
+	_, _, err := reader.Poll(nil, &following)
+	require.NoError(t, err)
+	require.Len(t, newsFeed.documents, 1)
+
+	itemID := feedTestItemID(t, cache, server.URL, "Undated")
+	require.False(t, cache.documents[itemID].Published().Before(before), "dated by its first caching")
+
+	// The stored date ages past the horizon, as it would over 90 days of polls
+	aged := cache.documents[itemID].Map()
+	aged[vocab.PropertyPublished] = time.Now().Add(-NewsItemPollHorizon).Add(-time.Hour).UTC().Format(time.RFC3339)
+	cache.documents[itemID] = streams.NewDocument(aged)
+
+	// The next fetch keeps the stored date, and does not file the item again
+	newsFeed.documents = nil
+	cache.documents[server.URL].HTTPHeader().Set(headerFeedDue, "1")
+
+	_, _, err = reader.Poll(nil, &following)
+	require.NoError(t, err)
+	require.Empty(t, newsFeed.documents)
+	require.True(t, IsPastPollHorizon(cache.documents[itemID], time.Now()), "the stored date is kept")
 }
 
 // TestFeedReader_Poll_NotAFeed pins what is handed back to the ActivityPub poll

@@ -229,12 +229,20 @@ func (service FeedReader) ingest(session data.Session, client streams.Client, fo
 
 	const location = "service.FeedReader.ingest"
 
+	now := time.Now()
+
 	for _, item := range slices.Backward(feedItems(actor)) {
 
 		document, err := service.saveItem(client, actor.ID(), item, isRefreshed)
 
 		if err != nil {
 			return derp.Wrap(err, location, "Saving feed item", item.ID())
+		}
+
+		// RULE: An old item stays out of the newsfeed, so a row the daily purge removed does not
+		// come back as unread.  The stored copy keeps the item's first published date.
+		if IsPastPollHorizon(document, now) {
+			continue
 		}
 
 		if err := service.newsFeed.SaveNewsItem(session, following, document, model.OriginTypePrimary); err != nil {

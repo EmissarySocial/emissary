@@ -72,6 +72,8 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 	documents := slices.Backward(documentSlice)             // Read documents from the slice (oldest to newest)
 
 	// Try to add each message into the database until done
+	now := time.Now()
+
 	for _, document := range documents {
 
 		// Use the document from the Actor's outbox, fetching it only when it is a reference
@@ -94,6 +96,12 @@ func PollFollowing_Record(factory *service.Factory, session data.Session, user *
 
 			// Anything else may succeed on a later poll, and stays visible
 			derp.Report(derp.Wrap(err, location, "Loading document", "following: "+following.URL, "documentId: "+document.ID()))
+			continue
+		}
+
+		// RULE: An old activity stays out of the newsfeed, so a row the daily purge removed does
+		// not come back as unread.  The activity's own date counts, so a new boost of an old post arrives.
+		if service.IsPastPollHorizon(result, now) {
 			continue
 		}
 
