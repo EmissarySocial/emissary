@@ -1,4 +1,25 @@
 {{- $document := . -}}
+
+<!-- An item whose attachments hold no image, such as a video feed's, still shows its artwork -->
+{{- $hasImageAttachment := false -}}
+{{- range $attachment := $document.Attachment.Range -}}
+	{{- if hasPrefix $attachment.MediaType "image/" -}}{{- $hasImageAttachment = true -}}{{- end -}}
+{{- end -}}
+
+{{- if not $hasImageAttachment -}}
+	{{- $image := $document.ImageOrIcon -}}
+	{{- if $image.NotNil -}}
+		<div class="margin-top-lg">
+			<!-- RULE: Every image reserves its box before it loads (see AGENTS.md) -->
+			{{- if $image.HasDimensions -}}
+				<img src="{{$image.URL}}" alt="{{$image.Summary}}" width="{{$image.Width}}" height="{{$image.Height}}" loading="lazy" style="display:block; width:100%; height:auto; max-height:80vh; object-fit:cover;"/>
+			{{- else -}}
+				<img src="{{$image.URL}}" alt="{{$image.Summary}}" loading="lazy" style="display:block; width:100%; aspect-ratio:16/9; object-fit:cover;"/>
+			{{- end -}}
+		</div>
+	{{- end -}}
+{{- end -}}
+
 {{- if $document.Attachment.NotEmpty -}}
 
 	<!-- Preview Panel -->
@@ -24,11 +45,23 @@
 	<div class="margin-top-lg cols-6">
 		{{- range $attachment := $document.Attachment.Range -}}
 			{{- if hasPrefix $attachment.MediaType "image/" -}}
-				<img src="{{$attachment.URL}}"
-					alt="{{$attachment.Summary}}"
-					class="clickable"
-					style="min-height:60px; max-height:240px; aspect-ratio:{{$attachment.AspectRatio}};"
-					script="on click send showImageDetail(url:my src) to #id_{{$document.Metadata.HashedID}}_preview"/>
+				{{- if $attachment.HasDimensions -}}
+					<img src="{{$attachment.URL}}"
+						alt="{{$attachment.Summary}}"
+						width="{{$attachment.Width}}"
+						height="{{$attachment.Height}}"
+						loading="lazy"
+						class="clickable"
+						style="width:100%; height:auto; max-height:240px; object-fit:cover;"
+						script="on click send showImageDetail(url:my src) to #id_{{$document.Metadata.HashedID}}_preview"/>
+				{{- else -}}
+					<img src="{{$attachment.URL}}"
+						alt="{{$attachment.Summary}}"
+						loading="lazy"
+						class="clickable"
+						style="width:100%; aspect-ratio:16/9; object-fit:cover;"
+						script="on click send showImageDetail(url:my src) to #id_{{$document.Metadata.HashedID}}_preview"/>
+				{{- end -}}
 			{{- end -}}
 		{{- end -}}
 	</div>
