@@ -45,6 +45,7 @@ type Stream struct {
 	IconURL          string                  `json:"iconUrl,omitzero"          bson:"iconUrl,omitempty"`      // URL of this document's icon/thumbnail image
 	Context          string                  `json:"context,omitzero"          bson:"context,omitempty"`      // Context of this document (usually a URL)
 	InReplyTo        string                  `json:"inReplyTo,omitzero"        bson:"inReplyTo"`              // If this stream is a reply to another stream or web page, then this links to the original document.
+	SharedURL        string                  `json:"sharedUrl,omitzero"        bson:"sharedUrl,omitempty"`    // The web page this stream shares, published as a Link attachment.
 	AttributedTo     PersonLink              `json:"attributedTo,omitzero"     bson:"attributedTo,omitempty"` // List of people who are attributed to this document
 	Content          Content                 `json:"content,omitzero"          bson:"content,omitempty"`      // Body content object for this Stream.
 	Widgets          set.Slice[StreamWidget] `json:"widgets,omitzero"          bson:"widgets,omitempty"`      // Additional widgets to include when building this Stream.
@@ -731,6 +732,7 @@ func (stream *Stream) Update(other Stream) {
 	stream.Icon = other.Icon
 	stream.Context = other.Context
 	stream.InReplyTo = other.InReplyTo
+	stream.SharedURL = other.SharedURL
 	stream.AttributedTo = other.AttributedTo
 	stream.Content = other.Content
 	stream.Widgets = other.Widgets

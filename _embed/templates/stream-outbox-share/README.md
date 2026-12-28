@@ -1,0 +1,7 @@
+# Share
+
+An outbox share (`templateId: outbox-share`, `templateRole: outbox-share`, `socialRole: Note`) is a post that shares a web page, stored in the sharing User's own outbox (`containedBy: ["outbox"]`). It extends `outbox-message` ([stream-outbox-message](../stream-outbox-message)), inheriting its view, responses, and delete behavior, and adds one schema property: `sharedUrl`, the address of the page being shared.
+
+`Stream.JSONLD` publishes `sharedUrl` as a `Link` attachment, `{type:"Link", href, mediaType:"text/html"}`, after the Stream's files. That is FEP-8967's form, which Mastodon reads for its preview card, and it is how Lemmy and Mbin write a link post. The post is not a reply and is not an `Announce`, because ActivityPub has no standard way to share a page that is not an ActivityPub object. Every server that caches a post with a `Link` attachment can index it by the page it names, and Emissary does so: `asnormalizer` stamps it with the `Link` relation, which the inbox reads to list the posts that link to a page.
+
+Per [template.hjson](template.hjson), it overrides only `create` and `edit`, as [stream-outbox-reply](../stream-outbox-reply) does. `create` renders [create.html](create.html), a contenteditable composer that starts with the page's title and address, read from the `sharedTitle` and `sharedUrl` arguments the `user-inbox` template's `share` action sets. The share is published by the save that creates it, from its only state, `default`.

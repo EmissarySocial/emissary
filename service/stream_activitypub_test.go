@@ -279,6 +279,16 @@ func TestStream_JSONLD(t *testing.T) {
 		require.Contains(t, result[vocab.PropertyCC], "https://remote.example/@bob")
 	})
 
+	t.Run("a shared web page is published as a Link after the files", func(t *testing.T) {
+		stream := newStream("note")
+		stream.SharedURL = "https://blog.example/articles/1"
+		file := attach(stream, "cover", "Cover", 1)
+
+		result := service.JSONLD(session, &stream)
+		require.Equal(t, []mapof.Any{file.JSONLD(), stream.SharedLinkJSONLD()}, result[vocab.PropertyAttachment])
+		require.NotContains(t, result, vocab.PropertyInReplyTo, "a share is not a reply")
+	})
+
 	t.Run("a Stream that only signed-in visitors may view is addressed to no one", func(t *testing.T) {
 		stream := newStream("note")
 		stream.DefaultAllow = model.Permissions{model.MagicGroupIDAuthenticated}

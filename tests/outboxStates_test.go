@@ -20,6 +20,8 @@ var outboxStates = map[string][]string{
 		"outbox-message:published",
 		"outbox-reply:default",
 		"outbox-reply:published",
+		"outbox-share:default",
+		"outbox-share:published",
 	},
 	"atlas": {
 		"atlas-post:published",

@@ -1,0 +1,39 @@
+<!-- Arguments collected from builder data -->
+{{- $postTo := .GetString "postTo" | addQueryParams "templateId=outbox-share" -}}
+{{- $sharedURL := .GetString "sharedUrl" -}}
+{{- $sharedTitle := .GetString "sharedTitle" -}}
+
+<form id="outbox-share" hx-post="{{$postTo}}" hx-push-url="false" hx-indicator="#outbox-share" data-script="
+	on htmx:configRequest(parameters)
+		set contentHtml to the first <[contenteditable=true]/> in me
+		set parameters['content'] to contentHtml.innerHTML
+		focus the contentHtml
+
+	on htmx:afterRequest
+		set contentHtml to the first <[contenteditable=true]/> in me
+		set contentHtml.innerHTML to ''
+	">
+
+	<div role="textbox" class="flex-row">
+
+		<!-- RULE: The post keeps the page's address in its text, for servers that ignore the Link attachment (see AGENTS.md) -->
+		<div contenteditable="true" tabIndex="0" class="flex-grow-1" style="min-height:4em;" data-script="
+			on load
+				focus me
+
+			on keydown[key=='ArrowLeft']
+				halt the event's bubbling
+
+			on keydown[key=='ArrowRight']
+				halt the event's bubbling
+
+			"><p><br></p>{{- if ne "" $sharedTitle -}}<p>{{$sharedTitle}}</p>{{- end -}}<p>{{$sharedURL}}</p></div>
+
+		<div>
+			<button type="submit" class="primary htmx-request-hide text-sm">Share</button>
+			<button type="button" class="primary htmx-request-show text-sm" disabled>Posting...</button>
+		</div>
+
+	</div>
+
+</form>

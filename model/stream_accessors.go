@@ -38,6 +38,7 @@ func StreamSchema() schema.Element {
 			"attributedTo":     PersonLinkSchema(),
 			"context":          schema.String{MaxLength: 2048},
 			"inReplyTo":        schema.String{Format: "uri"},
+			"sharedUrl":        schema.String{Format: "url", MaxLength: 2048},
 			"content":          ContentSchema(),
 			"widgets":          WidgetSchema(),
 			"startDate":        datetime.Schema(),
@@ -142,6 +143,9 @@ func (stream *Stream) GetPointer(name string) (any, bool) {
 
 	case "inReplyTo":
 		return &stream.InReplyTo, true
+
+	case "sharedUrl":
+		return &stream.SharedURL, true
 
 	case "context":
 		return &stream.Context, true

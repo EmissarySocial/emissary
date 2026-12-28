@@ -84,6 +84,7 @@ func TestStreamSchema(t *testing.T) {
 		{"attributedTo.profileUrl", "https://example/author", nil},
 
 		{"inReplyTo", "https://in-reply-to.com", nil},
+		{"sharedUrl", "https://example.com/articles/1?page=2", nil},
 		{"content.format", "HTML", nil},
 		{"content.raw", "TEST_RAWCONTENT", nil},
 		{"content.html", "TEST_HTML", nil},

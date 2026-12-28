@@ -172,12 +172,18 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 	// Include attachments for all types (including Audio)
 	if attachments, err := service.attachmentService.QueryByObjectID(session, model.AttachmentObjectTypeStream, stream.StreamID); err == nil {
 
-		attachmentJSON := make([]mapof.Any, 0, len(attachments))
+		attachmentJSON := make([]mapof.Any, 0, len(attachments)+1)
 		for _, attachment := range attachments {
 			attachmentJSON = append(attachmentJSON, attachment.JSONLD())
 		}
 
 		result[vocab.PropertyAttachment] = attachmentJSON
+	}
+
+	// A shared web page travels as a Link attachment (FEP-8967), which also drives a preview card
+	if link := stream.SharedLinkJSONLD(); link != nil {
+		attachmentJSON, _ := result[vocab.PropertyAttachment].([]mapof.Any)
+		result[vocab.PropertyAttachment] = append(attachmentJSON, link)
 	}
 
 	// Try to apply the "social mapping" to the stream

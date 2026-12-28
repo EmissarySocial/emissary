@@ -122,7 +122,7 @@ func (service *Stream) QueryByHashtag(session data.Session, authorization model.
 	criteria = exp.And(
 		criteria,
 		exp.In("tags.name", names),
-		exp.In("templateId", []string{"outbox-message", "outbox-reply"}),
+		exp.In("templateId", []string{"outbox-message", "outbox-reply", "outbox-share"}),
 		service.visibilityCriteria(authorization, primitive.NilObjectID),
 	)
 
