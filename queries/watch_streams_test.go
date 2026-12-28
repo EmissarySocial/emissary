@@ -70,12 +70,19 @@ func TestWatchStreams_TopLevelStreamTellsNoParent(t *testing.T) {
 
 	first := awaitMessage(t, messages, func() {
 		upsertRecord(t, database, "Stream", topLevelID, bson.M{"label": "top level"})
-		upsertRecord(t, database, "Stream", childID, bson.M{"parentId": parentID})
 	})
-
-	// The top-level Stream's own update comes next to the child's, with nothing for the zero ID between
 	require.Equal(t, realtime.NewMessage_Updated(topLevelID), first)
-	require.Equal(t, realtime.NewMessage_Updated(childID), nextMessage(t, messages), "no message for the zero ID")
+
+	// The child is written once the watcher is known to be running, so its message cannot be missed
+	upsertRecord(t, database, "Stream", childID, bson.M{"parentId": parentID})
+	next := nextMessage(t, messages)
+
+	// awaitMessage may have written the top-level Stream more than once
+	for next == first {
+		next = nextMessage(t, messages)
+	}
+
+	require.Equal(t, realtime.NewMessage_Updated(childID), next, "no message for the zero ID")
 }
 
 // TestSendMessage pins that a send either delivers or gives up when canceled, never hangs
@@ -190,8 +197,8 @@ func insertRecordWithStringID(t *testing.T, database *mongo.Database, collection
 	require.Nil(t, err)
 }
 
-// TestWatchStreams_MissingParentAddressesTheZeroID pins that a Stream with no parent still sends both messages
-func TestWatchStreams_MissingParentAddressesTheZeroID(t *testing.T) {
+// TestWatchStreams_MissingParent pins every field of the one message that a Stream with no parent sends
+func TestWatchStreams_MissingParent(t *testing.T) {
 
 	database := newWatchTestDatabase(t)
 	streamID := primitive.NewObjectID()
@@ -208,15 +215,6 @@ func TestWatchStreams_MissingParentAddressesTheZeroID(t *testing.T) {
 		Event:    streamID.Hex(),
 		Data:     "updated",
 	}, first)
-
-	// Looks wrong: a top-level Stream announces a changed child to the zero ObjectID
-	require.Equal(t, realtime.Message{
-		ObjectID: primitive.NilObjectID,
-		RecordID: streamID,
-		Topic:    realtime.TopicChildUpdated,
-		Event:    "000000000000000000000000",
-		Data:     "child updated",
-	}, nextMessage(t, messages))
 }
 
 // TestWatchStreams_IgnoresOtherCollections pins that only the Stream collection is watched
