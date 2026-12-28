@@ -615,34 +615,19 @@ func TestStepEditContent_Post_SavesEditorJS(t *testing.T) {
 	require.Equal(t, body, string(again))
 }
 
-// TestStepEditContent_Post_EditorJSIsNotCheckedAsJSON confirms that any non-empty body is stored as it arrives
-func TestStepEditContent_Post_EditorJSIsNotCheckedAsJSON(t *testing.T) {
-
-	reporter := &hndEditContentReporter{}
-	derp.SetReporters(reporter)
-	t.Cleanup(func() { derp.SetReporters() })
+// TestStepEditContent_Post_EditorJSMustBeJSON confirms that a body the editor could not read back is refused
+func TestStepEditContent_Post_EditorJSMustBeJSON(t *testing.T) {
 
 	stream := model.NewStream()
+	stream.Content = model.Content{Format: model.ContentFormatEditorJS, Raw: "old"}
 	builder, _ := hndNewEditContentBuilder(&stream, httptest.NewRequest(http.MethodPost, "/", strings.NewReader("not json")))
 
-	require.Nil(t, StepEditContent{Format: model.ContentFormatEditorJS, MaxLength: 1000}.Post(builder, io.Discard))
+	result := hndRunBehavior(StepEditContent{Format: model.ContentFormatEditorJS, MaxLength: 1000}.Post(builder, io.Discard))
 
-	// This looks wrong: the step saves a body the editor cannot read back, and only the Content
-	// service reports that it could not be rendered
-	require.Equal(t, "not json", stream.Content.Raw)
-	require.Empty(t, stream.Content.HTML)
-	require.Equal(t, []string{"not json"}, builder.modelService.saved)
-	require.Equal(t, []string{"Converting EditorJS to HTML"}, reporter.messages)
-}
-
-// hndEditContentReporter keeps the message of every error that derp.Report fans out
-type hndEditContentReporter struct {
-	messages []string
-}
-
-// Report records the error's message. Implements derp's plugin interface.
-func (reporter *hndEditContentReporter) Report(err error) {
-	reporter.messages = append(reporter.messages, derp.Message(err))
+	require.True(t, result.Halt)
+	require.True(t, derp.IsBadRequest(result.Error))
+	require.Equal(t, "old", stream.Content.Raw)
+	require.Empty(t, builder.modelService.saved)
 }
 
 // TestStepEditContent_Post_EditorJSReadFails confirms that an unreadable body halts the pipeline with the error
@@ -692,7 +677,7 @@ func TestStepEditContent_Post_FormParseFails(t *testing.T) {
 	check("a multipart form with no boundary", "multipart/form-data", "content=Hello")
 }
 
-// TestStepEditContent_Post_SaveFails confirms that a failed save halts the pipeline, after the Stream was changed in memory
+// TestStepEditContent_Post_SaveFails confirms that a failed save halts the pipeline, and puts the old content back
 func TestStepEditContent_Post_SaveFails(t *testing.T) {
 
 	stream := model.NewStream()
@@ -708,12 +693,12 @@ func TestStepEditContent_Post_SaveFails(t *testing.T) {
 	require.False(t, result.FullPage)
 	require.Empty(t, recorder.Body.String())
 
-	// The Stream in memory already holds the new content; the transaction's rollback is what discards it
-	require.Equal(t, "new", stream.Content.Raw)
+	// Later steps never see content that was not stored
+	require.Equal(t, "old", stream.Content.Raw)
 }
 
-// TestStepEditContent_Post_MarksAPublishedStreamEdited confirms that only a changed body sets the edit date
-func TestStepEditContent_Post_MarksAPublishedStreamEdited(t *testing.T) {
+// TestStepEditContent_Post_LeavesTheEditDate confirms that the step never dates an edit, which the Stream service does as it saves
+func TestStepEditContent_Post_LeavesTheEditDate(t *testing.T) {
 
 	// published returns a Stream that followers have received, holding "first version"
 	published := func() model.Stream {
@@ -726,14 +711,13 @@ func TestStepEditContent_Post_MarksAPublishedStreamEdited(t *testing.T) {
 
 	step := StepEditContent{Format: model.ContentFormatHTML, Fieldname: "content", MaxLength: 1000}
 
-	t.Run("a changed body sets the edit date to now", func(t *testing.T) {
+	t.Run("a changed body leaves the edit date alone", func(t *testing.T) {
 		stream := published()
 		builder, _ := hndNewEditContentBuilder(&stream, editContentFormRequest("second version"))
-		before := time.Now().Unix()
 
 		require.Nil(t, step.Post(builder, io.Discard))
-		require.GreaterOrEqual(t, stream.EditDate, before)
-		require.LessOrEqual(t, stream.EditDate, time.Now().Unix())
+		require.Zero(t, stream.EditDate)
+		require.Equal(t, []string{"second version"}, builder.modelService.saved)
 	})
 
 	t.Run("the same body leaves the edit date alone", func(t *testing.T) {
@@ -894,4 +878,14 @@ func TestStepEditContent_Post_GetOnly(t *testing.T) {
 
 	require.Nil(t, step.Post(builder, io.Discard), "a GET-only step must continue on POST")
 	require.Empty(t, stream.Content.Raw)
+}
+
+// hndEditContentReporter keeps the message of every error that derp.Report fans out
+type hndEditContentReporter struct {
+	messages []string
+}
+
+// Report records the error's message. Implements derp's plugin interface.
+func (reporter *hndEditContentReporter) Report(err error) {
+	reporter.messages = append(reporter.messages, derp.Message(err))
 }
