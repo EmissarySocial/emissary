@@ -212,7 +212,8 @@
 				"POST/empty": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -229,7 +230,8 @@
 				"POST/literal": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -333,7 +335,8 @@
 				"POST/empty": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -350,7 +353,8 @@
 				"POST/literal": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -1902,6 +1906,36 @@
 				"POST/typical": {}
 			}
 		},
+		"template:outbox-share/btn-social-outline/1:set-data": {
+			"fields": [],
+			"results": {
+				"GET/empty": {},
+				"GET/hostile": {},
+				"GET/literal": {},
+				"GET/prefilled": {},
+				"GET/typical": {},
+				"POST/empty": {},
+				"POST/hostile": {},
+				"POST/literal": {},
+				"POST/prefilled": {},
+				"POST/typical": {}
+			}
+		},
+		"template:outbox-share/like-button/1:set-data": {
+			"fields": [],
+			"results": {
+				"GET/empty": {},
+				"GET/hostile": {},
+				"GET/literal": {},
+				"GET/prefilled": {},
+				"GET/typical": {},
+				"POST/empty": {},
+				"POST/hostile": {},
+				"POST/literal": {},
+				"POST/prefilled": {},
+				"POST/typical": {}
+			}
+		},
 		"template:qwerty-article/btn-social-outline/1:set-data": {
 			"fields": [],
 			"results": {
@@ -1921,28 +1955,23 @@
 			"fields": [
 				"content.format (values, schema.String)",
 				"content.raw (values, schema.String)",
-				"data.showSummary (values, schema.Boolean)",
 				"name (values, schema.String)"
 			],
 			"values": {
 				"content.format": "EDITORJS (literal)",
 				"content.raw": "{\"time\":0,\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"Enter your article text here...\"}}],\"version\":\"2.31.5\"} (literal)",
-				"data.showSummary": "true (literal)",
 				"name": "New Article Title (literal)"
 			},
 			"results": {
-				"GET/empty": {
-					"error": ": data.showSummary: Value must be a boolean"
-				},
+				"GET/empty": {},
 				"GET/hostile": {
-					"error": "varies with map order",
+					"error": ": content.format: Must be one of the specified values",
 					"orderDependent": true
 				},
 				"GET/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
 						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
-						"data.showSummary": "bool true",
 						"label": "string New Article Title"
 					}
 				},
@@ -1957,22 +1986,18 @@
 					"changes": {
 						"content.format": "string HTML",
 						"content.raw": "string Sample content.raw",
-						"data.showSummary": "bool true",
 						"label": "string Sample name"
 					}
 				},
-				"POST/empty": {
-					"error": ": data.showSummary: Value must be a boolean"
-				},
+				"POST/empty": {},
 				"POST/hostile": {
-					"error": "varies with map order",
+					"error": ": content.format: Must be one of the specified values",
 					"orderDependent": true
 				},
 				"POST/literal": {
 					"changes": {
 						"content.format": "string EDITORJS",
 						"content.raw": "string \"{\\\"time\\\":0,\\\"blocks\\\":[{\\\"type\\\":\\\"paragraph\\\",\"... (111 bytes, sha256 01ee6e31d12a)",
-						"data.showSummary": "bool true",
 						"label": "string New Article Title"
 					}
 				},
@@ -1987,7 +2012,6 @@
 					"changes": {
 						"content.format": "string HTML",
 						"content.raw": "string Sample content.raw",
-						"data.showSummary": "bool true",
 						"label": "string Sample name"
 					}
 				}
@@ -2003,8 +2027,7 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": data.bannerUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"GET/literal": {},
 				"GET/prefilled": {
@@ -2019,8 +2042,7 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": data.bannerUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"POST/literal": {},
 				"POST/prefilled": {
@@ -2045,8 +2067,7 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"GET/literal": {},
 				"GET/prefilled": {
@@ -2061,8 +2082,7 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"POST/literal": {},
 				"POST/prefilled": {
@@ -2539,18 +2559,15 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"error": ": data.enclosureUrl: Value must have a valid protocol scheme (http or https only)",
 					"orderDependent": true
 				},
 				"GET/literal": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"GET/prefilled": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"GET/typical": {
@@ -2561,18 +2578,15 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"error": ": data.enclosureUrl: Value must have a valid protocol scheme (http or https only)",
 					"orderDependent": true
 				},
 				"POST/literal": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"POST/prefilled": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"POST/typical": {
@@ -2593,8 +2607,7 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"GET/literal": {},
 				"GET/prefilled": {
@@ -2609,8 +2622,7 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"POST/literal": {},
 				"POST/prefilled": {
@@ -2637,18 +2649,15 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"error": ": data.enclosureUrl: Value must have a valid protocol scheme (http or https only)",
 					"orderDependent": true
 				},
 				"GET/literal": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"GET/prefilled": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"GET/typical": {
@@ -2659,18 +2668,15 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)",
+					"error": ": data.enclosureUrl: Value must have a valid protocol scheme (http or https only)",
 					"orderDependent": true
 				},
 				"POST/literal": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"POST/prefilled": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must be an absolute URL (with a scheme and domain)",
+					"error": ": data.enclosureUrl: Value must be an absolute URL (with a scheme and domain)",
 					"orderDependent": true
 				},
 				"POST/typical": {
@@ -2721,8 +2727,7 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"GET/literal": {},
 				"GET/prefilled": {
@@ -2737,8 +2742,7 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"POST/literal": {},
 				"POST/prefilled": {
@@ -2754,326 +2758,6 @@
 			}
 		},
 		"template:qwerty-event/like-button/1:set-data": {
-			"fields": [],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {},
-				"POST/hostile": {},
-				"POST/literal": {},
-				"POST/prefilled": {},
-				"POST/typical": {}
-			}
-		},
-		"template:qwerty-inbox/actor-button-block-update/0:with-rule.SubSteps@with-rule/0:set-data": {
-			"fields": [
-				"comment (from-form, not in schema)"
-			],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {
-					"error": ": Unknown field: comment"
-				},
-				"POST/hostile": {
-					"error": ": Unknown field: comment"
-				},
-				"POST/literal": {
-					"error": ": Unknown field: comment"
-				},
-				"POST/prefilled": {
-					"error": ": Unknown field: comment"
-				},
-				"POST/typical": {
-					"error": ": Unknown field: comment"
-				}
-			}
-		},
-		"template:qwerty-inbox/actor-button-block/0:with-rule.SubSteps@with-rule/0:set-data": {
-			"fields": [
-				"action (values, schema.String)",
-				"trigger (values, schema.String)",
-				"type (values, schema.String)"
-			],
-			"values": {
-				"action": "BLOCK (literal)",
-				"trigger": "{{.QueryParam `url`}} (renders against the builder; mocked)",
-				"type": "ACTOR (literal)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/literal": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"GET/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"GET/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
-					}
-				},
-				"POST/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/literal": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"POST/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"POST/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
-					}
-				}
-			}
-		},
-		"template:qwerty-inbox/actor-button-follow-update/0:with-following.SubSteps@with-following/0:set-data": {
-			"fields": [
-				"behavior (from-form, schema.String)",
-				"isPublic (from-form, schema.Boolean)"
-			],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/hostile": {
-					"error": ": behavior: Must be one of the specified values",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/literal": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/prefilled": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"behavior": "string POSTS",
-						"isPublic": "bool true"
-					},
-					"types": {
-						"behavior": "string",
-						"isPublic": "bool"
-					}
-				}
-			}
-		},
-		"template:qwerty-inbox/actor-button-follow/0:with-following.SubSteps@with-following/0:set-data": {
-			"fields": [
-				"behavior (values, schema.String)",
-				"folderId (from-url, schema.String)",
-				"url (from-url, schema.String)"
-			],
-			"values": {
-				"behavior": "POSTS+REPLIES (literal)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/literal": {
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/prefilled": {
-					"changes": {
-						"behavior": "string POSTS+REPLIES"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"GET/typical": {
-					"changes": {
-						"behavior": "string POSTS",
-						"folderId": "objectId 0123456789abcdef01234567",
-						"url": "string https://example.com/url"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/empty": {
-					"error": ": behavior: Value is required",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/prefilled": {
-					"changes": {
-						"behavior": "string POSTS+REPLIES"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"behavior": "string POSTS",
-						"folderId": "objectId 0123456789abcdef01234567",
-						"url": "string https://example.com/url"
-					},
-					"types": {
-						"folderId": "string",
-						"url": "string"
-					}
-				}
-			}
-		},
-		"template:qwerty-inbox/actor-button-mute/0:with-rule.SubSteps@with-rule/0:set-data": {
-			"fields": [
-				"action (values, schema.String)",
-				"trigger (values, schema.String)",
-				"type (values, schema.String)"
-			],
-			"values": {
-				"action": "MUTE (literal)",
-				"trigger": "{{.QueryParam `url`}} (renders against the builder; mocked)",
-				"type": "ACTOR (literal)"
-			},
-			"results": {
-				"GET/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"GET/literal": {
-					"error": ": trigger: Value is required"
-				},
-				"GET/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"GET/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
-					}
-				},
-				"POST/empty": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/hostile": {
-					"error": "varies with map order",
-					"orderDependent": true
-				},
-				"POST/literal": {
-					"error": ": trigger: Value is required"
-				},
-				"POST/prefilled": {
-					"error": ": trigger: Value is required",
-					"orderDependent": true
-				},
-				"POST/typical": {
-					"changes": {
-						"action": "string BLOCK",
-						"trigger": "string Sample trigger",
-						"type": "string DOMAIN"
-					}
-				}
-			}
-		},
-		"template:qwerty-inbox/btn-social-outline/1:set-data": {
-			"fields": [],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {},
-				"POST/hostile": {},
-				"POST/literal": {},
-				"POST/prefilled": {},
-				"POST/typical": {}
-			}
-		},
-		"template:qwerty-inbox/like-button/1:set-data": {
 			"fields": [],
 			"results": {
 				"GET/empty": {},
@@ -3231,52 +2915,6 @@
 				"POST/typical": {}
 			}
 		},
-		"template:qwerty-outbox/settings-stylesheet-form/1:set-data": {
-			"fields": [
-				"data.stylesheet (from-form, schema.String)"
-			],
-			"results": {
-				"GET/empty": {},
-				"GET/hostile": {},
-				"GET/literal": {},
-				"GET/prefilled": {},
-				"GET/typical": {},
-				"POST/empty": {
-					"types": {
-						"data.stylesheet": "unreadable"
-					}
-				},
-				"POST/hostile": {
-					"error": ": data.stylesheet: The stylesheet cannot contain \"\u003c/\" (line 1).",
-					"types": {
-						"data.stylesheet": "unreadable"
-					}
-				},
-				"POST/literal": {
-					"types": {
-						"data.stylesheet": "unreadable"
-					}
-				},
-				"POST/prefilled": {
-					"changes": {
-						"data": "document {}",
-						"data.stylesheet": "removed"
-					},
-					"types": {
-						"data.stylesheet": "unreadable"
-					}
-				},
-				"POST/typical": {
-					"changes": {
-						"data": "removed",
-						"data.stylesheet": "string Sample data.stylesheet"
-					},
-					"types": {
-						"data.stylesheet": "string"
-					}
-				}
-			}
-		},
 		"template:qwerty-photo/btn-social-outline/1:set-data": {
 			"fields": [],
 			"results": {
@@ -3376,8 +3014,7 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"GET/literal": {},
 				"GET/prefilled": {
@@ -3392,8 +3029,7 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"POST/literal": {},
 				"POST/prefilled": {
@@ -3478,8 +3114,7 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"GET/literal": {},
 				"GET/prefilled": {
@@ -3494,8 +3129,7 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"POST/literal": {},
 				"POST/prefilled": {
@@ -3890,8 +3524,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -3931,8 +3564,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -4087,8 +3719,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -4117,8 +3748,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -4154,8 +3784,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}
@@ -4184,8 +3813,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}

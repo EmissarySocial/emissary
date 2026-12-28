@@ -212,7 +212,8 @@
 				"POST/empty": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -229,7 +230,8 @@
 				"POST/literal": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -333,7 +335,8 @@
 				"POST/empty": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -350,7 +353,8 @@
 				"POST/literal": {
 					"changes": {
 						"mlsGroupIds": "removed",
-						"mlsGroupIds[0]": "string "
+						"mlsGroupIds[0]": "string ",
+						"mlsMode": "string "
 					},
 					"types": {
 						"mlsGroupIds": "string",
@@ -1687,8 +1691,7 @@
 			"results": {
 				"GET/empty": {},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"GET/literal": {},
 				"GET/prefilled": {
@@ -1703,8 +1706,7 @@
 				},
 				"POST/empty": {},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.URL: Value must have a valid protocol scheme (http or https only)"
+					"error": ": iconUrl: Value must have a valid protocol scheme (http or https only)"
 				},
 				"POST/literal": {},
 				"POST/prefilled": {
@@ -2224,6 +2226,36 @@
 				"POST/typical": {}
 			}
 		},
+		"template:outbox-share/btn-social-outline/1:set-data": {
+			"fields": [],
+			"results": {
+				"GET/empty": {},
+				"GET/hostile": {},
+				"GET/literal": {},
+				"GET/prefilled": {},
+				"GET/typical": {},
+				"POST/empty": {},
+				"POST/hostile": {},
+				"POST/literal": {},
+				"POST/prefilled": {},
+				"POST/typical": {}
+			}
+		},
+		"template:outbox-share/like-button/1:set-data": {
+			"fields": [],
+			"results": {
+				"GET/empty": {},
+				"GET/hostile": {},
+				"GET/literal": {},
+				"GET/prefilled": {},
+				"GET/typical": {},
+				"POST/empty": {},
+				"POST/hostile": {},
+				"POST/literal": {},
+				"POST/prefilled": {},
+				"POST/typical": {}
+			}
+		},
 		"template:redirect/create/0:set-data": {
 			"fields": [
 				"label (values, schema.String)"
@@ -2589,8 +2621,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -2630,8 +2661,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string",
 						"url": "string"
@@ -2786,8 +2816,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -2816,8 +2845,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": circleId: Value is not a valid ObjectID",
 					"types": {
 						"circleId": "string"
 					}
@@ -2853,8 +2881,7 @@
 					}
 				},
 				"GET/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}
@@ -2883,8 +2910,7 @@
 					}
 				},
 				"POST/hostile": {
-					"error": "schema.Schema.Set: Value is not valid for this schema",
-					"root": "schema.format.ObjectID: Value is not a valid ObjectID",
+					"error": ": folderId: Value is not a valid ObjectID",
 					"types": {
 						"folderId": "string"
 					}

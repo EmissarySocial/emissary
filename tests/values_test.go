@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"regexp"
 	"regexp/syntax"
+	"strconv"
 	"strings"
 
 	"github.com/benpate/rosetta/schema"
@@ -52,6 +53,12 @@ func typicalValue(field postField) []string {
 		return []string{"-122.6765"}
 	case "place.latitude":
 		return []string{"45.5231"}
+
+	// A date picker posts the format its HTML input writes, whatever the schema stores
+	case "date":
+		return []string{"2026-10-02"}
+	case "datetime":
+		return []string{"2026-10-02T15:04"}
 	}
 
 	switch element := field.Element.(type) {
@@ -60,12 +67,21 @@ func typicalValue(field postField) []string {
 		return []string{"true"}
 
 	case schema.Integer:
+		if len(element.Enum) > 0 {
+			return []string{strconv.Itoa(element.Enum[0])}
+		}
 		return []string{"7"}
 
 	case schema.Number:
 		return []string{"3.5"}
 
 	case schema.Array:
+
+		// A list named "...Ids" holds record IDs, which no other string can stand in for
+		if strings.HasSuffix(field.Path, "Ids") {
+			return []string{typicalString(field.Path, "objectId"), "fedcba9876543210fedcba98"}
+		}
+
 		first := typicalValue(postField{Path: field.Path + ".0", Element: element.Items})
 		second := typicalValue(postField{Path: field.Path + ".1", Element: element.Items})
 		return append(first, second...)
@@ -98,6 +114,8 @@ func typicalString(path string, format string) string {
 		return "#336699"
 	case "objectId":
 		return "0123456789abcdef01234567"
+	case "uuid":
+		return "123e4567-e89b-42d3-a456-426614174000"
 	case "token":
 		return "sample-token"
 	case "html":
