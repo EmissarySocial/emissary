@@ -20,13 +20,18 @@ import (
  *
  * A new Following is LOADING until its first poll ends, and each
  * Folder stores how many of its Followings are loading, so the
- * inbox can show it without a query.  Each load queues one
+ * inbox can show it without a query.  Inside a transaction, the
+ * recount waits for the commit.  Each load queues one
  * CheckFollowingLoad task for ten minutes after it began, which
  * restarts the load if it stalled, and recounts its Folder.
  ******************************************/
 
 // TaskCheckFollowingLoad is the name of the task that checks one load once it has had time to finish
 const TaskCheckFollowingLoad = "CheckFollowingLoad"
+
+// TaskRecountFolderLoading is the name of the task that recounts one Folder's loading Followings
+// after a transaction commits
+const TaskRecountFolderLoading = "RecountFolderLoading"
 
 // followingStallTimeout is how long a Following may be LOADING before its load is restarted
 const followingStallTimeout = 10 * time.Minute
@@ -55,6 +60,11 @@ func PollFollowingSignature(followingID primitive.ObjectID) string {
 // CheckFollowingLoadSignature returns the queue signature of the task that checks ONE Following's load
 func CheckFollowingLoadSignature(followingID primitive.ObjectID) string {
 	return TaskCheckFollowingLoad + ":" + followingID.Hex()
+}
+
+// RecountFolderLoadingSignature returns the queue signature that collapses the recounts of ONE Folder
+func RecountFolderLoadingSignature(folderID primitive.ObjectID) string {
+	return TaskRecountFolderLoading + ":" + folderID.Hex()
 }
 
 // CountLoading returns how many of a User's Followings in one Folder are loading their first posts
@@ -97,29 +107,53 @@ func (service *Following) saveStatus(session data.Session, following *model.Foll
 	return nil
 }
 
-// recountLoading stores the number of loading Followings in one Folder
+// recountLoading stores the number of loading Followings in one Folder, at once outside a
+// transaction, or after the transaction commits
 func (service *Following) recountLoading(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) {
 
 	const location = "service.Following.recountLoading"
-
-	// A failure is reported and not returned, because the next recount of this Folder repairs
-	// it, and returning it would roll back the status write that came first
 
 	// A Following with no Folder is counted nowhere
 	if userID.IsZero() || folderID.IsZero() {
 		return
 	}
 
-	loadingCount, err := service.CountLoading(session, userID, folderID)
-
-	if err != nil {
-		derp.Report(derp.Wrap(err, location, "Counting loading Followings", userID, folderID))
+	// RULE: Never write the Folder inside a transaction.  A poll writes the unread count outside its
+	// transaction, so a write inside it is a WriteConflict, and one outside it waits for a Folder
+	// that the same transaction has written, as Folder.Delete does (see AGENTS.md).
+	if postcommit.From(session.Context()) != nil {
+		postcommit.Publish(session, service.queue, TaskRecountFolderLoading, mapof.Any{
+			"hostname": service.hostname,
+			"userId":   userID.Hex(),
+			"folderId": folderID.Hex(),
+		}, queue.WithSignature(RecountFolderLoadingSignature(folderID)))
 		return
 	}
 
-	if err := queries.FolderSetLoadingCount(session, userID, folderID, loadingCount); err != nil {
-		derp.Report(derp.Wrap(err, location, "Storing loading count", userID, folderID))
+	// A failure is reported and not returned, because the next recount of this Folder repairs
+	// it, and returning it would undo the status write that came first
+	if err := service.RecountLoading(session, userID, folderID); err != nil {
+		derp.Report(derp.Wrap(err, location, "Recounting loading Followings", userID, folderID))
 	}
+}
+
+// RecountLoading counts the loading Followings in one Folder, and stores the number on the Folder
+func (service *Following) RecountLoading(session data.Session, userID primitive.ObjectID, folderID primitive.ObjectID) error {
+
+	const location = "service.Following.RecountLoading"
+
+	loadingCount, err := service.CountLoading(session, userID, folderID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Counting loading Followings", userID, folderID)
+	}
+
+	if err := queries.FolderSetLoadingCount(session, userID, folderID, loadingCount); err != nil {
+		return derp.Wrap(err, location, "Storing loading count", userID, folderID)
+	}
+
+	// One loading Following!  Ah, ah, ah!
+	return nil
 }
 
 // CheckLoad restarts the load of one Following that is still LOADING from the load that began

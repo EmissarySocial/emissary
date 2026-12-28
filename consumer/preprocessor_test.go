@@ -17,6 +17,7 @@ func preProcessorPriorities() map[string]int {
 		"ConnectPushService": 8,
 
 		"ImportStartup":                          16,
+		service.TaskRecountFolderLoading:         16,
 		"Outbox-Publish":                         16,
 		delivery.TaskFanOut:                      16,
 		service.StreamOutboxTaskName:             16,

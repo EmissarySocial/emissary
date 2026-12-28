@@ -52,6 +52,8 @@ The escalating backoff still exists, and still belongs to `SetStatusFailure` —
 
 **A stalled load is restarted by its own `CheckFollowingLoad` task, not by the sweep.** The service queues one for ten minutes after each load begins, signed by the FollowingID, and it calls `Following.CheckLoad`, which restarts or fails that one load and recounts its Folder (see [../service/AGENTS.md](../service/AGENTS.md)). It polls nothing.
 
+**`RecountFolderLoading` runs outside a transaction, and must stay there.** A status write inside a transaction queues it to recount one Folder's loading Followings after the commit. It opens a plain session, as `Shuffle` does, because the Folder may never be written inside a transaction (see [../service/AGENTS.md](../service/AGENTS.md)). Its priority is 16, so a Folder's spinner stops soon after its first posts arrive.
+
 The sweep runs every hour (Ben, 2026-12-20). `PollFollowing_Index` queues a `PollFollowing-Record` for each due Following, except a feed's followers: those it groups by `ProfileURL`, the feed's actor id, and queues one `PollFollowing-Feed` per feed (`pollFeedURL`). An ActivityPub Following, a `DO-RESUME` one, and one that has not connected are never grouped.
 
 - **The feed task fetches, and each follower's task files.** `PollFollowing_Feed` calls `FeedReader.Refresh`, which fetches the feed when it is due and stores its items, and then queues a `PollFollowing-Record` for each due follower (`Following.RangePollableFeed`). Those polls find the feed not yet due, so they make no request. An address that turns out not to be a feed is queued the same way, and each follower's own poll then tries ActivityPub.

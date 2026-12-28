@@ -152,6 +152,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case "ReconcileStripeSubscriptions":
 		return WithFactory(consumer.serverFactory, args, ReconcileStripeSubscriptions)
 
+	case service.TaskRecountFolderLoading:
+		return WithFactory(consumer.serverFactory, args, RecountFolderLoading)
+
 	case "RecycleDomain":
 		return WithSession(consumer.serverFactory, args, RecycleDomain)
 

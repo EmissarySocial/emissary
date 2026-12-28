@@ -9,8 +9,10 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
+	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/benpate/data"
 	mongodb "github.com/benpate/data-mongo"
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/benpate/turbine/queue_mongo"
@@ -158,6 +160,96 @@ func TestFollowing_SaveStatus_Recounts(t *testing.T) {
 
 	require.NoError(t, fixture.service.SetStatusPollSuccessAfter(fixture.session, &following, time.Hour))
 	require.Equal(t, 0, fixture.loadingCount(t, folder.FolderID))
+}
+
+// TestFollowing_SaveStatus_InTransaction confirms a status write inside a transaction leaves its
+// Folder to a recount after the commit, so it neither conflicts with the unread count, which is
+// written outside the transaction, nor waits for a Folder the transaction has written
+func TestFollowing_SaveStatus_InTransaction(t *testing.T) {
+
+	fixture := newLoadingFixture(t)
+	userID := primitive.NewObjectID()
+
+	// endLoad runs a poll's last steps in a transaction, after the given write
+	endLoad := func(t *testing.T, before func(session data.Session, folder *model.Folder) error) (model.Folder, error) {
+
+		folder := fixture.saveFolder(t, userID, 1)
+		following := fixture.saveFollowing(t, userID, folder.FolderID, model.FollowingStatusLoading, time.Now().Unix(), 0)
+
+		// A conflict aborts the transaction, and the driver retries it for two minutes
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		_, err := postcommit.WithTransaction(ctx, fixture.server, fixture.queue, func(session data.Session) (any, error) {
+
+			// The transaction's first read fixes its snapshot, as the poll's first save does
+			if _, err := fixture.service.CountLoading(session, userID, folder.FolderID); err != nil {
+				return nil, err
+			}
+
+			if err := before(session, &folder); err != nil {
+				return nil, err
+			}
+
+			if err := fixture.service.SetStatusPollSuccessAfter(session, &following, time.Hour); err != nil {
+				return nil, err
+			}
+
+			return nil, nil
+		})
+
+		return folder, err
+	}
+
+	// recountsAfterCommit confirms the recount waited for the commit, then runs it as the task would
+	recountsAfterCommit := func(t *testing.T, folder model.Folder) {
+		require.Len(t, fixture.tasks(t, RecountFolderLoadingSignature(folder.FolderID)), 1)
+		require.Equal(t, 1, fixture.loadingCount(t, folder.FolderID), "nothing writes the count inside the transaction")
+
+		require.NoError(t, fixture.service.RecountLoading(fixture.session, userID, folder.FolderID))
+		require.Equal(t, 0, fixture.loadingCount(t, folder.FolderID))
+	}
+
+	t.Run("after the unread count is written outside the transaction", func(t *testing.T) {
+
+		folder, err := endLoad(t, func(session data.Session, folder *model.Folder) error {
+			return queries.FolderSetUnreadCount(session.Collection("Folder"), userID, folder.FolderID, 5)
+		})
+
+		require.NoError(t, err)
+		recountsAfterCommit(t, folder)
+	})
+
+	t.Run("after the Folder is written inside the transaction", func(t *testing.T) {
+
+		started := time.Now()
+
+		folder, err := endLoad(t, func(session data.Session, folder *model.Folder) error {
+			folder.Label = "Renamed"
+			return session.Collection("Folder").Save(folder, "test")
+		})
+
+		require.NoError(t, err)
+		require.Less(t, time.Since(started), 5*time.Second, "the recount must not wait for this transaction")
+		recountsAfterCommit(t, folder)
+	})
+
+	t.Run("a rollback recounts nothing", func(t *testing.T) {
+
+		rolledBack := fixture.saveFolder(t, userID, 1)
+		following := fixture.saveFollowing(t, userID, rolledBack.FolderID, model.FollowingStatusLoading, time.Now().Unix(), 0)
+
+		_, err := postcommit.WithTransaction(context.Background(), fixture.server, fixture.queue, func(session data.Session) (any, error) {
+			if err := fixture.service.SetStatusPollSuccessAfter(session, &following, time.Hour); err != nil {
+				return nil, err
+			}
+			return nil, derp.Internal("test", "Rolling back")
+		})
+
+		require.Error(t, err)
+		require.Empty(t, fixture.tasks(t, RecountFolderLoadingSignature(rolledBack.FolderID)))
+		require.Equal(t, model.FollowingStatusLoading, fixture.load(t, following).Status)
+	})
 }
 
 // TestFollowing_SetStatusLoading_ResetsErrorCount confirms that failures before a load are not counted as its stalls

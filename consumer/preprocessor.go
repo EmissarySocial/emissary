@@ -29,6 +29,10 @@ func PreProcessor(task *queue.Task) error {
 	case "ImportStartup":
 		task.Priority = 16
 
+	// The recount stops or starts a Folder's spinner, so it runs promptly after the commit
+	case service.TaskRecountFolderLoading:
+		task.Priority = 16
+
 	// Outbox-Publish is the follower fan-out (F2). It is cheap (DB reads + enqueue, no HTTP),
 	// so it runs promptly post-commit — preserving the old synchronous fan-out timing — while the
 	// per-recipient Outbox:SendToSingleRecipient deliveries it enqueues stay background (256 below).
