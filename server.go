@@ -111,6 +111,9 @@ func main() {
 	// Browser-protection headers for both server modes; a pipeline step may replace them
 	e.Pre(mw.SecurityHeaders())
 
+	// Every request body is limited before anything reads it, in both server modes
+	e.Pre(mw.BodyLimit())
+
 	// TODO: MEDIUM: Implement Rate Limiter - https://echo.labstack.com/docs/middleware/rate-limiter
 	// TODO: LOW: Implement Timeout - https://echo.labstack.com/docs/middleware/timeout
 	// TODO: LOW: Implement GZip - https://echo.labstack.com/docs/middleware/gzip
