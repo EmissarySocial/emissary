@@ -601,20 +601,22 @@ func (service *ActivityStream) GetActor(actor string) (streams.Document, error) 
 // Signature verification lives in activityStream_signature.go, which owns both the key lookup and
 // the rules about when a key may be re-fetched.
 
-// KeyPairFunc returns a function that will locate the public/private key pair
-// for the specidied URL.  This can only be used for local URLs
-func (service *ActivityStream) KeyPairFunc(actorType string, actorID primitive.ObjectID) func() (string, crypto.PrivateKey) {
+// KeyPairFunc returns a function that looks up the key pair that the given local actor signs with.
+func (service *ActivityStream) KeyPairFunc(actorType string, actorID primitive.ObjectID) activitypub.KeyPairFunc {
 
 	const location = "service.ActivityStream.KeyPairFunc"
 
-	return func() (string, crypto.PrivateKey) {
+	// RULE: The cause goes to the error log, and only a short reason is returned.  Sherlock makes it
+	// a 400, which some callers drop in silence, and others show to people word for word.
+
+	return func() (string, crypto.PrivateKey, error) {
 
 		session, cancel, err := service.newSession(10 * time.Second)
 		defer cancel()
 
 		if err != nil {
 			derp.Report(derp.Wrap(err, location, "Connecting to database"))
-			return "", nil
+			return "", nil, derp.Internal(location, "Database is not available")
 		}
 
 		// USE service.actorType and service.actorID to retrieve the required PEM keys.
@@ -622,10 +624,10 @@ func (service *ActivityStream) KeyPairFunc(actorType string, actorID primitive.O
 
 		if err != nil {
 			derp.Report(derp.Wrap(err, location, "Retrieving private key"))
-			return "", nil
+			return "", nil, derp.Internal(location, "Signing key is not available")
 		}
 
-		return publicKeyID, privateKey
+		return publicKeyID, privateKey, nil
 	}
 }
 

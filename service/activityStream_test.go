@@ -810,7 +810,7 @@ func TestActivityStream_RuleChecker(t *testing.T) {
 	})
 }
 
-// TestActivityStream_KeyPairFunc pins that a key is found for a known actor type, and that a failure is reported and yields no key
+// TestActivityStream_KeyPairFunc pins that a key is found for a known actor type, and that a failure reports its cause and returns only a short reason
 func TestActivityStream_KeyPairFunc(t *testing.T) {
 
 	domainService, session := newTestDomainService(t, "example.com")
@@ -828,26 +828,30 @@ func TestActivityStream_KeyPairFunc(t *testing.T) {
 	}
 
 	t.Run("the Application actor signs with the Domain's key", func(t *testing.T) {
-		keyID, privateKey := service.KeyPairFunc(model.ActorTypeApplication, primitive.NilObjectID)()
+		keyID, privateKey, err := service.KeyPairFunc(model.ActorTypeApplication, primitive.NilObjectID)()
+		require.NoError(t, err)
 		require.Equal(t, "https://example.com/@application#main-key", keyID)
 		require.NotNil(t, privateKey)
 
 		// The key is made once and stored, so a second call returns the same one
-		keyIDAgain, privateKeyAgain := service.KeyPairFunc(model.ActorTypeApplication, primitive.NilObjectID)()
+		keyIDAgain, privateKeyAgain, err := service.KeyPairFunc(model.ActorTypeApplication, primitive.NilObjectID)()
+		require.NoError(t, err)
 		require.Equal(t, keyID, keyIDAgain)
 		require.Equal(t, privateKey, privateKeyAgain)
 	})
 
-	t.Run("an unknown actor type is reported, and has no key", func(t *testing.T) {
+	t.Run("an unknown actor type is an error, and has no key", func(t *testing.T) {
 		capture := captureReports(t)
 
-		keyID, privateKey := service.KeyPairFunc("NOT-AN-ACTOR-TYPE", primitive.NilObjectID)()
+		keyID, privateKey, err := service.KeyPairFunc("NOT-AN-ACTOR-TYPE", primitive.NilObjectID)()
+		require.Equal(t, "Signing key is not available", derp.RootMessage(err))
 		require.Empty(t, keyID)
 		require.Nil(t, privateKey)
 		require.Len(t, capture.reported(), 1)
+		require.Equal(t, "Invalid Actor Type", derp.RootMessage(capture.reported()[0]))
 	})
 
-	t.Run("a session that cannot be opened is reported, and has no key", func(t *testing.T) {
+	t.Run("a session that cannot be opened is an error, and has no key", func(t *testing.T) {
 		capture := captureReports(t)
 
 		failing := service
@@ -855,10 +859,12 @@ func TestActivityStream_KeyPairFunc(t *testing.T) {
 			return nil, func() {}, svcbFault
 		}
 
-		keyID, privateKey := failing.KeyPairFunc(model.ActorTypeApplication, primitive.NilObjectID)()
+		keyID, privateKey, err := failing.KeyPairFunc(model.ActorTypeApplication, primitive.NilObjectID)()
+		require.Equal(t, "Database is not available", derp.RootMessage(err))
 		require.Empty(t, keyID)
 		require.Nil(t, privateKey)
 		require.Len(t, capture.reported(), 1)
+		svcbRequireFault(t, capture.reported()[0])
 	})
 }
 
