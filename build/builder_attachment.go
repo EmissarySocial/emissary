@@ -45,10 +45,10 @@ func NewAttachment(factory Factory, session data.Session, request *http.Request,
  * Custom Methods for Attachment builder
  ******************************************/
 
-// AmFollowing returns a Following record for the current user and the given URL
+// FollowingByURL returns a Following record for the current user and the given URL
 // If the user is not authenticated, or the URL is not valid, then an empty Following record is returned.
 // The UX uses this to label "mutual" follows
-func (w Attachment) AmFollowing(url string) model.Following {
+func (w Attachment) FollowingByURL(url string) model.Following {
 
 	if !w._authorization.IsAuthenticated() {
 		return model.NewFollowing()

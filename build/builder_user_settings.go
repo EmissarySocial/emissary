@@ -611,8 +611,8 @@ func (w Settings) SubBuilder(object any) (Builder, error) {
 	return result, err
 }
 
-// AmFollowing returns the Following record for the provided URL
-func (w Settings) AmFollowing(url string) model.Following {
+// FollowingByURL returns the Following record for the provided URL
+func (w Settings) FollowingByURL(url string) model.Following {
 
 	// Get following service and new following record
 	followingService := w._factory.Following()

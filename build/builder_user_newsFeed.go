@@ -701,10 +701,10 @@ func (w Inbox) LikesBefore(url string, dateString string, maxRows int) sliceof.O
 	})
 }
 
-// AmFollowing returns the Following record for the specified URL.
+// FollowingByURL returns the Following record for the specified URL.
 // If the current user is not following the specified URL, then
 // an empty Following record is returned.
-func (w Inbox) AmFollowing(url string) model.Following {
+func (w Inbox) FollowingByURL(url string) model.Following {
 
 	// Get following service and new following record
 	followingService := w._factory.Following()

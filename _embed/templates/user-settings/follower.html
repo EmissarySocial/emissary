@@ -2,7 +2,7 @@
 {{- $search := .QueryParam "search" -}}
 {{- $folderID := .QueryParam "folderId" -}}
 {{- $filterFolderID := .QueryParam "filterFolderId" -}}
-{{- $following := .AmFollowing $url -}}
+{{- $following := .FollowingByURL $url -}}
 {{- $actor := .ActivityStreamActor $url -}}
 
 {{- $annotation := .Annotation $actor.ID -}}

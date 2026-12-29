@@ -790,10 +790,10 @@ func (w Common) ActivityStreamActors(search string) (sliceof.Object[model.ActorS
 	return activityService.QueryActors(search)
 }
 
-// AmFollowing returns a Following record for the current user and the given URL
+// FollowingByURL returns a Following record for the current user and the given URL
 // If the user is not authenticated, or the URL is not valid, then an empty Following record is returned.
 // The UX uses this to label "mutual" follows
-func (w Common) AmFollowing(url string) model.Following {
+func (w Common) FollowingByURL(url string) model.Following {
 
 	if !w._authorization.IsAuthenticated() {
 		return model.NewFollowing()
@@ -811,8 +811,8 @@ func (w Common) AmFollowing(url string) model.Following {
 	return following
 }
 
-// IsFollower returns the signed-in User's Follower record for the provided URL, or an empty record
-func (w Common) IsFollower(url string) model.Follower {
+// FollowerByURL returns the signed-in User's Follower record for the provided URL, or an empty record
+func (w Common) FollowerByURL(url string) model.Follower {
 
 	followerService := w._factory.Follower()
 	follower := model.NewFollower()

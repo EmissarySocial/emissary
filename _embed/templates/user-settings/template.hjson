@@ -466,7 +466,7 @@
 			steps: [
 				{do:"as-modal", options:["class:medium"], steps:[
 					// A hidden profile cannot start a follow, but still opens one it has, to move or stop it (BUG-159)
-					{do:"if", condition:"{{and (not .UserIsPublic) (eq `` (.QueryParam `followingId`)) (.AmFollowing (.QueryParam `url`)).IsNew}}", then:[
+					{do:"if", condition:"{{and (not .UserIsPublic) (eq `` (.QueryParam `followingId`)) (.FollowingByURL (.QueryParam `url`)).IsNew}}", then:[
 						{do:"view-html", file:"following-hidden"}
 					], else:[
 					{do:"with-following", steps:[

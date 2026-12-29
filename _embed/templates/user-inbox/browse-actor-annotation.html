@@ -1,8 +1,8 @@
 {{- $builder := index . 0 -}}
 {{- $actor := index . 1 -}}
 
-{{- $following := $builder.AmFollowing $actor.ID -}}
-{{- $follower := $builder.IsFollower $actor.ID -}}
+{{- $following := $builder.FollowingByURL $actor.ID -}}
+{{- $follower := $builder.FollowerByURL $actor.ID -}}
 {{- $search := $builder.QueryParam "search" -}}
 {{- $folderID := $builder.QueryParam "folderId" -}}
 {{- $filterFolderID := $builder.QueryParam "filterFolderId" -}}

@@ -5,7 +5,7 @@
 {{- $filterFolderID := .QueryParam "filterFolderId" -}}
 
 {{- $actor := .ActivityStreamActor $url -}}
-{{- $follower := .IsFollower $actor.ID -}}
+{{- $follower := .FollowerByURL $actor.ID -}}
 
 {{- $annotation := .Annotation $actor.ID -}}
 

@@ -1,8 +1,8 @@
 {{- $url := .QueryParam "url" -}}
 {{- $actor := .ActivityStreamActor $url -}}
 
-{{- $following := .AmFollowing $actor.ID -}}
-{{- $follower := .IsFollower $actor.ID -}}
+{{- $following := .FollowingByURL $actor.ID -}}
+{{- $follower := .FollowerByURL $actor.ID -}}
 {{- $search := .QueryParam "search" -}}
 {{- $folderID := .QueryParam "folderId" -}}
 {{- $filterFolderID := .QueryParam "filterFolderId" -}}
