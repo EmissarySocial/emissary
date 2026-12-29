@@ -16,9 +16,9 @@
 {{- end -}}
 
 	{{- if gt $count 0 -}}
-		<div class="card padding-sm margin-bottom flex-row flex-align-center text-sm text-gray" role="status">
+		<div class="card padding margin-bottom max-width-640" role="status">
 			{{icon "loading"}}
-			<span>Loading posts from {{$count}} new {{if eq 1 $count}}source{{else}}sources{{end}}. They will appear here when they arrive.</span>
+			Loading posts from <b>{{$count}} new {{pluralize $count "source" "sources"}}</b>. Please wait a moment.
 		</div>
 	{{- end -}}
 
