@@ -33,6 +33,8 @@
 		create:{
 			roles:["authenticated"]
 			steps: [
+				// RULE: create never runs on a saved post, which only its author may change through edit
+				{do:"require", condition:"{{.IsNew}}"}
 				{do:"edit-content", file:"create", format:"HTML"}
 				{do:"process-content", remove-html:true, add-links:true}
 				{do:"save-and-publish", state:"default"}
