@@ -47,7 +47,7 @@ Leaf libraries; see [README.md](README.md) and the repo-wide [../AGENTS.md](../A
 - **editorjs-blocks writes list items and quotes unescaped**, safe only because `service.Content.Format` sanitizes afterward. `InnerHTML` and `InnerText` write the closing tag, so content followed by children goes between `EndBracket()` and `Close()`.
 - **templatemap executes `text/template` with no escaping**; use it only for designer-authored templates.
 - **emojikey displays EmojiKeys and does not compute them** ([emojikey/README.md](emojikey/README.md)).
-- **camper's outbound fetches are SSRF surface.** A new call must use `Camper.options` so `WithAllowPrivateIPs` applies. Its known-software templates change together with `Intents.knownSoftware` in `EmissarySocial/camperjs`.
+- **camper's outbound fetches are SSRF surface.** A new call must use `Camper.requestOptions` so `WithAllowPrivateIPs`, the size limit, and the shared deadline all apply. Its known-software templates change together with `Intents.knownSoftware` in `EmissarySocial/camperjs`.
 - **cimd treats a 5xx or no answer as a refusal, not a fallback**, because a client record is written once. Compare `client_id` values in `ParseClientID` form.
 - **stripeapi calls Stripe through `benpate/remote`, using `stripe-go` only for its structs.** `AccountCreate`'s and `AccountCreateV2`'s idempotency keys must name the local record.
 - **A new stripeapi call passes an `errorBody` to `.Error()` and fails through `wrapError`, as the account calls do.** Without it the log keeps only "400 Bad Request", not Stripe's reason, and `IsAccountsV2Blocked` cannot see the code (BUG-006258). The checkout, customer, price, and subscription calls do not yet.

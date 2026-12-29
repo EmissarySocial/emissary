@@ -3,6 +3,7 @@
 package camper
 
 import (
+	"context"
 	"net/url"
 	"regexp"
 	"strings"
@@ -10,11 +11,15 @@ import (
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/digit"
 	"github.com/benpate/remote"
+	"github.com/benpate/remote/options"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/rosetta/list"
 	"github.com/benpate/uri"
 	"github.com/rs/zerolog/log"
 )
+
+// templateToken matches one {token} in an intent template
+var templateToken = regexp.MustCompile("{[^}]+}")
 
 // Camper is an opject that can look up Activity Intent URLs for a given account
 type Camper struct {
@@ -63,7 +68,30 @@ func (camper *Camper) GetURL(intentType string, accountID string, values map[str
 // Lookup resolves a WebFinger account using this Camper's HTTP options
 // (cache middleware, private-IP policy, etc.)
 func (camper *Camper) Lookup(accountID string) (digit.Resource, error) {
-	return digit.Lookup(accountID, camper.options...)
+
+	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+	defer cancel()
+
+	return digit.Lookup(accountID, camper.requestOptions(ctx)...)
+}
+
+// requestOptions returns the options for every request in a single lookup: this package's limits,
+// followed by this Camper's own options, which can replace them
+func (camper *Camper) requestOptions(ctx context.Context) []remote.Option {
+
+	// RULE: Build these for each lookup, and never store them on the Camper. A stored deadline
+	// expires once, and then every later request fails.
+	result := []remote.Option{
+		options.WithContext(ctx),
+		{
+			BeforeRequest: func(transaction *remote.Transaction) error {
+				transaction.MaxResponseSize(maxResponseSize)
+				return nil
+			},
+		},
+	}
+
+	return append(result, camper.options...)
 }
 
 // GetTemplate looks up the Activity Intent URL Template for a given accountID. Every intent
@@ -73,8 +101,12 @@ func (camper *Camper) GetTemplate(intentType string, accountID string) string {
 	// Use standard capitalization for intent types
 	intentType = CanonicalCapitalization(intentType)
 
+	// All of the requests for this account share one deadline
+	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+	defer cancel()
+
 	// Each remote document is requested at most once, however many intents are tried
-	account := camper.newAccountLookup(accountID)
+	account := camper.newAccountLookup(accountID, camper.requestOptions(ctx))
 
 	switch intentType {
 
@@ -249,7 +281,7 @@ func getObjectFromKnownSoftware(software string) string {
 }
 
 // getTemplateFromAssumeSharePath queries the server to see if it supports the /share path
-func (camper *Camper) getTemplateFromAssumeSharePath(intentType string, server string) string {
+func (camper *Camper) getTemplateFromAssumeSharePath(intentType string, server string, requestOptions []remote.Option) string {
 
 	// This only works for "Create" activities
 	if intentType != vocab.ActivityTypeCreate {
@@ -259,8 +291,8 @@ func (camper *Camper) getTemplateFromAssumeSharePath(intentType string, server s
 	// Assume the common share path name
 	result := uri.PrependProtocol(server) + "/share"
 
-	// Try to request this URL from the server
-	txn := remote.Get(result).With(camper.options...)
+	// Try to request this URL from the server. Only the status matters, so the page is not read
+	txn := remote.Get(result).With(requestOptions...).With(options.TruncateResponse(0))
 	if err := txn.Send(); err != nil {
 		return ""
 	}
@@ -286,28 +318,39 @@ func (camper *Camper) getServername(accountID string) string {
 	return list.Last(accountID, '@')
 }
 
-// PopulateTemplate replaces tokens in a template with values from a URL.Values object
+// PopulateTemplate replaces tokens in a template with values from a URL.Values object. It returns
+// an empty string if the template, or the populated result, is too long.
 func (camper *Camper) PopulateTemplate(template string, data url.Values) string {
 
-	tokens := getTemplateTokens(template)
-
-	for _, token := range tokens {
-		// Encode spaces as %20, as encodeURIComponent does, because "+" is a space only in forms
-		value := strings.ReplaceAll(url.QueryEscape(data.Get(token)), "+", "%20")
-		template = strings.Replace(template, "{"+token+"}", value, 1)
+	// RULE: The template is chosen by a remote server, so its length is not to be trusted
+	if len(template) > maxTemplateLength {
+		return ""
 	}
 
-	return template
-}
+	length := 0
 
-// getTemplateTokens returns a slice of all {tokens} found in the template string
-func getTemplateTokens(template string) []string {
-	regex := regexp.MustCompile("{[^}]+}")
-	result := regex.FindAllString(template, -1)
+	result := templateToken.ReplaceAllStringFunc(template, func(token string) string {
 
-	for index, token := range result {
-		result[index] = token[1 : len(token)-1]
+		// RULE: Stop early, because a short template can repeat a long value many times
+		if length > maxPopulatedLength {
+			return ""
+		}
+
+		value := encodeURIComponent(data.Get(token[1 : len(token)-1]))
+		length += len(value)
+		return value
+	})
+
+	if len(result) > maxPopulatedLength {
+		return ""
 	}
 
 	return result
+}
+
+// encodeURIComponent escapes a value for use anywhere in a URL, as the JavaScript function does
+func encodeURIComponent(value string) string {
+
+	// Encode spaces as %20, because "+" is a space only in forms
+	return strings.ReplaceAll(url.QueryEscape(value), "+", "%20")
 }

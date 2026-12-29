@@ -4,6 +4,7 @@ import (
 	"github.com/EmissarySocial/emissary/tools/nodeinfo"
 	"github.com/benpate/derp"
 	"github.com/benpate/digit"
+	"github.com/benpate/remote"
 	"github.com/benpate/uri"
 )
 
@@ -13,6 +14,7 @@ type accountLookup struct {
 	camper    *Camper
 	accountID string
 	server    string
+	options   []remote.Option // options for every request in this lookup, including its deadline
 
 	resource       digit.Resource // the account's WebFinger resource, empty if it could not be loaded
 	resourceLoaded bool
@@ -21,11 +23,12 @@ type accountLookup struct {
 }
 
 // newAccountLookup returns an accountLookup for the provided account, with nothing loaded yet
-func (camper *Camper) newAccountLookup(accountID string) *accountLookup {
+func (camper *Camper) newAccountLookup(accountID string, options []remote.Option) *accountLookup {
 	return &accountLookup{
 		camper:    camper,
 		accountID: accountID,
 		server:    camper.getServername(accountID),
+		options:   options,
 	}
 }
 
@@ -53,7 +56,7 @@ func (lookup *accountLookup) template(intentType string) string {
 	}
 
 	// Try the common /share path
-	if result := camper.getTemplateFromAssumeSharePath(intentType, lookup.server); result != "" {
+	if result := camper.getTemplateFromAssumeSharePath(intentType, lookup.server, lookup.options); result != "" {
 		return result
 	}
 
@@ -70,7 +73,7 @@ func (lookup *accountLookup) webfinger() digit.Resource {
 
 	lookup.resourceLoaded = true
 
-	resource, err := digit.Lookup(lookup.accountID, lookup.camper.options...)
+	resource, err := digit.Lookup(lookup.accountID, lookup.options...)
 
 	if err != nil {
 		derp.Report(derp.Wrap(err, "camper.accountLookup.webfinger", "Locating WebFinger resource"))
@@ -91,7 +94,7 @@ func (lookup *accountLookup) softwareName() string {
 	lookup.softwareLoaded = true
 
 	// Load the server information. Fail silently.
-	client := nodeinfo.NewClient(lookup.camper.options...)
+	client := nodeinfo.NewClient(lookup.options...)
 	info, err := client.Load(uri.PrependProtocol(lookup.server))
 
 	if err != nil {

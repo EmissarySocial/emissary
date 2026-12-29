@@ -54,6 +54,14 @@ self-federation, where the target host is genuinely expected to be private.
 The general-purpose escape hatch: applies any `remote.Option` to every HTTP call camper
 makes.  Both options above are built on top of it.
 
+## Limits
+
+Templates and documents come from servers that you do not control, so camper limits them:
+
+- Each lookup must finish within 10 seconds, including every request that it makes.
+- Each document may be at most 256 KB.
+- `PopulateTemplate` returns an empty string if the template is longer than 4 KB, or if the populated URL is longer than 1 MB.
+
 ## Transaction Types
 
 Camper also includes predefined structs for each of the Activity Types defined in the [Activity Intents Proposal](https://w3id.org/fep/3b86).  You can use them in your code like this:
