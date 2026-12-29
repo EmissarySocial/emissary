@@ -31,7 +31,7 @@
 			{{- end -}}
 
 			<!-- A sensitive post shows only its warning ("summary") here -->
-			<div style="max-height:160px; overflow-y:hidden;">
+			<div class="remote-html" style="max-height:160px; overflow-y:hidden;">
 				{{- if ($document.Get "sensitive").Bool -}}
 					<span class="bold">{{template "content-warning" $document}}</span>
 				{{- else if $document.HasContent -}}

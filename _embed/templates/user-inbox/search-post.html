@@ -47,7 +47,7 @@
 	<div class="flex-row width-100% clickable margin-top-sm">
 		<div class="width-32 flex-shrink-0 noselect"></div>
 
-		<div class="flex-grow">
+		<div class="flex-grow" style="min-width:0;">
 
 			{{- if ne "" $document.Name -}}
 				<div class="bold text-black">{{$document.Name}}</div>
@@ -65,7 +65,7 @@
 			{{- end -}}
 
 			<div class="ShowMore margin-top" script="install ShowMore">
-				<div class="ShowMore-content" style="max-height:480px; overflow-y:hidden;">
+				<div class="ShowMore-content remote-html" style="max-height:480px; overflow-y:hidden;">
 					{{- if $document.HasContent -}}
 						{{- $document.Content | htmlMinimal -}}
 					{{- else if and $document.HasSummary (not $sensitive) -}}

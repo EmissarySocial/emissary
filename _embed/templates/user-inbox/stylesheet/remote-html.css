@@ -1,0 +1,5 @@
+/* RULE: :where() keeps this weaker than any class, so .max-width-512 still wins (see AGENTS.md) */
+:where(.remote-html) img {
+	max-width: 100%;
+	height: auto;
+}

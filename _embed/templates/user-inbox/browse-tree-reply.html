@@ -77,7 +77,7 @@
 							<summary class="bold">{{template "content-warning" $document}}</summary>
 					{{- end -}}
 
-					<div class="ShowMore-content" style="max-height:480px; overflow-y:hidden;">
+					<div class="ShowMore-content remote-html" style="max-height:480px; overflow-y:hidden;">
 						{{ $document.Content | htmlMinimal }}
 
 						{{- $documentImage := $document.Image -}}

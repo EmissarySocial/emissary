@@ -7,7 +7,7 @@
 			<div class="card padding margin-top" script="install blockselect(link:#featured-{{$index}})">
 
 				<div class="bold">{{$item.Name}}</div>
-				<div>{{$item.Content | htmlMinimal}}</div>
+				<div class="remote-html">{{$item.Content | htmlMinimal}}</div>
 				<div class="flex-row text-sm">
 					<span class="flex-grow text-light-gray margin-right">{{- $item.Published | shortDate -}}</span>
 					<span id="featured-{{$index}}" hx-get="/@me/newsfeed/browse?url={{$item.ID | urlquery}}" class="link turboclick">View Full Post &rarr;</span>

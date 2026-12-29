@@ -58,7 +58,7 @@
 			{{- end -}}
 
 			{{- if $document.HasContent -}}
-				<div class="margin-vertical">{{- $document.Content | htmlMinimal -}}</div>
+				<div class="margin-vertical remote-html">{{- $document.Content | htmlMinimal -}}</div>
 			{{- else if and $document.HasSummary (not $sensitive) -}}
 				<div class="margin-vertical">{{- $document.Summary -}}</div>
 			{{- end -}}
