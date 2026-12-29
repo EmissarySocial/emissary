@@ -160,12 +160,12 @@
 
 /* View Transitions: a modal that replaces another resizes instead of jumping */
 
-/* RULE: while a modal is open, only the modal is named, so the page stays live under its underlay (see AGENTS.md) */
-html:has(#modal) {
+/* RULE: during a transition over an open modal, only the modal is named; at other times the page keeps its names (see AGENTS.md) */
+html:active-view-transition:has(#modal) {
 	view-transition-name: none;
 }
 
-html:has(#modal) body *:not(#modal-window, #modal-header) {
+html:active-view-transition:has(#modal) body *:not(#modal-window, #modal-header) {
 	view-transition-name: none !important;
 }
 
