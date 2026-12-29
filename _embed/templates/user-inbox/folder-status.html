@@ -2,30 +2,30 @@
 {{- $folders := .FoldersWithSelection "FOLDER" -}}
 {{- $folderID := $folders.SelectedID -}}
 {{- $count := $folders.LoadingCount $folderID -}}
-{{- $shown := .QueryParam "loading" -}}
 
 {{- if gt $count 0 -}}
+
+	<!-- While there are folders still loading, poll every 2 seconds -->
 	<div id="folder-status"
-		hx-get="/@me/newsfeed/folder-status?folderId={{$folderID.Hex}}&loading={{$count}}"
-		hx-trigger="load delay:4s"
+		hx-get="/@me/newsfeed/folder-status?folderId={{$folderID.Hex}}&refreshPage=true"
+		hx-trigger="load delay:2s"
 		hx-target="this"
 		hx-swap="outerHTML"
 		hx-push-url="false">
-{{- else -}}
-	<div id="folder-status">
-{{- end -}}
 
-	{{- if gt $count 0 -}}
-		<div class="card padding margin-bottom max-width-640" role="status">
+		<div class="card padding margin-bottom max-width-640">
 			{{icon "loading"}}
 			Loading posts from <b>{{$count}} new {{pluralize $count "source" "sources"}}</b>. Please wait a moment.
 		</div>
-	{{- end -}}
+	</div>
+
+{{- else -}}
 
 	<!-- When the count reaches zero the page redraws, with its posts and the sidebar's spinners -->
-	{{- if ne "" $shown -}}
-		{{- if and (eq 0 $count) (ne "0" $shown) -}}
+	<div id="folder-status">
+		{{- if eq "true" (.QueryParam "refreshPage") -}}
 			<div script="init send refreshPage to window"></div>
 		{{- end -}}
-	{{- end -}}
-</div>
+	</div>
+
+{{- end -}}

@@ -13,8 +13,8 @@ import (
 
 // folderStatusBuilder is the smallest dot that the inbox's folder-status renders against
 type folderStatusBuilder struct {
-	folders model.FolderList
-	shown   string
+	folders     model.FolderList
+	refreshPage string
 }
 
 // FoldersWithSelection returns the simulated Folder list
@@ -22,16 +22,16 @@ func (builder folderStatusBuilder) FoldersWithSelection(_ string) model.FolderLi
 	return builder.folders
 }
 
-// QueryParam returns the simulated ?loading=
+// QueryParam returns the simulated ?refreshPage=
 func (builder folderStatusBuilder) QueryParam(name string) string {
-	if name == "loading" {
-		return builder.shown
+	if name == "refreshPage" {
+		return builder.refreshPage
 	}
 	return ""
 }
 
 // newFolderStatusBuilder returns a dot whose open Folder has the given number of loading Followings
-func newFolderStatusBuilder(loading int, shown string) folderStatusBuilder {
+func newFolderStatusBuilder(loading int, refreshPage string) folderStatusBuilder {
 
 	folder := model.NewFolder()
 	folder.LoadingCount = loading
@@ -40,41 +40,43 @@ func newFolderStatusBuilder(loading int, shown string) folderStatusBuilder {
 	folders.Folders = append(folders.Folders, folder)
 	folders.SelectedID = folder.FolderID
 
-	return folderStatusBuilder{folders: folders, shown: shown}
+	return folderStatusBuilder{folders: folders, refreshPage: refreshPage}
 }
 
-// TestInboxFolderStatus_Loading confirms the note counts the loading Followings and polls with that count
+// TestInboxFolderStatus_Loading confirms the note counts the loading Followings and polls for the end of the load
 func TestInboxFolderStatus_Loading(t *testing.T) {
 
-	html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(3, ""))
+	builder := newFolderStatusBuilder(3, "")
+	html := renderInboxTemplate(t, "folder-status", builder)
 
-	require.Contains(t, html, "Loading posts from 3 new sources")
-	require.Contains(t, html, "&loading=3")
-	require.Contains(t, html, `hx-trigger="load delay:4s"`)
-	require.NotContains(t, html, "refreshPage")
+	require.Contains(t, html, "Loading posts from <b>3 new sources</b>")
+	require.Contains(t, html, `hx-get="/@me/newsfeed/folder-status?folderId=`+builder.folders.SelectedID.Hex()+`&refreshPage=true"`)
+	require.Contains(t, html, `hx-trigger="load delay:2s"`)
+	require.NotContains(t, html, "send refreshPage")
 }
 
 // TestInboxFolderStatus_OneSource confirms the note uses the singular for one Following
 func TestInboxFolderStatus_OneSource(t *testing.T) {
 	html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(1, ""))
-	require.Contains(t, html, "Loading posts from 1 new source.")
+	require.Contains(t, html, "Loading posts from <b>1 new source</b>")
 }
 
-// TestInboxFolderStatus_CountChanged confirms a count that moves but has not reached zero only polls again
-func TestInboxFolderStatus_CountChanged(t *testing.T) {
+// TestInboxFolderStatus_StillLoading confirms a poll that finds a Following still loading only polls again
+func TestInboxFolderStatus_StillLoading(t *testing.T) {
 
-	html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(2, "3"))
+	html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(2, "true"))
 
-	require.Contains(t, html, "&loading=2")
-	require.NotContains(t, html, "refreshPage")
+	require.Contains(t, html, "Loading posts from <b>2 new sources</b>")
+	require.Contains(t, html, `hx-trigger="load delay:2s"`)
+	require.NotContains(t, html, "send refreshPage")
 }
 
 // TestInboxFolderStatus_Finished confirms the page redraws its posts when the last Following finishes loading
 func TestInboxFolderStatus_Finished(t *testing.T) {
 
-	html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(0, "1"))
+	html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(0, "true"))
 
-	require.Contains(t, html, "refreshPage")
+	require.Contains(t, html, "send refreshPage to window")
 	require.NotContains(t, html, "Loading posts")
 	require.NotContains(t, html, "hx-trigger")
 }
@@ -82,12 +84,30 @@ func TestInboxFolderStatus_Finished(t *testing.T) {
 // TestInboxFolderStatus_Quiet confirms a Folder that was not loading draws no note and sends nothing
 func TestInboxFolderStatus_Quiet(t *testing.T) {
 
-	for _, shown := range []string{"", "0"} {
-		html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(0, shown))
-		require.NotContains(t, html, "Loading posts", "shown: %q", shown)
-		require.NotContains(t, html, "refreshPage", "shown: %q", shown)
-		require.NotContains(t, html, "hx-trigger", "a folder with nothing loading must not poll; shown: %q", shown)
+	for _, refreshPage := range []string{"", "false"} {
+		html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(0, refreshPage))
+		require.NotContains(t, html, "Loading posts", "refreshPage: %q", refreshPage)
+		require.NotContains(t, html, "send refreshPage", "refreshPage: %q", refreshPage)
+		require.NotContains(t, html, "hx-trigger", "a folder with nothing loading must not poll; refreshPage: %q", refreshPage)
 	}
+}
+
+// TestInboxFolderStatus_BalancedTags confirms every <div> is closed once, in each state the note can draw
+func TestInboxFolderStatus_BalancedTags(t *testing.T) {
+
+	check := func(loading int, refreshPage string) {
+		t.Helper()
+
+		html := renderInboxTemplate(t, "folder-status", newFolderStatusBuilder(loading, refreshPage))
+
+		// An extra </div> would close the inbox's .app-content and push the message list out of it
+		require.Equal(t, strings.Count(html, "<div"), strings.Count(html, "</div>"), "loading: %d, refreshPage: %q, html: %s", loading, refreshPage, html)
+	}
+
+	check(0, "")
+	check(0, "true")
+	check(1, "")
+	check(1, "true")
 }
 
 // linkPreviewBuilder is the smallest dot that the inbox's link-preview renders against
