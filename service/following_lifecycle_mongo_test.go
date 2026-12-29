@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/hannibal/clients"
 	"github.com/benpate/data"
-	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -71,13 +71,34 @@ func (fixture lifecycleFixture) refuseActors(t *testing.T, statusCode int) strin
 }
 
 // serveActors gives the fixture a real ActivityStream client, and returns the address of a
-// local server that answers every Actor request with the given handler
+// local server that answers every Actor request with the given handler. The test fails if no signed
+// request reaches that server.
 func (fixture lifecycleFixture) serveActors(t *testing.T, handler http.HandlerFunc) string {
 
 	t.Helper()
 
-	remote := httptest.NewServer(handler)
-	t.Cleanup(remote.Close)
+	var signedRequests atomic.Int64
+
+	remote := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("Signature") != "" {
+			signedRequests.Add(1)
+		}
+		handler(writer, request)
+	}))
+
+	t.Cleanup(func() {
+		remote.Close()
+		require.Positive(t, signedRequests.Load(), "a signed request reaches the actor's server")
+	})
+
+	// The client signs as the fixture's User, whose key is made on first use
+	keyService := NewEncryptionKey()
+	keyService.masterKey = testDomainCipher
+	fixture.service.userService.keyService = &keyService
+	fixture.service.userService.host = "http://localhost"
+
+	locatorService := NewLocator()
+	locatorService.userService = fixture.service.userService
 
 	activityService := NewActivityStream()
 	activityService.hostname = "localhost"
@@ -85,9 +106,9 @@ func (fixture lifecycleFixture) serveActors(t *testing.T, handler http.HandlerFu
 	activityService.ruleService = fixture.service.ruleService
 	activityService.getCommonDatabase = func() data.Server { return fixture.server }
 
-	// The fixture holds no signing keys, so every request goes out unsigned
+	activityService.locatorService = &locatorService
 	activityService.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
-		return nil, func() {}, derp.Internal("service.lifecycleFixture", "This fixture signs nothing")
+		return fixture.session, func() {}, nil
 	}
 
 	fixture.service.activityService = &activityService
