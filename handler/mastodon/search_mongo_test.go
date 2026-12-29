@@ -103,7 +103,7 @@ func newSearchTestFactory(t *testing.T) (*service.Factory, data.Session, model.A
 		Hostname:      "localhost",
 		ConnectString: directMessagesTestConnection,
 		DatabaseName:  name,
-		MasterKey:     "00000000000000000000000000000000",
+		MasterKey:     config.NewMasterKey(),
 	}
 	files := afero.NewMemMapFs()
 
