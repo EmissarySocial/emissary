@@ -24,7 +24,7 @@ The `browse-*` family renders live ActivityPub documents fetched from the networ
 
 ### Playing video and audio
 
-A post whose page has a player shows a poster with a Play button in place of its picture ([browse-player.html](browse-player.html)), and nothing loads from the provider until the reader clicks it. The click runs the `player` action, which swaps in [player.html](player.html): the provider's own player in a frame, the browser's player for a video or audio file, or a link to the page when it has nothing to play. `.MayPlay` decides whether to offer Play, and `.Player` reads the page on the first click; both use the shared `LinkPreview` cache, so a page is read once for every User and every server. Any site works that names its player with Open Graph tags or oEmbed, YouTube and Vimeo included.
+A post whose page has a player shows a poster with a Play button in place of its picture ([browse-player.html](browse-player.html)), and nothing loads from the provider until the reader clicks it. The click runs the `player` action, which swaps in [player.html](player.html): the provider's own player in a frame, the browser's player for a video or audio file, or a link to the page when it has nothing to play. `.MayPlay` decides whether to offer Play, and `.LinkPreview` reads the page on the first click; both use the shared `LinkPreview` cache, so a page is read once for every User and every server. Any site works that names its player with Open Graph tags or oEmbed, YouTube and Vimeo included.
 
 ### Annotations
 
@@ -40,7 +40,7 @@ The `reply` action posts a new stream into the user's own outbox: `set-args` set
 
 ### Sharing
 
-A feed item takes no replies, so its card offers **Share** in Reply's place. `browse-share` opens the same modal as `browse-reply`, with the `share` action's composer below the item ([browse-share.html](browse-share.html)). The `share` action sets the composer's `postTo`, the article's address, and its title with `set-args`, then runs `add-stream` with `roles:"outbox-share"`, presetting `sharedUrl` to the article's address and redirecting back into `browse-tree`. The composer starts with the title and the address, and the new Stream is published with a `Link` attachment that names the article ([stream-outbox-share](../stream-outbox-share/README.md)). For a feed item, [browse-tree.html](browse-tree.html) loads `browse-tree-links`, which lists every public post that links to the article and the viewer's own (`Inbox.LinkIDs`), each drawn by [browse-tree-reply.html](browse-tree-reply.html) like a reply.
+A feed item takes no replies, so its card offers **Share** in Reply's place. `browse-share` opens the same modal as `browse-reply`, with the `share` action's composer below the item ([browse-share.html](browse-share.html)). The `share` action sets the composer's `postTo`, the article's address, and its title with `set-args`, then runs `add-stream` with `roles:"outbox-share"`, presetting `sharedUrl` to the article's address and redirecting back into `browse-tree`. The composer starts with the title and the address, and the new Stream is published with a `Link` attachment that names the article ([stream-outbox-share](../stream-outbox-share/README.md)). For a feed item, [browse-tree.html](browse-tree.html) loads `browse-tree-links`, which lists every public post that links to the article and the viewer's own (`Inbox.LinkingPostIDs`), each drawn by [browse-tree-reply.html](browse-tree-reply.html) like a reply.
 
 ### The hyperscript bundle
 

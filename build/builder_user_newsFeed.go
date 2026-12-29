@@ -771,28 +771,27 @@ func (w Inbox) MayPlay(link string, isFeedItem bool) bool {
 	return w._factory.LinkPreview().MayPlay(w._request.Context(), w._session, link, isFeedItem)
 }
 
-// Player returns the preview of the page at this link with its player known, reading the page when it is not.
-// A page that cannot be read returns a preview with no player.
-func (w Inbox) Player(link string) model.LinkPreview {
+// LinkPreview returns the picture, summary, and player of the page at this link, reading the page when
+// no fresh record has them.  A page that cannot be read returns a preview with none of them.
+func (w Inbox) LinkPreview(link string) model.LinkPreview {
 
-	const location = "build.Inbox.Player"
+	const location = "build.Inbox.LinkPreview"
 
-	ctx, cancel := context.WithTimeout(w._request.Context(), inboxPlayerTimeout)
+	ctx, cancel := context.WithTimeout(w._request.Context(), inboxLinkPreviewTimeout)
 	defer cancel()
 
-	preview, err := w._factory.LinkPreview().LoadPlayer(ctx, link)
+	preview, err := w._factory.LinkPreview().LoadOrFetch(ctx, link)
 
 	if err != nil {
-		derp.Report(derp.Wrap(err, location, "Loading player", link))
+		derp.Report(derp.Wrap(err, location, "Loading link preview", link))
 	}
 
 	return preview
 }
 
-// FeedItemPreview returns the preview of the page that a feed item links to, reading the page when no
-// fresh record has it.  Anything that is not a feed item returns an empty preview, so a visitor
-// cannot use this to make the server read a page of their choosing.
-func (w Inbox) FeedItemPreview(itemID string) model.LinkPreview {
+// FeedItemLinkPreview returns the LinkPreview of the page that a feed item links to, or an empty
+// preview for anything that is not a feed item
+func (w Inbox) FeedItemLinkPreview(itemID string) model.LinkPreview {
 
 	document := w.ActivityStream(itemID)
 
@@ -804,7 +803,7 @@ func (w Inbox) FeedItemPreview(itemID string) model.LinkPreview {
 		return model.LinkPreview{}
 	}
 
-	return w.Player(document.URL())
+	return w.LinkPreview(document.URL())
 }
 
 // CanReplyTo returns TRUE unless the document's interactionPolicy refuses this User's reply (REPLY-CONTROLS §3.2).

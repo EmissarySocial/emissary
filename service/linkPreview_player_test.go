@@ -118,8 +118,8 @@ func TestLinkPreview_Fetch_ReadsPlayer(t *testing.T) {
 	require.Equal(t, model.LinkPlayerNone, preview.PlayerType)
 }
 
-// TestLinkPreview_LoadPlayer confirms that a cached player is returned as it is, and a record read before players were recorded is read again
-func TestLinkPreview_LoadPlayer(t *testing.T) {
+// TestLinkPreview_LoadOrFetch confirms that a cached player is returned as it is, and a record read before players were recorded is read again
+func TestLinkPreview_LoadOrFetch(t *testing.T) {
 
 	database := newDomainTestDatabase(t)
 	service := NewLinkPreview(func() *mongo.Database { return database }, func() *queue.Queue { return nil }, "social.example", "0.9.0")
@@ -133,7 +133,7 @@ func TestLinkPreview_LoadPlayer(t *testing.T) {
 	older := model.LinkPreview{URL: video.URL, Status: model.LinkPreviewStatusReady, Title: "A Good Video", FetchedAt: now, ExpiresAt: now.Add(time.Hour)}
 	require.NoError(t, service.Save(ctx, older))
 
-	preview, err := service.LoadPlayer(ctx, video.URL)
+	preview, err := service.LoadOrFetch(ctx, video.URL)
 	require.NoError(t, err)
 	require.True(t, preview.PlaysInFrame())
 	require.Equal(t, int32(1), count.Load())
@@ -143,7 +143,7 @@ func TestLinkPreview_LoadPlayer(t *testing.T) {
 	require.Equal(t, model.LinkPlayerIframe, stored.PlayerType)
 
 	// The next click reads the cache, not the page
-	preview, err = service.LoadPlayer(ctx, video.URL)
+	preview, err = service.LoadOrFetch(ctx, video.URL)
 	require.NoError(t, err)
 	require.True(t, preview.PlaysInFrame())
 	require.Equal(t, int32(1), count.Load())

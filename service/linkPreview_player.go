@@ -12,10 +12,10 @@ import (
 	"github.com/benpate/oembed"
 )
 
-// LoadPlayer returns a link's preview with its player known, reading the page now when no fresh record knows it
-func (service LinkPreview) LoadPlayer(ctx context.Context, link string) (model.LinkPreview, error) {
+// LoadOrFetch returns a link's preview with its player known, reading the page now when no fresh record knows it
+func (service LinkPreview) LoadOrFetch(ctx context.Context, link string) (model.LinkPreview, error) {
 
-	const location = "service.LinkPreview.LoadPlayer"
+	const location = "service.LinkPreview.LoadOrFetch"
 
 	preview, err := service.LoadByURL(ctx, link)
 

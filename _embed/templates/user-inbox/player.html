@@ -1,5 +1,5 @@
 {{- $link := .QueryParam "url" -}}
-{{- $player := .Player $link -}}
+{{- $player := .LinkPreview $link -}}
 
 <!-- The frame is built here from a checked https address, never from provider markup (see AGENTS.md) -->
 {{- if $player.PlaysInFrame -}}

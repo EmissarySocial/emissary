@@ -194,7 +194,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **Folder:** `Folder.Delete` moves Followings and NewsItems (`MoveByFolder`), and does not call `Following.Delete`, which would unfollow. The last folder cannot be deleted.
 - **Folder:** `Folder.Delete` runs in a transaction, opening its own when the caller has none, and claims the receiving Folder (`queries.FolderClaim`) before moving anything. Without the claim, two deletes that pick each other write disjoint records, both commit, and strand each other's follows (BUG-006212).
 - **LinkPreview:** the Play button and the Mastodon API's preview cards share one cached read of a page. `setLinkPlayer` keeps a frame only from an https address on a video or audio page, a media file only from an http or https address, and never provider markup.
-- **LinkPreview:** an empty `playerType` means the record predates players, so `LoadPlayer` and the `FetchLinkPreview` task read the page again. `NONE` is what means "nothing to play".
+- **LinkPreview:** an empty `playerType` means the record predates players, so `LoadOrFetch` and the `FetchLinkPreview` task read the page again. `NONE` is what means "nothing to play".
 - **LinkPreview:** `Card()` does not publish the player, so a Mastodon client still sees a link card. That change belongs to the Mastodon API.
 - **Email:** go-simple-mail escapes header values but not names. Guard an optional header line with `{{if}}`, or it renders `<no value>`.
 - **Email:** `ServerEmail.Send` wraps a mail error only through `redactMailError`, never as it arrives. A mail server's refusal and go-simple-mail's header errors quote the address, and derp stores the wrapped error whole, not just its text (BUG-006096).

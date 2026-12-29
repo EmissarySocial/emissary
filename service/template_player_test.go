@@ -24,8 +24,8 @@ func (builder playerBuilder) QueryParam(name string) string {
 	return ""
 }
 
-// Player returns the simulated preview
-func (builder playerBuilder) Player(_ string) model.LinkPreview {
+// LinkPreview returns the simulated preview
+func (builder playerBuilder) LinkPreview(_ string) model.LinkPreview {
 	return builder.preview
 }
 
