@@ -54,9 +54,7 @@ func (step StepRequirePassword) Get(builder Builder, _ io.Writer) PipelineBehavi
 		Close()
 
 	b.Button().Class(step.SubmitClass, "htmx-request-show").Attr("disabled", "true")
-	b.Span().Class("spin")
-	b.I("bi", "bi-arrow-clockwise").Close()
-	b.Close()
+	b.Span().InnerHTML(builder.factory().Icons().Get("loading")).Close()
 	b.Span().Class("margin-left-sm").InnerText(step.Submit).Close()
 	b.Close()
 

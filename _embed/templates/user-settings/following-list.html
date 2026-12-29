@@ -37,7 +37,7 @@
 						</span>
 					{{- else if eq "LOADING" .Status -}}
 						<span class="text-light-gray">
-							<span class="spin">{{ icon .Icon }}</span>
+							{{ icon .Icon }}
 							{{ .StatusLabel }}
 						</span>
 					{{- else -}}

@@ -155,7 +155,7 @@
 										class="card padding margin-bottom">
 
 										{{- if eq 0 $index -}}
-											<span class="spin">{{ icon "loading" }}</span> Loading...
+											{{ icon "loading" }} Loading...
 										{{- else -}}
 											&nbsp; {{$index}}: {{$replyURL}}
 										{{- end -}}

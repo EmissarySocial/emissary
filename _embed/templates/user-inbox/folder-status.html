@@ -5,19 +5,19 @@
 {{- $shown := .QueryParam "loading" -}}
 
 {{- if gt $count 0 -}}
-<div id="folder-status"
-	hx-get="/@me/newsfeed/folder-status?folderId={{$folderID.Hex}}&loading={{$count}}"
-	hx-trigger="load delay:4s"
-	hx-target="this"
-	hx-swap="outerHTML"
-	hx-push-url="false">
+	<div id="folder-status"
+		hx-get="/@me/newsfeed/folder-status?folderId={{$folderID.Hex}}&loading={{$count}}"
+		hx-trigger="load delay:4s"
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-push-url="false">
 {{- else -}}
-<div id="folder-status">
+	<div id="folder-status">
 {{- end -}}
 
 	{{- if gt $count 0 -}}
 		<div class="card padding-sm margin-bottom flex-row flex-align-center text-sm text-gray" role="status">
-			<span class="spin">{{icon "loading"}}</span>
+			{{icon "loading"}}
 			<span>Loading posts from {{$count}} new {{if eq 1 $count}}source{{else}}sources{{end}}. They will appear here when they arrive.</span>
 		</div>
 	{{- end -}}

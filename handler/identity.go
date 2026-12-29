@@ -58,7 +58,7 @@ func GetPrivilegeDelete(ctx *steranko.Context, factory *service.Factory, session
 		b.Button().Class("warning").Data("hx-post", ctx.Request().URL.String())
 		b.Span().Class("htmx-request-hide").InnerText("Cancel Subscription Now").Close()
 		b.Span().Class("htmx-request-show")
-		b.I().Class("spin bi bi-arrow-clockwise").Close()
+		b.Span().InnerHTML(factory.Icons().Get("loading")).Close()
 		b.Span().InnerText("Canceling...").Close()
 		b.Close()
 		b.Close()

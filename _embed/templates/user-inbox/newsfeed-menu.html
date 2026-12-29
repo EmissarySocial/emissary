@@ -44,7 +44,7 @@
 			<span>
 				<!-- A folder whose new follows are still loading spins in place of its icon -->
 				{{- if .IsLoading -}}
-					<span class="spin" title="Loading new posts">{{- icon "loading" -}}</span>
+					<span title="Loading new posts">{{- icon "loading" -}}</span>
 				{{- else if eq $selectedID .FolderID -}}
 					{{- iconFilled .Icon -}}
 				{{- else -}}

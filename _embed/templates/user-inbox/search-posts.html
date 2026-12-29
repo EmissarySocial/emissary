@@ -33,7 +33,7 @@
 		hx-target="this"
 		hx-swap="outerHTML"
 		hx-push-url="false">
-		<div><span class="spin">{{icon "loading"}}</span> Loading...</div>
+		<div>{{icon "loading"}} Loading...</div>
 	</div>
 
 {{- else if and (eq 0 (len $page.Posts)) (eq "" (.QueryParam "offset")) -}}
