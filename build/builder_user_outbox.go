@@ -183,11 +183,6 @@ func (w Outbox) UserID() string {
 	return w._user.UserID.Hex()
 }
 
-// Myself returns TRUE if the current user is viewing their own profile
-func (w Outbox) Myself() bool {
-	return w._user.IsMyself(w._authorization.UserID)
-}
-
 // Username returns the username of the User being built
 func (w Outbox) Username() string {
 	return w._user.Username

@@ -1,5 +1,5 @@
 {{- $url := .QueryParam "url" -}}
-{{- $links := .LinkIDs $url -}}
+{{- $links := .LinkingPostIDs $url -}}
 
 {{- range $index, $documentID := $links -}}
 

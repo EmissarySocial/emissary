@@ -163,8 +163,8 @@ func (w Conversations) ActorURL() string {
 	return w.Host() + "/@" + w._user.UserID.Hex()
 }
 
-// Myself returns TRUE if the current user is viewing their own profile
-func (w Conversations) Myself() bool {
+// IsMyself returns TRUE if the current user is viewing their own profile
+func (w Conversations) IsMyself() bool {
 	return w._authorization.UserID == w._user.UserID
 }
 

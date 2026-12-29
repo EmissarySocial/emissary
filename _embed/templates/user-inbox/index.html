@@ -1,6 +1,6 @@
 {{- $folders := .FoldersWithSelection "FOLDER" }}
 {{- $folder := $folders.Selected -}}
-{{- $filter := .FilteredByFollowing -}}
+{{- $filter := .FollowingFilter -}}
 
 {{- $folderID := $folder.FolderID.Hex -}}
 {{- $followingID := .QueryParam "origin.followingId" -}}
@@ -82,9 +82,9 @@
 
 		<!-- A hidden profile's welcome carries the notice itself, so the card is for a list that has posts -->
 		{{- if and (not $isWelcome) (not .UserIsPublic) -}}
-		<div class="card padding margin-bottom-lg">
-			{{- template "newsfeed-hidden" . -}}
-		</div>
+			<div class="card padding margin-bottom-lg">
+				{{- template "newsfeed-hidden" . -}}
+			</div>
 		{{- end -}}
 
 		{{- template "folder-status" . -}}

@@ -82,7 +82,7 @@ func (w Inbox) Render() (template.HTML, error) {
 	status := Pipeline(w._action.Steps).Get(w._factory, &w, &buffer)
 
 	if status.Error != nil {
-		return "", derp.Wrap(status.Error, "build.NewsFeed.Render", "Generating HTML", redact.URL(w._request.URL))
+		return "", derp.Wrap(status.Error, "build.Inbox.Render", "Generating HTML", redact.URL(w._request.URL))
 	}
 
 	// Success!
@@ -96,7 +96,7 @@ func (w Inbox) View(actionID string) (template.HTML, error) {
 	builder, err := NewInbox(w._factory, w._session, w._request, w._response, w._user, actionID)
 
 	if err != nil {
-		return template.HTML(""), derp.Wrap(err, "build.NewsFeed.View", "Creating Inbox builder")
+		return template.HTML(""), derp.Wrap(err, "build.Inbox.View", "Creating Inbox builder")
 	}
 
 	return builder.Render()
@@ -120,7 +120,7 @@ func (w Inbox) BasePath() string {
 // Permalink returns the permanent URL of the record being built. Implements the Builder interface.
 func (w Inbox) Permalink() string {
 
-	if newsItem := w.Message(); !newsItem.IsNew() {
+	if newsItem := w.NewsItem(); !newsItem.IsNew() {
 		return newsItem.URL
 	}
 
@@ -185,8 +185,8 @@ func (w Inbox) ActorURL() string {
 	return w.Host() + "/@" + w._user.UserID.Hex()
 }
 
-// Myself returns TRUE if the current user is viewing their own profile
-func (w Inbox) Myself() bool {
+// IsMyself returns TRUE if the current user is viewing their own profile
+func (w Inbox) IsMyself() bool {
 	return w._authorization.UserID == w._user.UserID
 }
 
@@ -275,19 +275,19 @@ func (w Inbox) FollowingByFolder(token string) ([]model.FollowingSummary, error)
 	userID := w.AuthenticatedID()
 
 	if userID.IsZero() {
-		return nil, derp.Unauthorized("build.NewsFeed.FollowingByFolder", "Must be signed in to view following")
+		return nil, derp.Unauthorized("build.Inbox.FollowingByFolder", "Must be signed in to view following")
 	}
 
-	// Get the followingID from the token
-	followingID, err := primitive.ObjectIDFromHex(token)
+	// Get the folderID from the token
+	folderID, err := primitive.ObjectIDFromHex(token)
 
 	if err != nil {
-		return nil, derp.Wrap(err, "build.NewsFeed.FollowingByFolder", "Invalid following ID", token)
+		return nil, derp.Wrap(err, "build.Inbox.FollowingByFolder", "Invalid folder ID", token)
 	}
 
 	// Try to load the matching records
 	followingService := w._factory.Following()
-	return followingService.QueryByFolder(w._session, userID, followingID)
+	return followingService.QueryByFolder(w._session, userID, folderID)
 }
 
 // FollowingByToken returns the signed-in User's Following record with the provided token
@@ -300,7 +300,7 @@ func (w Inbox) FollowingByToken(followingToken string) (model.Following, error) 
 	following := model.NewFollowing()
 
 	if err := followingService.LoadByToken(w._session, userID, followingToken, &following); err != nil {
-		return model.Following{}, derp.Wrap(err, "build.NewsFeed.FollowingByID", "Loading following")
+		return model.Following{}, derp.Wrap(err, "build.Inbox.FollowingByToken", "Loading following")
 	}
 
 	return following, nil
@@ -329,7 +329,7 @@ func (w Inbox) RuleByToken(token string) model.Rule {
 	rule := model.NewRule()
 
 	if err := ruleService.LoadByToken(w._session, w.AuthenticatedID(), token, &rule); err != nil {
-		derp.Report(derp.Wrap(err, "build.NewsFeed.RuleByToken", "Loading rule", token))
+		derp.Report(derp.Wrap(err, "build.Inbox.RuleByToken", "Loading rule", token))
 	}
 
 	return rule
@@ -338,7 +338,7 @@ func (w Inbox) RuleByToken(token string) model.Rule {
 // Inbox returns a QueryBuilder for current User's inbox
 func (w Inbox) Inbox() (QueryBuilder[model.NewsItem], error) {
 
-	const location = "build.NewsFeed.Inbox"
+	const location = "build.Inbox.Inbox"
 
 	// Must be signed in to view inbox
 	if w.AuthenticatedID().IsZero() {
@@ -375,7 +375,7 @@ func (w Inbox) Inbox() (QueryBuilder[model.NewsItem], error) {
 // ?type=actor or ?type=document narrows the list, and ?createDate=LT:n pages through it.
 func (w Inbox) Annotations() (QueryBuilder[model.Annotation], error) {
 
-	const location = "build.NewsFeed.Annotations"
+	const location = "build.Inbox.Annotations"
 
 	// Must be signed in to view annotations
 	if w.AuthenticatedID().IsZero() {
@@ -409,23 +409,8 @@ func (w Inbox) Annotations() (QueryBuilder[model.Annotation], error) {
 	return result, nil
 }
 
-// IsInboxEmpty returns TRUE if the inbox has no results and there are no filters applied
-// This corresponds to there being NOTHING in the inbox, instead of just being filtered out.
-func (w Inbox) IsInboxEmpty(inbox []model.NewsItem) bool {
-
-	if len(inbox) > 0 {
-		return false
-	}
-
-	if w._request.URL.Query().Get("rank") != "" {
-		return false
-	}
-
-	return true
-}
-
-// FilteredByFollowing returns the Following record that is being used to filter the Inbox
-func (w Inbox) FilteredByFollowing() model.Following {
+// FollowingFilter returns the Following record that is being used to filter the Inbox
+func (w Inbox) FollowingFilter() model.Following {
 
 	result := model.NewFollowing()
 
@@ -453,14 +438,14 @@ func (w Inbox) Folders() (model.FolderList, error) {
 
 	// User must be authenticated to view any folders
 	if !w.IsAuthenticated() {
-		return result, derp.Forbidden("build.NewsFeed.Folders", "Not authenticated")
+		return result, derp.Forbidden("build.Inbox.Folders", "Not authenticated")
 	}
 
 	folderService := w._factory.Folder()
 	folders, err := folderService.QueryByUserID(w._session, w.AuthenticatedID())
 
 	if err != nil {
-		return result, derp.Wrap(err, "build.NewsFeed.Folders", "Loading folders")
+		return result, derp.Wrap(err, "build.Inbox.Folders", "Loading folders")
 	}
 
 	result.Folders = folders
@@ -472,7 +457,7 @@ func (w Inbox) Folders() (model.FolderList, error) {
 // FoldersWithSelection returns the signed-in User's Folder list, with the named section marked as selected
 func (w Inbox) FoldersWithSelection(section string) (model.FolderList, error) {
 
-	const location = "build.NewsFeed.FoldersWithSelection"
+	const location = "build.Inbox.FoldersWithSelection"
 
 	// Get Folder List
 	result, err := w.Folders()
@@ -560,11 +545,11 @@ func (w Inbox) SubBuilder(object any) (Builder, error) {
 		result, err = NewStream(w._factory, w._session, w._request, w._response, w._template, &typed, w._actionID)
 
 	default:
-		result, err = nil, derp.Internal("build.Common.SubBuilder", "Invalid object type", object)
+		result, err = nil, derp.Internal("build.Inbox.SubBuilder", "Invalid object type", object)
 	}
 
 	if err != nil {
-		err = derp.Wrap(err, "build.Common.SubBuilder", "Creating sub-builder for object", object)
+		err = derp.Wrap(err, "build.Inbox.SubBuilder", "Creating sub-builder for object", object)
 		derp.Report(err)
 	}
 
@@ -575,14 +560,11 @@ func (w Inbox) SubBuilder(object any) (Builder, error) {
  * Message Methods
  ******************************************/
 
-// Message uses the queryString ?newsItemId= parameter to load a Message from the database
-// If the newsItemId parameter does not exist, is malformed, or if the newsItem does not exist, then
-// a new, empty Message is returned.
-// In addition, if there is a "sibling" URL parameter (either "next" or "prev") then the next/previous
-// newsItem is loaded instead.
-func (w Inbox) Message() model.NewsItem {
+// NewsItem returns the NewsItem named by ?newsItemId=, or its neighbor when ?sibling= is "next" or "prev".
+// It returns an empty NewsItem when there is none to load.
+func (w Inbox) NewsItem() model.NewsItem {
 
-	const location = "build.NewsFeed.Message"
+	const location = "build.Inbox.NewsItem"
 
 	// Get the newsItemID from the query string
 	newsItemID, err := primitive.ObjectIDFromHex(w._request.URL.Query().Get("newsItemId"))
@@ -729,11 +711,11 @@ func (w Inbox) IsFeedItem(url string) bool {
 	return service.IsFeedItem(w.ActivityStream(url))
 }
 
-// LinkIDs returns the IDs of the posts that link to the web page at this URL and that the viewer
+// LinkingPostIDs returns the IDs of the posts that link to the web page at this URL and that the viewer
 // may read, oldest first: every public post in the cache, and the viewer's own.
-func (w Inbox) LinkIDs(linkedURL string) sliceof.String {
+func (w Inbox) LinkingPostIDs(linkedURL string) sliceof.String {
 
-	const location = "build.Inbox.LinkIDs"
+	const location = "build.Inbox.LinkingPostIDs"
 
 	result := sliceof.NewString()
 
@@ -899,9 +881,9 @@ func (w Inbox) isFollowedBy(actorID string) bool {
 	return w._factory.Follower().LoadByActor(w._session, w._user.UserID, actorID, &follower) == nil
 }
 
-// HasRule returns a rule that matches the current user, rule type, and trigger.
+// RuleByTrigger returns a rule that matches the current user, rule type, and trigger.
 // If no rule is found, then an empty rule is returned.
-func (w Inbox) HasRule(ruleType string, trigger string) model.Rule {
+func (w Inbox) RuleByTrigger(ruleType string, trigger string) model.Rule {
 
 	// Get following service and new following record
 	ruleService := w._factory.Rule()
@@ -916,7 +898,7 @@ func (w Inbox) HasRule(ruleType string, trigger string) model.Rule {
 	// In either case, do not halt the request
 	if err := ruleService.LoadByMatchKey(w._session, w._user.UserID, ruleType, trigger, &rule); err != nil {
 		if !derp.IsNotFound(err) {
-			derp.Report(derp.Wrap(err, "build.NewsFeed.HasRule", "Loading rule", ruleType, trigger))
+			derp.Report(derp.Wrap(err, "build.Inbox.RuleByTrigger", "Loading rule", ruleType, trigger))
 		}
 	}
 

@@ -182,8 +182,8 @@ func (w Settings) UserID() string {
 	return w._user.UserID.Hex()
 }
 
-// Myself returns TRUE if the current user is viewing their own profile
-func (w Settings) Myself() bool {
+// IsMyself returns TRUE if the current user is viewing their own profile
+func (w Settings) IsMyself() bool {
 	return w._authorization.UserID == w._user.UserID
 }
 
@@ -323,16 +323,16 @@ func (w Settings) FollowingByFolder(token string) ([]model.FollowingSummary, err
 		return nil, derp.Unauthorized("build.Settings.FollowingByFolder", "Must be signed in to view following")
 	}
 
-	// Get the followingID from the token
-	followingID, err := primitive.ObjectIDFromHex(token)
+	// Get the folderID from the token
+	folderID, err := primitive.ObjectIDFromHex(token)
 
 	if err != nil {
-		return nil, derp.Wrap(err, "build.Settings.FollowingByFolder", "Invalid following ID", token)
+		return nil, derp.Wrap(err, "build.Settings.FollowingByFolder", "Invalid folder ID", token)
 	}
 
 	// Try to load the matching records
 	followingService := w._factory.Following()
-	return followingService.QueryByFolder(w._session, userID, followingID)
+	return followingService.QueryByFolder(w._session, userID, folderID)
 }
 
 // FollowingByToken returns the signed-in User's Following record with the provided token
@@ -345,7 +345,7 @@ func (w Settings) FollowingByToken(followingToken string) (model.Following, erro
 	following := model.NewFollowing()
 
 	if err := followingService.LoadByToken(w._session, userID, followingToken, &following); err != nil {
-		return model.Following{}, derp.Wrap(err, "build.Settings.FollowingByID", "Loading following")
+		return model.Following{}, derp.Wrap(err, "build.Settings.FollowingByToken", "Loading following")
 	}
 
 	return following, nil
@@ -511,7 +511,7 @@ func (w Settings) RemoteProducts() (sliceof.Object[model.Product], error) {
 	_, remoteProducts, err := w._factory.Product().SyncRemoteProducts(w._session, w._user.UserID)
 
 	if err != nil {
-		return nil, derp.Wrap(err, "build.Common.Products", "Loading products for user", w._user.UserID)
+		return nil, derp.Wrap(err, "build.Settings.RemoteProducts", "Loading products for user", w._user.UserID)
 	}
 
 	return remoteProducts, nil
@@ -552,8 +552,8 @@ func (w Settings) UserConnection(connectionType string) model.UserConnection {
 	return result
 }
 
-// FilteredByFollowing returns the Following record that is being used to filter the Settings
-func (w Settings) FilteredByFollowing() model.Following {
+// FollowingFilter returns the Following record that is being used to filter the Settings
+func (w Settings) FollowingFilter() model.Following {
 
 	result := model.NewFollowing()
 
@@ -600,11 +600,11 @@ func (w Settings) SubBuilder(object any) (Builder, error) {
 		result, err = NewStream(w._factory, w._session, w._request, w._response, w._template, &typed, w._actionID)
 
 	default:
-		result, err = nil, derp.Internal("build.Common.SubBuilder", "Invalid object type", object)
+		result, err = nil, derp.Internal("build.Settings.SubBuilder", "Invalid object type", object)
 	}
 
 	if err != nil {
-		err = derp.Wrap(err, "build.Common.SubBuilder", "Creating sub-builder for object", object)
+		err = derp.Wrap(err, "build.Settings.SubBuilder", "Creating sub-builder for object", object)
 		derp.Report(err)
 	}
 
@@ -631,9 +631,9 @@ func (w Settings) FollowingByURL(url string) model.Following {
 	return following
 }
 
-// HasRule returns a rule that matches the current user, rule type, and trigger.
+// RuleByTrigger returns a rule that matches the current user, rule type, and trigger.
 // If no rule is found, then an empty rule is returned.
-func (w Settings) HasRule(ruleType string, trigger string) model.Rule {
+func (w Settings) RuleByTrigger(ruleType string, trigger string) model.Rule {
 
 	// Get following service and new following record
 	ruleService := w._factory.Rule()
@@ -648,7 +648,7 @@ func (w Settings) HasRule(ruleType string, trigger string) model.Rule {
 	// In either case, do not halt the request
 	if err := ruleService.LoadByMatchKey(w._session, w._user.UserID, ruleType, trigger, &rule); err != nil {
 		if !derp.IsNotFound(err) {
-			derp.Report(derp.Wrap(err, "build.Settings.HasRule", "Loading rule", ruleType, trigger))
+			derp.Report(derp.Wrap(err, "build.Settings.RuleByTrigger", "Loading rule", ruleType, trigger))
 		}
 	}
 

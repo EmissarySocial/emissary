@@ -25,8 +25,8 @@ func (builder shareBuilder) GetString(name string) string {
 	return builder.values[name]
 }
 
-// LinkIDs returns the simulated linking posts
-func (builder shareBuilder) LinkIDs(_ string) sliceof.String {
+// LinkingPostIDs returns the simulated linking posts
+func (builder shareBuilder) LinkingPostIDs(_ string) sliceof.String {
 	return builder.links
 }
 

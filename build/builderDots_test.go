@@ -182,12 +182,12 @@ func TestBuilderDots_Walker(t *testing.T) {
 	})
 
 	t.Run("range and with replace the dot, but not $", func(t *testing.T) {
-		html := map[string]string{"page": `{{range .Rules}}{{.Anything}}{{$.CanReplyTo "x"}}{{end}}{{with .Message}}{{.Anything}}{{end}}`}
+		html := map[string]string{"page": `{{range .Rules}}{{.Anything}}{{$.CanReplyTo "x"}}{{end}}{{with .NewsItem}}{{.Anything}}{{end}}`}
 		require.Empty(t, check(inbox, html, view("page")))
 		require.Equal(t, []string{
 			`action "index" > page: build.Model has no Rules`,
 			`action "index" > page: build.Model has no CanReplyTo`,
-			`action "index" > page: build.Model has no Message`,
+			`action "index" > page: build.Model has no NewsItem`,
 		}, check(model, html, view("page")))
 	})
 
