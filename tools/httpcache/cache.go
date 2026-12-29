@@ -36,7 +36,7 @@ func (cache *HTTPCache) With(options ...Option) {
 }
 
 // setResponse stores a response in the cache, along with the metadata required to
-// support Vary and ETag headers.
+// support Vary and ETag headers. A response that is too large is not stored.
 // IMPORTANT: This function will close the response body, so it must only be called
 // with a COPY of the original response, or else the calling application will not be able
 // to read the response body.
@@ -50,7 +50,10 @@ func (cache *HTTPCache) setResponse(request *http.Request, response *http.Respon
 
 	log.Trace().Str("url", cacheKey).Str("metadata", metadata.Encode()).Msg("Setting Response")
 
-	cache.Set(cacheKey, metadata.Encode(), ttl)
+	// Without its metadata, the response could never be found again
+	if !cache.store(cacheKey, metadata.Encode(), ttl) {
+		return
+	}
 
 	// Write the response into a buffer
 	var buffer bytes.Buffer
@@ -61,7 +64,19 @@ func (cache *HTTPCache) setResponse(request *http.Request, response *http.Respon
 
 	// Save the actual response into the cache
 	cacheKey = address + headSeparator + cache.getVariesValues(request, metadata)
-	cache.Set(cacheKey, buffer.String(), ttl)
+	cache.store(cacheKey, buffer.String(), ttl)
+}
+
+// store writes one entry to the Adapter, and returns FALSE if it was not stored
+func (cache *HTTPCache) store(key string, value string, ttl time.Duration) bool {
+
+	// RULE: The Adapter may limit only the NUMBER of entries, so the size of each one is limited
+	// here. The key counts too, because a remote server can choose the URL and the Vary fields.
+	if len(key)+len(value) > maxEntrySize {
+		return false
+	}
+
+	return cache.Set(key, value, ttl)
 }
 
 // getResponse retrieves a cached response for the given request.  If no response
@@ -112,11 +127,15 @@ func (cache *HTTPCache) getVariesValues(request *http.Request, metadata url.Valu
 	return result.Encode()
 }
 
-// getTTL returns the lifetime for a response: its own max-age, this cache's default, or one minute
+// getTTL returns the lifetime for a response: its own max-age (up to maxRemoteTTL), this
+// cache's default, or one minute
 func (cache *HTTPCache) getTTL(response *http.Response) time.Duration {
 
 	if header := cacheheader.ParseString(response.Header.Get("Cache-Control")); header.MaxAge > 0 {
-		return time.Duration(header.MaxAge) * time.Second
+
+		// Compare in seconds, because a huge max-age would overflow a time.Duration
+		maxAge := min(header.MaxAge, int64(maxRemoteTTL/time.Second))
+		return time.Duration(maxAge) * time.Second
 	}
 
 	if cache.ttl > 0 {

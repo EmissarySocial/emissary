@@ -6,5 +6,6 @@
 //
 // Storage is pluggable behind the HTTPCache adapter.  Two are shipped -- an in-process Otter
 // cache and a shared Redis cache -- so a single server and a fleet can use the same
-// middleware.  Only cacheable responses are stored, and a TTL is applied per entry.
+// middleware.  Every GET response is stored, with a TTL per entry, unless it is larger than
+// maxEntrySize.  A remote server's own max-age is honored up to maxRemoteTTL.
 package httpcache
