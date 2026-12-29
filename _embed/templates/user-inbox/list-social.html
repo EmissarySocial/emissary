@@ -136,8 +136,7 @@
 									{{- else if not (hasImage $document.Content) -}}
 										<!-- A feed item with no picture borrows its page's, once the card scrolls into view -->
 										{{- if $inboxBuilder.IsFeedItem $document.ID -}}
-											{{- $describe := not (or $document.HasContent $document.HasSummary) -}}
-											<div hx-get="/@me/newsfeed/link-preview?id={{$document.ID | urlquery}}{{if $describe}}&describe=true{{end}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></div>
+											<div hx-get="/@me/newsfeed/link-preview?id={{$document.ID | urlquery}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></div>
 										{{- end -}}
 									{{- end -}}
 
@@ -174,7 +173,7 @@
 	{{- if $inbox.IsLength 6 -}}
 		<div id="social-load-more" class="margin-vertical-lg text-sm">
 			<button type="button" disabled>
-				<span class="spin">{{icon "loading"}}</span> 
+				{{icon "loading"}} 
 				Loading...
 			</button>
 		</div>

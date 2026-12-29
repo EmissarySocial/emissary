@@ -52,8 +52,7 @@
 
 				<!-- A feed item with no picture or attachment borrows its page's picture and summary -->
 				{{- if and $isFeedItem (not $document.ImageOrIcon.NotNil) (not $document.Attachment.NotEmpty) -}}
-					{{- $describe := not (or $document.HasContent $document.HasSummary) -}}
-					<div hx-get="/@me/newsfeed/link-preview?id={{$document.ID | urlquery}}{{if $describe}}&describe=true{{end}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></div>
+					<div hx-get="/@me/newsfeed/link-preview?id={{$document.ID | urlquery}}" hx-trigger="load" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></div>
 				{{- end -}}
 			{{- end -}}
 

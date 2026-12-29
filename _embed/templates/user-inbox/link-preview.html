@@ -1,21 +1,16 @@
-<!-- The page behind a feed item that brings no picture. ?layout=thumb draws the newspaper's square; ?describe=true adds the page's summary. -->
-{{- $preview := .FeedItemPreview (.QueryParam "id") -}}
-{{- $ratio := $preview.ImageAspectRatio -}}
-{{- $hasRatio := ne "" $ratio -}}
+<!-- The page behind a feed item that brings no picture: its image, and its summary when the item has no text of its own -->
+{{- $itemID := .QueryParam "id" -}}
+{{- $item := .ActivityStream $itemID -}}
+{{- $preview := .FeedItemLinkPreview $itemID -}}
 
-{{- if eq "thumb" (.QueryParam "layout") -}}
-	{{- if $preview.HasImage -}}
-		<img src="{{$preview.Image}}" alt="{{$preview.ImageDescription}}" loading="lazy" style="width:160px; max-height:160px; object-fit:cover;"/>
-	{{- end -}}
-{{- else -}}
-	{{- if $preview.HasImage -}}
-		<div class="margin-vertical">
-			<img src="{{$preview.Image}}" alt="{{$preview.ImageDescription}}" loading="lazy" class="rounded width-100% max-width-512" style="max-height:480px; object-fit:cover; {{- if $hasRatio}} aspect-ratio:{{$ratio}};{{end}}"/>
-		</div>
-	{{- end -}}
-	{{- if eq "true" (.QueryParam "describe") -}}
-		{{- if ne "" $preview.Description -}}
-			<div class="margin-vertical">{{$preview.Description}}</div>
-		{{- end -}}
+{{- if $preview.HasImage -}}
+	<div class="link-preview margin-vertical">
+		<img src="{{$preview.Image}}" alt="{{$preview.ImageDescription}}" loading="lazy" class="rounded width-100% max-width-512" style="{{with $preview.ImageAspectRatio}}aspect-ratio:{{.}}{{end}}"/>
+	</div>
+{{- end -}}
+
+{{- if not (or $item.HasContent $item.HasSummary) -}}
+	{{- if ne "" $preview.Description -}}
+		<div class="margin-vertical">{{$preview.Description}}</div>
 	{{- end -}}
 {{- end -}}

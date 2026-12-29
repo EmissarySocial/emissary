@@ -1,9 +1,12 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -89,59 +92,74 @@ func TestInboxFolderStatus_Quiet(t *testing.T) {
 
 // linkPreviewBuilder is the smallest dot that the inbox's link-preview renders against
 type linkPreviewBuilder struct {
-	params  map[string]string
+	item    mapof.Any
 	preview model.LinkPreview
 }
 
-// QueryParam returns the simulated query string
+// QueryParam returns the simulated ?id=
 func (builder linkPreviewBuilder) QueryParam(name string) string {
-	return builder.params[name]
+	if name == "id" {
+		return "https://news.example/feed#1"
+	}
+	return ""
 }
 
-// FeedItemPreview returns the simulated preview
-func (builder linkPreviewBuilder) FeedItemPreview(_ string) model.LinkPreview {
+// ActivityStream returns the simulated feed item
+func (builder linkPreviewBuilder) ActivityStream(_ string) streams.Document {
+	return streams.NewDocument(builder.item)
+}
+
+// FeedItemLinkPreview returns the simulated preview
+func (builder linkPreviewBuilder) FeedItemLinkPreview(_ string) model.LinkPreview {
 	return builder.preview
 }
 
-// TestInboxLinkPreview_Card confirms a card shows the page's picture, and its summary only when asked
-func TestInboxLinkPreview_Card(t *testing.T) {
+// TestInboxLinkPreview_Image confirms the page's picture is drawn, with its aspect ratio only when the page gave a size
+func TestInboxLinkPreview_Image(t *testing.T) {
 
 	preview := model.LinkPreview{
 		Image:            "https://news.example/a.jpg",
 		ImageWidth:       1200,
 		ImageHeight:      630,
 		ImageDescription: `A "quoted" picture`,
-		Description:      "What the article says",
 	}
 
 	html := renderInboxTemplate(t, "link-preview", linkPreviewBuilder{preview: preview})
 	require.Contains(t, html, `src="https://news.example/a.jpg"`)
 	require.Contains(t, html, "aspect-ratio:1.9048")
 	require.Contains(t, html, `alt="A &#34;quoted&#34; picture"`)
-	require.NotContains(t, html, "What the article says")
 
-	described := renderInboxTemplate(t, "link-preview", linkPreviewBuilder{preview: preview, params: map[string]string{"describe": "true"}})
-	require.Contains(t, described, "What the article says")
+	preview.ImageHeight = 0
+	unsized := renderInboxTemplate(t, "link-preview", linkPreviewBuilder{preview: preview})
+	require.Contains(t, unsized, `src="https://news.example/a.jpg"`)
+	require.NotContains(t, unsized, "aspect-ratio")
 }
 
-// TestInboxLinkPreview_Thumb confirms the newspaper layout draws only the picture
-func TestInboxLinkPreview_Thumb(t *testing.T) {
+// TestInboxLinkPreview_Summary confirms the page's summary is drawn only for an item with no text of its own
+func TestInboxLinkPreview_Summary(t *testing.T) {
 
-	html := renderInboxTemplate(t, "link-preview", linkPreviewBuilder{
-		preview: model.LinkPreview{Image: "https://news.example/a.jpg", Description: "Summary"},
-		params:  map[string]string{"layout": "thumb", "describe": "true"},
-	})
+	check := func(item mapof.Any, expected bool) {
+		t.Helper()
 
-	require.Contains(t, html, `src="https://news.example/a.jpg"`)
-	require.Contains(t, html, "width:160px")
-	require.NotContains(t, html, "Summary")
+		html := renderInboxTemplate(t, "link-preview", linkPreviewBuilder{
+			item:    item,
+			preview: model.LinkPreview{Description: "What the <article> says"},
+		})
+
+		require.NotContains(t, html, "<img", "item: %v", item)
+		require.Equal(t, expected, strings.Contains(html, "What the &lt;article&gt; says"), "item: %v", item)
+	}
+
+	check(mapof.Any{"name": "Title only"}, true)
+	check(mapof.Any{"content": "", "summary": ""}, true)
+	check(mapof.Any{"content": "Its own text"}, false)
+	check(mapof.Any{"summary": "Its own summary"}, false)
 }
 
 // TestInboxLinkPreview_Empty confirms a page with nothing to show draws nothing
 func TestInboxLinkPreview_Empty(t *testing.T) {
-	html := renderInboxTemplate(t, "link-preview", linkPreviewBuilder{params: map[string]string{"describe": "true"}})
-	require.NotContains(t, html, "<img")
-	require.NotContains(t, html, "<div")
+	html := renderInboxTemplate(t, "link-preview", linkPreviewBuilder{})
+	require.Empty(t, strings.TrimSpace(html))
 }
 
 // TestInboxFolderMenu_OpenFolderHasNoUnreadDot confirms the open folder, which is marked read as it opens, shows no dot

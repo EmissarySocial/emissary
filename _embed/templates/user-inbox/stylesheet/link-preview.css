@@ -1,0 +1,13 @@
+/* The picture borrowed from a feed item's page, as a card or the browse modal draws it */
+.link-preview img {
+	max-height: 480px;
+	object-fit: cover;
+}
+
+/* The newspaper's square, which sizes the item's own picture and a borrowed one alike */
+.newspaper-thumbnail img {
+	width: 160px;
+	max-height: 160px;
+	object-fit: cover;
+	border-radius: 0;
+}
