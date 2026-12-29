@@ -50,6 +50,7 @@ func TestIcons_Get_Composite(t *testing.T) {
 	assert.Contains(t, icons.Get("public-domain"), "<svg ")
 	assert.True(t, strings.HasPrefix(icons.Get("spinner"), `<svg class="spinner" `))
 	assert.Equal(t, 8, strings.Count(icons.Get("spinner"), "<path "))
+	assert.Equal(t, icons.Get("spinner"), icons.Get("loading"))
 
 	// Each license badge is a space-separated sequence of SVGs
 	assert.Equal(t, 2, strings.Count(icons.Get("cc-by"), "<svg "))

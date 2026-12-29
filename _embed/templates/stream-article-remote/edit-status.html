@@ -33,7 +33,7 @@
 			</td>
 			<td>
 				{{- if eq $source.Status "LOADING" -}}
-					<button disabled class="turboclick button text-sm margin-left-sm"><span class="spin">{{icon "loading"}}</span> Sync</button>
+					<button disabled class="turboclick button text-sm margin-left-sm">{{icon "loading"}} Sync</button>
 				{{- else -}}
 					<button 
 						hx-post="/{{.StreamID}}/sync-source" 
@@ -41,7 +41,7 @@
 						hx-swap="outerHTML" 
 						hx-push-url="false" 
 						class="turboclick button text-sm margin-left-sm">
-						<span>{{icon "loading"}}</span> Sync
+						<span>{{icon "reload"}}</span> Sync
 					</button>
 				{{- end -}}
 			</td>

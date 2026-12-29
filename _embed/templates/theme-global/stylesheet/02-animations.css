@@ -82,7 +82,7 @@
 /******************************************
  * Line Spinner
  *
- * Animates {{icon "spinner"}}, whose SVG carries the
+ * Animates {{icon "loading"}}, whose SVG carries the
  * .spinner class.  steps(8) moves its eight lines 45
  * degrees every 125ms, so each lands where the next was.
  ******************************************/
@@ -94,6 +94,11 @@
 svg.spinner {
 	vertical-align: -0.125em;
 	animation: spinner-step 1s steps(8) infinite;
+}
+
+/* RULE: a template outside this repo may still wrap the icon in .spin, which would turn it twice */
+.spin:has(> svg.spinner) {
+	animation: none;
 }
 
 /* RULE: !important outranks 02-accessibility.css's universal reduced-motion rule, which

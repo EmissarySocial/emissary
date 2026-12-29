@@ -168,7 +168,6 @@ var iconAliases = map[string]string{
 	"location-fill":      "geo-alt-fill",
 	"lock":               "lock",
 	"lock-fill":          "lock-fill",
-	"loading":            "arrow-clockwise",
 	"login":              "box-arrow-in-right",
 	"logout":             "box-arrow-right",
 	"map":                "map",
@@ -325,6 +324,7 @@ var iconSVGs = map[string]string{
 	"cc0":              iconCC0,
 	"public-domain":    iconPublicDomain,
 	"crown":            iconCrown,
+	"loading":          iconSpinner,
 	"spinner":          iconSpinner,
 }
 
