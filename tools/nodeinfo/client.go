@@ -1,6 +1,7 @@
 package nodeinfo
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -32,48 +33,77 @@ func (client *Client) With(options ...remote.Option) *Client {
 	return client
 }
 
-// Load discovers and retrieves the NodeInfo document published by the provided server
+// Load discovers and retrieves the NodeInfo document published by the provided server,
+// preferring the newest version that can be read
 func (client *Client) Load(server string) (NodeInfo, error) {
 
 	const location = "nodeinfo.Client.Load"
 
+	// All of the requests below share this deadline, unless the caller's options supply their own
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
+	defer cancel()
+
 	wellknown := NewWellknown()
 
-	txn := remote.Get(server + "/.well-known/nodeinfo").
-		With(client.options...).
-		Result(&wellknown)
-
-	if err := txn.Send(); err != nil {
+	if err := client.get(ctx, server+"/.well-known/nodeinfo", &wellknown); err != nil {
 		return NewNodeInfo(), derp.Wrap(err, location, "Retrieving /.well-known/nodeinfo")
 	}
 
-	// Limit to only "nodeinfo" links
-	wellknown.Links = slice.Filter(wellknown.Links, func(link Link) bool {
-		return strings.HasPrefix(link.Rel, RelationPrefix)
-	})
-
-	// Sort links by version DESCENDING
-	slices.SortFunc(wellknown.Links, func(a, b Link) int {
-		return compare.String(a.Rel, b.Rel)
-	})
-
 	// Try each link in order (highest version to lowest)
-	for _, link := range wellknown.Links {
-		if link.Href != "" {
+	for _, link := range newestLinks(wellknown.Links) {
 
-			result := NewNodeInfo()
-			txn := remote.Get(link.Href).
-				With(client.options...).
-				Result(&result)
+		result := NewNodeInfo()
 
-			if err := txn.Send(); err != nil {
-				derp.Report(derp.Wrap(err, location, "Retrieving nodeinfo document"))
-			} else {
-				return result, nil
-			}
+		if err := client.get(ctx, link.Href, &result); err != nil {
+			derp.Report(derp.Wrap(err, location, "Retrieving nodeinfo document"))
+			continue
 		}
+
+		return result, nil
 	}
 
 	// If no valid links were found, return an error
 	return NewNodeInfo(), derp.NotFound(location, "No valid nodeinfo links found")
+}
+
+// get retrieves one JSON document, within this package's size limit and the provided deadline
+func (client *Client) get(ctx context.Context, url string, result any) error {
+
+	const location = "nodeinfo.Client.get"
+
+	// The client's options run last, so a caller can replace either limit
+	txn := remote.Get(url).
+		WithContext(ctx).
+		MaxResponseSize(maxResponseSize).
+		With(client.options...).
+		Result(result)
+
+	if err := txn.Send(); err != nil {
+		return derp.Wrap(err, location, "Sending request")
+	}
+
+	return nil
+}
+
+// newestLinks returns the first NodeInfo link for each schema version, newest version first,
+// and at most maxLinks of them
+func newestLinks(links []Link) []Link {
+
+	// Limit to only "nodeinfo" links that lead somewhere
+	result := slice.Filter(links, func(link Link) bool {
+		return strings.HasPrefix(link.Rel, RelationPrefix) && (link.Href != "")
+	})
+
+	// Sort links by version DESCENDING, keeping the published order within each version
+	slices.SortStableFunc(result, func(a, b Link) int {
+		return compare.String(b.Rel, a.Rel)
+	})
+
+	// Keep the first link for each version
+	result = slices.CompactFunc(result, func(a, b Link) bool {
+		return a.Rel == b.Rel
+	})
+
+	// RULE: The remote server wrote this list, so it must not decide how many requests are sent
+	return result[:min(len(result), maxLinks)]
 }
