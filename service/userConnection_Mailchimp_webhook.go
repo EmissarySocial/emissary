@@ -119,10 +119,10 @@ func (service *UserConnection) mailchimp_subscribe(session data.Session, userCon
 		follower = &created
 	}
 
-	// RULE: only a PENDING record is ever promoted. ACTIVE is already correct -- and re-saving
+	// RULE: only an unconfirmed record is ever promoted. ACTIVE is already correct -- and re-saving
 	// it would bounce the member back at Mailchimp on every duplicate delivery -- while PAUSED
 	// is a block rule the User applied (D20), which an inbound webhook must never undo.
-	if follower.StateID != model.FollowerStatePending {
+	if !follower.IsUnconfirmed() {
 		return nil
 	}
 

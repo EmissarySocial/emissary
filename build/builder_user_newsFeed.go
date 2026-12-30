@@ -878,7 +878,13 @@ func (w Inbox) isFollowedBy(actorID string) bool {
 	}
 
 	follower := model.NewFollower()
-	return w._factory.Follower().LoadByActor(w._session, w._user.UserID, actorID, &follower) == nil
+
+	if err := w._factory.Follower().LoadByActor(w._session, w._user.UserID, actorID, &follower); err != nil {
+		return false
+	}
+
+	// An imported Follower has not followed this account yet
+	return follower.StateID != model.FollowerStateImportPending
 }
 
 // RuleByTrigger returns a rule that matches the current user, rule type, and trigger.

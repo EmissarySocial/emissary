@@ -150,6 +150,25 @@ func TestMailchimpSubscribe_PromotesAPendingFollower(t *testing.T) {
 	require.Equal(t, model.FollowerStateActive, session.collection.saved[0].StateID)
 }
 
+// TestMailchimpSubscribe_PromotesAnImportedFollower confirms that a subscriber who was imported from
+// another server becomes ACTIVE when Mailchimp reports that they subscribed
+func TestMailchimpSubscribe_PromotesAnImportedFollower(t *testing.T) {
+
+	imported := newEmailFollower(primitive.NilObjectID, "sarah@connor.mil")
+	imported.StateID = model.FollowerStateImportPending
+
+	service, userConnection, session := newMailchimpWebhookService(t, imported)
+
+	err := service.Mailchimp_ReceiveWebhook(session, &userConnection, "subscribe", mapof.String{
+		"data[email]": "sarah@connor.mil",
+	})
+
+	require.NoError(t, err)
+	require.Len(t, session.collection.saved, 1)
+	require.Equal(t, imported.FollowerID, session.collection.saved[0].FollowerID)
+	require.Equal(t, model.FollowerStateActive, session.collection.saved[0].StateID)
+}
+
 // TestMailchimpSubscribe_NeverOverridesABlockRule is the guard that keeps an inbound webhook
 // from undoing a decision the User made
 func TestMailchimpSubscribe_NeverOverridesABlockRule(t *testing.T) {

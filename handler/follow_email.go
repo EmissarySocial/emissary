@@ -64,10 +64,10 @@ func PostEmailFollower(ctx *steranko.Context, factory *service.Factory, session 
 	// address no longer exists (MAILING-LISTS.md D31).
 	follower.Data.SetString(model.FollowerDataIPSignup, factory.ClientIP(ctx.Request()))
 
-	// Only reset the status if this is a new follower.  Otherwise,
-	// this subscription may already be "ACTIVE" and we don't want to
+	// Only reset the status if this follower is new, imported, or unconfirmed.
+	// Otherwise, this subscription may already be "ACTIVE" and we don't want to
 	// roll back if we don't have to.
-	if follower.IsNew() {
+	if follower.IsNew() || follower.IsUnconfirmed() {
 		follower.StateID = model.FollowerStatePending
 	}
 

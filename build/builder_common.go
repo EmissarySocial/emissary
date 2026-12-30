@@ -818,6 +818,12 @@ func (w Common) FollowerByURL(url string) model.Follower {
 	follower := model.NewFollower()
 
 	_ = followerService.LoadByActor(w._session, w.AuthenticatedID(), url, &follower)
+
+	// An imported Follower has not followed this account yet
+	if follower.StateID == model.FollowerStateImportPending {
+		return model.NewFollower()
+	}
+
 	return follower
 }
 
