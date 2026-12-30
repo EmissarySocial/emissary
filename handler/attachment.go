@@ -120,7 +120,9 @@ func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 	}
 
 	// Try to find the action requested by the user.  This also enforces user permissions...
-	if _, err := build.NewStreamWithoutTemplate(factory, session, ctx.Request(), ctx.Response(), stream, "view"); err != nil {
+	builder, err := build.NewStreamWithoutTemplate(factory, session, ctx.Request(), ctx.Response(), stream, "view")
+
+	if err != nil {
 		return derp.Wrap(err, location, "Cannot create builder", stream.StreamID.Hex())
 	}
 
@@ -137,6 +139,16 @@ func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 		return derp.Wrap(err, location, "Loading attachment")
 	}
 
+	// RULE: A file sold through the Stream needs more than permission to view the Stream (BUG-006229)
+	if !builder.CanViewAttachment(attachment) {
+
+		if builder.IsAuthenticatedOrIdentity() {
+			return derp.Forbidden(location, "This file is available only to people who have purchased it", attachment.AttachmentID.Hex())
+		}
+
+		return derp.Unauthorized(location, "Sign in to download this file", attachment.AttachmentID.Hex())
+	}
+
 	// RULE: A file that is not stored yet is never handed to the MediaServer, which would cache
 	// an empty result for it.  A page links to an imported file before the file arrives.
 	if !attachment.IsStored() {
@@ -149,7 +161,8 @@ func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 
 	setAttachmentHeaders(ctx, attachment, filespec)
 
-	if !stream.DefaultAllowAnonymous() {
+	// RULE: A shared cache answers without asking, so it may hold only what everyone may read
+	if !stream.DefaultAllowAnonymous() || builder.IsPrivilegedAttachment(attachment) {
 		header := ctx.Response().Header()
 		header.Set("Cache-Control", "private") // Store only in private caches for 1 day
 	}

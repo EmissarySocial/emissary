@@ -409,6 +409,12 @@ func (template Template) IsSubscribable() bool {
 	return false
 }
 
+// IsPrivilegedCategory returns TRUE if this Attachment category is reserved for a privileged Role, which
+// is the case when the two share a name
+func (template Template) IsPrivilegedCategory(category string) bool {
+	return template.AccessRoles[category].IsPrivileged
+}
+
 // PrivilegedRoles returns every Role in this Template that requires a purchase or membership
 func (template Template) PrivilegedRoles() []Role {
 

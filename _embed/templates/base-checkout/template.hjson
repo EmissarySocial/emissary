@@ -14,6 +14,11 @@
 			label: Editor
 			description: Editors can make changes to this item.
 		}
+		paid: {
+			label: Paid
+			description: Select the products that give access to the paid files.
+			privileged: true
+		}
 	}
 	actions: {
 		
@@ -58,7 +63,7 @@
 		}
 
 		paid-content: {
-			roles: ["anonymous"]
+			roles: ["author", "paid"]
 			steps: [
 				{do:"view-html"}
 			]

@@ -180,8 +180,13 @@ func TestStream_JSONLD(t *testing.T) {
 		return template
 	}
 
+	// An album sells the files in its "paid" category
+	album := newTemplate("album", vocab.ObjectTypeAudio, nil)
+	album.AccessRoles = mapof.Object[model.Role]{"paid": {RoleID: "paid", IsPrivileged: true}}
+
 	templates := set.Map[model.Template]{}
 	for _, template := range []model.Template{
+		album,
 		newTemplate("note", vocab.ObjectTypeNote, nil),
 		newTemplate("mapped", vocab.ObjectTypeArticle, rules),
 		newTemplate("broken", vocab.ObjectTypeArticle, broken),
@@ -277,6 +282,15 @@ func TestStream_JSONLD(t *testing.T) {
 			{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyName: "@bob@remote.example", vocab.PropertyHref: "https://remote.example/@bob"},
 		}, result[vocab.PropertyTag])
 		require.Contains(t, result[vocab.PropertyCC], "https://remote.example/@bob")
+	})
+
+	t.Run("a file that only buyers may read is not published", func(t *testing.T) {
+		stream := newStream("album")
+		cover := attach(stream, "cover", "Cover", 1)
+		attach(stream, "paid", "Bonus Track", 2)
+
+		result := service.JSONLD(session, &stream)
+		require.Equal(t, []mapof.Any{cover.JSONLD()}, result[vocab.PropertyAttachment])
 	})
 
 	t.Run("a shared web page is published as a Link after the files", func(t *testing.T) {

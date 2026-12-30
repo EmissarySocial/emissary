@@ -793,7 +793,14 @@ func TestTemplate_PrivilegedRoles(t *testing.T) {
 		{RoleID: "gold", Label: "Zebra Tier", IsPrivileged: true},
 	}, template.PrivilegedRoles())
 
+	// A category is reserved when it shares its name with a privileged role
+	require.True(t, template.IsPrivilegedCategory("gold"))
+	require.False(t, template.IsPrivilegedCategory("editor"))
+	require.False(t, template.IsPrivilegedCategory("photos"))
+	require.False(t, template.IsPrivilegedCategory(""))
+
 	// A Template with a nil role map is safe
+	require.False(t, Template{}.IsPrivilegedCategory("gold"))
 	require.False(t, Template{}.IsSubscribable())
 	require.Empty(t, Template{}.PrivilegedRoles())
 }

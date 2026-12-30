@@ -182,6 +182,12 @@ func (service *Stream) JSONLD(session data.Session, stream *model.Stream) mapof.
 
 		attachmentJSON := make([]mapof.Any, 0, len(attachments)+1)
 		for _, attachment := range attachments {
+
+			// RULE: This document is public, so it does not list a file that only buyers may read (BUG-006229)
+			if template.IsPrivilegedCategory(attachment.Category) {
+				continue
+			}
+
 			attachmentJSON = append(attachmentJSON, attachment.JSONLD())
 		}
 

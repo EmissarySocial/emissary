@@ -14,6 +14,7 @@ import (
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
+	"github.com/benpate/mediaserver"
 	"github.com/benpate/turbine/queue"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,31 @@ func newSetupUsersFactory(t *testing.T) (*service.Factory, data.Session) {
 
 	t.Helper()
 
+	templates := service.NewTemplate(service.NewFilesystem(nil), nil, nil, nil, nil, nil, nil)
+	themes := service.NewTheme(templates, nil, nil)
+	return newReplicaSetFactory(t, hndLibrary{templates: templates, themes: &themes})
+}
+
+// hndLibrary holds the services that a server loads once, and shares with every domain
+type hndLibrary struct {
+	content      *service.Content
+	registration *service.Registration
+	templates    *service.Template
+	themes       *service.Theme
+	widgets      *service.Widget
+	attachments  afero.Fs                      // Holds the original files; a new, empty filesystem if nil
+	working      *mediaserver.WorkingDirectory // Holds the copies that are served; no file can be served if nil
+}
+
+// newReplicaSetFactory returns a domain on the local replica set that uses the provided library
+func newReplicaSetFactory(t *testing.T, library hndLibrary) (*service.Factory, data.Session) {
+
+	t.Helper()
+
+	if library.attachments == nil {
+		library.attachments = afero.NewMemMapFs()
+	}
+
 	mongotest.RequireReplicaSet(t, hndMongoURI)
 
 	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(hndMongoURI))
@@ -51,16 +77,14 @@ func newSetupUsersFactory(t *testing.T) (*service.Factory, data.Session) {
 	}
 
 	domain := config.Domain{
+		DomainID:      primitive.NewObjectID().Hex(),
 		Hostname:      "localhost",
 		ConnectString: hndMongoURI,
 		DatabaseName:  domainDatabase,
 		MasterKey:     config.NewMasterKey(),
 	}
 
-	templates := service.NewTemplate(service.NewFilesystem(nil), nil, nil, nil, nil, nil, nil)
-	themes := service.NewTheme(templates, nil, nil)
-
-	factory, err := service.NewFactory(server, domain, "", nil, nil, templates, &themes, nil, afero.NewMemMapFs(), afero.NewMemMapFs(), afero.NewMemMapFs(), nil, nil)
+	factory, err := service.NewFactory(server, domain, "", library.content, library.registration, library.templates, library.themes, library.widgets, library.attachments, afero.NewMemMapFs(), afero.NewMemMapFs(), nil, library.working)
 	require.NoError(t, err)
 
 	server.factory = factory

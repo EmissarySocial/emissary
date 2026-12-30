@@ -991,6 +991,30 @@ func (w Stream) Attachments() (sliceof.Object[model.Attachment], error) {
 	return w._factory.Attachment().QueryByObjectID(w._session, model.AttachmentObjectTypeStream, w._stream.StreamID)
 }
 
+// IsPrivilegedAttachment returns TRUE if this Attachment is reserved for the people who hold a privileged Role
+func (w Stream) IsPrivilegedAttachment(attachment model.Attachment) bool {
+	return w._template.IsPrivilegedCategory(attachment.Category)
+}
+
+// CanViewAttachment returns TRUE if the visitor may read this Attachment, which must belong to this Stream
+func (w Stream) CanViewAttachment(attachment model.Attachment) bool {
+
+	if !w.IsPrivilegedAttachment(attachment) {
+		return true
+	}
+
+	// RULE: A file sold through a role goes only to its buyers, its author, and the domain owner (BUG-006229)
+	if w.UserHasRole(model.MagicRoleOwner) {
+		return true
+	}
+
+	if w.UserHasRole(model.MagicRoleAuthor) {
+		return true
+	}
+
+	return w.UserHasRole(attachment.Category)
+}
+
 // AttachmentsByCategory lists this stream's attachments in the named category.
 func (w Stream) AttachmentsByCategory(category string) (sliceof.Object[model.Attachment], error) {
 	return w._factory.Attachment().QueryByCategory(w._session, model.AttachmentObjectTypeStream, w._stream.StreamID, category)
