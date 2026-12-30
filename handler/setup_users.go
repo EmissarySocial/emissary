@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"net/http"
 
@@ -183,7 +184,12 @@ func SetupDomainUserDelete(serverFactory *server.SetupFactory, templates *templa
 			return derp.Wrap(err, location, "Loading factory")
 		}
 
-		// Open a database session
+		// Delete the User, and everything they own
+		if err := deleteSetupUser(ctx.Request().Context(), factory, ctx.Param("user")); err != nil {
+			return derp.Wrap(err, location, "Deleting user")
+		}
+
+		// Open a database session, now that the deletion has committed
 		session, err := factory.Server().Session(ctx.Request().Context())
 
 		if err != nil {
@@ -192,22 +198,40 @@ func SetupDomainUserDelete(serverFactory *server.SetupFactory, templates *templa
 
 		defer session.Close()
 
-		// Try to find the existing user record
-		user := model.NewUser()
-		userService := factory.User()
-
-		if err := userService.LoadByToken(session, ctx.Param("user"), &user); err != nil {
-			return derp.Wrap(err, location, "Loading user")
-		}
-
-		// Try to delete the user record
-		if err := userService.Delete(session, &user, "Deleted by Server Admin"); err != nil {
-			return derp.Wrap(err, location, "Deleting user")
-		}
-
 		// Display the modal's NEW inner contents
 		return displayDomainUsersModal(ctx, factory, session, domainConfig, templates)
 	}
+}
+
+// deleteSetupUser deletes one User and all of their records, or none of them
+func deleteSetupUser(ctx context.Context, factory *service.Factory, token string) error {
+
+	const location = "handler.deleteSetupUser"
+
+	// RULE: Delete inside a transaction, which merges the task that each record queues.  The setup
+	// console never runs its queue, so publishing more tasks than its buffer holds waits forever.
+	_, err := factory.WithTransaction(ctx, func(session data.Session) (any, error) {
+
+		userService := factory.User()
+		user := model.NewUser()
+
+		if err := userService.LoadByToken(session, token, &user); err != nil {
+			return nil, derp.Wrap(err, location, "Loading user")
+		}
+
+		if err := userService.Delete(session, &user, "Deleted by Server Admin"); err != nil {
+			return nil, derp.Wrap(err, location, "Deleting user")
+		}
+
+		return nil, nil
+	})
+
+	if err != nil {
+		return derp.Wrap(err, location, "Executing transaction")
+	}
+
+	// Hasta la vista, user
+	return nil
 }
 
 // displayDomainUsersModal renders the owner-management modal for a Domain
