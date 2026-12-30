@@ -1,7 +1,9 @@
 package activitypub_stream
 
 import (
+	"github.com/EmissarySocial/emissary/handler/activitypub"
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/tools/ascache"
 	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
@@ -56,18 +58,21 @@ func BoostAny(context Context, activity streams.Document) error {
 
 	case vocab.ActivityTypeCreate:
 
-		object := activity.Object()
+		object, err := cacheObject(context, activity)
 
-		if err := activityService.Save(object); err != nil {
-			return derp.Wrap(err, location, "Inserting object", object.ID())
+		if err != nil {
+			return derp.Wrap(err, location, "Inserting object", activity.Object().ID())
 		}
+
 		return announce(context, object)
 
 	case vocab.ActivityTypeUpdate:
-		object := activity.Object()
-		if err := activityService.Save(object); err != nil {
-			return derp.Wrap(err, location, "Updating object", object.ID())
+
+		// RULE: The cached copy is stale, so a load must go past it to the object's own server
+		if _, err := cacheObject(context, activity, ascache.WithWriteOnly()); err != nil {
+			return derp.Wrap(err, location, "Updating object", activity.Object().ID())
 		}
+
 		return nil
 
 	case vocab.ActivityTypeAnnounce:
@@ -88,6 +93,34 @@ func BoostAny(context Context, activity streams.Document) error {
 		}
 		return announce(context, activity)
 	}
+}
+
+// cacheObject caches the object of a Create or Update, and returns it. An object that cannot be
+// cached as it arrived is loaded from its own server, with the options provided.
+func cacheObject(context Context, activity streams.Document, options ...any) (streams.Document, error) {
+
+	const location = "handler.activitypub_stream.cacheObject"
+
+	activityService := context.factory.ActivityStream()
+	object := activity.Object()
+
+	// RULE: The shared cache answers every Domain, so only a post that its actor wrote is taken as it arrived
+	if !activitypub.CanCacheObject(activity) {
+
+		loaded, err := activityService.AppClient().Load(object.ID(), options...)
+
+		if err != nil {
+			return streams.NilDocument(), derp.Wrap(err, location, "Loading object", object.ID())
+		}
+
+		return loaded, nil
+	}
+
+	if err := activityService.Save(object); err != nil {
+		return streams.NilDocument(), derp.Wrap(err, location, "Saving object", object.ID())
+	}
+
+	return object, nil
 }
 
 // requireOwnObject returns a Forbidden error when a Create or Update carries an object whose id does
