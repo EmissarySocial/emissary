@@ -218,7 +218,7 @@ func (service *Theme) calculateInheritance(theme model.Theme) model.Theme {
 // child Themes that are already waiting on it
 func (service *Theme) calculateInheritanceFrom(theme model.Theme, path []string) model.Theme {
 
-	const location = "service.Theme.calculateInheritance"
+	const location = "service.Theme.calculateInheritanceFrom"
 
 	if len(theme.Extends) == 0 {
 		return theme

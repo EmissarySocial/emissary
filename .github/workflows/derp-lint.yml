@@ -1,0 +1,32 @@
+name: Derp Lint
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+
+jobs:
+
+  derp-lint:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    # derp-lint has no tags of its own, so pin its pseudo-version.  setup-go sets
+    # GOTOOLCHAIN=local, so go.mod must be at or above derp-lint's own go directive.
+    - name: Install Derp Lint
+      run: go install github.com/benpate/derp/cmd/derp-lint@v0.0.0-20261225230026-1dfb142353ee
+
+    - name: Error locations and options
+      run: derp-lint ./...
