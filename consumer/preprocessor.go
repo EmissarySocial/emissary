@@ -37,6 +37,10 @@ func PreProcessor(task *queue.Task) error {
 	case service.TaskRecountFolderLoading:
 		task.Priority = 16
 
+	// A profile shows these counts, so they follow soon after a follow, an unfollow, or a block
+	case service.TaskRecountUser:
+		task.Priority = 16
+
 	// Outbox-Publish is the follower fan-out (F2). It is cheap (DB reads + enqueue, no HTTP),
 	// so it runs promptly post-commit — preserving the old synchronous fan-out timing — while the
 	// per-recipient Outbox:SendToSingleRecipient deliveries it enqueues stay background (256 below).
@@ -208,6 +212,10 @@ func PreProcessor(task *queue.Task) error {
 
 	// 1024: Daily/Hourly Tasks that can happen whenever it's convenient
 	case "DeleteEmptySearchQuery":
+		task.Priority = 1024
+
+	// A remote account starts these by posting, so they wait behind deliveries, imports, and polls
+	case "CrawlContext", "CrawlUpReplyTree", "CrawlDownReplyTree":
 		task.Priority = 1024
 
 	case "PurgeActivityStreamCache":

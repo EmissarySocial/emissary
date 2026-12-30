@@ -18,6 +18,7 @@ func preProcessorPriorities() map[string]int {
 
 		"ImportStartup":                          16,
 		service.TaskRecountFolderLoading:         16,
+		service.TaskRecountUser:                  16,
 		"Outbox-Publish":                         16,
 		delivery.TaskFanOut:                      16,
 		service.StreamOutboxTaskName:             16,
@@ -65,6 +66,9 @@ func preProcessorPriorities() map[string]int {
 		"ReceiveActivityPub-Delete":       512,
 		service.TaskReceiveSharedInbox:    512,
 
+		"CrawlContext":             1024,
+		"CrawlUpReplyTree":         1024,
+		"CrawlDownReplyTree":       1024,
 		"DeleteEmptySearchQuery":   1024,
 		"PurgeActivityStreamCache": 1024,
 		"PurgeErrors":              1024,
@@ -96,7 +100,7 @@ func TestPreProcessor_UnlistedNamesKeepTheSentinel(t *testing.T) {
 
 	names := []string{
 		"", "NotATask", "shuffle", "SHUFFLE", "Shuffle ", "\x00", "\xff",
-		"ImportItem", "AddToCollection", "CrawlContext", "CrawlUpReplyTree", "CrawlDownReplyTree",
+		"ImportItem", "AddToCollection",
 		"MoveUser", "PublishRealtimeMessage", "PurgeImports", "Rule-Cleanup",
 	}
 

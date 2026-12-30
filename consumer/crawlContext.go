@@ -127,8 +127,8 @@ func classifyContext(context streams.Document, err error) (contextOutcome, time.
 // backfillContext_Context indexes every document in the collection that we haven't already seen
 func backfillContext_Context(factory *service.Factory, context streams.Document) queue.Result {
 
-	// Scan all documents in the collection until we find one we've already seen...
-	for document := range collections.RangeDocuments(context) {
+	// Scan the collection until we find a document we've already seen, or reach the limit for one thread...
+	for document := range collections.RangeDocuments(context, collections.WithMaxDocuments(maxCrawlReplies)) {
 
 		// Try to load the complete document from the Interweb
 		document, err := context.Load(document.ID())
