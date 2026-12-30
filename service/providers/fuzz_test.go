@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -73,9 +74,11 @@ func FuzzManualConfigSetURLValues(f *testing.F) {
 }
 
 // FuzzManualConfigEditor stores one arbitrary value at every path a form writes, then renders
-// both views. Properties: no stored string keeps an angle bracket, because every schema here
-// sanitizes on write, and rendering the result never panics or errors.
+// both views. Properties: no stored string opens a tag, and rendering never panics or errors.
 func FuzzManualConfigEditor(f *testing.F) {
+
+	// A browser reads "<" as markup only before one of these. Any other "<" or ">" is text.
+	tagOpener := regexp.MustCompile(`<[A-Za-z/!?]`)
 
 	f.Add(0, `"><script>alert(1)</script>`)
 	f.Add(1, "<img src=x onerror=alert(1)>")
@@ -87,6 +90,9 @@ func FuzzManualConfigEditor(f *testing.F) {
 	f.Add(7, strings.Repeat("<", 4096))
 	f.Add(8, "0<")
 	f.Add(9, "a<<b>>c")
+	f.Add(10, "<<b>script>alert(1)<</b>/script>")
+	f.Add(11, "<\x00script>alert(1)")
+	f.Add(12, "<!-- comment --><?php ?>")
 
 	f.Fuzz(func(t *testing.T, index int, storedValue string) {
 
@@ -113,8 +119,7 @@ func FuzzManualConfigEditor(f *testing.F) {
 				continue
 			}
 
-			require.NotContains(t, text, "<", "a stored value kept an angle bracket")
-			require.NotContains(t, text, ">", "a stored value kept an angle bracket")
+			require.NotRegexp(t, tagOpener, text, "a stored value opens a tag")
 		}
 
 		_, err := config.Editor(value, testLookupProvider{})
