@@ -230,7 +230,8 @@ func (client *Client) Load(url string, options ...any) (streams.Document, error)
 	return result, nil
 }
 
-// Save writes a document into the cache directly, without loading it from its origin first.
+// Save writes a document into the cache directly, without loading it from its origin first. A client
+// that has an actor writes that actor's own copy, whatever the document's addressing.
 func (client *Client) Save(document streams.Document) error {
 
 	const location = "ascache.Client.Save"
@@ -241,6 +242,9 @@ func (client *Client) Save(document streams.Document) error {
 
 	// Save the document/value to the database
 	value := asValue(document)
+
+	// RULE: The origin did not vouch for this document, so it is not offered to any other actor
+	value.ActorID = client.actorID
 
 	if err := client.save(ctx, document.ID(), &value); err != nil {
 		return derp.Wrap(err, location, "Putting document into cache")
@@ -363,9 +367,9 @@ func (client *Client) save(ctx context.Context, url string, value *Value) error 
 		return derp.Internal(location, "Common Database is not initialized", url)
 	}
 
-	// RULE: A document that is not public is kept for the actor it was fetched for, and no one else.
-	// A client with no actor keeps no copy, so the document is fetched each time.
-	isPrivate := isPrivateDocument(value.Object)
+	// RULE: A document that is not public, or that already names its actor, is kept for that actor and
+	// no one else. A client with no actor keeps no copy, so the document is fetched each time.
+	isPrivate := !value.ActorID.IsZero() || isPrivateDocument(value.Object)
 	value.ActorID = primitive.NilObjectID
 
 	if isPrivate {

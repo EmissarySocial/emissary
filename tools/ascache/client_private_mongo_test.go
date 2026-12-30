@@ -2,6 +2,7 @@ package ascache
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	"github.com/EmissarySocial/hannibal/streams"
@@ -46,9 +47,9 @@ func TestClient_PrivateCopies(t *testing.T) {
 	require.Equal(t, int64(2), countPrivateTestRows(t, database, privateURL))
 	require.NoError(t, privateTestLoad(bob, privateURL))
 
-	// A public note is stored once, and everyone reads it
-	require.NoError(t, alice.Save(streams.NewDocument(publicNote)))
-	require.NoError(t, bob.Save(streams.NewDocument(publicNote)))
+	// A public note that is saved for everyone is stored once, and everyone reads it
+	require.NoError(t, anonymous.Save(streams.NewDocument(publicNote)))
+	require.NoError(t, anonymous.Save(streams.NewDocument(publicNote)))
 	require.Equal(t, int64(1), countPrivateTestRows(t, database, publicURL))
 	require.NoError(t, privateTestLoad(anonymous, publicURL))
 	require.NoError(t, privateTestLoad(bob, publicURL))
@@ -56,6 +57,51 @@ func TestClient_PrivateCopies(t *testing.T) {
 	// Deleting the note removes every actor's copy
 	require.NoError(t, anonymous.Delete(privateURL))
 	require.Equal(t, int64(0), countPrivateTestRows(t, database, privateURL))
+}
+
+// TestClient_Save_ForOneActor confirms that a document saved by an actor's client is read by that
+// actor alone, whatever its addressing, and leaves the copy stored for everyone as it was.
+func TestClient_Save_ForOneActor(t *testing.T) {
+
+	const url = "https://remote.social/@carol"
+
+	test := func(name string, addressing map[string]any) {
+		t.Run(name, func(t *testing.T) {
+
+			database := newSaveTestDatabase(t)
+			alice := newPrivateTestClient(database, primitive.NewObjectID())
+			bob := newPrivateTestClient(database, primitive.NewObjectID())
+			anonymous := newPrivateTestClient(database, primitive.NilObjectID)
+
+			document := map[string]any{vocab.PropertyID: url, vocab.PropertyType: vocab.ObjectTypeNote, vocab.PropertyName: "Saved by Alice"}
+			maps.Copy(document, addressing)
+
+			// With no other copy, Alice reads her own, and no one else reads it
+			require.NoError(t, alice.Save(streams.NewDocument(document)))
+
+			loaded, err := alice.Load(url, WithCacheOnly())
+			require.NoError(t, err)
+			require.Equal(t, "Saved by Alice", loaded.Name())
+
+			require.True(t, derp.IsNotFound(privateTestLoad(bob, url)))
+			require.True(t, derp.IsNotFound(privateTestLoad(anonymous, url)))
+
+			// A copy stored for everyone survives Alice's next save, and is what everyone else reads
+			require.NoError(t, anonymous.Save(streams.NewDocument(map[string]any{vocab.PropertyID: url, vocab.PropertyType: vocab.ActorTypePerson, vocab.PropertyName: "Genuine"})))
+			require.NoError(t, alice.Save(streams.NewDocument(document)))
+			require.Equal(t, int64(2), countPrivateTestRows(t, database, url))
+
+			for _, client := range []*Client{bob, anonymous} {
+				loaded, err := client.Load(url, WithCacheOnly())
+				require.NoError(t, err)
+				require.Equal(t, "Genuine", loaded.Name())
+			}
+		})
+	}
+
+	test("no addressing", nil)
+	test("public", map[string]any{vocab.PropertyTo: []any{vocab.NamespaceActivityStreamsPublic}})
+	test("followers only", map[string]any{vocab.PropertyTo: []any{url + "/followers"}})
 }
 
 // TestClient_LegacyPrivateRow confirms that a document that is not public and was stored for

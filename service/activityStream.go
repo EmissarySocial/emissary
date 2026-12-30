@@ -291,9 +291,17 @@ func (service *ActivityStream) Save(document streams.Document) error {
 	return service.AppClient().Save(document)
 }
 
-// SaveForUser writes a document that is not public into one User's own copy of the cache, where
-// no other actor reads it. The caller has already bound the document to its sender's origin.
+// SaveForUser writes a document into one User's own copy of the cache, where no other actor reads
+// it. The caller has already confirmed that the document's author sent it.
 func (service *ActivityStream) SaveForUser(userID primitive.ObjectID, document streams.Document) error {
+
+	const location = "service.ActivityStream.SaveForUser"
+
+	// RULE: A client with no User writes the copy that everyone reads
+	if userID.IsZero() {
+		return derp.BadRequest(location, "UserID must not be empty", document.ID())
+	}
+
 	asnormalizer.Stamp(&document)
 	return service.UserClient(userID).Save(document)
 }
