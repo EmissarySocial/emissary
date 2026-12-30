@@ -239,3 +239,54 @@ func TestOutboxWildcard_IsRegistered(t *testing.T) {
 	require.Equal(t, http.StatusCreated, fixture.recorder.Code)
 	require.Equal(t, int64(1), fixture.count(t, "OutboxItem"))
 }
+
+// TestOutboxRouter_RefusesAnotherActorsDocument confirms that a client may send its own actor
+// document, and no one else's, and that a refusal stores nothing
+func TestOutboxRouter_RefusesAnotherActorsDocument(t *testing.T) {
+
+	const neighbor = "https://example.com/@000000000000000000000001"
+
+	// test sends one activity, whose object is built from the User's own address
+	test := func(name string, activityType string, object func(actorURL string) any, accepted bool) {
+		t.Run(name, func(t *testing.T) {
+
+			fixture := hndNewOutboxFixture(t)
+
+			err := outboxRouter.Handle(fixture.context, streams.NewDocument(mapof.Any{
+				vocab.PropertyType:   activityType,
+				vocab.PropertyActor:  fixture.actorURL(),
+				vocab.PropertyTo:     []any{"https://remote.example/@bob"},
+				vocab.PropertyObject: object(fixture.actorURL()),
+			}))
+
+			if accepted {
+				require.NoError(t, err)
+				require.Equal(t, int64(1), fixture.count(t, "OutboxItem"))
+				return
+			}
+
+			require.True(t, derp.IsForbidden(err), "want Forbidden, got %v", err)
+			require.Zero(t, fixture.count(t, "OutboxItem"))
+			require.False(t, fixture.context.context.Response().Committed)
+		})
+	}
+
+	person := func(id string) mapof.Any {
+		return mapof.Any{vocab.PropertyID: id, vocab.PropertyType: vocab.ActorTypePerson, vocab.PropertyName: "A Name"}
+	}
+
+	keyed := mapof.Any{
+		vocab.PropertyID:        neighbor,
+		vocab.PropertyType:      vocab.ObjectTypeEvent,
+		vocab.PropertyPublicKey: mapof.Any{vocab.PropertyID: neighbor + "#main-key", vocab.PropertyPublicKeyPEM: "PEM"},
+	}
+
+	test("Create of a neighbor", vocab.ActivityTypeCreate, func(string) any { return person(neighbor) }, false)
+	test("Update of a neighbor", vocab.ActivityTypeUpdate, func(string) any { return person(neighbor) }, false)
+	test("Create of a list that holds a neighbor", vocab.ActivityTypeCreate, func(string) any { return []any{person(neighbor)} }, false)
+	test("Create of an event with a neighbor's key", vocab.ActivityTypeCreate, func(string) any { return keyed }, false)
+	test("Update of an actor with no id", vocab.ActivityTypeUpdate, func(string) any { return person("") }, false)
+	test("Update of the sender", vocab.ActivityTypeUpdate, func(actorURL string) any { return person(actorURL) }, true)
+	test("Create of an event", vocab.ActivityTypeCreate, func(string) any { return mapof.Any{vocab.PropertyType: vocab.ObjectTypeEvent} }, true)
+	test("Announce of another actor", vocab.ActivityTypeAnnounce, func(string) any { return person(neighbor) }, true)
+}

@@ -1,6 +1,7 @@
 package activitypub_user
 
 import (
+	"github.com/EmissarySocial/emissary/handler/activitypub"
 	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
@@ -50,6 +51,11 @@ func putActivityIntoOutbox(context Context, activity streams.Document) error {
 
 	const location = "handler.activitypub_user.putActivityIntoOutbox"
 
+	// RULE: A User speaks for no actor but themselves, and other servers may believe what this one sends
+	if err := requireOwnIdentity(activity); err != nil {
+		return derp.Wrap(err, location, "Validating object")
+	}
+
 	activityURL, err := context.factory.Outbox2().PutUserActivity(context.session, context.user.UserID, activity)
 
 	if err != nil {
@@ -61,5 +67,32 @@ func putActivityIntoOutbox(context Context, activity streams.Document) error {
 	// seed inbox cursors with an id the server will actually serve back.
 	context.context.Response().Header().Set("X-Activity-Id", activityURL)
 
+	return nil
+}
+
+// requireOwnIdentity returns a Forbidden error when a Create or Update carries the document of an
+// actor, or a public key, that is not the activity's own actor
+func requireOwnIdentity(activity streams.Document) error {
+
+	const location = "handler.activitypub_user.requireOwnIdentity"
+
+	switch activity.Type() {
+	case vocab.ActivityTypeCreate, vocab.ActivityTypeUpdate:
+	default:
+		return nil
+	}
+
+	for object := range activity.Object().Range() {
+
+		if !activitypub.IsIdentity(object) {
+			continue
+		}
+
+		if object.ID() != activity.ActorID() {
+			return derp.Forbidden(location, "Object must not describe another actor", activity.ActorID(), object.ID())
+		}
+	}
+
+	// I am who I say I am
 	return nil
 }
