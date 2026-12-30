@@ -118,6 +118,12 @@ func receiveRequest(factory *service.Factory, session data.Session, request *htt
 		return Received{StatusCode: http.StatusAccepted}, nil
 	}
 
+	// RULE: A reaction is cached whole, under an id that is bound only to its actor's origin. One that
+	// would read as a neighbor's actor or key is accepted and dropped.
+	if IsForgedIdentity(activity) {
+		return Received{StatusCode: http.StatusAccepted}, nil
+	}
+
 	// So fresh and so clean, clean.
 	return Received{Activity: activity, Disposition: disposition}, nil
 }

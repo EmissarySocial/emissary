@@ -3,6 +3,7 @@ package activitypub_user
 import (
 	"strings"
 
+	"github.com/EmissarySocial/emissary/handler/activitypub"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/postcommit"
 	"github.com/EmissarySocial/hannibal/streams"
@@ -89,8 +90,8 @@ func inbox_CreateOrUpdate(context Context, activity streams.Document) error {
 	case false:
 
 		// RULE: A post that is not public is kept in this User's own copy of the cache, so their newsfeed
-		// reads it without a fetch. Only an inline object from its actor's own origin is trusted. (D19)
-		if activity.Object().IsMap() && uri.IsSameOrigin(activity.ActorID(), document.ID()) {
+		// reads it without a fetch. Only an inline post that its actor wrote is trusted.
+		if activitypub.CanCacheObject(activity) {
 			if err := context.factory.ActivityStream().SaveForUser(context.user.UserID, document); err != nil {
 				derp.Report(derp.Wrap(err, location, "Saving private post for its recipient", document.ID()))
 			}

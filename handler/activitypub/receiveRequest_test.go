@@ -209,4 +209,18 @@ func TestReceiveRequest_SharedChecks(t *testing.T) {
 		require.Equal(t, http.StatusAccepted, received.StatusCode)
 		require.True(t, received.Activity.IsNil())
 	})
+
+	t.Run("a reaction written as another actor's key is accepted and dropped", func(t *testing.T) {
+		received, err := receive(`{"id":"`+bob+`","type":"Like","actor":"`+alice+`","publicKey":{"id":"`+bob+`#main-key","publicKeyPem":"PEM"}}`, &fakeChecker{})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusAccepted, received.StatusCode)
+		require.True(t, received.Activity.IsNil())
+	})
+
+	t.Run("an actor's Update of itself is received", func(t *testing.T) {
+		received, err := receive(`{"type":"Update","actor":"`+alice+`","object":{"id":"`+alice+`","type":"Person","publicKey":{"id":"`+alice+`#main-key","publicKeyPem":"PEM"}}}`, &fakeChecker{})
+		require.NoError(t, err)
+		require.Zero(t, received.StatusCode)
+		require.Equal(t, alice, received.Activity.Object().ID())
+	})
 }
