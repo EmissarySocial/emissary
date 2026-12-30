@@ -44,7 +44,7 @@ func StreamSchema() schema.Element {
 			"widgets":          WidgetSchema(),
 			"startDate":        datetime.Schema(),
 			"endDate":          datetime.Schema(),
-			"hashtags":         schema.Array{Items: schema.String{Format: "token", MaxLength: 32}},
+			"hashtags":         schema.Array{Items: schema.String{Format: "text", MaxLength: 32}},
 			"tags":             TagListSchema(),
 			"location":         geo.AddressSchema(),
 			"data":             schema.Object{Wildcard: schema.Any{}},

@@ -35,7 +35,7 @@ func UserSchema() schema.Element {
 			"stateId":                schema.String{},
 			"inboxTemplate":          schema.String{MaxLength: 128},
 			"outboxTemplate":         schema.String{MaxLength: 128},
-			"hashtags":               schema.Array{Items: schema.String{Format: "token"}},
+			"hashtags":               schema.Array{Items: schema.String{Format: "text"}},
 			"notificationChannels":   schema.Array{Items: schema.String{Enum: AllNotificationChannels()}},
 			"notificationEmailHours": schema.Integer{Enum: NotificationEmailHours()},
 			"data":                   schema.Object{Wildcard: schema.String{MaxLength: 4096}},
