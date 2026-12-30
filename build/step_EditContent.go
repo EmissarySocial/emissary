@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"net/http"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -128,7 +127,7 @@ func (step StepEditContent) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	// per-user storage growth and the size of posts amplified to followers over federation.
 	// Length is measured in runes to match the schema-level cap in model.ContentSchema.
 	if utf8.RuneCountInString(rawContent) > maxLength {
-		return step.errorContentTooLong(builder, maxLength)
+		return step.errorContentTooLong(maxLength)
 	}
 
 	// RULE: An EditorJS body must be a JSON document, or the stored article could never be rendered
@@ -141,7 +140,7 @@ func (step StepEditContent) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	// contenteditable field) is also treated as empty.
 	if step.RequireContent {
 		if strings.TrimSpace(html.ToText(rawContent)) == "" {
-			return step.errorEmptyContent(builder)
+			return step.errorEmptyContent()
 		}
 	}
 
@@ -160,43 +159,14 @@ func (step StepEditContent) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	return nil
 }
 
-// errorEmptyContent writes an inline error message back to the compose form when
-// content is required but the submission is empty. It halts the pipeline so that
-// nothing is saved or published.
-func (step StepEditContent) errorEmptyContent(builder Builder) PipelineBehavior {
-
-	const location = "build.StepEditContent.errorEmptyContent"
-
-	response := builder.response()
-	response.Header().Set("HX-Reswap", "innerHTML")
-	response.Header().Set("HX-Retarget", "#outbox-message-error")
-	response.WriteHeader(http.StatusOK)
-
-	if _, err := response.Write([]byte(`<span class="text-red">Please write something before posting.</span>`)); err != nil {
-		derp.Report(derp.Wrap(err, location, "Writing error message to response"))
-	}
-
-	return Halt().AsFullPage()
+// errorEmptyContent halts the pipeline when content is required but the submission is empty, and
+// shows the message in the compose form
+func (step StepEditContent) errorEmptyContent() PipelineBehavior {
+	return Halt().WithError(newFormMistake("#outbox-message-error", "Please write something before posting."))
 }
 
-// errorContentTooLong writes an inline error message back to the compose form when the
-// submission exceeds the maximum allowed length.  It mirrors errorEmptyContent: the
-// pipeline halts so that nothing is saved or published, and the message is swapped into
-// the compose form so an interactive author sees why the post was rejected.
-func (step StepEditContent) errorContentTooLong(builder Builder, maxLength int) PipelineBehavior {
-
-	const location = "build.StepEditContent.errorContentTooLong"
-
-	response := builder.response()
-	response.Header().Set("HX-Reswap", "innerHTML")
-	response.Header().Set("HX-Retarget", "#outbox-message-error")
-	response.WriteHeader(http.StatusOK)
-
-	message := `<span class="text-red">Your post is too long. The maximum length is ` + strconv.Itoa(maxLength) + ` characters.</span>`
-
-	if _, err := response.Write([]byte(message)); err != nil {
-		derp.Report(derp.Wrap(err, location, "Writing error message to response"))
-	}
-
-	return Halt().AsFullPage()
+// errorContentTooLong halts the pipeline when the submission exceeds the maximum allowed length, and
+// shows the message in the compose form
+func (step StepEditContent) errorContentTooLong(maxLength int) PipelineBehavior {
+	return Halt().WithError(newFormMistake("#outbox-message-error", "Your post is too long. The maximum length is "+strconv.Itoa(maxLength)+" characters."))
 }

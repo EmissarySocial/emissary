@@ -153,8 +153,8 @@ func TestStepEditContent_Post_RejectsInvalidEditorJS(t *testing.T) {
 // drained stream and treating it as empty content.
 //
 // The assertion rides on the oversize path because a successful save reaches builder.factory(),
-// which this stub cannot provide: an oversize body halts in errorContentTooLong with no Error,
-// while a drained body would halt with the empty-body Error instead.  The two are therefore
+// which this stub cannot provide: an oversize body halts with errorContentTooLong, while a
+// drained body would halt with the empty-body error instead.  The two are therefore
 // distinguishable without a full builder.  The body must be shorter than the read bound
 // (MaxLength*4+1 bytes) so that the first attempt consumes it completely -- a body long enough
 // to trip the LimitReader would leave bytes behind and hide a missing rewind.
@@ -175,14 +175,14 @@ func TestStepEditContent_Post_RewindsBodyForTransactionRetry(t *testing.T) {
 	step.Post(builder, io.Discard)(&firstResult)
 
 	require.True(t, firstResult.Halt, "an oversize EditorJS submission must halt the pipeline")
-	require.NoError(t, firstResult.Error, "the first attempt must halt on the too-long path")
+	require.ErrorContains(t, firstResult.Error, "too long", "the first attempt must halt on the too-long path")
 
 	// Second attempt (the transaction retry): the body must still be readable
 	secondResult := NewPipelineResult()
 	step.Post(builder, io.Discard)(&secondResult)
 
 	require.True(t, secondResult.Halt, "the retried submission must halt the pipeline")
-	require.NoError(t, secondResult.Error, "a retry must re-read the body, not find it drained and empty")
+	require.ErrorContains(t, secondResult.Error, "too long", "a retry must re-read the body, not find it drained and empty")
 	require.Empty(t, stream.Content.Raw, "an oversize EditorJS submission must not be stored")
 }
 
@@ -280,6 +280,19 @@ func hndNewEditContentBuilder(stream *model.Stream, request *http.Request) (hndE
 		modelService: &hndEditContentService{},
 		executed:     &[]string{},
 	}, recorder
+}
+
+// hndShowRefusal writes a refused step's message the way a request does after its transaction rolls back
+func hndShowRefusal(t *testing.T, result PipelineResult) *httptest.ResponseRecorder {
+
+	t.Helper()
+
+	var inline InlineError
+	require.ErrorAs(t, result.Error, &inline)
+
+	recorder := httptest.NewRecorder()
+	require.NoError(t, inline.Write(recorder))
+	return recorder
 }
 
 // hndRunBehavior applies a step's behavior to a new PipelineResult; a nil behavior leaves it untouched
@@ -494,8 +507,9 @@ func TestStepEditContent_Post_LengthLimit(t *testing.T) {
 			result := hndRunBehavior(StepEditContent{Format: model.ContentFormatHTML, Fieldname: "content", MaxLength: maxLength}.Post(builder, io.Discard))
 
 			require.True(t, result.Halt)
-			require.True(t, result.FullPage)
-			require.NoError(t, result.Error)
+			require.Empty(t, recorder.Body.String(), "the message waits until the transaction has rolled back")
+			recorder = hndShowRefusal(t, result)
+
 			require.Empty(t, stream.Content.Raw)
 			require.Empty(t, builder.modelService.notes, "nothing is saved")
 
@@ -542,8 +556,9 @@ func TestStepEditContent_Post_RequireContent(t *testing.T) {
 			result := hndRunBehavior(step.Post(builder, io.Discard))
 
 			require.True(t, result.Halt)
-			require.True(t, result.FullPage)
-			require.NoError(t, result.Error)
+			require.Empty(t, recorder.Body.String(), "the message waits until the transaction has rolled back")
+			recorder = hndShowRefusal(t, result)
+
 			require.Equal(t, "old", stream.Content.Raw, "the stored content is kept")
 			require.Empty(t, builder.modelService.notes)
 
@@ -588,7 +603,8 @@ func TestStepEditContent_Post_TooLongIsCheckedBeforeEmpty(t *testing.T) {
 	result := hndRunBehavior(step.Post(builder, io.Discard))
 
 	require.True(t, result.Halt)
-	require.Contains(t, recorder.Body.String(), "Your post is too long")
+	require.Empty(t, recorder.Body.String())
+	require.Contains(t, hndShowRefusal(t, result).Body.String(), "Your post is too long")
 }
 
 // TestStepEditContent_Post_SavesEditorJS confirms that an EditorJS body is stored, rendered, and left readable
@@ -738,48 +754,24 @@ func TestStepEditContent_Post_LeavesTheEditDate(t *testing.T) {
 	})
 }
 
-// TestStepEditContent_ErrorMessages_WriteFails confirms that both inline messages halt the pipeline
-// even when the response cannot be written
-func TestStepEditContent_ErrorMessages_WriteFails(t *testing.T) {
+// TestStepEditContent_ErrorMessages_NotReported confirms that a mistake the author can correct stays out of the error log
+func TestStepEditContent_ErrorMessages_NotReported(t *testing.T) {
 
 	reporter := &hndEditContentReporter{}
 	derp.SetReporters(reporter)
 	t.Cleanup(func() { derp.SetReporters() })
 
-	stream := model.NewStream()
+	hndShowRefusal(t, hndRunBehavior(StepEditContent{}.errorContentTooLong(10)))
+	hndShowRefusal(t, hndRunBehavior(StepEditContent{}.errorEmptyContent()))
 
-	tooLong := &hndFailingWriter{header: http.Header{}}
-	builder, _ := hndNewEditContentBuilder(&stream, editContentFormRequest("Hello"))
-	builder.res = tooLong
-
-	result := hndRunBehavior(StepEditContent{}.errorContentTooLong(builder, 10))
-	require.True(t, result.Halt)
-	require.True(t, result.FullPage)
-	require.NoError(t, result.Error, "the failed write is reported, not returned")
-	require.Equal(t, http.StatusOK, tooLong.status)
-	require.Equal(t, "#outbox-message-error", tooLong.header.Get("HX-Retarget"))
-
-	empty := &hndFailingWriter{header: http.Header{}}
-	builder.res = empty
-
-	result = hndRunBehavior(StepEditContent{}.errorEmptyContent(builder))
-	require.True(t, result.Halt)
-	require.True(t, result.FullPage)
-	require.NoError(t, result.Error)
-	require.Equal(t, http.StatusOK, empty.status)
-	require.Equal(t, "innerHTML", empty.header.Get("HX-Reswap"))
-
-	require.Equal(t, []string{"Writing error message to response", "Writing error message to response"}, reporter.messages)
+	require.Empty(t, reporter.messages)
 }
 
 // TestStepEditContent_ErrorContentTooLong_Limits pins the number shown for unusual limits
 func TestStepEditContent_ErrorContentTooLong_Limits(t *testing.T) {
 
 	for limit, expected := range map[int]string{0: "0", -5: "-5", 1: "1", math.MaxInt64: "9223372036854775807"} {
-		stream := model.NewStream()
-		builder, recorder := hndNewEditContentBuilder(&stream, editContentFormRequest(""))
-
-		hndRunBehavior(StepEditContent{}.errorContentTooLong(builder, limit))
+		recorder := hndShowRefusal(t, hndRunBehavior(StepEditContent{}.errorContentTooLong(limit)))
 		require.Equal(t, `<span class="text-red">Your post is too long. The maximum length is `+expected+` characters.</span>`, recorder.Body.String())
 	}
 }
@@ -799,11 +791,10 @@ func FuzzStepEditContent_Post(f *testing.F) {
 	f.Fuzz(func(t *testing.T, content string, maxLength int, requireContent bool) {
 
 		stream := model.NewStream()
-		builder, recorder := hndNewEditContentBuilder(&stream, editContentFormRequest(content))
+		builder, _ := hndNewEditContentBuilder(&stream, editContentFormRequest(content))
 
 		step := StepEditContent{Format: model.ContentFormatHTML, Fieldname: "content", MaxLength: maxLength, RequireContent: requireContent}
 		result := hndRunBehavior(step.Post(builder, io.Discard))
-		require.NoError(t, result.Error)
 
 		limit := maxLength
 
@@ -816,7 +807,7 @@ func FuzzStepEditContent_Post(f *testing.F) {
 			require.True(t, result.Halt)
 			require.Empty(t, stream.Content.Raw)
 			require.Empty(t, builder.modelService.saved)
-			require.Contains(t, recorder.Body.String(), "Your post is too long")
+			require.Contains(t, hndShowRefusal(t, result).Body.String(), "Your post is too long")
 			return
 		}
 
@@ -824,7 +815,7 @@ func FuzzStepEditContent_Post(f *testing.F) {
 		if result.Halt {
 			require.True(t, requireContent)
 			require.Empty(t, builder.modelService.saved)
-			require.Contains(t, recorder.Body.String(), "Please write something")
+			require.Contains(t, hndShowRefusal(t, result).Body.String(), "Please write something")
 			return
 		}
 

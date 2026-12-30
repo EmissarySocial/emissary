@@ -2,7 +2,6 @@ package build
 
 import (
 	"io"
-	"net/http"
 	"text/template"
 
 	"github.com/EmissarySocial/emissary/model"
@@ -81,7 +80,7 @@ func (step StepRequirePassword) Post(builder Builder, writer io.Writer) Pipeline
 
 	// RULE: Require authentication to publish content
 	if !builder.IsAuthenticated() {
-		return step.error(builder, "Invalid user. Sign out and try again.")
+		return step.error("Invalid user. Sign out and try again.")
 	}
 
 	// Load the currently signed in user from the database
@@ -92,14 +91,14 @@ func (step StepRequirePassword) Post(builder Builder, writer io.Writer) Pipeline
 	authorization := builder.authorization()
 
 	if err := userService.LoadByID(builder.session(), authorization.UserID, &user); err != nil {
-		return step.error(builder, "Invalid user. Sign out and try again.")
+		return step.error("Invalid user. Sign out and try again.")
 	}
 
 	// Collect password from the Form POST
 	transaction, err := formdata.Parse(builder.request())
 
 	if err != nil {
-		return step.error(builder, "Invalid form data. Reload and try again.")
+		return step.error("Invalid form data. Reload and try again.")
 	}
 
 	password := transaction.Get("confirm_password")
@@ -107,25 +106,14 @@ func (step StepRequirePassword) Post(builder Builder, writer io.Writer) Pipeline
 	// Validate the password. If no match, then halt
 	steranko := factory.Steranko(builder.session())
 	if matches, _ := steranko.ComparePassword(password, user.GetHashedPassword()); !matches {
-		return step.error(builder, "Invalid password.")
+		return step.error("Invalid password.")
 	}
 
 	// Success.  Allow the rest of the pipeline to continue.
 	return nil
 }
 
-// error swaps a red error message into the page's htmx response slot, and halts the pipeline
-func (step StepRequirePassword) error(builder Builder, message string) PipelineBehavior {
-	const location = "build.StepRequirePassword.error"
-
-	response := builder.response()
-	response.Header().Set("HX-Reswap", "innerHTML")
-	response.Header().Set("HX-Retarget", "#htmx-response-message")
-	response.WriteHeader(http.StatusOK)
-
-	if _, writeError := response.Write([]byte(`<span class="text-red">` + message + `</span>`)); writeError != nil {
-		derp.Report(derp.Wrap(writeError, location, "Writing error message to response"))
-	}
-
-	return Halt().AsFullPage()
+// error halts the pipeline, and shows a message in the page's htmx response slot
+func (step StepRequirePassword) error(message string) PipelineBehavior {
+	return Halt().WithError(newFormMistake("#htmx-response-message", message))
 }

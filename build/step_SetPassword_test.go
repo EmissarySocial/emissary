@@ -267,6 +267,7 @@ func TestStepSetPassword_Post_Refusals(t *testing.T) {
 		result := runSetPassword(fixture.builder)
 
 		require.True(t, result.Halt, "%s: must halt the pipeline", name)
+		require.ErrorAs(t, result.Error, new(InlineError), "%s: must roll back whatever earlier steps wrote", name)
 		require.Empty(t, fixture.saves.saved, "%s: must save nothing", name)
 		require.Equal(t, before, fixture.user.Password, "%s: must not change the password", name)
 	}

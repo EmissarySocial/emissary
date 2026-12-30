@@ -22,8 +22,6 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 
 	const location = "build.StepSetPassword.Post"
 
-	response := builder.response()
-
 	// Collect form POST information
 	transaction, err := formdata.Parse(builder.request())
 
@@ -41,8 +39,7 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	// RULE (Optional): If a confirmation password is provided, verify that it matches the new password
 	if confirmPassword := transaction.Get("confirm_password"); confirmPassword != "" {
 		if newPassword != confirmPassword {
-			err := WrapInlineError(response, derp.Validation("New password must match the confirmation password"))
-			return Halt().WithError(err)
+			return Halt().WithError(NewInlineError(derp.Validation("New password must match the confirmation password")))
 		}
 	}
 
@@ -52,16 +49,14 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 	authorization := builder.authorization()
 
 	if !authorization.IsAuthenticated() {
-		err := WrapInlineError(response, derp.Unauthorized(location, "You must be signed in to change your password"))
-		return Halt().WithError(err)
+		return Halt().WithError(NewInlineError(derp.Unauthorized(location, "You must be signed in to change your password")))
 	}
 
 	// RULE: New password must satisfy the server-side password policy (minimum length,
 	// strength, and any configured breach rules). This is the authoritative check; the
 	// template's minLength is only a client-side convenience that a crafted request ignores.
 	if err := steranko.ValidatePassword(newPassword); err != nil {
-		err := WrapInlineError(response, derp.Wrap(err, location, "Password does not meet requirements"))
-		return Halt().WithError(err)
+		return Halt().WithError(NewInlineError(derp.Wrap(err, location, "Password does not meet requirements")))
 	}
 
 	// RULE: The step changes the User this page holds, so the page must hold one
@@ -78,8 +73,7 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 
 	// RULE: Users can only change their own passwords, even a domain owner
 	if user.UserID != authorization.UserID {
-		err := WrapInlineError(response, derp.Forbidden(location, "You can only change your own password", user.UserID, authorization.UserID))
-		return Halt().WithError(err)
+		return Halt().WithError(NewInlineError(derp.Forbidden(location, "You can only change your own password", user.UserID, authorization.UserID)))
 	}
 
 	// RULE: IF the user already has a password, then they must verify it before creating a new one
@@ -89,27 +83,23 @@ func (step StepSetPassword) Post(builder Builder, _ io.Writer) PipelineBehavior 
 
 		// RULE: Current password cannot be blank
 		if currentPassword == "" {
-			err := WrapInlineError(response, derp.Validation("Current password is required"))
-			return Halt().WithError(err)
+			return Halt().WithError(NewInlineError(derp.Validation("Current password is required")))
 		}
 
 		// RULE: Verify that the current password matches the database before allowing the user to continue.
 		if matches, _ := steranko.ComparePassword(currentPassword, user.Password); !matches {
-			err := WrapInlineError(response, derp.Validation("Current password is incorrect"))
-			return Halt().WithError(err)
+			return Halt().WithError(NewInlineError(derp.Validation("Current password is incorrect")))
 		}
 	}
 
 	// Update the User's password using the server-wide hashing policy
 	if err := steranko.SetPassword(user, newPassword); err != nil {
-		err := WrapInlineError(response, derp.Wrap(err, location, "Setting password"))
-		return Halt().WithError(err)
+		return Halt().WithError(NewInlineError(derp.Wrap(err, location, "Setting password")))
 	}
 
 	// Save the page's own User, so a later save step writes the new password too (BUG-006126)
 	if err := builder.service().ObjectSave(builder.session(), user, "Password changed"); err != nil {
-		err := WrapInlineError(response, derp.Wrap(err, location, "Saving user"))
-		return Halt().WithError(err)
+		return Halt().WithError(NewInlineError(derp.Wrap(err, location, "Saving user")))
 	}
 
 	// Silence is AU-some
