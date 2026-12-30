@@ -211,6 +211,7 @@ func TestConsumer_Run_ClaimsEveryWrappedTask(t *testing.T) {
 		service.TaskReceiveSharedInbox,
 		"ReconcileStripeSubscriptions",
 		service.TaskRecountFolderLoading,
+		service.TaskRecountUser,
 		"RecycleDomain",
 		"ReindexActivityStream",
 		"RepairStripeConnect",

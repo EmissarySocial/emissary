@@ -176,6 +176,9 @@ func (consumer Consumer) Run(task queue.Task) queue.Result {
 	case service.TaskRecountFolderLoading:
 		return WithFactory(consumer.serverFactory, args, RecountFolderLoading)
 
+	case service.TaskRecountUser:
+		return WithSession(consumer.serverFactory, args, RecountUser)
+
 	case "RecycleDomain":
 		return WithSession(consumer.serverFactory, args, RecycleDomain)
 
