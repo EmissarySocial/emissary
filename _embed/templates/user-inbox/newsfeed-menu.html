@@ -4,8 +4,6 @@
 {{- $isSearch := eq .Section "SEARCH" -}}
 {{- $allFolders := and (not $isAnnotations) (not $isSearch) $selectedID.IsZero -}}
 
-<!-- RULE: each link spells out hx-target, hx-swap and hx-push-url (see AGENTS.md). -->
-
 <a href="/@me/newsfeed/feed" hx-boost="true" hx-target="main" hx-swap="innerHTML transition:true show:none" hx-push-url="true" class="turboclick menu-item ellipsis hover-trigger folder {{if $allFolders}}selected{{end}}">
 	<span>
 		{{- if $allFolders -}}
@@ -28,10 +26,12 @@
 	<span>Bookmarks</span>
 </a>
 
+<!-- HIDING THIS FOR NOW, UNTIL WE CAN INTEGRATE IT WITH THE EXISTING SEARCH ENGINE..
 <a href="/@me/newsfeed/search" hx-boost="true" hx-target="main" hx-swap="innerHTML transition:true show:none" hx-push-url="true" class="turboclick menu-item ellipsis hover-trigger folder {{if $isSearch}}selected{{end}}">
 	<span>{{icon "search"}}</span>
 	<span>Search</span>
 </a>
+-->
 
 <!-- An extra line between Notes and the named folders -->
 <br>
