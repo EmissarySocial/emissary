@@ -812,6 +812,11 @@ func (service *User) CalcFollowerCount(session data.Session, userID primitive.Ob
 		return nil
 	}
 
+	// Inside a transaction, the count waits for the commit
+	if service.recountAfterCommit(session, userID) {
+		return nil
+	}
+
 	userCollection := service.collection(session)
 	followersCollection := service.followerCollection(session)
 	if err := queries.SetFollowersCount(userCollection, followersCollection, userID); err != nil {
@@ -828,6 +833,11 @@ func (service *User) CalcFollowingCount(session data.Session, userID primitive.O
 
 	// RULE: Only a real User has a following count to set
 	if userID.IsZero() {
+		return nil
+	}
+
+	// Inside a transaction, the count waits for the commit
+	if service.recountAfterCommit(session, userID) {
 		return nil
 	}
 
@@ -848,6 +858,11 @@ func (service *User) CalcRuleCount(session data.Session, userID primitive.Object
 
 	// RULE: We only need to count rules owned by a specific user.
 	if userID.IsZero() {
+		return nil
+	}
+
+	// Inside a transaction, the count waits for the commit
+	if service.recountAfterCommit(session, userID) {
 		return nil
 	}
 

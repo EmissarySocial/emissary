@@ -55,10 +55,18 @@ func (service *User) DeleteOwnedRecords(session data.Session, userID primitive.O
 		return derp.Internal(location, "UserID must not be zero")
 	}
 
+	// Remove everything first, because each Follower and Rule would otherwise recount the User
+	paused := pauseRecounts(session)
+
 	for _, record := range service.ownedRecords() {
-		if err := record.remove(session, userID, note); err != nil {
+		if err := record.remove(paused, userID, note); err != nil {
 			return derp.Wrap(err, location, "Deleting owned records", record.name, userID)
 		}
+	}
+
+	// Count once, for a User who moves away and keeps their profile
+	if err := service.recountOnce(session, userID); err != nil {
+		return derp.Wrap(err, location, "Recounting the User's records", userID)
 	}
 
 	// I'm melting! Melting!

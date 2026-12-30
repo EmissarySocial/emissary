@@ -1041,6 +1041,9 @@ func TestUser_Counts(t *testing.T) {
 	user := test.save(t, "sarah", nil)
 	other := primitive.NewObjectID()
 
+	// Outside a transaction, each count is stored at once
+	session := svcaPlainSession{test.session}
+
 	// follower stores one Follower record
 	follower := func(parentID primitive.ObjectID, parentType string, mutate func(*model.Follower)) {
 		record := model.NewFollower()
@@ -1070,9 +1073,9 @@ func TestUser_Counts(t *testing.T) {
 		require.NoError(t, test.session.Collection("Rule").Save(&rule, "test setup"))
 	}
 
-	require.NoError(t, test.service.CalcFollowerCount(test.session, user.UserID))
-	require.NoError(t, test.service.CalcFollowingCount(test.session, user.UserID))
-	require.NoError(t, test.service.CalcRuleCount(test.session, user.UserID))
+	require.NoError(t, test.service.CalcFollowerCount(session, user.UserID))
+	require.NoError(t, test.service.CalcFollowingCount(session, user.UserID))
+	require.NoError(t, test.service.CalcRuleCount(session, user.UserID))
 
 	stored := test.stored(t, user.UserID)
 	require.Equal(t, 2, stored.FollowerCount, "only live followers of the User, and none of a Stream with the same ID")
@@ -1081,14 +1084,14 @@ func TestUser_Counts(t *testing.T) {
 
 	// A zero ID counts nothing for followers and rules, and reads nothing
 	failing := svcaMemory(t).failAll("Follower").failAll("Rule").failAll("User")
-	require.NoError(t, test.service.CalcFollowerCount(failing, primitive.NilObjectID))
-	require.NoError(t, test.service.CalcRuleCount(failing, primitive.NilObjectID))
+	require.NoError(t, test.service.CalcFollowerCount(svcaPlainSession{failing}, primitive.NilObjectID))
+	require.NoError(t, test.service.CalcRuleCount(svcaPlainSession{failing}, primitive.NilObjectID))
 
 	// This looks wrong: CalcFollowingCount has no such guard, and counts the following of the zero ID
-	require.NoError(t, test.service.CalcFollowingCount(test.session, primitive.NilObjectID))
+	require.NoError(t, test.service.CalcFollowingCount(session, primitive.NilObjectID))
 
 	// A User that does not exist is updated without error
-	require.NoError(t, test.service.CalcFollowerCount(test.session, primitive.NewObjectID()))
+	require.NoError(t, test.service.CalcFollowerCount(session, primitive.NewObjectID()))
 
 	// checkErr defines one failed count, and the location that wraps it
 	checkErr := func(name string, fault string, wantLocation string, calc func(session data.Session) error) {
@@ -1096,7 +1099,7 @@ func TestUser_Counts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			test.session.fail(fault)
 			defer test.session.heal()
-			err := calc(test.session)
+			err := calc(session)
 			svcaRequireFault(t, err)
 			require.Equal(t, wantLocation, derp.Location(err))
 		})
@@ -1114,7 +1117,7 @@ func TestUser_Counts(t *testing.T) {
 
 	t.Run("a count that cannot be written is an error", func(t *testing.T) {
 		// A session that is not MongoDB cannot run the update that stores a count
-		memory := svcaMemory(t)
+		memory := svcaPlainSession{svcaMemory(t)}
 		require.Error(t, test.service.CalcFollowerCount(memory, user.UserID))
 		require.Error(t, test.service.CalcFollowingCount(memory, user.UserID))
 		require.Error(t, test.service.CalcRuleCount(memory, user.UserID))
