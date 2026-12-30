@@ -326,8 +326,8 @@ func notificationToToot(factory *service.Factory, session data.Session, auth mod
 
 	switch {
 
-	// REPLY/LIKE/DISLIKE/ANNOUNCE always carry a StreamID for one of the recipient's own Streams
-	case !notification.StreamID.IsZero():
+	// A reaction is about one of the recipient's own Streams
+	case notificationShowsOwnPost(notification):
 
 		stream := model.NewStream()
 
@@ -336,7 +336,7 @@ func notificationToToot(factory *service.Factory, session data.Session, auth mod
 			result.Status = &status
 		}
 
-	// MENTION/DIRECT have no local Stream; fetch it the same way a profile's posts are
+	// Everything else is about the other person's post; fetch it the same way a profile's posts are
 	case notification.ObjectURL != "":
 
 		if status, err := statusForPostURL(factory, session, auth, notification.ObjectURL, "handler.mastodon_notificationToToot"); err == nil {
@@ -350,6 +350,22 @@ func notificationToToot(factory *service.Factory, session data.Session, auth mod
 // notificationCarriesStatus reports whether a Notification's Mastodon form includes the status it is about.
 func notificationCarriesStatus(notification model.Notification) bool {
 	return notification.Type != model.NotificationTypeFollow
+}
+
+// notificationShowsOwnPost reports whether a Notification's status is the recipient's own Stream, and not
+// the post that the other person wrote. A REPLY or QUOTE has a StreamID too, for the post it answers.
+func notificationShowsOwnPost(notification model.Notification) bool {
+
+	if notification.StreamID.IsZero() {
+		return false
+	}
+
+	switch notification.Type {
+	case model.NotificationTypeLike, model.NotificationTypeDislike, model.NotificationTypeAnnounce:
+		return true
+	}
+
+	return false
 }
 
 // mastodonNotificationTypesToInternal maps Mastodon type names from types[]/exclude_types[]

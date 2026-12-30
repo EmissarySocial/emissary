@@ -547,3 +547,35 @@ func TestNotifications(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+// TestNotificationToToot_NamesTheRightPost confirms that a reply or a quote shows the other person's
+// post, and that a reaction shows the recipient's own
+func TestNotificationToToot_NamesTheRightPost(t *testing.T) {
+
+	site := m0NewSite(t)
+	alice, aliceAuth := site.user(t, "alice")
+	mine := site.stream(t, site.post(t, aliceAuth, "my own post").ID)
+	theirs := site.note(t, "answer", site.actor(t, "ada"), "<p>their post</p>", nil)
+
+	// check stores one notification, as its producer does, and confirms which post its status shows
+	check := func(notificationType string, objectURL string, wantType string, wantURI string, wantContent string) {
+		t.Helper()
+
+		notification := site.m0Notification(t, alice.UserID, notificationType, func(n *model.Notification) {
+			n.ObjectURL = objectURL
+			n.StreamID = mine.StreamID
+		})
+
+		result := notificationToToot(site.factory, site.session(t), aliceAuth, notification)
+		require.Equal(t, wantType, result.Type, notificationType)
+		require.NotNil(t, result.Status, notificationType)
+		require.Equal(t, wantURI, result.Status.URI, notificationType)
+		require.Equal(t, wantContent, result.Status.Content, notificationType)
+	}
+
+	check(model.NotificationTypeReply, theirs, "mention", theirs, "<p>their post</p>")
+	check(model.NotificationTypeQuote, theirs, "quote", theirs, "<p>their post</p>")
+	check(model.NotificationTypeLike, mine.URL, "favourite", mine.URL, "<p>my own post</p>")
+	check(model.NotificationTypeDislike, mine.URL, "", mine.URL, "<p>my own post</p>")
+	check(model.NotificationTypeAnnounce, mine.URL, "reblog", mine.URL, "<p>my own post</p>")
+}
