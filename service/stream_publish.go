@@ -4,11 +4,11 @@ import (
 	"slices"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/datetime"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/datetime"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/rs/zerolog/log"
 )

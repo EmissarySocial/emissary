@@ -6,7 +6,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/ascache"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )

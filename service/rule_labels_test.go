@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )

@@ -8,9 +8,9 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/convert"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 

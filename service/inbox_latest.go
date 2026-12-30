@@ -2,8 +2,8 @@ package service
 
 import (
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // LatestMessages reduces inbox rows, newest first, to the latest version of each message

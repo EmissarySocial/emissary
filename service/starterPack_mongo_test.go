@@ -6,8 +6,8 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	querysync "github.com/EmissarySocial/emissary/queries/sync"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 )
 

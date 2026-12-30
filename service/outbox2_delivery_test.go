@@ -11,10 +11,10 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/secretcheck"
+	"github.com/EmissarySocial/hannibal/delivery"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/floodgate"
-	"github.com/benpate/hannibal/delivery"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"

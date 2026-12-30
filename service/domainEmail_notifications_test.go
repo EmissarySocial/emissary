@@ -9,7 +9,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	emissarytemplates "github.com/EmissarySocial/emissary/tools/templates"
-	"github.com/benpate/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/metadata"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )

@@ -5,11 +5,11 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/collections"
+	"github.com/EmissarySocial/hannibal/sender"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/collections"
-	"github.com/benpate/hannibal/sender"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/rosetta/ranges"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )

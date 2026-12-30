@@ -1,8 +1,8 @@
 package asattribution
 
 import (
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 )
 
 // Client is the streams.Client middleware.  It refuses every Load result whose first author is on

@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/EmissarySocial/emissary/tools/ascache"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/hannibal/streams"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 

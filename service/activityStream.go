@@ -16,22 +16,21 @@ import (
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 	"github.com/EmissarySocial/emissary/tools/asrules"
 	"github.com/EmissarySocial/emissary/tools/assanitizer"
+	"github.com/EmissarySocial/hannibal/clients"
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
+	"github.com/EmissarySocial/sherlock"
+	"github.com/EmissarySocial/sherlock/activitypub"
+	"github.com/EmissarySocial/sherlock/bridgyfed"
+	"github.com/EmissarySocial/sherlock/tagspub"
+	"github.com/EmissarySocial/sherlock/tombstone"
+	"github.com/EmissarySocial/sherlock/webfinger"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
-	"github.com/benpate/hannibal/clients"
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
-	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/sliceof"
-	"github.com/benpate/sherlock"
-	"github.com/benpate/sherlock/activitypub"
-	"github.com/benpate/sherlock/bridgyfed"
-	"github.com/benpate/sherlock/tagspub"
-	"github.com/benpate/sherlock/tombstone"
-	"github.com/benpate/sherlock/webfinger"
 	"github.com/benpate/turbine/queue"
 	"github.com/benpate/uri"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -139,13 +138,7 @@ func (service *ActivityStream) Client(actorType string, actorID primitive.Object
 	// it, resolving a handle for a local/private account (e.g. @user@127.0.0.1) is refused by the
 	// remote transport's SSRF guard even when allowPrivateIPs is on. remote already supports this via
 	// its Option API; the bug was that it was never passed here.
-	allowPrivateIPsOption := remote.Option{
-		BeforeRequest: func(transaction *remote.Transaction) error {
-			transaction.AllowPrivateIPs(allowPrivateIPs)
-			return nil
-		},
-	}
-	webfingerClient := webfinger.New(tombstoneClient, allowPrivateIPsOption)
+	webfingerClient := webfinger.New(tombstoneClient, webfinger.WithAllowPrivateIPs(allowPrivateIPs))
 
 	// Look up BlueSky names
 	bridgyfedClient := bridgyfed.New(webfingerClient)
@@ -386,7 +379,7 @@ func (service *ActivityStream) looksLikeValidURI(uri string) bool {
 		return true
 	}
 
-	if isValid, _ := tagspub.IsHashtag(uri); isValid {
+	if _, isHashtag := tagspub.IsHashtag(uri); isHashtag {
 		return true
 	}
 
@@ -547,29 +540,27 @@ func (service *ActivityStream) GetActor(actor string) (streams.Document, error) 
 
 // KeyPairFunc returns a function that will locate the public/private key pair
 // for the specidied URL.  This can only be used for local URLs
-func (service *ActivityStream) KeyPairFunc(actorType string, actorID primitive.ObjectID) func() (string, crypto.PrivateKey) {
+func (service *ActivityStream) KeyPairFunc(actorType string, actorID primitive.ObjectID) activitypub.KeyPairFunc {
 
 	const location = "service.ActivityStream.KeyPairFunc"
 
-	return func() (string, crypto.PrivateKey) {
+	return func() (string, crypto.PrivateKey, error) {
 
 		session, cancel, err := service.newSession(10 * time.Second)
 		defer cancel()
 
 		if err != nil {
-			derp.Report(derp.Wrap(err, location, "Connecting to database"))
-			return "", nil
+			return "", nil, derp.Wrap(err, location, "Connecting to database")
 		}
 
 		// USE service.actorType and service.actorID to retrieve the required PEM keys.
 		publicKeyID, privateKey, err := service.locatorService.GetPrivateKey(session, actorType, actorID)
 
 		if err != nil {
-			derp.Report(derp.Wrap(err, location, "Retrieving private key"))
-			return "", nil
+			return "", nil, derp.Wrap(err, location, "Retrieving private key")
 		}
 
-		return publicKeyID, privateKey
+		return publicKeyID, privateKey, nil
 	}
 }
 

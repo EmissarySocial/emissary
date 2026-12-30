@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/require"
 )

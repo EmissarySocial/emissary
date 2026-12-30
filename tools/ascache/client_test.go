@@ -11,9 +11,9 @@ import (
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"

@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/clients"
 	"github.com/benpate/data"
 	"github.com/benpate/digital-dome/dome"
 	"github.com/benpate/floodgate"
-	"github.com/benpate/hannibal/clients"
 	"github.com/benpate/turbine/queue"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"

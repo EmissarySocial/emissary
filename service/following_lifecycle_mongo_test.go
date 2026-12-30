@@ -9,9 +9,8 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/realtime"
+	"github.com/EmissarySocial/hannibal/clients"
 	"github.com/benpate/data"
-	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/clients"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -85,9 +84,17 @@ func (fixture lifecycleFixture) serveActors(t *testing.T, handler http.HandlerFu
 	activityService.ruleService = fixture.service.ruleService
 	activityService.getCommonDatabase = func() data.Server { return fixture.server }
 
-	// The fixture holds no signing keys, so every request goes out unsigned
+	// A request that cannot be signed is refused before it is sent, so the User needs a signing key
+	keyService := NewEncryptionKey()
+	keyService.masterKey = ed25519TestMasterKey
+	fixture.service.userService.keyService = &keyService
+
+	locatorService := NewLocator()
+	locatorService.userService = fixture.service.userService
+	activityService.locatorService = &locatorService
+
 	activityService.newSession = func(time.Duration) (data.Session, context.CancelFunc, error) {
-		return nil, func() {}, derp.Internal("service.lifecycleFixture", "This fixture signs nothing")
+		return fixture.session, func() {}, nil
 	}
 
 	fixture.service.activityService = &activityService

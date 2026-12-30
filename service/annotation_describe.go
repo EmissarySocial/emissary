@@ -4,8 +4,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 )
 
 // annotationMaxLength matches the MaxLength of the "name" and "icon" fields in model.AnnotationSchema

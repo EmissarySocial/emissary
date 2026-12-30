@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/delivery"
+	"github.com/EmissarySocial/hannibal/proof"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/delta"
-	"github.com/benpate/hannibal/delivery"
-	"github.com/benpate/hannibal/proof"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"

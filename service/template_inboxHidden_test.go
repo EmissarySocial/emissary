@@ -3,8 +3,8 @@ package service
 import (
 	"testing"
 
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/stretchr/testify/require"
 )
 

@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/EmissarySocial/hannibal/clients"
 	mongodb "github.com/benpate/data-mongo"
 	"github.com/benpate/derp"
 	"github.com/benpate/digital-dome/dome"
 	"github.com/benpate/floodgate"
-	"github.com/benpate/hannibal/clients"
 	"github.com/benpate/turbine/queue"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
