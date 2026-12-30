@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/tools/mongotest"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"

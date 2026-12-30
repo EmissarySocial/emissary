@@ -4,9 +4,9 @@ import (
 	"math/rand/v2"
 	"time"
 
+	"github.com/EmissarySocial/hannibal/metadata"
 	"github.com/benpate/data/journal"
 	"github.com/benpate/geo"
-	"github.com/benpate/hannibal/metadata"
 	"github.com/benpate/rosetta/sliceof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )

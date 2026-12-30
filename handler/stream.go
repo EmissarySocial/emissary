@@ -9,9 +9,9 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/service"
 	"github.com/EmissarySocial/emissary/tools/headers"
+	"github.com/EmissarySocial/hannibal"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 )

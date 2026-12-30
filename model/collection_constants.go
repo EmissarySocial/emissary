@@ -1,6 +1,6 @@
 package model
 
-import "github.com/benpate/hannibal/vocab"
+import "github.com/EmissarySocial/hannibal/vocab"
 
 // CollectionParentTypeUser identifies a Collection that belongs to a User
 const CollectionParentTypeUser = "User"

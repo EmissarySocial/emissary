@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/tools/id"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data/journal"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/benpate/toot/object"
 	"go.mongodb.org/mongo-driver/bson/primitive"

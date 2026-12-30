@@ -1,10 +1,10 @@
 package model
 
 import (
+	"github.com/EmissarySocial/hannibal"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/data/journal"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"go.mongodb.org/mongo-driver/bson/primitive"

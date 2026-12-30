@@ -11,7 +11,7 @@ package upgrades
 // 	"encoding/pem"
 // 	"testing"
 //
-// 	"github.com/benpate/hannibal/sigs"
+// 	"github.com/EmissarySocial/hannibal/sigs"
 // 	"github.com/stretchr/testify/require"
 // )
 //

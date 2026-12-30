@@ -22,7 +22,7 @@ func Version26(_ context.Context, _ *mongo.Database) error {
 // 	"time"
 //
 // 	"github.com/benpate/derp"
-// 	"github.com/benpate/hannibal/sigs"
+// 	"github.com/EmissarySocial/hannibal/sigs"
 // 	"github.com/benpate/rosetta/mapof"
 // 	"go.mongodb.org/mongo-driver/bson"
 // 	"go.mongodb.org/mongo-driver/mongo"

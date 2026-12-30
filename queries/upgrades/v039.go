@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data/journal"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"

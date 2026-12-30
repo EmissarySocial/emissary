@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // webLink matches each link in a post, with the attributes that say what kind it is

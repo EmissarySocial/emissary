@@ -1,9 +1,9 @@
 package model
 
 import (
+	"github.com/EmissarySocial/hannibal/datetime"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data/journal"
-	"github.com/benpate/hannibal/datetime"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/toot/object"
 	"go.mongodb.org/mongo-driver/bson/primitive"

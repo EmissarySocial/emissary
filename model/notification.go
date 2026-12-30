@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/EmissarySocial/hannibal/metadata"
 	"github.com/benpate/data/journal"
-	"github.com/benpate/hannibal/metadata"
 	"github.com/benpate/toot/object"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
