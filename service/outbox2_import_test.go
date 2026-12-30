@@ -43,6 +43,7 @@ func (objects importedObjects) findImportedObject(_ data.Session, userID primiti
 type outbox2ImportTest struct {
 	outbox2FollowUpTest
 	user    model.User
+	record  model.Import
 	objects importedObjects
 }
 
@@ -58,7 +59,10 @@ func newOutbox2ImportTest(t *testing.T) outbox2ImportTest {
 	user := model.NewUser()
 	user.UserID = test.userID
 
-	return outbox2ImportTest{outbox2FollowUpTest: test, user: user, objects: objects}
+	record := model.NewImport()
+	record.SourceURL = "https://old.example/@111111111111111111111111"
+
+	return outbox2ImportTest{outbox2FollowUpTest: test, user: user, record: record, objects: objects}
 }
 
 // exported returns the JSON that the old server exported for an OutboxItem
@@ -145,7 +149,7 @@ func TestOutbox2_Import(t *testing.T) {
 	remote := remoteItem("https://old.example/notes/1")
 	importItem := model.NewImportItem()
 
-	require.NoError(t, test.service.Import(test.session, nil, &importItem, &test.user, exported(t, remote)))
+	require.NoError(t, test.service.Import(test.session, &test.record, &importItem, &test.user, exported(t, remote)))
 
 	// The import record maps the old identity to the new one
 	require.Equal(t, remote.ActivityID, importItem.RemoteID)
@@ -178,6 +182,47 @@ func TestOutbox2_Import(t *testing.T) {
 	require.Empty(t, test.tasks.Drain())
 }
 
+// TestOutbox2_Import_RemoteURLOrigin verifies that an import records an activity's old URL only when
+// it is on the source actor's server, for both kinds of export
+func TestOutbox2_Import_RemoteURLOrigin(t *testing.T) {
+
+	const actorURL = "https://old.example/@111111111111111111111111"
+
+	test := newOutbox2ImportTest(t)
+
+	check := func(name string, remoteURL string, expected string) {
+		t.Run(name, func(t *testing.T) {
+
+			item := remoteItem("https://old.example/notes/6")
+			item.URL = remoteURL
+
+			message := model.NewOutboxMessage()
+			message.ActorType = model.ActorTypeUser
+			message.ActorURL = actorURL
+			message.ActivityType = vocab.ActivityTypeCreate
+			message.ActivityURL = remoteURL
+
+			legacyDocument, err := json.Marshal(message)
+			require.NoError(t, err)
+
+			importItem := model.NewImportItem()
+			require.NoError(t, test.service.Import(test.session, &test.record, &importItem, &test.user, exported(t, item)))
+			require.Equal(t, expected, importItem.RemoteURL)
+
+			legacyItem := model.NewImportItem()
+			require.NoError(t, test.service.LegacyImporter().Import(test.session, &test.record, &legacyItem, &test.user, legacyDocument))
+			require.Equal(t, expected, legacyItem.RemoteURL)
+		})
+	}
+
+	check("the source server", actorURL+"/pub/outbox/1", actorURL+"/pub/outbox/1")
+	check("another server", "https://victim.example/post", "")
+	check("another scheme", "http://old.example/post", "")
+	check("another port", "https://old.example:8443/post", "")
+	check("a subdomain", "https://sub.old.example/post", "")
+	check("not a URL", "/post", "")
+}
+
 // TestOutbox2_Import_EmbedsImportedStream verifies that an activity about a Stream this import
 // brought over embeds the Stream's copy on this server, and that another User's import is ignored
 func TestOutbox2_Import_EmbedsImportedStream(t *testing.T) {
@@ -193,7 +238,7 @@ func TestOutbox2_Import_EmbedsImportedStream(t *testing.T) {
 		test.objects[remoteObject] = importedObject{userID: test.userID, jsonLD: localJSONLD, publishDate: 5}
 		importItem := model.NewImportItem()
 
-		require.NoError(t, test.service.Import(test.session, nil, &importItem, &test.user, exported(t, remoteItem(remoteObject))))
+		require.NoError(t, test.service.Import(test.session, &test.record, &importItem, &test.user, exported(t, remoteItem(remoteObject))))
 
 		item := model.NewOutboxItem()
 		require.NoError(t, test.service.LoadByID(test.session, model.ActorTypeUser, test.userID, importItem.LocalID, &item))
@@ -208,7 +253,7 @@ func TestOutbox2_Import_EmbedsImportedStream(t *testing.T) {
 		test.objects[remoteObject] = importedObject{userID: primitive.NewObjectID(), jsonLD: localJSONLD}
 		importItem := model.NewImportItem()
 
-		require.NoError(t, test.service.Import(test.session, nil, &importItem, &test.user, exported(t, remoteItem(remoteObject))))
+		require.NoError(t, test.service.Import(test.session, &test.record, &importItem, &test.user, exported(t, remoteItem(remoteObject))))
 
 		item := model.NewOutboxItem()
 		require.NoError(t, test.service.LoadByID(test.session, model.ActorTypeUser, test.userID, importItem.LocalID, &item))
@@ -225,8 +270,8 @@ func TestOutbox2_Import_Refuses(t *testing.T) {
 	stream := remoteItem("https://old.example/notes/3")
 	stream.ActorType = model.ActorTypeStream
 
-	require.Error(t, test.service.Import(test.session, nil, &importItem, &test.user, exported(t, stream)))
-	require.Error(t, test.service.Import(test.session, nil, &importItem, &test.user, []byte("not json")))
+	require.Error(t, test.service.Import(test.session, &test.record, &importItem, &test.user, exported(t, stream)))
+	require.Error(t, test.service.Import(test.session, &test.record, &importItem, &test.user, []byte("not json")))
 	require.Zero(t, countOutbox2(t, test.session))
 }
 
@@ -245,7 +290,7 @@ func TestOutbox2_Import_RefusesMissingActivity(t *testing.T) {
 	} {
 		importItem := model.NewImportItem()
 
-		err := test.service.Import(test.session, nil, &importItem, &test.user, []byte(document))
+		err := test.service.Import(test.session, &test.record, &importItem, &test.user, []byte(document))
 		require.Error(t, err, name)
 		require.True(t, derp.IsBadRequest(err), name)
 	}
@@ -261,7 +306,7 @@ func TestOutbox2_UndoImport(t *testing.T) {
 	importItem := model.NewImportItem()
 	importItem.UserID = test.userID
 
-	require.NoError(t, test.service.Import(test.session, nil, &importItem, &test.user, exported(t, remoteItem("https://old.example/notes/4"))))
+	require.NoError(t, test.service.Import(test.session, &test.record, &importItem, &test.user, exported(t, remoteItem("https://old.example/notes/4"))))
 	require.Equal(t, int64(1), countOutbox2(t, test.session))
 
 	// Another User's import record cannot remove this activity
@@ -315,7 +360,7 @@ func TestOutbox2_LegacyImporter(t *testing.T) {
 		importItem.UserID = test.userID
 
 		importer := test.service.LegacyImporter()
-		require.NoError(t, importer.Import(test.session, nil, &importItem, &test.user, exportedMessage(message)))
+		require.NoError(t, importer.Import(test.session, &test.record, &importItem, &test.user, exportedMessage(message)))
 		require.Equal(t, message.OutboxMessageID, importItem.RemoteID)
 		require.Equal(t, oldActor+"/pub/outbox/"+message.OutboxMessageID.Hex(), importItem.RemoteURL)
 
@@ -346,7 +391,7 @@ func TestOutbox2_LegacyImporter(t *testing.T) {
 		message.Permissions = model.Permissions{primitive.NewObjectID()}
 		importItem := model.NewImportItem()
 
-		require.NoError(t, test.service.LegacyImporter().Import(test.session, nil, &importItem, &test.user, exportedMessage(message)))
+		require.NoError(t, test.service.LegacyImporter().Import(test.session, &test.record, &importItem, &test.user, exportedMessage(message)))
 
 		item := model.NewOutboxItem()
 		require.NoError(t, test.service.LoadByID(test.session, model.ActorTypeUser, test.userID, importItem.LocalID, &item))
@@ -363,7 +408,7 @@ func TestOutbox2_LegacyImporter(t *testing.T) {
 		message.ActorType = model.ActorTypeStream
 		importItem := model.NewImportItem()
 
-		require.Error(t, test.service.LegacyImporter().Import(test.session, nil, &importItem, &test.user, exportedMessage(message)))
+		require.Error(t, test.service.LegacyImporter().Import(test.session, &test.record, &importItem, &test.user, exportedMessage(message)))
 		require.Zero(t, countOutbox2(t, test.session))
 	})
 }

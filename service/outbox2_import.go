@@ -11,6 +11,7 @@ import (
 	"github.com/benpate/data/journal"
 	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/uri"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -23,7 +24,7 @@ type importedObjectFinder interface {
 }
 
 // Import is a part of the "Importable" interface, and saves an exported OutboxItem to a User's outbox
-func (service *Outbox2) Import(session data.Session, _ *model.Import, importItem *model.ImportItem, user *model.User, document []byte) error {
+func (service *Outbox2) Import(session data.Session, importRecord *model.Import, importItem *model.ImportItem, user *model.User, document []byte) error {
 
 	const location = "service.Outbox2.Import"
 
@@ -39,7 +40,7 @@ func (service *Outbox2) Import(session data.Session, _ *model.Import, importItem
 		return derp.BadRequest(location, "Only a User's outbox can be imported", "actorType: "+item.ActorType)
 	}
 
-	if err := service.saveImported(session, importItem, user, &item); err != nil {
+	if err := service.saveImported(session, importRecord, importItem, user, &item); err != nil {
 		return derp.Wrap(err, location, "Saving imported activity")
 	}
 
@@ -84,7 +85,7 @@ type outboxMessageImporter struct {
 }
 
 // Import is a part of the "Importable" interface, and saves an exported OutboxMessage as an OutboxItem
-func (importer outboxMessageImporter) Import(session data.Session, _ *model.Import, importItem *model.ImportItem, user *model.User, document []byte) error {
+func (importer outboxMessageImporter) Import(session data.Session, importRecord *model.Import, importItem *model.ImportItem, user *model.User, document []byte) error {
 
 	const location = "service.outboxMessageImporter.Import"
 
@@ -102,7 +103,7 @@ func (importer outboxMessageImporter) Import(session data.Session, _ *model.Impo
 
 	item := outboxItemFromMessage(&message)
 
-	if err := importer.outbox2.saveImported(session, importItem, user, &item); err != nil {
+	if err := importer.outbox2.saveImported(session, importRecord, importItem, user, &item); err != nil {
 		return derp.Wrap(err, location, "Saving imported activity")
 	}
 
@@ -144,7 +145,7 @@ func outboxItemFromMessage(message *model.OutboxMessage) model.OutboxItem {
 
 // saveImported stores an activity from another server in a User's outbox, under this server's
 // URLs. It sends nothing: an import must never deliver the User's history a second time.
-func (service *Outbox2) saveImported(session data.Session, importItem *model.ImportItem, user *model.User, item *model.OutboxItem) error {
+func (service *Outbox2) saveImported(session data.Session, importRecord *model.Import, importItem *model.ImportItem, user *model.User, item *model.OutboxItem) error {
 
 	const location = "service.Outbox2.saveImported"
 
@@ -156,8 +157,12 @@ func (service *Outbox2) saveImported(session data.Session, importItem *model.Imp
 
 	// Record where the activity came from, and give it a new identity here
 	importItem.RemoteID = item.ActivityID
-	importItem.RemoteURL = item.URL
 	importItem.LocalID = primitive.NewObjectID()
+
+	// RULE: A source server may claim only its own URLs, because /.imported redirects each one for the whole domain
+	if uri.IsSameOrigin(item.URL, importRecord.SourceURL) {
+		importItem.RemoteURL = item.URL
+	}
 
 	remoteActorURL := item.Activity.GetString(vocab.PropertyActor)
 	localActorURL := service.locator.UserURL(user.UserID)
