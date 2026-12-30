@@ -102,3 +102,28 @@ func TestFollowerImport_ParseErrorNamesNoSubscriber(t *testing.T) {
 	require.NoError(t, findErr)
 	require.NotEmpty(t, forms, "the error names the ImportItem")
 }
+
+// TestSetImportedParent confirms that an imported Follower follows the importing User, whatever
+// parent its document names
+func TestSetImportedParent(t *testing.T) {
+
+	user := model.NewUser()
+
+	check := func(name string, parentType string, parentID primitive.ObjectID) {
+		t.Run(name, func(t *testing.T) {
+
+			follower := model.NewFollower()
+			follower.ParentType = parentType
+			follower.ParentID = parentID
+
+			setImportedParent(&follower, &user)
+			require.Equal(t, model.FollowerTypeUser, follower.ParentType)
+			require.Equal(t, user.UserID, follower.ParentID)
+		})
+	}
+
+	check("no parent", "", primitive.NilObjectID)
+	check("another User", model.FollowerTypeUser, primitive.NewObjectID())
+	check("a Stream", model.FollowerTypeStream, primitive.NewObjectID())
+	check("the domain", model.FollowerTypeSearchDomain, primitive.NilObjectID)
+}
