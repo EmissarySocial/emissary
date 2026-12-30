@@ -36,7 +36,7 @@ func svcbNewStreamImportTest(t *testing.T) svcbStreamImportTest {
 	user.DisplayName = "Sarah Connor"
 
 	service := &Stream{
-		templateService:   &Template{},
+		templateService:   &Template{templates: newImportTemplates()},
 		importItemService: &ImportItem{},
 		importService:     &Import{},
 	}
@@ -44,7 +44,7 @@ func svcbNewStreamImportTest(t *testing.T) svcbStreamImportTest {
 	return svcbStreamImportTest{service: service, session: session, user: user}
 }
 
-// mapID stores an ImportItem that maps a remote ID to a new local ID for this test's User, and returns the local ID
+// mapID stores a finished ImportItem that maps a remote User's ID to this test's User, and returns the local ID
 func (test svcbStreamImportTest) mapID(t *testing.T, remoteID primitive.ObjectID) primitive.ObjectID {
 
 	t.Helper()
@@ -52,7 +52,9 @@ func (test svcbStreamImportTest) mapID(t *testing.T, remoteID primitive.ObjectID
 	importItem := model.NewImportItem()
 	importItem.UserID = test.user.UserID
 	importItem.RemoteID = remoteID
-	importItem.LocalID = primitive.NewObjectID()
+	importItem.LocalID = test.user.UserID
+	importItem.Type = importItemTypeUser
+	importItem.StateID = model.ImportItemStateDone
 
 	require.NoError(t, test.session.Collection("ImportItem").Save(&importItem, "test"))
 	return importItem.LocalID
@@ -107,6 +109,7 @@ func TestStream_Import(t *testing.T) {
 		test := svcbNewStreamImportTest(t)
 		capture := captureReports(t)
 		importRecord := model.NewImport()
+		importRecord.SourceURL = "https://old.example.com/@sarah"
 		importItem := model.NewImportItem()
 
 		original, document := test.document(t, primitive.NewObjectID())
@@ -121,6 +124,19 @@ func TestStream_Import(t *testing.T) {
 		require.NotEqual(t, original.StreamID, importItem.LocalID)
 		require.Equal(t, original.URL, importItem.RemoteURL)
 		require.Empty(t, importItem.LocalURL)
+	})
+
+	t.Run("a URL on some other server is not claimed", func(t *testing.T) {
+		test := svcbNewStreamImportTest(t)
+		captureReports(t)
+		importRecord := model.NewImport()
+		importRecord.SourceURL = "https://attacker.example/@skynet"
+		importItem := model.NewImportItem()
+
+		_, document := test.document(t, primitive.NewObjectID())
+
+		require.Error(t, test.service.Import(test.session, &importRecord, &importItem, &test.user, document))
+		require.Empty(t, importItem.RemoteURL, "GetImportedURL would redirect another User's old link here")
 	})
 
 	t.Run("a Stream with no parent fails the same way", func(t *testing.T) {
