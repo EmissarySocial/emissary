@@ -102,6 +102,19 @@ func (follower Follower) IsActive() bool {
 	return follower.StateID == FollowerStateActive
 }
 
+// IsUnconfirmed returns TRUE if this Follower must still confirm their subscription, which
+// includes one that was imported from another server
+func (follower Follower) IsUnconfirmed() bool {
+
+	switch follower.StateID {
+
+	case FollowerStatePending, FollowerStateImportPending:
+		return true
+	}
+
+	return false
+}
+
 // ParentURL returns the URL of the parent object that this Follower is following.
 func (follower Follower) ParentURL(host string) string {
 
