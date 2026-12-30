@@ -4,9 +4,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 )
 
 // propertyLikes is the "likes" property, which hannibal's vocabulary does not name.

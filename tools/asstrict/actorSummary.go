@@ -1,8 +1,8 @@
 package asstrict
 
 import (
-	"github.com/benpate/hannibal/property"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/property"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/deep"
 	"github.com/benpate/rosetta/mapof"

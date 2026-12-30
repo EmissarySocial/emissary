@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	htmlTools "github.com/benpate/rosetta/html"
 	"github.com/benpate/rosetta/list"
 	"github.com/benpate/rosetta/mapof"

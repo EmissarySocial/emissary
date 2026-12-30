@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // blockTag matches the opening or closing tag of an element that starts a new line of text

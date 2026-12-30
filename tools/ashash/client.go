@@ -3,8 +3,8 @@ package ashash
 import (
 	"strings"
 
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/uri"
 )
 

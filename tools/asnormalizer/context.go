@@ -1,6 +1,6 @@
 package asnormalizer
 
-import "github.com/benpate/hannibal/streams"
+import "github.com/EmissarySocial/hannibal/streams"
 
 // Context computes the document context (not the @context)
 // Using either the context field: https://www.w3.org/ns/activitystreams#context

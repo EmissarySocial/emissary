@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/benpate/hannibal"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // Variant is one of the document formats Emissary serves from a single URL.

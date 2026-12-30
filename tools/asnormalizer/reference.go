@@ -3,8 +3,8 @@ package asnormalizer
 import (
 	"time"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // Reference normalizes a wrapper whose object lives on another host: the wrapper keeps its own

@@ -3,7 +3,7 @@ package asstrict
 import (
 	"reflect"
 
-	"github.com/benpate/hannibal/property"
+	"github.com/EmissarySocial/hannibal/property"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/deep"
 )

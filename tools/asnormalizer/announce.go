@@ -3,8 +3,8 @@ package asnormalizer
 import (
 	"time"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // Announce normalizes an Announce activity

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/EmissarySocial/hannibal/collections"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/color"
-	"github.com/benpate/hannibal/collections"
-	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/rosetta/convert"
 	"github.com/benpate/rosetta/funcmap"
 	"github.com/benpate/rosetta/ranges"

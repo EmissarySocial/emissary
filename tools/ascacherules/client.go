@@ -6,8 +6,8 @@ package ascacherules
 
 import (
 	"github.com/EmissarySocial/emissary/tools/cacheheader"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // Client is a streams.Client wrapper that applies Emissary's caching rules to loaded documents.

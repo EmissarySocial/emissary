@@ -7,9 +7,9 @@
 package asrules
 
 import (
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/streams"
 )
 
 // Checker computes the rule verdict for a document. Before the fetch it is called with a

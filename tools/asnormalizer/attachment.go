@@ -1,8 +1,8 @@
 package asnormalizer
 
 import (
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // Attachment normalizes each attachment in the provided document into a plain map

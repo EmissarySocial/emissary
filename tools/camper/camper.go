@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/digit"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/first"
 	"github.com/benpate/rosetta/list"

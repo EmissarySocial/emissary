@@ -3,8 +3,8 @@ package asstrict
 import (
 	"testing"
 
+	"github.com/EmissarySocial/hannibal/property"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/property"
 	"github.com/stretchr/testify/require"
 )
 

@@ -2,7 +2,7 @@ package convert
 
 import (
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // ActivityPubAttributedTo generates a model.PersonLink for the first valid record in AttributedTo

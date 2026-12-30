@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/benpate/hannibal/property"
+	"github.com/EmissarySocial/hannibal/property"
 	"github.com/benpate/rosetta/mapof"
 )
 
