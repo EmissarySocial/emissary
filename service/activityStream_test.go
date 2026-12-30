@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rsa"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -837,7 +838,11 @@ func TestActivityStream_KeyPairFunc(t *testing.T) {
 		keyIDAgain, privateKeyAgain, err := service.KeyPairFunc(model.ActorTypeApplication, primitive.NilObjectID)()
 		require.NoError(t, err)
 		require.Equal(t, keyID, keyIDAgain)
-		require.Equal(t, privateKey, privateKeyAgain)
+
+		// Equal compares the keys, where require.Equal compares byte slices that may differ by a leading zero
+		rsaKey, isRSA := privateKey.(*rsa.PrivateKey)
+		require.True(t, isRSA)
+		require.True(t, rsaKey.Equal(privateKeyAgain))
 	})
 
 	t.Run("an unknown actor type is an error, and has no key", func(t *testing.T) {
