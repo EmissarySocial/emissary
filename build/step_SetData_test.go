@@ -117,9 +117,6 @@ func TestStepSetData_SetFormValues(t *testing.T) {
 	})
 }
 
-// unwritableObject is a struct with none of the methods that rosetta writes through
-type unwritableObject struct{ Color string }
-
 // stubSetDataBuilder is a build.Builder exposing only the three methods that StepSetData.Post reaches
 type stubSetDataBuilder struct {
 	Builder

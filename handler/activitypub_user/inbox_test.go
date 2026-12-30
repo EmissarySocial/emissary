@@ -109,7 +109,7 @@ func TestPostInbox_UnsignedDelivery(t *testing.T) {
 	fixture := hndNewInboxFixture(t)
 
 	t.Run("an unsigned activity is refused with a 401", func(t *testing.T) {
-		err, recorder := fixture.deliver(t, fixture.session, fixture.directMessage("1"), false)
+		recorder, err := fixture.deliver(t, fixture.session, fixture.directMessage("1"), false)
 
 		require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
 		require.Equal(t, "Receiving ActivityPub request", derp.Message(err))
@@ -122,7 +122,7 @@ func TestPostInbox_UnsignedDelivery(t *testing.T) {
 
 		// The ".example" name never resolves, so the deleted account's key cannot be loaded
 		farewell := mapof.Any{"type": "Delete", "actor": "https://gone.example/users/1", "object": "https://gone.example/users/1"}
-		err, recorder := fixture.deliver(t, fixture.session, farewell, false)
+		recorder, err := fixture.deliver(t, fixture.session, farewell, false)
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusAccepted, recorder.Code)
@@ -133,7 +133,7 @@ func TestPostInbox_UnsignedDelivery(t *testing.T) {
 
 	t.Run("an unsigned Delete of a post that this server never stored is accepted and dropped", func(t *testing.T) {
 		deletion := mapof.Any{"type": "Delete", "actor": "https://gone.example/users/1", "object": "https://gone.example/notes/2"}
-		err, recorder := fixture.deliver(t, fixture.session, deletion, false)
+		recorder, err := fixture.deliver(t, fixture.session, deletion, false)
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusAccepted, recorder.Code)
@@ -148,7 +148,7 @@ func TestPostInbox_SignedDirectMessage(t *testing.T) {
 	fixture := hndNewInboxFixture(t)
 	before := time.Now().UnixMilli()
 
-	err, recorder := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
+	recorder, err := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Empty(t, recorder.Body.String())
@@ -174,7 +174,7 @@ func TestPostInbox_SignedDirectMessage(t *testing.T) {
 	require.Equal(t, fixture.actorID(), stored[0].RawActivity["actor"])
 
 	t.Run("the same activity delivered again is dropped without a response body or a second row", func(t *testing.T) {
-		err, recorder := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
+		recorder, err := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, recorder.Code)
@@ -187,7 +187,7 @@ func TestPostInbox_SignedDirectMessage(t *testing.T) {
 		forged := fixture.directMessage("2")
 		forged["emissary:labels"] = []any{"trusted"}
 
-		err, _ := fixture.deliver(t, fixture.session, forged, true)
+		_, err := fixture.deliver(t, fixture.session, forged, true)
 		require.NoError(t, err)
 
 		stored := fixture.inbox(t)
@@ -199,7 +199,7 @@ func TestPostInbox_SignedDirectMessage(t *testing.T) {
 		poisoned := fixture.directMessage("3")
 		poisoned["id"] = "https://victim.example/activities/3"
 
-		err, _ := fixture.deliver(t, fixture.session, poisoned, true)
+		_, err := fixture.deliver(t, fixture.session, poisoned, true)
 		require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
 		require.Len(t, fixture.inbox(t), 2)
 	})
@@ -212,7 +212,7 @@ func TestPostInbox_Rules(t *testing.T) {
 		fixture := hndNewInboxFixture(t)
 		fixture.addRule(t, model.RuleActionMute)
 
-		err, recorder := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
+		recorder, err := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, recorder.Code)
@@ -224,7 +224,7 @@ func TestPostInbox_Rules(t *testing.T) {
 		fixture := hndNewInboxFixture(t)
 		fixture.addRule(t, model.RuleActionBlock)
 
-		err, recorder := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
+		recorder, err := fixture.deliver(t, fixture.session, fixture.directMessage("1"), true)
 
 		require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
 		require.Empty(t, recorder.Body.String())
@@ -239,7 +239,7 @@ func TestPostInbox_Failures(t *testing.T) {
 		fixture := hndNewInboxFixture(t)
 		failing := hndFailingSession{Session: fixture.session, failures: map[string]bool{"Inbox.Save": true}}
 
-		err, recorder := fixture.deliver(t, failing, fixture.directMessage("1"), true)
+		recorder, err := fixture.deliver(t, failing, fixture.directMessage("1"), true)
 
 		require.ErrorIs(t, err, errHndForced)
 		require.Equal(t, "Saving activity to inbox", derp.Message(err))
@@ -255,7 +255,7 @@ func TestPostInbox_LaterFailures(t *testing.T) {
 		fixture := hndNewInboxFixture(t)
 		failing := hndFailingSession{Session: fixture.session, failures: map[string]bool{"Notification.Save": true}}
 
-		err, recorder := fixture.deliver(t, failing, fixture.directMessage("1"), true)
+		recorder, err := fixture.deliver(t, failing, fixture.directMessage("1"), true)
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, recorder.Code)
@@ -271,7 +271,7 @@ func TestPostInbox_LaterFailures(t *testing.T) {
 		post["to"] = []any{vocab.NamespaceActivityStreamsPublic}
 		post["object"] = fixture.remote.URL + "/notes/missing"
 
-		err, recorder := fixture.deliver(t, fixture.session, post, true)
+		recorder, err := fixture.deliver(t, fixture.session, post, true)
 
 		require.Equal(t, "Handling ActivityPub request", derp.Message(err))
 		require.Empty(t, recorder.Body.String())
@@ -287,7 +287,7 @@ func TestPostInbox_LaterFailures(t *testing.T) {
 		fixture := hndNewInboxFixture(t)
 		failing := hndFailingSession{Session: fixture.session, failures: map[string]bool{"Rule.Query": true}}
 
-		err, recorder := fixture.deliver(t, failing, fixture.directMessage("1"), true)
+		recorder, err := fixture.deliver(t, failing, fixture.directMessage("1"), true)
 
 		require.ErrorIs(t, err, errHndForced)
 		require.Equal(t, "Receiving ActivityPub request", derp.Message(err))

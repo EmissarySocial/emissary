@@ -287,7 +287,7 @@ func FuzzMapDocumentToMediaAttachments(f *testing.F) {
 	f.Add("Image", "image/png", "https://other.test/1.png", "https://other.test/media/1", "alt", 640.0, 480.0)
 	f.Add("Document", "video/mp4", "https://other.test/v.mp4", "", "", 0.0, -1.0)
 	f.Add("Link", "", "https://other.test/page", "", "", 1e300, 1e300)
-	f.Add("Audio", "\xff", "\xff", "\xff", "\xff", -0.0, 0.5)
+	f.Add("Audio", "\xff", "\xff", "\xff", "\xff", 0.0, 0.5)
 	f.Add("Audio", "0", "0\r", "0", "0", 0.0, -33.5)
 
 	f.Fuzz(func(t *testing.T, objectType string, mediaType string, url string, id string, name string, width float64, height float64) {

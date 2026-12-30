@@ -28,10 +28,7 @@ func (service *Privilege) Import(session data.Session, _ *model.Import, importIt
 	privilege.PrivilegeID = importItem.LocalID   // Use the new localID for this record
 	privilege.IdentityID = primitive.NilObjectID // This will be recalculated on save
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &privilege.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", PrivilegeID: "+privilege.PrivilegeID.Hex()))
-	}
+	privilege.UserID = user.UserID // The importing User owns it, whoever the document names
 
 	// Map the CircleID
 	if err := service.importItemService.mapRemoteID(session, user.UserID, &privilege.CircleID); err != nil {

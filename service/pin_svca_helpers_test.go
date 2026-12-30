@@ -80,11 +80,6 @@ func (session svcaSession) fail(names ...string) svcaSession {
 	return session
 }
 
-// failAfter makes the named "Collection.Method" succeed `after` times, then always fail
-func (session svcaSession) failAfter(name string, after int) svcaSession {
-	return session.failWith(name, errSvcaFault, after, 0)
-}
-
 // failWith makes the named method return err: after `after` successes, and `times` times (zero means always)
 func (session svcaSession) failWith(name string, err error, after int, times int) svcaSession {
 	session.mutex.Lock()

@@ -1031,7 +1031,7 @@ func FuzzPathToSchema(f *testing.F) {
 	f.Fuzz(func(t *testing.T, path string) {
 
 		leaf := schema.String{MaxLength: 5}
-		var current schema.Element = pathToSchema(path, leaf)
+		current := pathToSchema(path, leaf)
 
 		// Walk down one object per segment; the leaf must be at the bottom
 		for _, segment := range strings.Split(path, ".") {

@@ -339,7 +339,7 @@ func (fixture *hndInboxFixture) directMessage(activityID string) mapof.Any {
 }
 
 // deliver posts an activity to the User's inbox, signed by the remote actor unless signed is FALSE
-func (fixture *hndInboxFixture) deliver(t *testing.T, session data.Session, activity mapof.Any, signed bool) (error, *httptest.ResponseRecorder) {
+func (fixture *hndInboxFixture) deliver(t *testing.T, session data.Session, activity mapof.Any, signed bool) (*httptest.ResponseRecorder, error) {
 
 	t.Helper()
 
@@ -356,7 +356,7 @@ func (fixture *hndInboxFixture) deliver(t *testing.T, session data.Session, acti
 	recorder := httptest.NewRecorder()
 	ctx := &steranko.Context{Context: echo.New().NewContext(request, recorder)}
 
-	return PostInbox(ctx, fixture.factory, session, &fixture.user), recorder
+	return recorder, PostInbox(ctx, fixture.factory, session, &fixture.user)
 }
 
 // inbox returns every activity stored in the User's inbox, oldest first

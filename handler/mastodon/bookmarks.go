@@ -109,8 +109,14 @@ func setStatusBookmarked(serverFactory *server.Factory, auth model.Authorization
 
 // hasWebHost returns TRUE if the value is a URL with a host
 func hasWebHost(value string) bool {
+
 	parsed, err := url.Parse(value)
-	return err == nil && parsed.Host != ""
+
+	if err != nil {
+		return false
+	}
+
+	return parsed.Host != ""
 }
 
 // deletedBookmarkURL returns the address of a deleted post that the User bookmarked, found by the
