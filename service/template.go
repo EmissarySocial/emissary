@@ -880,7 +880,7 @@ func (service *Template) calculateInheritance(template model.Template) (model.Te
 // child Templates that are already waiting on it
 func (service *Template) calculateInheritanceFrom(template model.Template, path []string) (model.Template, error) {
 
-	const location = "service.Template.calculateInheritance"
+	const location = "service.Template.calculateInheritanceFrom"
 
 	// RULE: A Template cannot extend itself, directly or through its parents
 	if slices.Contains(path, template.TemplateID) {

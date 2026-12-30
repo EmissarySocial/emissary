@@ -118,7 +118,7 @@ func (service *SearchResult) Save(session data.Session, searchResult *model.Sear
 // subscribers only when announce is TRUE, so that a record re-stamped without changes stays quiet.
 func (service *SearchResult) save(session data.Session, searchResult *model.SearchResult, note string, announce bool) error {
 
-	const location = "service.SearchResult.Save"
+	const location = "service.SearchResult.save"
 
 	// RULE: Do not save empty SearchResults
 	if searchResult.SearchResultID.IsZero() {
