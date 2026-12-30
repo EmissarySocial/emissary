@@ -110,3 +110,7 @@ ff31ee7c8868d2eaacf44bf6478dae0806d09f4b:model/pushSubscription_accessors_test.g
 # service/factory_test.go
 # The MasterKey of a test Domain with no database ("0123456789abcdef"), not a key in use anywhere.
 ff31ee7c8868d2eaacf44bf6478dae0806d09f4b:service/factory_test.go:generic-api-key:472
+
+# _embed/templates/registration-stripe/registration.hjson
+# Form placeholder text that shows the format of a Stripe key, not a key
+5b97e78c857bf705cf2a5915ff3b914f81804fb4:_embed/templates/registration-stripe/registration.hjson:stripe-access-token:21
