@@ -56,7 +56,7 @@ func GetObject(ctx *steranko.Context, factory *service.Factory, session data.Ses
 		return derp.Forbidden(location, "Access denied")
 	}
 
-	// Return the object value as JSON
+	// Return the object as JSON-LD, without its blind recipients
 	ctx.Response().Header().Set("Content-Type", "application/activity+json")
-	return ctx.JSON(http.StatusOK, object.Value)
+	return ctx.JSON(http.StatusOK, object.GetJSONLD())
 }

@@ -1,7 +1,9 @@
 package model
 
 import (
+	"github.com/EmissarySocial/hannibal"
 	"github.com/benpate/data/journal"
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -35,8 +37,22 @@ func (object Object) ID() string {
 	return object.ObjectID.Hex()
 }
 
-// GetJSONLD implements the JSONLDGetter interface
-// It returns the raw JSON-LD value of this object
+// GetJSONLD returns this object's JSON-LD, without the blind recipients in `bto` and `bcc`
+// It is part of the JSONLDGetter interface
 func (object Object) GetJSONLD() mapof.Any {
-	return object.Value
+
+	const location = "model.Object.GetJSONLD"
+
+	// RULE: AS2 §5.1 forbids disclosing blind recipients. Strip a copy, because an Update
+	// still delivers to the full addressing in the stored value.
+	result, err := hannibal.StripBlindRecipients(object.Value)
+
+	// RULE: An object that cannot be stripped is not served at all. This method cannot
+	// return an error, so it is reported and an empty document is returned.
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Removing blind recipients", object.ObjectID.Hex()))
+		return mapof.NewAny()
+	}
+
+	return result
 }
