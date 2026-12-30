@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"errors"
 	stdhtml "html"
 	"io"
 	"mime/multipart"
@@ -48,26 +49,7 @@ func WrapInlineSuccess(response http.ResponseWriter, message any) error {
 
 // WrapInlineError sends an error message to the #htmx-response-message element
 func WrapInlineError(response http.ResponseWriter, err error) error {
-
-	derp.Report(err)
-
-	// Content-Type must be explicit: Go's sniffer doesn't recognize `<span` as HTML, so an
-	// unlabeled fragment goes out as text/plain and renders as raw markup anywhere the
-	// browser shows the response directly (BUG-109's headline symptom).
-	response.Header().Set("Content-Type", "text/html; charset=utf-8")
-	response.Header().Set("HX-Reswap", "innerHTML")
-	response.Header().Set("HX-Retarget", "#htmx-response-message")
-	response.WriteHeader(http.StatusOK)
-
-	// Escape the message: error text can echo fragments of remote/user input, and this span
-	// is swapped into the page as raw HTML.
-	message := stdhtml.EscapeString(inlineErrorMessage(err))
-
-	if _, writeError := response.Write([]byte(`<span class="text-red">` + message + `</span>`)); writeError != nil {
-		return derp.Wrap(writeError, "build.WrapInlineError", "Writing response", err)
-	}
-
-	return nil
+	return NewInlineError(err).Write(response)
 }
 
 // inlineErrorMessage returns the user-facing text for an error shown inline in a form.
@@ -348,13 +330,10 @@ func AsHTML(ctx echo.Context, factory Factory, b Builder, actionMethod ActionMet
 
 	if status.Error != nil {
 
-		// RULE: A validation error on an htmx form submission must be shown to the user, not swallowed.
-		// WrapForm renders the form with hx-swap="none" plus an empty #htmx-response-message span; the
-		// global error handler would otherwise return a bare 422, which htmx discards -- leaving the Save
-		// button looking like it did nothing. WrapInlineError retargets the message into that span and
-		// returns 200 so htmx actually swaps it in.
-		if actionMethod == ActionMethodPost && b.IsPartialRequest() && derp.IsValidation(status.Error) {
-			return WrapInlineError(ctx.Response(), status.Error)
+		// RULE: A refused htmx form shows its message, because htmx discards a bare 422. The error is
+		// returned, not written here, so that the transaction rolls back first (see AGENTS.md).
+		if isInlineError(status.Error, b, actionMethod) {
+			return NewInlineError(status.Error)
 		}
 
 		return derp.Wrap(status.Error, location, "Executing action pipeline")
@@ -382,6 +361,25 @@ func AsHTML(ctx echo.Context, factory Factory, b Builder, actionMethod ActionMet
 	}
 
 	return ctx.HTML(http.StatusOK, fullPage.String())
+}
+
+// isInlineError returns TRUE if a pipeline's error must be shown inside the form that was posted
+func isInlineError(err error, b Builder, actionMethod ActionMethod) bool {
+
+	// A step that made its own InlineError also chose where to show it
+	if inline := (InlineError{}); errors.As(err, &inline) {
+		return false
+	}
+
+	if actionMethod != ActionMethodPost {
+		return false
+	}
+
+	if !b.IsPartialRequest() {
+		return false
+	}
+
+	return derp.IsValidation(err)
 }
 
 // isUserVisible returns TRUE if the currently signed in user is allowed to

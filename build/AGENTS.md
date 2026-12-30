@@ -31,7 +31,8 @@ Builders wrap model objects for templates; steps here are the execute side of th
 - **A hidden element is not written, nor is anything inside it.** This covers `ReadOnly`, a failing `show-if`, `show-if-option` not TRUE, and `hide-if-option` TRUE. A value that must always save goes outside the conditional container or in the provider's `BeforeSave`. A visible field absent from the POST is written as empty.
 - **`edit` saves through the same options it draws with (`getOptions`).** Other `SetURLValues` callers build forms without options and need the same before using `show-if-option` (BUG-334).
 - **`edit` halts on the first field the schema refuses, with a 422 that names it by label.** It skips a field the request leaves out and a blank optional number (form's `isReportable`). `set-data` `from-form` returns 422 for validation errors and 400 otherwise.
-- **Validation errors on htmx POSTs answer 200 through `WrapInlineError`.** `WrapForm` uses `hx-swap="none"`, which discards a 422. Keep the explicit `text/html` Content-Type.
+- **Validation errors on htmx POSTs answer 200 with the message, because `WrapForm` uses `hx-swap="none"`, which discards a 422.** Keep the explicit `text/html` Content-Type.
+- **A step that refuses a form returns an `InlineError`; it does not write one.** `AsHTML` turns a validation error into an `InlineError`, and `handler.runInTransaction` writes it after the transaction rolls back. A step that writes the message itself and returns no error commits what the earlier steps wrote. `WrapInlineError` is only for a handler that has written nothing.
 - **Do not partially redeclare a `content` field in a Template schema.** rosetta's `String.Inherit` is a no-op, so it replaces the global field and drops its `format` and `MaxLength`.
 - **Post content is bounded; do not re-flag it.** `edit-content` rejects oversize posts; `model.ContentMaxLength` truncates on ingest.
 

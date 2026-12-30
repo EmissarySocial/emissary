@@ -10,7 +10,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 - **An HTTP signature has three outcomes: none is anonymous, valid is that Actor, invalid is 401 for the whole request** (`resolveSignedActor`). Do not treat an invalid signature as anonymous.
 - **`WithMerchantAccountJWT` and `PostIdentitySigninWithJWT` are the only paths where a link authenticates.**
 - **`WithAuthorizedActorAndUser` is not wired to any route;** it is kept for a future secure-mode setting. A blocked actor gets the same 404 as a missing User, and MUTE or LABEL rules do not gate.
-- **GET, HEAD, and QUERY run in a read-only session; every other method runs in `factory.WithTransaction`**, which attaches the post-commit task spool. A returned error rolls back the whole request, so a refusal that must keep a write answers the client itself (see `oauthTokenError`).
+- **GET, HEAD, and QUERY run in a read-only session; every other method runs in `factory.WithTransaction`**, which attaches the post-commit task spool. A returned error rolls back the whole request, so a refusal that must keep a write answers the client itself (see `oauthTokenError`). `runInTransaction` answers a `build.InlineError` with a 200 after the rollback.
 
 ## Rendering and headers
 

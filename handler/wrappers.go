@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
+	"github.com/EmissarySocial/emissary/build"
 	activitypub "github.com/EmissarySocial/emissary/handler/activitypub_user"
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/server"
@@ -310,21 +312,31 @@ func WithAPIFactory(serverFactory *server.Factory, fn WithFunc0) echo.HandlerFun
 		/////////////////////////////////////////////////////////
 		// POST requests are wrapped in a MongoDB transaction
 
-		// Create a database transaction and wrap the callback function in it.
-		// factory.WithTransaction (not factory.Server().WithTransaction) attaches the
-		// post-commit task spool, so queue tasks publish only after the commit.
-		_, err = factory.WithTransaction(ctx.Request().Context(), func(session data.Session) (any, error) {
-			sterankoContext := factory.Steranko(session).Context(ctx)
-			return nil, fn(sterankoContext, factory, session)
-		})
-
-		if err != nil {
+		if err := runInTransaction(ctx, factory, fn); err != nil {
 			return derp.Wrap(err, location, "Executing inner handler function")
 		}
 
 		// Success alleged.
 		return nil
 	}
+}
+
+// runInTransaction runs a handler inside a database transaction, which commits only if the handler succeeds
+func runInTransaction(ctx echo.Context, factory *service.Factory, fn WithFunc0) error {
+
+	// factory.WithTransaction (not factory.Server().WithTransaction) attaches the
+	// post-commit task spool, so queue tasks publish only after the commit.
+	_, err := factory.WithTransaction(ctx.Request().Context(), func(session data.Session) (any, error) {
+		sterankoContext := factory.Steranko(session).Context(ctx)
+		return nil, fn(sterankoContext, factory, session)
+	})
+
+	// RULE: A refused form is answered here, once its transaction has rolled back
+	if inline := (build.InlineError{}); errors.As(err, &inline) {
+		return inline.Write(ctx.Response())
+	}
+
+	return err
 }
 
 // MethodQuery is the HTTP QUERY method: a safe, idempotent request that carries its query in the body.
