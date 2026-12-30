@@ -1,8 +1,6 @@
 package queries
 
 import (
-	"context"
-
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
 	"github.com/benpate/exp"
@@ -21,7 +19,9 @@ func SetRuleCount(userCollection data.Collection, ruleCollection data.Collection
 		return derp.Wrap(err, "queries.SetRulesCount", "Counting rules records")
 	}
 
-	return RawUpdate(context.TODO(), userCollection,
+	// RULE: Write in the caller's session.  Outside it, this conflicts with a transaction that has
+	// written the same User.
+	return RawUpdate(userCollection.Context(), userCollection,
 		exp.Equal("_id", userID),
 		bson.M{
 			"$set": bson.M{

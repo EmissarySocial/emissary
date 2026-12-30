@@ -1,8 +1,6 @@
 package queries
 
 import (
-	"context"
-
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
@@ -27,7 +25,9 @@ func SetFollowersCount(userCollection data.Collection, followersCollection data.
 		return derp.Wrap(err, "queries.SetFollowersCount", "Counting followers records")
 	}
 
-	return RawUpdate(context.Background(), userCollection,
+	// RULE: Write in the caller's session.  Outside it, this conflicts with a transaction that has
+	// written the same User.
+	return RawUpdate(userCollection.Context(), userCollection,
 		exp.Equal("_id", userID),
 		bson.M{
 			"$set": bson.M{

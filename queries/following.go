@@ -21,7 +21,9 @@ func SetFollowingCount(userCollection data.Collection, followingCollection data.
 		return derp.Wrap(err, "queries.SetFollowingCount", "Counting following records")
 	}
 
-	return RawUpdate(context.Background(), userCollection,
+	// RULE: Write in the caller's session.  Outside it, this conflicts with a transaction that has
+	// written the same User.
+	return RawUpdate(userCollection.Context(), userCollection,
 		exp.Equal("_id", userID),
 		bson.M{
 			"$set": bson.M{
