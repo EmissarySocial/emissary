@@ -87,6 +87,12 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **Pass `oauthHTTPContext` to every `golang.org/x/oauth2` call.** Its default `http.DefaultClient` POSTs to a remote-declared `TokenURL` unguarded.
 - **`activityService.AllowPrivateIPs()` is the one private-address predicate.**
 - **Every import fetch is gated with `uri.NotSameOrigin` against the source actor,** so the user's bearer token stays on the source server. Keep every check site.
+- **An imported document is untrusted, because its User may run the source server.** A Stream, Collection, or CollectionItem finds its parent through `ImportItem.loadImported`, which accepts only a finished item of the same Import. The parent's type comes from that item, and a CollectionItem takes its parent and type from its local Collection.
+- **Every importer assigns the importing User as the owner, and never maps the owner that the document names.** A missing owner maps to a zero ID, and a Rule with no owner applies to the whole server. The same goes for `Follower.ParentType`, `Response.Actor`, and `OutboxMessage.ActorType`.
+- **An importer records `RemoteURL` only on the source actor's origin,** because `/.imported` redirects each one for the whole domain.
+- **`Stream.localizeImported` keeps only what the owner could create here.** It drops `movedTo`, the token, all widgets (even a Markdown widget stores raw HTML), Circles, Products, syndication, undeclared or invalid `data`, and every Group except the public ones that the Template's own sharing steps offer. A Template that is missing or does not fit is replaced through `OutboxTemplateID`, and an unknown State by `default`, but never if that would publish a private Stream.
+- **An imported Follower is `IMPORT-PENDING`, and is not a follower yet.** They receive nothing (`deliverableFollowers`), are not counted, and become active only by following again or confirming their email address. The import drops `data`, because its `secret` would let the importing User confirm anyone's address. A Follower that the User already has is not imported again.
+- **An imported MerchantAccount is `PENDING`, with no Stripe ID, key, or mode.** A connected account belongs to the platform that created it, and `beginStripeConnect` opens onboarding for whatever `accountId` the record holds, so a trusted ID could open another merchant's account. `createStripeConnectAccount` stores this platform's key. A User who has an unfinished account must finish or remove it first, because the index allows one.
 - **A URL client with no metadata document gets only `profile` and `email`.** `clientUrl` is always canonical from `cimd.ParseClientID`.
 - **An error names a grant by `OAuthUserTokenID`, not the grant,** because a `plain` PKCE challenge is the verifier.
 - **`RedeemCode` is the only place a code is spent.** Failures after it are 500s, so the transaction rolls the redemption back.
@@ -98,7 +104,9 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 
 - **An invalid signature is a fixed-message `Unauthorized` that is not reported.** `errorHandler` returns before `derp.Report` only for that status; `handler.resolveSignedActor` twins `resolveSignature`.
 - **A key ID without a fragment is owned by its `owner` or `controller` only when that actor lists the key, and the owner is loaded only on the key's origin** (`publicKeyWithOwner`).
-- **`ActivityStream.Save` trusts its caller,** so a handler that saves an embedded object first binds it to the sender's origin (`requireOwnObject`, `requireOwnTarget`).
+- **A cached actor that lacks the signing key is fetched again, at most once a minute** (`findPublicKey`). A reaction is cached under an id that is checked only against its sender's origin, so a neighbor can still replace a cached actor. That lends no one its key, and this repairs it.
+- **`ActivityStream.Save` trusts its caller,** so a handler that saves an embedded object first checks `activitypub.CanCacheObject`. The sender's origin alone is not enough, because it is shared by every account on a server.
+- **`SaveForUser` always writes that User's own copy, whatever the addressing (`ascache.Client.Save`).** Only a fetch, or a save by a client with no actor, writes the copy that everyone reads.
 - **A new write path into the cache calls `asnormalizer.Stamp`,** as `ActivityStream.Save` does.
 - **A cache query by date uses the top-level integer `published`, not `object.published`.**
 - **"New" is `isFreshDocument`, not `!ascache.FromCache`,** because a polled copy has always expired.
@@ -219,6 +227,13 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **A polled item or outbox activity published more than `NewsItemPollHorizon` (90 days) ago is cached but not added to the newsfeed (`IsPastPollHorizon`).** The daily `PurgeNewsFeed` removes rows older than 180 days, and without the horizon a purged row would come back unread on the next poll. An undated feed item is dated by its first caching (`feedItemPublished`), so it ages past the horizon too.
 - **`Following.URL` stays as typed, and `ProfileURL` is the actor id.** Load a polled Following's actor through `ActorURL()`. A web page loads as its feed only when the feed names that page as its home.
 - **Tests use an in-memory cache (`fakeFeedCache`), and three run the real layers (`feedReader_mongo_test.go`).** Nothing tests the consumer's branch.
+
+## Follower, following, and rule counts
+
+- **Inside a transaction, `CalcFollowerCount`, `CalcFollowingCount`, and `CalcRuleCount` queue one `RecountUser` task for after the commit.** A write outside the transaction conflicts with a User that the same transaction has written, so `User.Delete` never commits. A write inside it makes every follow of one User conflict, and `Following.Save` fetches the remote actor after it counts, so the User would stay locked for the whole fetch.
+- **`User.Recount` claims the User before it counts (`queries.ClaimUserCounts`).** Two servers can recount one User at once, and the claim makes the older one count again. It must change the record, because MongoDB skips a write that changes nothing, and then nothing conflicts.
+- **`RecountUser` releases its own signature before it reads.** Waiting recounts of one User merge by signature, but a running task keeps its row, so a follow committed meanwhile could not queue the next one.
+- **`DeleteOwnedRecords` pauses the recounts (`pauseRecounts`) and recounts once at the end,** for a User who moves away. A recount of a deleted User does nothing.
 
 ## Loading Followings
 
