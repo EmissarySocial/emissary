@@ -72,7 +72,8 @@
 						{{- $document.Summary | htmlMinimal -}}
 					{{- end }}
 
-					{{- if $image.NotNil -}}
+					<!-- RULE: Content that holds a picture is not given a second one (see AGENTS.md) -->
+					{{- if and $image.NotNil (not (hasImage $document.Content)) -}}
 						<div class="margin-vertical">
 							<img src="{{$image.Href}}" alt="{{$image.AltText}}" loading="lazy" class="rounded width-100% max-width-512">
 						</div>
