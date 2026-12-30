@@ -169,9 +169,10 @@ func TestInstance(t *testing.T) {
 		aardvark := sha256.Sum256([]byte("aardvark.test"))
 		zebra := sha256.Sum256([]byte("zebra.test"))
 
+		// The notes on zebra.test are for admins, so the public list leaves them out
 		require.Equal(t, []object.DomainBlock{
 			{Domain: "aardvark.test", Digest: hex.EncodeToString(aardvark[:]), Severity: object.DomainBlockSeveritySuspend},
-			{Domain: "zebra.test", Digest: hex.EncodeToString(zebra[:]), Severity: object.DomainBlockSeveritySuspend, Comment: "Stripes"},
+			{Domain: "zebra.test", Digest: hex.EncodeToString(zebra[:]), Severity: object.DomainBlockSeveritySuspend},
 		}, blocks)
 	})
 

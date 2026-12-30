@@ -298,11 +298,11 @@ func domainBlockToot(rule model.Rule) object.DomainBlock {
 	// RULE: Mastodon sends the digest as hex.  Raw bytes are not valid text, so JSON would mangle them.
 	digest := sha256.Sum256([]byte(rule.Trigger))
 
+	// RULE: Comment stays empty, because this list is public and a Rule's Summary is for admins only
 	return object.DomainBlock{
 		Domain:   rule.Trigger,
 		Digest:   hex.EncodeToString(digest[:]),
 		Severity: object.DomainBlockSeveritySuspend,
-		Comment:  rule.Summary,
 	}
 }
 
