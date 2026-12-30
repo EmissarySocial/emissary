@@ -87,11 +87,40 @@ func findPublicKey(load publicKeyLoader, keyID string) (sigs.PublicKey, error) {
 
 	document, err := load(keyID)
 
+	// RULE: A neighbor on the actor's server can replace the cached actor with another document, so a
+	// cached copy that lacks the key is fetched again. Otherwise the actor is locked out until it expires.
+	if isKeyMissingFromCache(load, document, err, keyID) {
+		return refreshPublicKey(load, keyID)
+	}
+
 	if err != nil {
 		return sigs.PublicKey{}, derp.Wrap(err, location, "Loading public key", keyID)
 	}
 
 	return publicKeyWithOwner(load, document, keyID), nil
+}
+
+// isKeyMissingFromCache returns TRUE if the result of loading a key came from a cached document that
+// does not have it. It makes no request, so a key that its own server refused is not asked for twice.
+func isKeyMissingFromCache(load publicKeyLoader, document streams.Document, err error, keyID string) bool {
+
+	if err == nil {
+		return ascache.FromCache(document) && (publicKeyFrom(document, keyID).PublicKeyPEM() == "")
+	}
+
+	if !derp.IsNotFound(err) {
+		return false
+	}
+
+	// A fragment is looked up inside the cached actor, which reports only that it was not found
+	actorID, _, hasFragment := strings.Cut(keyID, "#")
+
+	if !hasFragment {
+		return false
+	}
+
+	_, cacheErr := load(actorID, ascache.WithCacheOnly())
+	return cacheErr == nil
 }
 
 // refreshPublicKey reloads a public key, bypassing the cached copy that a

@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/EmissarySocial/emissary/tools/ascache"
@@ -106,6 +107,56 @@ func TestFindPublicKey_ReturnsPEM(t *testing.T) {
 	require.Equal(t, "PEM-ORIGINAL", publicKey.PEM)
 	require.Equal(t, 1, store.loads)
 	require.Equal(t, 0, store.forcedLoads, "the normal finder must be allowed to use the cache")
+}
+
+// TestFindPublicKey_ReplacedActor confirms that a cached document standing where an actor should be is
+// fetched again, so that a neighbor on the same server cannot lock that actor out.
+func TestFindPublicKey_ReplacedActor(t *testing.T) {
+
+	const actorID = "https://remote.example/@alice"
+
+	// test looks up a key while the cache has some other document in the actor's place, or has none
+	test := func(keyID string, isCached bool, wantPEM string, wantForced int) {
+		t.Helper()
+
+		forced := 0
+
+		load := func(id string, options ...any) (streams.Document, error) {
+
+			config := ascache.NewLoadConfig(options...)
+
+			// The origin still has the real key
+			if config.IsWriteOnly() {
+				forced++
+				return streams.NewDocument(mapof.Any{"id": keyID, "publicKeyPem": "PEM-GENUINE"}), nil
+			}
+
+			if !isCached {
+				return streams.NilDocument(), derp.NotFound("test", "No such document", id)
+			}
+
+			// A fragment is looked up inside the document that was cached, which does not have it
+			if strings.Contains(id, "#") {
+				return streams.NilDocument(), derp.NotFound("test", "Hash value not found in document", id)
+			}
+
+			header := http.Header{}
+			header.Set(ascache.HeaderHannibalCache, "true")
+			return streams.NewDocument(mapof.Any{"id": actorID, "type": "Like"}, streams.WithHTTPHeader(header)), nil
+		}
+
+		publicKey, err := findPublicKey(load, keyID)
+
+		require.Equal(t, wantForced, forced, keyID)
+		require.Equal(t, wantPEM, publicKey.PEM, keyID)
+		require.Equal(t, wantPEM == "", err != nil, keyID)
+	}
+
+	test(actorID+"#main-key", true, "PEM-GENUINE", 1)
+	test(actorID, true, "PEM-GENUINE", 1)
+
+	// RULE: A key whose actor is not cached was just refused by its own server, and is not asked for twice
+	test(actorID+"#main-key", false, "", 0)
 }
 
 // TestRefreshPublicKey_ForcesReload pins the one thing that separates the refresh from the normal
