@@ -213,8 +213,8 @@ func TestGetTrends_Tags_Live(t *testing.T) {
 
 	t.Run("the history counts only the posts an anonymous visitor could see", func(t *testing.T) {
 
-		// hashtagHistory reads "today" from the server's local date, so post at noon of that date
-		now := time.Now()
+		// hashtagHistory reads "today" in UTC, so post at noon of that date
+		now := time.Now().UTC()
 		noon := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.UTC).Unix()
 
 		live.m2Post(t, noon, "cats")

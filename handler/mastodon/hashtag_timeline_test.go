@@ -1144,11 +1144,11 @@ func TestGetTag_WithoutHistory(t *testing.T) {
 func TestGetTag_Live(t *testing.T) {
 
 	live := m2NewLocalLive(t)
-	now := time.Now()
+	now := time.Now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Unix()
 	todayText := strconv.FormatInt(today, 10)
 
-	// hashtagHistory reads "today" from the server's local date, so post at noon of that date
+	// hashtagHistory reads "today" in UTC, so post at noon of that date
 	postTime := time.Unix(today+12*60*60, 0)
 
 	t.Run("a caller who follows nobody gets a week of zeroes for a tag nobody used", func(t *testing.T) {
