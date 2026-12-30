@@ -1,0 +1,34 @@
+name: Gitleaks
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+
+jobs:
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    # The module still declares its original path, so `go install` needs zricethezav here
+    - name: Install Gitleaks
+      run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
+
+    # Scans the history of this commit only.  The default scans every branch that was fetched, so
+    # one branch's finding would fail all of them.  Allowed findings go in .gitleaksignore.
+    - name: Secrets scan
+      run: gitleaks git --redact --verbose --no-banner --log-opts="--full-history HEAD"

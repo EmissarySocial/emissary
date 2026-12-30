@@ -10,3 +10,23 @@ updates:
     target-branch: "dev"
     schedule:
       interval: "daily"
+    # Wait a week before proposing a release, so that a compromised one can be caught first.
+    # Security updates are not delayed.
+    cooldown:
+      default-days: 7
+      exclude:
+        - "github.com/benpate/*"
+        - "github.com/EmissarySocial/*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+    # Wait a week before proposing a release, so that a compromised one can be caught first.
+    # Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
