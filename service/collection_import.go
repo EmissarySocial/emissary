@@ -26,10 +26,11 @@ func (service *Collection) Import(session data.Session, _ *model.Import, importI
 
 	// Map values from the original Collection into the new, local Collection
 	collection.CollectionID = importItem.LocalID // Use the new localID for this record
+	collection.UserID = user.UserID              // The importing User owns it, whoever the document names
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &collection.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", CollectionID: "+collection.CollectionID.Hex()))
+	// Map the parent
+	if err := service.mapImportedParent(session, importItem, &collection); err != nil {
+		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping parent", "userID: "+user.UserID.Hex(), "remoteID: "+importItem.RemoteID.Hex()))
 	}
 
 	// Save the Collection to the database
@@ -38,6 +39,41 @@ func (service *Collection) Import(session data.Session, _ *model.Import, importI
 	}
 
 	// A Man, A Plan, A Canal. Panama.
+	return nil
+}
+
+// mapImportedParent replaces a Collection's remote parent with the User or Stream that the same Import made from it
+func (service *Collection) mapImportedParent(session data.Session, importItem *model.ImportItem, collection *model.Collection) error {
+
+	const location = "service.Collection.mapImportedParent"
+
+	// A Collection that a User made, such as a conversation, has no parent
+	if collection.ParentID.IsZero() {
+		collection.ParentType = ""
+		return nil
+	}
+
+	// RULE: The parent must be a record that this Import brought, so that no Collection joins another User's Stream
+	parentItem := model.NewImportItem()
+
+	if err := service.importItemService.loadImported(session, importItem, collection.UserID, collection.ParentID, &parentItem); err != nil {
+		return derp.Wrap(err, location, "Mapping ParentID", "parentID: "+collection.ParentID.Hex())
+	}
+
+	// The parent's type comes from the ImportItem, never from the document
+	switch parentItem.Type {
+
+	case importItemTypeUser:
+		collection.ParentType = model.CollectionParentTypeUser
+
+	case importItemTypeStream:
+		collection.ParentType = model.CollectionParentTypeStream
+
+	default:
+		return derp.BadRequest(location, "Parent must be a User or a Stream", "type: "+parentItem.Type)
+	}
+
+	collection.ParentID = parentItem.LocalID
 	return nil
 }
 

@@ -36,10 +36,7 @@ func (service *Folder) Import(session data.Session, _ *model.Import, importItem 
 	folder.FolderID = primitive.NewObjectID() // Use the new localID for this record
 	importItem.LocalID = folder.FolderID      // Update the ImportItem with the new LocalID
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &folder.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", FolderID: "+folder.FolderID.Hex()))
-	}
+	folder.UserID = user.UserID // The importing User owns it, whoever the document names
 
 	// Save the Folder to the database
 	if err := service.Save(session, &folder, "Imported"); err != nil {

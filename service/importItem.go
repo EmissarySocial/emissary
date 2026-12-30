@@ -13,6 +13,15 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
+// importItemTypeUser is the Type of an ImportItem that brings a User's profile
+const importItemTypeUser = "emissary:user"
+
+// importItemTypeStream is the Type of an ImportItem that brings a Stream
+const importItemTypeStream = "emissary:stream"
+
+// importItemTypeCollection is the Type of an ImportItem that brings a Collection
+const importItemTypeCollection = "emissary:collection"
+
 // ImportItem manages all interactions with the ImportItem collection
 type ImportItem struct {
 }
@@ -253,6 +262,29 @@ func (service *ImportItem) DeleteByUserID(session data.Session, userID primitive
 
 	if err := service.collection(session).HardDelete(exp.Equal("userId", userID)); err != nil {
 		return derp.Wrap(err, "service.ImportItem.DeleteByUserID", "Deleting ImportItems", userID)
+	}
+
+	return nil
+}
+
+// loadImported retrieves the finished ImportItem that brought a remote ID, in the same Import as the current ImportItem.
+// It returns a NotFound error for an ID that this Import did not bring.
+func (service *ImportItem) loadImported(session data.Session, current *model.ImportItem, userID primitive.ObjectID, remoteID primitive.ObjectID, result *model.ImportItem) error {
+
+	const location = "service.ImportItem.loadImported"
+
+	// RULE: A zero ID names nothing, but would match an ImportItem that is still waiting
+	if remoteID.IsZero() {
+		return derp.NotFound(location, "Remote ID cannot be zero", "userID: "+userID.Hex())
+	}
+
+	criteria := exp.Equal("remoteId", remoteID).
+		AndEqual("userId", userID).
+		AndEqual("importId", current.ImportID).
+		AndEqual("stateId", model.ImportItemStateDone)
+
+	if err := service.Load(session, criteria, result); err != nil {
+		return derp.Wrap(err, location, "Loading ImportItem", "userID: "+userID.Hex(), "remoteID: "+remoteID.Hex())
 	}
 
 	return nil
