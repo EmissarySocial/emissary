@@ -139,6 +139,10 @@ func (service *MerchantAccount) createStripeConnectAccount(session data.Session,
 
 	const location = "service.MerchantAccount.createStripeConnectAccount"
 
+	// RULE: Only the platform that creates a Stripe account can use it, and an imported record has no key yet
+	merchantAccount.Vault.SetString("restrictedKey", platform.restrictedKey)
+	merchantAccount.LiveMode = platform.liveMode
+
 	// RULE: The record's ID is the idempotency key, so a retry from any server reaches the same Stripe account.
 	// Accounts v2 runs a refused request again, so its key never needs to change.
 	accountID, err := api.AccountCreateV2(platform.restrictedKey, "merchantAccount-"+merchantAccount.MerchantAccountID.Hex()+"-v2")

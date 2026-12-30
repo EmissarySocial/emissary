@@ -18,7 +18,7 @@ func (service *MerchantAccount) Import(session data.Session, _ *model.Import, im
 	// Unmarshal the JSON document into a new MerchantAccount
 	remoteRecord := mapof.NewAny()
 	if err := json.Unmarshal(document, &remoteRecord); err != nil {
-		return derp.Wrap(err, location, "Parsing remote document", document)
+		return derp.Wrap(err, location, "Parsing remote document", "importItemId: "+importItem.ImportItemID.Hex())
 	}
 
 	// Parse the remote record ID
@@ -32,26 +32,27 @@ func (service *MerchantAccount) Import(session data.Session, _ *model.Import, im
 	importItem.RemoteID = remoteRecordID
 	importItem.LocalID = primitive.NewObjectID()
 
-	// Create a new MerchantAccount from the remote record
+	// RULE: A User may have only one unfinished account, so do not replace the one they have started
+	existing := model.NewMerchantAccount()
+	err = service.Load(session, pendingStripeConnectCriteria(user.UserID), &existing)
+
+	if err == nil {
+		return derp.BadRequest(location, "You already have a merchant account that is waiting for setup. Finish or remove it, then import again.", existing.MerchantAccountID)
+	}
+
+	if !derp.IsNotFound(err) {
+		return derp.Wrap(err, location, "Looking for an unfinished MerchantAccount", user.UserID)
+	}
+
+	// RULE: The User must connect to Stripe again. The other server's Stripe IDs and keys do not work
+	// here, and an ID that we trusted could open another merchant's account.
 	merchantAccount := model.NewMerchantAccount()
 	merchantAccount.MerchantAccountID = importItem.LocalID // Use the new localID for this record
+	merchantAccount.UserID = user.UserID                   // The importing User owns it, whoever the document names
 	merchantAccount.Type = remoteRecord.GetString("Type")
-	merchantAccount.StateID.Set(importedMerchantAccountState(remoteRecord))
+	merchantAccount.StateID.Set(model.MerchantAccountStatePending)
 	merchantAccount.Name = remoteRecord.GetString("Name")
 	merchantAccount.Description = remoteRecord.GetString("Description")
-	merchantAccount.Plaintext = remoteRecord.GetMapOfString("Plaintext")
-	merchantAccount.APIKeyExpirationDate = remoteRecord.GetInt64("APIKeyExpirationDate")
-	merchantAccount.LiveMode = remoteRecord.GetBool("LiveMode")
-
-	// Map (unencrypted) items in Vault
-	for key, value := range remoteRecord.GetMapOfString("Vault") {
-		merchantAccount.Vault.SetString(key, value)
-	}
-
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &merchantAccount.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID: "+user.UserID.Hex()))
-	}
 
 	// Save the MerchantAccount to the database
 	if err := service.Save(session, &merchantAccount, "Imported"); err != nil {
@@ -72,15 +73,4 @@ func (service *MerchantAccount) UndoImport(session data.Session, importItem *mod
 	}
 
 	return nil
-}
-
-// importedMerchantAccountState returns the state an imported MerchantAccount is saved with.  An export
-// from a server older than states carries none, and its account is READY, as upgrade slot 44 decides.
-func importedMerchantAccountState(remoteRecord mapof.Any) string {
-
-	if remoteRecord.GetString("StateID") == model.MerchantAccountStatePending {
-		return model.MerchantAccountStatePending
-	}
-
-	return model.MerchantAccountStateReady
 }

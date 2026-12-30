@@ -25,26 +25,12 @@ import (
 // the whole vault into the document, platform key included
 func TestMerchantAccountExportDocument_OmitsVault(t *testing.T) {
 
-	// The Connection the account was linked through, published on the cached Domain record
-	connection := model.NewConnection()
-	connection.ProviderID = model.ConnectionProviderStripeConnect
-	connection.Type = model.ConnectionTypeUserPayment
-	connection.Active = true
-
-	domainService := NewDomain()
-	writableDomain := model.NewWritableDomain()
-	writableDomain.Connections[connection.ProviderID] = connection
-	domainService.publish(writableDomain)
-
-	connectionService := Connection{domainService: &domainService, masterKey: testDomainCipher}
-
-	// A Stripe Connect account whose sealed vault holds the platform key
+	// A Stripe Connect account whose sealed vault holds the platform key. Onboarding records no ConnectionID.
 	merchantAccount := newTestMerchantAccount()
-	merchantAccount.ConnectionID = connection.ConnectionID
 	merchantAccount.Vault = newSealedVault(t, "restrictedKey", "rk_live_CANARY-PLATFORM-KEY")
 	merchantAccount.Plaintext.SetString("accountId", "acct_CANARY")
 
-	service := MerchantAccount{encryptionKey: testDomainCipher, connectionService: &connectionService}
+	service := MerchantAccount{encryptionKey: testDomainCipher}
 	session := merchantAccountSession{merchantAccount: &merchantAccount}
 
 	document, err := service.ExportDocument(session, merchantAccount.UserID, merchantAccount.MerchantAccountID)
@@ -57,6 +43,9 @@ func TestMerchantAccountExportDocument_OmitsVault(t *testing.T) {
 	for _, ciphertext := range merchantAccount.Vault.Encrypted {
 		require.NotContains(t, document, ciphertext, "the export must not carry the sealed vault either")
 	}
+
+	// The importer finds the record's own ID under this name
+	require.Contains(t, document, `"MerchantAccountID":"`+merchantAccount.MerchantAccountID.Hex()+`"`)
 
 	// The export still carries the settings it exists to move
 	require.Contains(t, document, "acct_CANARY", "Plaintext travels with the User")

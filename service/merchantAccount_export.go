@@ -23,23 +23,16 @@ func (service *MerchantAccount) ExportDocument(session data.Session, userID prim
 
 	const location = "service.MerchantAccount.ExportDocument"
 
-	// Load the User
+	// Load the MerchantAccount
 	merchantAccount := model.NewMerchantAccount()
 	if err := service.LoadByUserAndID(session, userID, merchantAccountID, &merchantAccount); err != nil {
 		return "", derp.Wrap(err, location, "Loading MerchantAccount", merchantAccount.MerchantAccountID)
 	}
 
-	// Get Connection Type
-	connection := model.NewConnection()
-	if err := service.connectionService.LoadByID(session, merchantAccount.ConnectionID, &connection); err != nil {
-		return "", derp.Wrap(err, location, "Loading connection", merchantAccount.ConnectionID)
-	}
-
 	// RULE: The vault stays home. A Stripe Connect vault holds the domain's platform key,
 	// which belongs to the operator, not to the merchant whose export this is (BUG-303).
 	export := mapof.Any{
-		"MerchantAcccountID":   merchantAccount.MerchantAccountID.Hex(),
-		"ConnectionID":         connection.Type,
+		"MerchantAccountID":    merchantAccount.MerchantAccountID.Hex(),
 		"UserID":               merchantAccount.UserID,
 		"Type":                 merchantAccount.Type,
 		"StateID":              merchantAccount.StateID.Value(),
@@ -51,7 +44,7 @@ func (service *MerchantAccount) ExportDocument(session data.Session, userID prim
 		"Journal":              merchantAccount.Journal,
 	}
 
-	// Marshal the user as JSON
+	// Marshal the MerchantAccount as JSON
 	result, err := json.Marshal(export)
 
 	if err != nil {
