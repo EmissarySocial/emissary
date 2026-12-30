@@ -25,11 +25,11 @@ require (
 	github.com/benpate/html v0.20.0
 	github.com/benpate/icon v0.7.0
 	github.com/benpate/mediaserver v0.24.0
-	github.com/benpate/oembed v0.6.0
+	github.com/benpate/oembed v0.7.0
 	github.com/benpate/re v0.8.0
 	github.com/benpate/redact v0.2.0
-	github.com/benpate/remote v0.33.0
-	github.com/benpate/rosetta v0.58.0
+	github.com/benpate/remote v0.34.0
+	github.com/benpate/rosetta v0.60.0
 	github.com/benpate/sherlock v0.26.0
 	github.com/benpate/sniff v0.4.0
 	github.com/benpate/steranko v0.38.0
@@ -37,7 +37,7 @@ require (
 	github.com/benpate/toot v0.14.0
 	github.com/benpate/toot-echo v0.10.0
 	github.com/benpate/turbine v0.16.0
-	github.com/benpate/uri v0.11.0
+	github.com/benpate/uri v0.12.0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/codingsince1985/geo-golang v1.9.0
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
@@ -72,7 +72,7 @@ require (
 	github.com/xhit/go-simple-mail/v2 v2.17.0
 	github.com/yeqown/go-qrcode/v2 v2.3.0
 	github.com/yeqown/go-qrcode/writer/standard v1.4.0
-	github.com/yuin/goldmark v1.8.7
+	github.com/yuin/goldmark v1.8.8
 	go.abhg.dev/goldmark/anchor v0.2.0
 	go.mongodb.org/mongo-driver v1.17.10
 	go.yaml.in/yaml/v3 v3.0.6
