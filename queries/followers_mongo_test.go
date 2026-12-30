@@ -208,3 +208,22 @@ func TestSetFollowersCount_ZeroIsWritten(t *testing.T) {
 	recalc(t, session, userID)
 	require.Equal(t, 0, readFollowerCount(t, session, userID))
 }
+
+// TestSetFollowersCount_IgnoresImported confirms that a Follower imported from another server is not
+// counted until they follow this account themselves
+func TestSetFollowersCount_IgnoresImported(t *testing.T) {
+
+	session := newFollowersTestSession(t)
+	userID := primitive.NewObjectID()
+	insertTestUser(t, session, userID, 0)
+
+	insertTestFollower(t, session, model.FollowerTypeUser, userID, model.FollowerMethodActivityPub, 0)
+
+	_, err := mongoCollection(session.Collection("Follower")).UpdateMany(context.Background(), bson.M{}, bson.M{"$set": bson.M{"stateId": model.FollowerStateImportPending}})
+	require.NoError(t, err)
+
+	insertTestFollower(t, session, model.FollowerTypeUser, userID, model.FollowerMethodActivityPub, 0)
+
+	recalc(t, session, userID)
+	require.Equal(t, 1, readFollowerCount(t, session, userID))
+}

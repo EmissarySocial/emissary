@@ -461,6 +461,7 @@ func TestStream_ActorKeys(t *testing.T) {
 	follower("https://remote.example/@alice", nil)
 	follower("https://remote.example/@bob", nil)
 	follower("https://remote.example/@blocked", func(record *model.Follower) { record.StateID = model.FollowerStateBlocked })
+	follower("https://remote.example/@imported", func(record *model.Follower) { record.StateID = model.FollowerStateImportPending })
 	follower("mailto:carol@remote.example", func(record *model.Follower) { record.Method = model.FollowerMethodEmail })
 	follower("https://remote.example/@user-follower", func(record *model.Follower) { record.ParentType = model.FollowerTypeUser })
 	follower("https://remote.example/@elsewhere", func(record *model.Follower) { record.ParentID = primitive.NewObjectID() })

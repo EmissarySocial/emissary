@@ -67,6 +67,12 @@ func MoveUser(factory *service.Factory, session data.Session, user *model.User, 
 	// the result, so follower `Move` messages were never actually published.  Fixed as
 	// part of the post-commit conversion.
 	for follower := range followers {
+
+		// RULE: An imported Follower who never followed this account has nothing to move
+		if follower.StateID == model.FollowerStateImportPending {
+			continue
+		}
+
 		postcommit.Publish(session, factory.Queue(), sender.OutboxSendToAllRecipients, mapof.Any{
 			vocab.AtContext:      vocab.ContextTypeActivityStreams,
 			vocab.PropertyTo:     []string{follower.Actor.ProfileURL},

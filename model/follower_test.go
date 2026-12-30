@@ -20,6 +20,8 @@ func TestFollowerSchema(t *testing.T) {
 		{"method", FollowerMethodActivityPub, nil},
 		{"format", MimeTypeActivityPub, nil},
 		{"stateId", FollowerStateActive, nil},
+		{"stateId", FollowerStatePending, nil},
+		{"stateId", FollowerStateImportPending, nil},
 		{"actor.name", "ACTOR NAME", nil},
 		{"data.first", "DATA FIRST", nil},
 		{"expireDate", "1234", int64(1234)},
@@ -109,4 +111,21 @@ func TestFollower_IsActive(t *testing.T) {
 
 	// A new Follower starts PENDING
 	require.False(t, NewFollower().IsActive())
+}
+
+// TestFollower_IsUnconfirmed verifies which Followers must still confirm their subscription
+func TestFollower_IsUnconfirmed(t *testing.T) {
+
+	for stateID, want := range map[string]bool{
+		FollowerStatePending:       true,
+		FollowerStateImportPending: true,
+		FollowerStateActive:        false,
+		FollowerStateBlocked:       false,
+		FollowerStateDeleted:       false,
+		"":                         false,
+	} {
+		follower := NewFollower()
+		follower.StateID = stateID
+		require.Equal(t, want, follower.IsUnconfirmed(), "stateId %q", stateID)
+	}
 }

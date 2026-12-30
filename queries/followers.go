@@ -19,6 +19,7 @@ func SetFollowersCount(userCollection data.Collection, followersCollection data.
 	// across collections.  Same shape as BUG-33.
 	criteria := exp.Equal("parentId", userID).
 		AndEqual("type", model.FollowerTypeUser).
+		AndNotEqual("stateId", model.FollowerStateImportPending). // Imported, and not following yet
 		AndEqual("deleteDate", 0)
 	followerCount, err := followersCollection.Count(criteria)
 

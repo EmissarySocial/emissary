@@ -522,13 +522,10 @@ func (service *Follower) RangeByUserID(session data.Session, userID primitive.Ob
 // RangeActivityPubByType returns an iterator containing all of the ActivityPub Followers of a specific parent
 func (service *Follower) RangeActivityPubByType(session data.Session, followerType string, userID primitive.ObjectID) iter.Seq[model.Follower] {
 
-	// RULE: Followers blocked by a rule are excluded from delivery fan-out (R8)
 	return service.Range(
 		session,
-		exp.Equal("parentId", userID).
-			AndEqual("type", followerType).
-			AndEqual("method", model.FollowerMethodActivityPub).
-			AndNotEqual("stateId", model.FollowerStateBlocked),
+		deliverableFollowers(followerType, userID).
+			AndEqual("method", model.FollowerMethodActivityPub),
 	)
 }
 
@@ -582,8 +579,6 @@ func (service *Follower) DeleteByUserID(session data.Session, userID primitive.O
 // RangeFollowers returns a rangeFunc containing all of the Followers of specific parentID
 func (service *Follower) RangeFollowers(session data.Session, parentType string, parentID primitive.ObjectID) iter.Seq[model.Follower] {
 
-	// RULE: Followers blocked by a rule are excluded from delivery fan-out (R8). Only
-	// BLOCKED is excluded -- other states keep their existing delivery behavior.
 	return service.Range(session, deliverableFollowers(parentType, parentID))
 }
 
@@ -605,9 +600,12 @@ func (service *Follower) ListFollowers(session data.Session, parentType string, 
 // deliverableFollowers matches the Followers of one actor that a delivery fan-out may reach
 func deliverableFollowers(parentType string, parentID primitive.ObjectID) exp.Expression {
 
+	// RULE: Leave out Followers that a rule blocks (R8), and imported ones who have not followed
+	// this account themselves. Other states keep their existing delivery behavior.
 	return exp.Equal("parentId", parentID).
 		AndEqual("type", parentType).
-		AndNotEqual("stateId", model.FollowerStateBlocked)
+		AndNotEqual("stateId", model.FollowerStateBlocked).
+		AndNotEqual("stateId", model.FollowerStateImportPending)
 }
 
 // RangeBlockedByUserID returns an iterator containing every BLOCKED Follower of the provided User.

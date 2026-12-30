@@ -153,6 +153,7 @@ func TestDeliveryCollections_Followers(t *testing.T) {
 
 	test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodActivityPub, "alice", model.FollowerStateActive)
 	test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodActivityPub, "blocked", model.FollowerStateBlocked)
+	test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodActivityPub, "imported", model.FollowerStateImportPending)
 	test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodEmail, "carol", model.FollowerStateActive)
 	test.addFollower(t, model.FollowerTypeUser, test.userID, model.FollowerMethodEmail, "pending", model.FollowerStatePending)
 	test.addFollower(t, model.FollowerTypeUser, other, model.FollowerMethodActivityPub, "stranger", model.FollowerStateActive)
@@ -162,7 +163,7 @@ func TestDeliveryCollections_Followers(t *testing.T) {
 	require.Equal(t,
 		[]string{"https://remote.example/@alice", "mailto:carol@remote.example"},
 		test.members(t, test.followers(model.ActorTypeUser, test.userID)),
-		"a blocked follower and an unconfirmed email follower receive nothing",
+		"a blocked follower, an imported one, and an unconfirmed email follower receive nothing",
 	)
 
 	// RULE: Naming another actor's followers adds no one
