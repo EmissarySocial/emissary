@@ -4,8 +4,8 @@ import (
 	"net/http"
 
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/steranko"
 )

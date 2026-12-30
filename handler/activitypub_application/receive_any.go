@@ -1,8 +1,8 @@
 package activitypub_application
 
 import (
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // init registers the wildcard handler for everything a relay sends in its own name that is not

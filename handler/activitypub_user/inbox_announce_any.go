@@ -1,7 +1,7 @@
 package activitypub_user
 
 import (
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // init registers the handler for inbound Announce activities

@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/delivery"
 	"github.com/benpate/data"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/delivery"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"go.mongodb.org/mongo-driver/bson/primitive"

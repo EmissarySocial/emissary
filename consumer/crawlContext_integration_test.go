@@ -23,14 +23,13 @@ import (
 	"github.com/EmissarySocial/emissary/tools/ascacherules"
 	"github.com/EmissarySocial/emissary/tools/asnormalizer"
 	"github.com/EmissarySocial/emissary/tools/assanitizer"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/sherlock/activitypub"
+	"github.com/EmissarySocial/sherlock/bridgyfed"
+	"github.com/EmissarySocial/sherlock/tagspub"
+	"github.com/EmissarySocial/sherlock/tombstone"
+	"github.com/EmissarySocial/sherlock/webfinger"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/remote"
-	"github.com/benpate/sherlock/activitypub"
-	"github.com/benpate/sherlock/bridgyfed"
-	"github.com/benpate/sherlock/tagspub"
-	"github.com/benpate/sherlock/tombstone"
-	"github.com/benpate/sherlock/webfinger"
 	"github.com/stretchr/testify/require"
 )
 
@@ -47,19 +46,14 @@ func documentClient() streams.Client {
 	// httptest serves from 127.0.0.1, which the transport's SSRF guard refuses by default
 	const allowPrivateIPs = true
 
-	client := activitypub.New(
+	var client streams.Client = activitypub.New(
 		activitypub.WithUserAgent("emissary-test"),
 		activitypub.WithAllowPrivateIPs(allowPrivateIPs),
 	)
 
 	client = tombstone.New(client)
 
-	client = webfinger.New(client, remote.Option{
-		BeforeRequest: func(transaction *remote.Transaction) error {
-			transaction.AllowPrivateIPs(allowPrivateIPs)
-			return nil
-		},
-	})
+	client = webfinger.New(client, webfinger.WithAllowPrivateIPs(allowPrivateIPs))
 
 	client = bridgyfed.New(client)
 	client = tagspub.New(client)

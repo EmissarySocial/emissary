@@ -3,7 +3,7 @@ package mastodon
 import (
 	"testing"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/toot/object"
 	"github.com/stretchr/testify/require"
 )

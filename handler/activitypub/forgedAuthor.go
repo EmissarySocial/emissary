@@ -1,8 +1,8 @@
 package activitypub
 
 import (
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // IsForgedAuthor returns TRUE when a Create or Update has an inline object that names

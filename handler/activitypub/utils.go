@@ -4,8 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // FakeActivityID returns a stable hash that identifies an activity, even when it carries no ID of its own

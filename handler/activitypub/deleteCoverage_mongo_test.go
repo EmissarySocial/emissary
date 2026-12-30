@@ -5,7 +5,7 @@ import (
 
 	"github.com/EmissarySocial/emissary/consumer"
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/hannibal/validator"
+	"github.com/EmissarySocial/hannibal/validator"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/stretchr/testify/require"

@@ -2,8 +2,8 @@ package activitypub_application
 
 import (
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/outbox"
 	"github.com/benpate/data"
-	"github.com/benpate/hannibal/outbox"
 )
 
 // Context includes all of the necessary objects to handle an ActivityPub request

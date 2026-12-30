@@ -5,11 +5,11 @@ import (
 	"time"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/validator"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
-	"github.com/benpate/hannibal/sigs"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/validator"
-	"github.com/benpate/hannibal/vocab"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 

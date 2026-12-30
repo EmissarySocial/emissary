@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/stretchr/testify/require"
 )
 

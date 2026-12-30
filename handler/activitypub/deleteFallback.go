@@ -4,10 +4,10 @@ import (
 	"net/http"
 
 	"github.com/EmissarySocial/emissary/service"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/validator"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/data"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/validator"
-	"github.com/benpate/hannibal/vocab"
 )
 
 // DeleteFallback is a hannibal router.Validator, placed after the signature check, that accepts a

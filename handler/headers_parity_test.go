@@ -7,8 +7,8 @@ import (
 
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/emissary/tools/headers"
-	"github.com/benpate/hannibal"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/steranko"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
