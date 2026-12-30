@@ -27,10 +27,7 @@ func (service *NewsFeed) Import(session data.Session, _ *model.Import, importIte
 	// Map values from the original NewsFeed into the new, local NewsFeed
 	newsItem.NewsItemID = importItem.LocalID // Use the new localID for this record
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &newsItem.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", NewsItemID: "+newsItem.NewsItemID.Hex()))
-	}
+	newsItem.UserID = user.UserID // The importing User owns it, whoever the document names
 
 	// Map the FollowingID
 	if err := service.importItemService.mapRemoteID(session, user.UserID, &newsItem.FollowingID); err != nil {

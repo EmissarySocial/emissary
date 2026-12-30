@@ -32,10 +32,9 @@ func (service *Outbox) Import(session data.Session, _ *model.Import, importItem 
 	outboxMessage.ActorURL = ""
 	outboxMessage.ActivityURL = ""
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &outboxMessage.ActorID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping ActorID", "ActorID: "+user.UserID.Hex()+", OutboxMessageID: "+outboxMessage.OutboxMessageID.Hex()))
-	}
+	// RULE: The importing User owns it, whichever actor the document names
+	outboxMessage.ActorType = model.ActorTypeUser
+	outboxMessage.ActorID = user.UserID
 
 	// Save the OutboxMessage to the database
 	if err := service.Save(session, &outboxMessage, "Imported"); err != nil {

@@ -27,10 +27,9 @@ func (service *Response) Import(session data.Session, _ *model.Import, importIte
 	// Map values from the original Response into the new, local Response
 	response.ResponseID = importItem.LocalID // Use the new localID for this record
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &response.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", ResponseID: "+response.ResponseID.Hex()))
-	}
+	// RULE: The importing User made this Response, whoever the document names
+	response.UserID = user.UserID
+	response.Actor = user.ActivityPubURL()
 
 	// Save the Response to the database
 	if err := service.Save(session, &response, "Imported"); err != nil {

@@ -27,10 +27,7 @@ func (service *Circle) Import(session data.Session, _ *model.Import, importItem 
 	// Map values from the original Circle into the new, local Circle
 	circle.CircleID = importItem.LocalID // Use the new localID for this record
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &circle.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", CircleID: "+circle.CircleID.Hex()))
-	}
+	circle.UserID = user.UserID // The importing User owns it, whoever the document names
 
 	// Map ProductIDs
 	for index, productID := range circle.ProductIDs {

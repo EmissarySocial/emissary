@@ -27,10 +27,7 @@ func (service *Product) Import(session data.Session, _ *model.Import, importItem
 	// Map values from the original Product into the new, local Product
 	product.ProductID = importItem.LocalID // Use the new localID for this record
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &product.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", ProductID: "+product.ProductID.Hex()))
-	}
+	product.UserID = user.UserID // The importing User owns it, whoever the document names
 
 	// Map the MerchantAccountID
 	if err := service.importItemService.mapRemoteID(session, user.UserID, &product.MerchantAccountID); err != nil {

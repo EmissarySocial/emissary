@@ -27,10 +27,9 @@ func (service *Rule) Import(session data.Session, _ *model.Import, importItem *m
 	// Map values from the original Rule into the new, local Rule
 	rule.RuleID = importItem.LocalID // Use the new localID for this record
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &rule.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", RuleID: "+rule.RuleID.Hex()))
-	}
+	// RULE: The importing User owns it, whoever the document names. A Rule with no owner would
+	// apply to everyone on this server.
+	rule.UserID = user.UserID
 
 	// Map the FollowingID
 	if err := service.importItemService.mapRemoteID(session, user.UserID, &rule.FollowingID); err != nil {

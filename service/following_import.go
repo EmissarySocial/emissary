@@ -28,10 +28,7 @@ func (service *Following) Import(session data.Session, _ *model.Import, importIt
 	following.FollowingID = importItem.LocalID            // Use the new localID for this record
 	following.Status = model.FollowingStatusImportPending // Wait until the migration is finalized to "Follow" these remote accounts.
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &following.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", FollowingID: "+following.FollowingID.Hex()))
-	}
+	following.UserID = user.UserID // The importing User owns it, whoever the document names
 
 	// Map the FolderID
 	if err := service.importItemService.mapRemoteID(session, user.UserID, following.FolderID.Pointer()); err != nil {

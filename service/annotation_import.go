@@ -27,10 +27,7 @@ func (service *Annotation) Import(session data.Session, _ *model.Import, importI
 	// Map values from the original Annotation into the new, local Annotation
 	annotation.AnnotationID = importItem.LocalID // Use the new localID for this record
 
-	// Map the UserID
-	if err := service.importItemService.mapRemoteID(session, user.UserID, &annotation.UserID); err != nil {
-		return derp.ReportAndReturn(derp.Wrap(err, location, "Mapping UserID", "UserID: "+user.UserID.Hex()+", AnnotationID: "+annotation.AnnotationID.Hex()))
-	}
+	annotation.UserID = user.UserID // The importing User owns it, whoever the document names
 
 	// Save the Annotation to the database, failing if the User already annotated this URL
 	client := service.activityService.UserClient(annotation.UserID)
