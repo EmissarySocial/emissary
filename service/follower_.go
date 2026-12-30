@@ -151,10 +151,8 @@ func (service *Follower) Save(session data.Session, follower *model.Follower, no
 		return derp.Wrap(err, location, "Saving Follower", "followerId: "+follower.FollowerID.Hex(), note)
 	}
 
-	// Recalculate the follower count for this user
-	if err := service.userService.CalcFollowerCount(session, follower.ParentID); err != nil {
-		return derp.Wrap(err, location, "Re-calculating follower count", "followerId: "+follower.FollowerID.Hex())
-	}
+	// Recount this User's Followers
+	service.userService.QueueRecount(session, follower.ParentID)
 
 	// Mirror this Follower into the User's mailing-list connection, if they have one
 	service.publishMailingListAdd(session, follower)
@@ -201,13 +199,9 @@ func (service *Follower) delete(session data.Session, follower *model.Follower, 
 		return derp.Wrap(err, location, "Deleting Follower", "followerId: "+follower.FollowerID.Hex(), note)
 	}
 
-	// Recalculate the follower count for this user.  This mirrors Save (above): without it the
-	// denormalized count is monotonic, and it is now published to the network as `totalItems` on
-	// the followers collection.  Every deletion path -- all four Undo(Follow) handlers, plus
-	// DeleteByUserID -- funnels through here, so this is the only place it needs to happen.
-	if err := service.userService.CalcFollowerCount(session, follower.ParentID); err != nil {
-		return derp.Wrap(err, location, "Re-calculating follower count", "followerId: "+follower.FollowerID.Hex())
-	}
+	// Recount this User's Followers, because the followers collection publishes the count as its
+	// `totalItems`.  Every deletion funnels through here, so no other path needs to.
+	service.userService.QueueRecount(session, follower.ParentID)
 
 	// Maybe delete the SearchQuery if it's no longer needed
 	if follower.ParentType == model.FollowerTypeSearch {

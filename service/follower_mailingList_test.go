@@ -109,8 +109,7 @@ func TestFollower_DeleteByUserIDEnqueuesNothing(t *testing.T) {
 	// unsubscribes every one of their followers from that same User's own audience --
 	// through the API, at Mailchimp, where an unsubscribe cannot be undone.
 
-	// The owner's ID is left zero so that CalcFollowerCount short-circuits: it would otherwise
-	// reach for a User collection, and a raw Mongo update, that this harness does not have.
+	// The owner's ID is left zero so that no recount is queued among the tasks this test reads.
 	userID := primitive.NilObjectID
 
 	first := newMailingListFollower()

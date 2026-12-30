@@ -438,16 +438,6 @@ func TestRule_Save_DatabaseErrors(t *testing.T) {
 	checkErr("a failed lookup of a duplicate", "Rule.Load", "Reconciling duplicate Rule")
 	checkErr("a failed save", "Rule.Save", "Saving Rule")
 
-	t.Run("a failed rule count, outside a transaction", func(t *testing.T) {
-		test := newSvcaRuleTest(t)
-		rule := test.rule(model.RuleTypeActor, model.RuleActionMute, svcaRuleActor)
-
-		err := test.service.Save(svcaPlainSession{test.session.fail("Rule.Count")}, &rule, "Created")
-		svcaRequireFault(t, err)
-		require.Equal(t, "service.Rule.Save", derp.Location(err))
-		require.Equal(t, "Calculating rule count", derp.Message(err))
-	})
-
 	t.Run("a failed read of the stored rule is reported, and the rule is saved as new", func(t *testing.T) {
 		test := newSvcaRuleTest(t)
 		rule := test.rule(model.RuleTypeActor, model.RuleActionMute, svcaRuleActor)
@@ -555,20 +545,6 @@ func TestRule_Delete(t *testing.T) {
 
 	checkErr("a failed suppression", "RuleSuppression.Load", "Suppressing re-import of deleted Rule", 1)
 	checkErr("a failed delete", "Rule.HardDelete", "Deleting Rule", 1)
-
-	t.Run("a failed rule count, outside a transaction", func(t *testing.T) {
-		test := newSvcaRuleTest(t)
-		rule := test.store(t, test.rule(model.RuleTypeActor, model.RuleActionBlock, svcaRuleActor))
-
-		err := test.service.Delete(svcaPlainSession{test.session.fail("Rule.Count")}, &rule, "Deleted")
-		svcaRequireFault(t, err)
-		require.Equal(t, "service.Rule.Delete", derp.Location(err))
-		require.Equal(t, "Calculating rule count", derp.Message(err))
-
-		// The rule is already gone when the count fails
-		test.session.heal()
-		require.Empty(t, test.stored(t))
-	})
 }
 
 // TestRule_DeleteByUserID verifies that one User's rules are deleted, and no one else's
@@ -610,8 +586,8 @@ func TestRule_DeleteByUserID(t *testing.T) {
 	require.Len(t, remaining, 2)
 	require.ElementsMatch(t, []primitive.ObjectID{other.RuleID, domain.RuleID}, []primitive.ObjectID{remaining[0].RuleID, remaining[1].RuleID})
 
-	// Only the BLOCK rule queues a restore, and each rule queues a recount
-	require.Equal(t, []string{TaskRecountUser, "Rule-Cleanup", TaskRecountUser}, test.session.taskNames())
+	// Only the BLOCK rule queues a restore, and both rules share one recount
+	require.Equal(t, []string{TaskRecountUser, "Rule-Cleanup"}, test.session.taskNames())
 
 	// A User with no rules is not an error
 	require.NoError(t, test.service.DeleteByUserID(test.session, primitive.NewObjectID(), "Deleted with owner"))

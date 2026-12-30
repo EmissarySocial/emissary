@@ -1034,15 +1034,12 @@ func TestUser_CalcNewUsername(t *testing.T) {
 	})
 }
 
-// TestUser_Counts verifies the denormalized follower, following, and rule counts
+// TestUser_Counts verifies which records the follower, following, and rule counts include
 func TestUser_Counts(t *testing.T) {
 
 	test := newSvcaUserTest(t)
 	user := test.save(t, "sarah", nil)
 	other := primitive.NewObjectID()
-
-	// Outside a transaction, each count is stored at once
-	session := svcaPlainSession{test.session}
 
 	// follower stores one Follower record
 	follower := func(parentID primitive.ObjectID, parentType string, mutate func(*model.Follower)) {
@@ -1073,55 +1070,15 @@ func TestUser_Counts(t *testing.T) {
 		require.NoError(t, test.session.Collection("Rule").Save(&rule, "test setup"))
 	}
 
-	require.NoError(t, test.service.CalcFollowerCount(session, user.UserID))
-	require.NoError(t, test.service.CalcFollowingCount(session, user.UserID))
-	require.NoError(t, test.service.CalcRuleCount(session, user.UserID))
+	require.NoError(t, test.service.Recount(test.session, user.UserID))
 
 	stored := test.stored(t, user.UserID)
 	require.Equal(t, 2, stored.FollowerCount, "only live followers of the User, and none of a Stream with the same ID")
 	require.Equal(t, 3, stored.FollowingCount)
 	require.Equal(t, 3, stored.RuleCount)
 
-	// A zero ID counts nothing for followers and rules, and reads nothing
-	failing := svcaMemory(t).failAll("Follower").failAll("Rule").failAll("User")
-	require.NoError(t, test.service.CalcFollowerCount(svcaPlainSession{failing}, primitive.NilObjectID))
-	require.NoError(t, test.service.CalcRuleCount(svcaPlainSession{failing}, primitive.NilObjectID))
-
-	// This looks wrong: CalcFollowingCount has no such guard, and counts the following of the zero ID
-	require.NoError(t, test.service.CalcFollowingCount(session, primitive.NilObjectID))
-
 	// A User that does not exist is updated without error
-	require.NoError(t, test.service.CalcFollowerCount(session, primitive.NewObjectID()))
-
-	// checkErr defines one failed count, and the location that wraps it
-	checkErr := func(name string, fault string, wantLocation string, calc func(session data.Session) error) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			test.session.fail(fault)
-			defer test.session.heal()
-			err := calc(session)
-			svcaRequireFault(t, err)
-			require.Equal(t, wantLocation, derp.Location(err))
-		})
-	}
-
-	checkErr("a failed follower count", "Follower.Count", "service.User.CalcFollowerCount", func(session data.Session) error {
-		return test.service.CalcFollowerCount(session, user.UserID)
-	})
-	checkErr("a failed following count", "Following.Count", "service.User.CalcFollowingCount", func(session data.Session) error {
-		return test.service.CalcFollowingCount(session, user.UserID)
-	})
-	checkErr("a failed rule count", "Rule.Count", "service.User.CalcRuleCount", func(session data.Session) error {
-		return test.service.CalcRuleCount(session, user.UserID)
-	})
-
-	t.Run("a count that cannot be written is an error", func(t *testing.T) {
-		// A session that is not MongoDB cannot run the update that stores a count
-		memory := svcaPlainSession{svcaMemory(t)}
-		require.Error(t, test.service.CalcFollowerCount(memory, user.UserID))
-		require.Error(t, test.service.CalcFollowingCount(memory, user.UserID))
-		require.Error(t, test.service.CalcRuleCount(memory, user.UserID))
-	})
+	require.NoError(t, test.service.Recount(test.session, primitive.NewObjectID()))
 }
 
 // TestUser_SetOwner verifies that the configured owner is created or promoted, and that every other owner is demoted

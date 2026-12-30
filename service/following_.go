@@ -261,10 +261,8 @@ func (service *Following) Save(session data.Session, following *model.Following,
 	following.StatusMessage = ""
 	following.ErrorCount = 0
 
-	// Recalculate the follower count for this user
-	if err := service.userService.CalcFollowingCount(session, following.UserID); err != nil {
-		return derp.Wrap(err, location, "Counting `Following` records")
-	}
+	// Recount this User's Followings
+	service.userService.QueueRecount(session, following.UserID)
 
 	// Run follow-on tasks asynchronously
 	failureRecorded, err := service.connect(session, following)
@@ -296,10 +294,8 @@ func (service *Following) Delete(session data.Session, following *model.Followin
 		return derp.Wrap(err, location, "Deleting Following", following.FollowingID, note)
 	}
 
-	// Recalculate the follower count for this user
-	if err := service.userService.CalcFollowingCount(session, following.UserID); err != nil {
-		return derp.Wrap(err, location, "Calculating Following count")
-	}
+	// Recount this User's Followings
+	service.userService.QueueRecount(session, following.UserID)
 
 	// Recalculate the unread count for this folder
 	if err := service.folderService.CalculateUnreadCount(session, following.UserID, following.FolderID.Value()); err != nil {
@@ -627,6 +623,9 @@ func (service *Following) DeleteByUserID(session data.Session, userID primitive.
 			return derp.Wrap(err, location, "Deleting following", following.FollowingID)
 		}
 	}
+
+	// Recount once, because deleteNoStats does not
+	service.userService.QueueRecount(session, userID)
 
 	// No Cap.
 	return nil

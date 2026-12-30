@@ -294,9 +294,8 @@ func newSpooledWebhookService(t *testing.T, followers ...model.Follower) (UserCo
 
 	t.Helper()
 
-	// The owner's ID is deliberately zero: Follower.Save recalculates the owner's follower
-	// count, and CalcFollowerCount short-circuits on a zero ID rather than reaching for a User
-	// collection this harness does not have.
+	// The owner's ID is deliberately zero, so that Follower.Save queues no recount among the
+	// tasks these tests read.
 	followerService, session, tasks := newSpooledFollowerService(followers...)
 	userConnection := readyConnection(t, "the-webhook-secret")
 

@@ -169,8 +169,8 @@ func TestSetFollowersCount_IgnoresDeleted(t *testing.T) {
 	require.Equal(t, 1, readFollowerCount(t, session, userID))
 }
 
-// TestSetFollowersCount_Decrements is the BUG-10 regression. Follower.Delete now calls
-// CalcFollowerCount, so the published `totalItems` must be able to go DOWN. Before that fix the
+// TestSetFollowersCount_Decrements is the BUG-10 regression. Follower.Delete now
+// queues a recount, so the published `totalItems` must be able to go DOWN. Before that fix the
 // count was monotonic, and an actor's follower number would only ever climb.
 func TestSetFollowersCount_Decrements(t *testing.T) {
 

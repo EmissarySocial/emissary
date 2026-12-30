@@ -26,8 +26,9 @@ type contextKey struct{}
 // the transaction's context, Publish fills it, and it is flushed to the queue only after
 // the transaction commits.
 type Tasks struct {
-	mutex sync.Mutex
-	tasks []queue.Task
+	mutex      sync.Mutex
+	tasks      []queue.Task
+	signatures map[string]struct{} // Signatures of the spooled tasks
 }
 
 // NewTasks returns a fully initialized (empty) task spool.
@@ -51,10 +52,27 @@ func From(ctx context.Context) *Tasks {
 	return nil
 }
 
-// Add appends a task to the spool.  Safe for concurrent use.
+// Add appends a task to the spool, unless a task with the same signature is already there.
+// Safe for concurrent use.
 func (t *Tasks) Add(task queue.Task) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
+
+	// RULE: The first task with a signature wins, as it does in the queue.  Without this, a
+	// transaction that repeats a task thousands of times publishes every copy after its commit.
+	if task.Signature != "" {
+
+		if _, found := t.signatures[task.Signature]; found {
+			return
+		}
+
+		if t.signatures == nil {
+			t.signatures = make(map[string]struct{})
+		}
+
+		t.signatures[task.Signature] = struct{}{}
+	}
+
 	t.tasks = append(t.tasks, task)
 }
 
@@ -65,6 +83,7 @@ func (t *Tasks) Reset() {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	t.tasks = nil
+	t.signatures = nil
 }
 
 // Drain returns all spooled tasks in FIFO order and clears the spool.
@@ -73,6 +92,7 @@ func (t *Tasks) Drain() []queue.Task {
 	defer t.mutex.Unlock()
 	result := t.tasks
 	t.tasks = nil
+	t.signatures = nil
 	return result
 }
 

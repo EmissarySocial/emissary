@@ -230,10 +230,10 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 
 ## Follower, following, and rule counts
 
-- **Inside a transaction, `CalcFollowerCount`, `CalcFollowingCount`, and `CalcRuleCount` queue one `RecountUser` task for after the commit.** A write outside the transaction conflicts with a User that the same transaction has written, so `User.Delete` never commits. A write inside it makes every follow of one User conflict, and `Following.Save` fetches the remote actor after it counts, so the User would stay locked for the whole fetch.
+- **A change to a Follower, Following, or Rule calls `User.QueueRecount`, and only the `RecountUser` task writes the counts.** The task runs after the commit. A write outside the transaction conflicts with a User that the same transaction has written, so `User.Delete` never commits. A write inside it makes every follow of one User conflict, and `Following.Save` fetches the remote actor after it counts, so the User would stay locked for the whole fetch.
 - **`User.Recount` claims the User before it counts (`queries.ClaimUserCounts`).** Two servers can recount one User at once, and the claim makes the older one count again. It must change the record, because MongoDB skips a write that changes nothing, and then nothing conflicts.
 - **`RecountUser` releases its own signature before it reads.** Waiting recounts of one User merge by signature, but a running task keeps its row, so a follow committed meanwhile could not queue the next one.
-- **`DeleteOwnedRecords` pauses the recounts (`pauseRecounts`) and recounts once at the end,** for a User who moves away. A recount of a deleted User does nothing.
+- **Code that removes many of a User's records runs in a transaction,** where the spool merges their recounts into one task ([../tools/AGENTS.md](../tools/AGENTS.md)). Outside one, each record publishes its own. The setup console never starts its queue, which has no storage, so publishing the 33rd waiting task there blocks forever.
 
 ## Loading Followings
 

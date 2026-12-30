@@ -49,7 +49,7 @@ func TestStreamSource_SaveAlwaysSyncs(t *testing.T) {
 }
 
 // TestStreamSource_WebhookSyncIsDeduplicated confirms that two pings cannot double the work.  The
-// signature collapses a second task into the one already queued for this record.
+// signature merges a second task into the one already waiting for this record.
 func TestStreamSource_WebhookSyncIsDeduplicated(t *testing.T) {
 
 	streamSource := existingStreamSource()
@@ -59,10 +59,7 @@ func TestStreamSource_WebhookSyncIsDeduplicated(t *testing.T) {
 	service.PublishSyncTask(session, streamSource.StreamSourceID)
 
 	tasks := session.publishedTasksNamed(TaskSyncStreamSource)
-	require.Len(t, tasks, 2, "the spool holds both")
-
-	require.Equal(t, tasks[0].Signature, tasks[1].Signature,
-		"a shared signature is what collapses them at the queue")
+	require.Len(t, tasks, 1)
 	require.Equal(t, "StreamSource-Sync:"+streamSource.StreamSourceID.Hex(), tasks[0].Signature)
 }
 

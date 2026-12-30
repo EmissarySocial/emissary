@@ -10,7 +10,6 @@ import (
 
 	"github.com/EmissarySocial/emissary/config"
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/EmissarySocial/emissary/queries"
 	"github.com/EmissarySocial/emissary/realtime"
 	"github.com/EmissarySocial/emissary/tools/camper"
 	"github.com/EmissarySocial/emissary/tools/parse"
@@ -800,80 +799,6 @@ func (service *User) UsernameExists(session data.Session, userID primitive.Objec
 
 	// Taken. Pick another one, friend.
 	return true, nil
-}
-
-// CalcFollowerCount recalculates the denormalized follower count for the provided User
-func (service *User) CalcFollowerCount(session data.Session, userID primitive.ObjectID) error {
-
-	const location = "service.User.CalcFollowerCount"
-
-	// RULE: If UserID is zero, this is a domain actor that doesn't need to be calc'ed
-	if userID.IsZero() {
-		return nil
-	}
-
-	// Inside a transaction, the count waits for the commit
-	if service.recountAfterCommit(session, userID) {
-		return nil
-	}
-
-	userCollection := service.collection(session)
-	followersCollection := service.followerCollection(session)
-	if err := queries.SetFollowersCount(userCollection, followersCollection, userID); err != nil {
-		return derp.Wrap(err, location, "Counting `Follower` records", userID)
-	}
-
-	return nil
-}
-
-// CalcFollowingCount recalculates the denormalized following count for the provided User
-func (service *User) CalcFollowingCount(session data.Session, userID primitive.ObjectID) error {
-
-	const location = "service.User.CalcFollowingCount"
-
-	// RULE: Only a real User has a following count to set
-	if userID.IsZero() {
-		return nil
-	}
-
-	// Inside a transaction, the count waits for the commit
-	if service.recountAfterCommit(session, userID) {
-		return nil
-	}
-
-	userCollection := service.collection(session)
-	followingCollection := service.followingCollection(session)
-
-	if err := queries.SetFollowingCount(userCollection, followingCollection, userID); err != nil {
-		return derp.Wrap(err, location, "Counting `Following` records", userID)
-	}
-
-	return nil
-}
-
-// CalcRuleCount recalculates the denormalized rule count for the provided User
-func (service *User) CalcRuleCount(session data.Session, userID primitive.ObjectID) error {
-
-	const location = "service.User.CalcRuleCount"
-
-	// RULE: We only need to count rules owned by a specific user.
-	if userID.IsZero() {
-		return nil
-	}
-
-	// Inside a transaction, the count waits for the commit
-	if service.recountAfterCommit(session, userID) {
-		return nil
-	}
-
-	userCollection := service.collection(session)
-	rulesCollection := service.ruleCollection(session)
-
-	if err := queries.SetRuleCount(userCollection, rulesCollection, userID); err != nil {
-		return derp.Wrap(err, location, "Counting rules", userID)
-	}
-
-	return nil
 }
 
 // SetOwner creates or updates the User record matching the owner in the domain

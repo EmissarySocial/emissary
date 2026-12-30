@@ -799,16 +799,8 @@ func TestFollower_ErrorsNameNoSubscriber(t *testing.T) {
 		return service.Save(session, follower, "Email Follower signup")
 	})
 
-	test("Save, a count that cannot be recalculated", func(service *Follower, session followerSession, follower *model.Follower) error {
-		return service.Save(session, follower, "Email Follower signup")
-	})
-
 	test("Delete, a database that refuses the delete", func(service *Follower, session followerSession, follower *model.Follower) error {
 		session.collection.deleteError = failure
-		return service.Delete(session, follower, "Unsubscribed")
-	})
-
-	test("Delete, a count that cannot be recalculated", func(service *Follower, session followerSession, follower *model.Follower) error {
 		return service.Delete(session, follower, "Unsubscribed")
 	})
 

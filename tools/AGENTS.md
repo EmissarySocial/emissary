@@ -41,6 +41,7 @@ Leaf libraries; see [README.md](README.md) and the repo-wide [../AGENTS.md](../A
 ## Other packages
 
 - **postcommit's `spool.Reset()` at the top of the `WithTransaction` callback is required.** The driver may retry the callback, and only the winning attempt's tasks may publish.
+- **postcommit keeps the first task with each signature and drops the rest,** as the queue does with a waiting task. So a service may publish the same signed task for every record it changes. Two tasks whose arguments must both run need different signatures.
 - **markdown is the single converter and sanitization policy for served HTML** ([markdown/README.md](markdown/README.md)). The `markdown` entry in [templates/functions.go](templates/functions.go) replaces rosetta's unsanitized helper. [convert/sanitize.go](convert/sanitize.go) is a separate, plainer policy for inbound feeds.
 - **A new inline `style` property in markdown's policy must not accept a URL or move or size content.** The policy also cleans federated articles, where `url()` tracks readers and `position` can overlay a fake page.
 - **customcss's rules are in [customcss/README.md](customcss/README.md); the escaped `url(`, trailing-backslash, and NUL-byte refusals look removable and are not.** A refusal shows only through `set-data`, because `edit` keeps the old value ([build/AGENTS.md](../build/AGENTS.md)).

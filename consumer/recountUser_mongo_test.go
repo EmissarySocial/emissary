@@ -272,48 +272,60 @@ func TestUserDelete_InTransaction(t *testing.T) {
 }
 
 // TestDeleteOwnedRecords_RecountsOnce confirms that a User who moves away, and so keeps their
-// profile, has every count corrected by one recount
+// profile, has every count corrected by one recount, whichever records they had
 func TestDeleteOwnedRecords_RecountsOnce(t *testing.T) {
 
 	fixture := newRecountFixture(t)
-	user := fixture.saveUser(t, "alice")
-	user.FollowerCount, user.FollowingCount, user.RuleCount = 3, 3, 3
-	fixture.save(t, "User", &user)
-	fixture.saveRelationships(t, user.UserID, 3, 3, 3)
 
-	recounts := 0
+	check := func(username string, followers int, followings int, rules int) func(*testing.T) {
 
-	attempts, err := fixture.transact(t, func(session data.Session) error {
+		return func(t *testing.T) {
 
-		if err := fixture.factory.User().DeleteOwnedRecords(session, user.UserID, "moved"); err != nil {
-			return err
+			user := fixture.saveUser(t, username)
+			user.FollowerCount, user.FollowingCount, user.RuleCount = followers, followings, rules
+			fixture.save(t, "User", &user)
+			fixture.saveRelationships(t, user.UserID, followers, followings, rules)
+
+			recounts := 0
+
+			attempts, err := fixture.transact(t, func(session data.Session) error {
+
+				if err := fixture.factory.User().DeleteOwnedRecords(session, user.UserID, "moved"); err != nil {
+					return err
+				}
+
+				// Count the waiting tasks, then put them back
+				spool := postcommit.From(session.Context())
+
+				for _, task := range spool.Drain() {
+					if task.Name == service.TaskRecountUser {
+						recounts++
+					}
+					spool.Add(task)
+				}
+
+				return nil
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, 1, attempts)
+			require.Equal(t, 1, recounts, "one recount, not one for each record")
+			require.EqualValues(t, 1, fixture.recountsQueued(t, user.UserID))
+
+			require.Equal(t, queue.ResultStatusSuccess, fixture.recount(user.UserID.Hex()).Status)
+
+			stored := fixture.loadUser(t, user.UserID)
+			require.Zero(t, stored.DeleteDate)
+			require.Zero(t, stored.FollowerCount)
+			require.Zero(t, stored.FollowingCount)
+			require.Zero(t, stored.RuleCount)
 		}
+	}
 
-		// Count the tasks before the queue merges them, then put them back
-		spool := postcommit.From(session.Context())
-
-		for _, task := range spool.Drain() {
-			if task.Name == service.TaskRecountUser {
-				recounts++
-			}
-			spool.Add(task)
-		}
-
-		return nil
-	})
-
-	require.NoError(t, err)
-	require.Equal(t, 1, attempts)
-	require.Equal(t, 1, recounts, "one recount, not one for each record")
-	require.EqualValues(t, 1, fixture.recountsQueued(t, user.UserID))
-
-	require.Equal(t, queue.ResultStatusSuccess, fixture.recount(user.UserID.Hex()).Status)
-
-	stored := fixture.loadUser(t, user.UserID)
-	require.Zero(t, stored.DeleteDate)
-	require.Zero(t, stored.FollowerCount)
-	require.Zero(t, stored.FollowingCount)
-	require.Zero(t, stored.RuleCount)
+	t.Run("followers", check("alice", 3, 0, 0))
+	t.Run("followings", check("bob", 0, 3, 0))
+	t.Run("rules", check("carol", 0, 0, 3))
+	t.Run("all three", check("dave", 3, 3, 3))
 }
 
 // TestUserSave_BlueskyBridge confirms that leaving and re-joining the Bluesky bridge each commit on
@@ -450,7 +462,8 @@ func TestRecountUser_Merges(t *testing.T) {
 	queueRecounts := func(total int) {
 		for range total {
 			_, err := fixture.transact(t, func(session data.Session) error {
-				return fixture.factory.User().CalcFollowerCount(session, user.UserID)
+				fixture.factory.User().QueueRecount(session, user.UserID)
+				return nil
 			})
 			require.NoError(t, err)
 		}

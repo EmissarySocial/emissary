@@ -158,6 +158,64 @@ func TestTasks_Reset(t *testing.T) {
 	require.Empty(t, spool.Drain())
 }
 
+// TestTasks_Signatures verifies that the spool keeps the first task with each signature, and starts
+// over once it is emptied
+func TestTasks_Signatures(t *testing.T) {
+
+	// signed returns a task with a signature, and a number that tells it from the others
+	signed := func(number int, signature string) queue.Task {
+		return queue.NewTask("signed", mapof.Any{"number": number}, queue.WithSignature(signature))
+	}
+
+	spool := postcommit.NewTasks()
+
+	for range 2 {
+		spool.Add(signed(1, "A"))
+		spool.Add(signed(2, "B"))
+		spool.Add(signed(3, "A"))
+		spool.Add(queue.NewTask("unsigned", mapof.Any{}))
+		spool.Add(queue.NewTask("unsigned", mapof.Any{}))
+
+		drained := spool.Drain()
+		require.Len(t, drained, 4)
+		require.Equal(t, 1, drained[0].Arguments["number"], "the first task wins")
+		require.Equal(t, 2, drained[1].Arguments["number"])
+		require.Equal(t, "unsigned", drained[2].Name)
+		require.Equal(t, "unsigned", drained[3].Name, "tasks without a signature never merge")
+	}
+
+	// Reset forgets the signatures too
+	spool.Add(signed(4, "A"))
+	spool.Reset()
+	spool.Add(signed(5, "A"))
+
+	drained := spool.Drain()
+	require.Len(t, drained, 1)
+	require.Equal(t, 5, drained[0].Arguments["number"])
+
+	// The zero value is usable
+	empty := postcommit.Tasks{}
+	empty.Add(signed(6, "A"))
+	require.Len(t, empty.Drain(), 1)
+}
+
+// TestTasks_ConcurrentSignatures verifies that concurrent writers of one signature leave one task
+func TestTasks_ConcurrentSignatures(t *testing.T) {
+
+	spool := postcommit.NewTasks()
+
+	var group sync.WaitGroup
+
+	for range 32 {
+		group.Go(func() {
+			spool.Add(queue.NewTask("concurrent", mapof.Any{}, queue.WithSignature("A")))
+		})
+	}
+
+	group.Wait()
+	require.Len(t, spool.Drain(), 1)
+}
+
 // TestTasks_ConcurrentAdd verifies that the spool is safe for concurrent writers
 func TestTasks_ConcurrentAdd(t *testing.T) {
 
@@ -252,6 +310,25 @@ func TestWithTransaction_PublishesAfterCommit(t *testing.T) {
 	// Published FIFO after commit
 	require.Equal(t, "one", expectTask(t, received))
 	require.Equal(t, "two", expectTask(t, received))
+}
+
+// TestWithTransaction_MergesSignatures verifies that a retried transaction still publishes a repeated
+// task, and only once.  The queue has no storage, so it cannot merge signatures itself.
+func TestWithTransaction_MergesSignatures(t *testing.T) {
+
+	q, received := newTestQueue()
+	defer q.Stop()
+
+	_, err := postcommit.WithTransaction(context.Background(), testServer{attempts: 2}, q, func(session data.Session) (any, error) {
+		for range 5 {
+			postcommit.Publish(session, q, "repeated-task", mapof.Any{}, queue.WithSignature("A"))
+		}
+		return nil, nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "repeated-task", expectTask(t, received))
+	expectNoTask(t, received)
 }
 
 // TestWithTransaction_DropsTasksOnRollback verifies that a rolled-back transaction publishes nothing

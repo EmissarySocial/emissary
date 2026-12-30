@@ -223,11 +223,8 @@ func (service *Rule) Save(session data.Session, rule *model.Rule, note string) e
 		return derp.Wrap(err, location, "Saving Rule", rule, note)
 	}
 
-	// Recalculate the rule count for this user
-	// (skipped for domain-level Rules with no owning User)
-	if err := service.userService.CalcRuleCount(session, rule.UserID); err != nil {
-		return derp.Wrap(err, location, "Calculating rule count")
-	}
+	// Recount this User's Rules (skipped for domain-level Rules with no owning User)
+	service.userService.QueueRecount(session, rule.UserID)
 
 	// Enqueue the retroactive cleanup task for action/trigger transitions (R8, post-commit)
 	service.enqueueCleanup(session, *rule, oldAction, oldMatchKey, rule.Action)
@@ -381,11 +378,8 @@ func (service *Rule) Delete(session data.Session, rule *model.Rule, note string)
 		return derp.Wrap(err, location, "Deleting Rule", rule)
 	}
 
-	// Recalculate the rule count for this user
-	// (skipped for domain-level Rules with no owning User)
-	if err := service.userService.CalcRuleCount(session, rule.UserID); err != nil {
-		return derp.Wrap(err, location, "Calculating rule count")
-	}
+	// Recount this User's Rules (skipped for domain-level Rules with no owning User)
+	service.userService.QueueRecount(session, rule.UserID)
 
 	// Enqueue the retroactive cleanup task -- deleting a BLOCK restores paused relationships (R8)
 	service.enqueueCleanup(session, *rule, rule.Action, rule.MatchKey, "")
