@@ -116,6 +116,13 @@
 								Here are all of the records we are able to import:
 							</div>
 							<table class="table">
+								<thead class="hide-visual">
+									<tr>
+										<th scope="col">Record</th>
+										<th scope="col">Description</th>
+										<th scope="col">Group</th>
+									</tr>
+								</thead>
 								{{- range $index, $item := $importPlan -}}
 									<tr>
 										<td nowrap>
@@ -268,15 +275,15 @@
 						<div class="text-lg bold text-green">Import Complete {{icon "thumbs-up"}}</div>
 						<table class="text-lg">
 							<tr>
-								<td class="padding-right">From</td>
+								<th scope="row" class="padding-right">From</th>
 								<td class="bold">{{$import.SourceID}}</td>
 							</tr>
 							<tr>
-								<td class="padding-right">Date</td>
+								<th scope="row" class="padding-right">Date</th>
 								<td>{{$import.UpdateDate | shortDate}}</td>
 							</tr>
 							<tr>
-								<td class="padding-right">Count</td>
+								<th scope="row" class="padding-right">Count</th>
 								<td>{{$import.CompleteItems}} {{pluralize $import.CompleteItems "Record" "Records"}}</td>
 							</tr>
 						</table>

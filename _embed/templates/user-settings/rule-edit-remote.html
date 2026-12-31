@@ -13,7 +13,7 @@
 
 <table class="table margin-bottom-lg">
 	<tr>
-		<td>Publisher</td>
+		<th scope="row">Publisher</th>
 		<td width="100%" class="flex-row">
 			{{- if ne "" $following.IconURL -}}
 				<img class="circle width-32" alt="" src="{{$following.IconURL}}">
@@ -26,14 +26,14 @@
 		</td>
 	</tr>
 	<tr>
-		<td>Rule</td>
+		<th scope="row">Rule</th>
 		<td>
 			<div class="text-sm text-gray">{{$rule.Type}}</div>
 			<div>{{$rule.Trigger}}</div>
 		</td>
 	</tr>
 	<tr>
-		<td>Action</td>
+		<th scope="row">Action</th>
 		<td>
 			<div>{{icon $action.Icon}} <b>{{$action.Label}}</b></div>
 			<div class="text-sm text-gray">{{$action.Description}}</div>
@@ -41,22 +41,22 @@
 	</tr>
 	{{- if eq "LABEL" $rule.Action -}}
 		<tr>
-			<td>Content Warning</td>
+			<th scope="row">Content Warning</th>
 			<td>{{$rule.Label}}</td>
 		</tr>
 	{{- end -}}
 	{{- if ne "" $reason.Label -}}
 		<tr>
-			<td>Reason</td>
+			<th scope="row">Reason</th>
 			<td>{{$reason.Label}}</td>
 		</tr>
 	{{- end -}}
 	<tr>
-		<td>Sharing</td>
+		<th scope="row">Sharing</th>
 		<td>Private. Not shared with my followers</td>
 	</tr>
 	<tr>
-		<td>Updating</td>
+		<th scope="row">Updating</th>
 		<td>Automatic (when the publisher makes changes)</td>
 	</tr>	
 </table>

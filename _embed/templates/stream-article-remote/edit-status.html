@@ -4,7 +4,7 @@
 <div id="edit-status" class="card padding margin-bottom">
 	<table class="table valign-middle">
 		<tr>
-			<td class="bold nowrap">Remote URL</td>
+			<th scope="row" class="bold nowrap">Remote URL</th>
 			<!-- .ellipsis belongs on the CELL: an inline <a> has no box to overflow, and max-width-0 is what gives the cell a width to overflow at all. -->
 			<td class="text-sm ellipsis width-100% max-width-0">
 				<a href="{{$source.URL}}" target="_blank" rel="noopener noreferrer" title="{{$source.URL}}">{{$source.URL}}</a>
@@ -14,7 +14,7 @@
 			</td>
 		</tr>
 		<tr>
-			<td class="bold nowrap">Status</td>
+			<th scope="row" class="bold nowrap">Status</th>
 			<td>
 				{{- if eq $source.Status "SUCCESS" -}}
 					<span class="text-green">Synchronized</span>
@@ -47,7 +47,7 @@
 			</td>
 		</tr>
 		<tr>
-			<td class="bold nowrap">Checked</td>
+			<th scope="row" class="bold nowrap">Checked</th>
 			<td colspan="2" class="text-sm">
 				{{- if eq $source.LastSynced 0 -}}
 					Never
@@ -57,7 +57,7 @@
 			</td>
 		</tr>
 		<tr>
-			<td class="bold nowrap">Format</td>
+			<th scope="row" class="bold nowrap">Format</th>
 			<td colspan="2" class="text-sm">
 				<!-- Decided by the file extension at sync time, so nothing is known until one has run. -->
 				{{- if eq $source.LastSynced 0 -}}
@@ -74,7 +74,7 @@
 		<!-- Files linked from the source's attachments folder.  Downloads finish after the page sync, and the SSE listener redraws this card as each one lands. -->
 		{{- if gt $files.Total 0 -}}
 		<tr>
-			<td class="bold nowrap">Files</td>
+			<th scope="row" class="bold nowrap">Files</th>
 			<td colspan="2" class="text-sm">
 				{{$files.Ready}} of {{$files.Total}} copied
 				{{- if gt $files.Pending 0 }}, {{$files.Pending}} in progress{{ end -}}

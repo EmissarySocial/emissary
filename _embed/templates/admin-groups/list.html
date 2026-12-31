@@ -7,6 +7,12 @@
 	{{if $isFirstPage}}
 
 		<table id="groups" class="table margin-bottom-none">
+			<thead class="hide-visual">
+				<tr>
+					<th scope="col">Group</th>
+					<th scope="col">Description</th>
+				</tr>
+			</thead>
 			<tbody>
 				<tr role="link" hx-get="/admin/groups/add" class="bold link"><td colspan="2">
 					{{icon "add"}} &nbsp;<span>Add a Group</span>

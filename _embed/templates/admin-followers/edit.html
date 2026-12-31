@@ -4,16 +4,16 @@
 <table class="table margin-bottom">
 	{{- with .Actor.ProfileURL }}
 		<tr>
-			<td class="nowrap">Address</td>
+			<th scope="row" class="nowrap">Address</th>
 			<td><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></td>
 		</tr>
 	{{- end }}
 	<tr>
-		<td class="nowrap">Method</td>
+		<th scope="row" class="nowrap">Method</th>
 		<td>{{.MethodLabel}}</td>
 	</tr>
 	<tr>
-		<td class="nowrap">Subscribed</td>
+		<th scope="row" class="nowrap">Subscribed</th>
 		<td>{{.CreateDate | shortDate}}</td>
 	</tr>
 </table>
