@@ -86,7 +86,7 @@
 	flex-shrink: 1;
 	padding: 12px 12px 24px 12px;
 	position: relative;
-	container-type: inline;
+	container-type: inline-size;
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: none;
