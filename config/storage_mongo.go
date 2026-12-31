@@ -66,7 +66,7 @@ func NewMongoStorage(args *CommandLineArgs) (MongoStorage, error) {
 
 	// Load the configuration, capturing the cluster time of the read so the change stream can
 	// start from that exact moment (see startAt below).
-	config, startAt, err := storage.loadWithOperationTime(context.Background())
+	config, startAt, err := storage.loadWithOperationTime(done)
 
 	switch {
 

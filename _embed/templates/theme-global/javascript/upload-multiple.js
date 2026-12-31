@@ -153,12 +153,12 @@
 
 		const row = rowOf(zone)
 		const source = row !== null ? row.dataset : {}
-		const minimum = parseInt(source.minimum, 10)
-		const maximum = parseInt(source.maximum, 10)
+		const minimum = Number.parseInt(source.minimum, 10)
+		const maximum = Number.parseInt(source.maximum, 10)
 
 		return {
-			minimum: isNaN(minimum) ? 0 : minimum,
-			maximum: isNaN(maximum) ? Infinity : maximum,
+			minimum: Number.isNaN(minimum) ? 0 : minimum,
+			maximum: Number.isNaN(maximum) ? Infinity : maximum,
 		}
 	}
 

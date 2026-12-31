@@ -12,6 +12,13 @@
 	<div class="margin-vertical" hx-get="/admin/onboarding/index" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></div>
 
 	<table class="table margin-top">
+		<thead class="hide-visual">
+			<tr>
+				<th scope="col">Starter Pack</th>
+				<th scope="col">Interests</th>
+				<th scope="col">Status</th>
+			</tr>
+		</thead>
 		<tbody>
 			<tr role="link" class="bold link" hx-get="/admin/starterPacks/add">
 				<td colspan="3">{{icon "add"}} Add a Starter Pack</td>
