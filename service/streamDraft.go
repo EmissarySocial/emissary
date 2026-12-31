@@ -124,7 +124,7 @@ func (service *StreamDraft) Save(session data.Session, draft *model.Stream, note
 }
 
 // Delete removes an StreamDraft from the database (hard delete)
-func (service *StreamDraft) Delete(session data.Session, draft *model.Stream, _note string) error {
+func (service *StreamDraft) Delete(session data.Session, draft *model.Stream, _ string) error {
 
 	criteria := exp.Equal("_id", draft.StreamID)
 

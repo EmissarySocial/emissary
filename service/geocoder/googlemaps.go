@@ -144,8 +144,8 @@ func mapGoogleSearchResult(result mapof.Any) geo.Address {
 	address.Latitude = location.GetFloat("lat")
 
 	// Collect Address Components
-	address_components := result.GetSliceOfMap("address_components")
-	for _, component := range address_components {
+	addressComponents := result.GetSliceOfMap("address_components")
+	for _, component := range addressComponents {
 
 		for _, componentType := range component.GetSliceOfString("types") {
 

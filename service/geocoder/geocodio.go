@@ -48,20 +48,20 @@ func (service Geocodio) GeocodeAddress(address string) (geo.Address, error) {
 	result := geo.Address{}
 
 	// Populate address line 1, address line 2
-	var address_lines sliceof.String = apiResult.GetSliceOfString("address_lines")
-	result.Street1 = address_lines.At(0)
-	result.Street2 = address_lines.At(1)
+	var addressLines sliceof.String = apiResult.GetSliceOfString("address_lines")
+	result.Street1 = addressLines.At(0)
+	result.Street2 = addressLines.At(1)
 
 	// Populate city, state, country
-	address_components := apiResult.GetMap("address_components")
-	result.Locality = address_components.GetString("city")
-	result.Region = address_components.GetString("state")
-	result.PostalCode = address_components.GetString("zip")
-	result.Country = address_components.GetString("country")
+	addressComponents := apiResult.GetMap("address_components")
+	result.Locality = addressComponents.GetString("city")
+	result.Region = addressComponents.GetString("state")
+	result.PostalCode = addressComponents.GetString("zip")
+	result.Country = addressComponents.GetString("country")
 
-	address_location := apiResult.GetMap("location")
-	result.Longitude = address_location.GetFloat("lng")
-	result.Latitude = address_location.GetFloat("lat")
+	addressLocation := apiResult.GetMap("location")
+	result.Longitude = addressLocation.GetFloat("lng")
+	result.Latitude = addressLocation.GetFloat("lat")
 
 	fields := apiResult.GetMap("fields")
 	timezone := fields.GetMap("timezone")
