@@ -190,6 +190,13 @@ func countGoroutinesStartedBy(function string) int {
 	}
 }
 
+// waitForBrokersToStop waits for every broker that an earlier test closed to exit, because
+// Broker.Close returns before its goroutine does
+func waitForBrokersToStop(t *testing.T) {
+	t.Helper()
+	require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == 0 }, 5*time.Second, 10*time.Millisecond, "an earlier test left a realtime broker running")
+}
+
 // countDomainWatchers returns how many change stream watchers the domain factories are running,
 // which are the goroutines that service.Factory.Refresh starts.
 func countDomainWatchers() int {
@@ -818,7 +825,7 @@ func TestRefreshDomains_FailedNewDomainReleasesItself(t *testing.T) {
 	setTestFilesystems(factory)
 	setTestCommonDatabase(factory, lazyDatabase(t, "failed-new-domain"))
 
-	brokers := countGoroutinesStartedBy("realtime.NewBroker")
+	waitForBrokersToStop(t)
 
 	reloadDomains(factory, configWithDomains(config.Domain{
 		DomainID:      "1",
@@ -828,7 +835,7 @@ func TestRefreshDomains_FailedNewDomainReleasesItself(t *testing.T) {
 	}))
 
 	require.Zero(t, factory.domains.Size())
-	require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == brokers }, 5*time.Second, 20*time.Millisecond, "a domain that failed to load must stop its broker")
+	require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == 0 }, 5*time.Second, 20*time.Millisecond, "a domain that failed to load must stop its broker")
 }
 
 // TestRemoveAllDomains verifies that every domain factory leaves the registry and is closed

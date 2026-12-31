@@ -264,6 +264,13 @@ func countGoroutinesStartedBy(function string) int {
 	}
 }
 
+// waitForBrokersToStop waits for every broker that an earlier test closed to exit, because
+// Broker.Close returns before its goroutine does
+func waitForBrokersToStop(t *testing.T) {
+	t.Helper()
+	require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == 0 }, 5*time.Second, 10*time.Millisecond, "an earlier test left a realtime broker running")
+}
+
 // requireEventuallyDisconnected waits for the client to be disconnected, which Close does in the background
 func requireEventuallyDisconnected(t *testing.T, client *mongo.Client) {
 	t.Helper()
@@ -285,13 +292,13 @@ func TestFactory_Close(t *testing.T) {
 	})
 
 	t.Run("StopsTheBroker", func(t *testing.T) {
-		baseline := countGoroutinesStartedBy("realtime.NewBroker")
+		waitForBrokersToStop(t)
 		factory := newClosableFactory(t)
-		require.Equal(t, baseline+1, countGoroutinesStartedBy("realtime.NewBroker"))
+		require.Equal(t, 1, countGoroutinesStartedBy("realtime.NewBroker"))
 
 		factory.Close()
 
-		require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == baseline }, 5*time.Second, 10*time.Millisecond)
+		require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == 0 }, 5*time.Second, 10*time.Millisecond)
 	})
 
 	t.Run("DisconnectsTheDatabase", func(t *testing.T) {
@@ -659,7 +666,7 @@ func TestNewFactory_Localhost(t *testing.T) {
 func TestNewFactory_Failures(t *testing.T) {
 
 	t.Run("a connect string that is not a MongoDB address", func(t *testing.T) {
-		baseline := countGoroutinesStartedBy("realtime.NewBroker")
+		waitForBrokersToStop(t)
 
 		test, err := svcbNewFactoryTest(t, config.Domain{Hostname: "example.com", ConnectString: "not-a-connect-string", DatabaseName: "emissary", MasterKey: "s3cr3t-master-key"})
 		require.Error(t, err)
@@ -667,7 +674,7 @@ func TestNewFactory_Failures(t *testing.T) {
 		secretcheck.RequireAbsent(t, err, "s3cr3t-master-key")
 		secretcheck.RequireAbsent(t, err, "not-a-connect-string")
 
-		require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == baseline }, 5*time.Second, 10*time.Millisecond, "the failed Factory's broker must be stopped")
+		require.Eventually(t, func() bool { return countGoroutinesStartedBy("realtime.NewBroker") == 0 }, 5*time.Second, 10*time.Millisecond, "the failed Factory's broker must be stopped")
 	})
 
 	t.Run("a database server that does not answer", func(t *testing.T) {
