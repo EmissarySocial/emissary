@@ -5,6 +5,15 @@
 
 {{- if not $tags.IsEmpty }}
 
+	<tr class="hide-visual">
+		{{- if $allowSort -}}
+			<td></td>
+		{{- end -}}
+		<th scope="col">Tag</th>
+		<th scope="col">Group</th>
+		<th scope="col">Status</th>
+	</tr>
+
     {{- range $index, $tag := $tags -}}
         <tr class="clickable" role="link" hx-get="/admin/tags/{{$tag.SearchTagID.Hex}}/edit">
 			{{- if $allowSort -}}

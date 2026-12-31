@@ -9,6 +9,17 @@
 {{- $rules := $rules.Slice -}}
 {{- $dot := . -}}
 
+{{- if eq "" (.QueryParam "trigger") -}}
+	<thead class="hide-visual">
+		<tr>
+			<th scope="col">Applies To</th>
+			<th scope="col">Action</th>
+			<th scope="col">Reason</th>
+			<th scope="col">Notes</th>
+		</tr>
+	</thead>
+{{- end -}}
+
 <tbody>
 {{- range $rules -}}
 	{{- $isServerWide := eq "ADMIN" .Origin -}}

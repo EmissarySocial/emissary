@@ -1,5 +1,17 @@
 {{- $users := .Users.Top12.ByDisplayName.Slice -}}
 {{- $isFirstPage := eq "" (.QueryParam "displayName") -}}
+
+{{- if $isFirstPage -}}
+	<thead class="hide-visual">
+		<tr>
+			<th scope="col">Name</th>
+			<th scope="col">Admin</th>
+			<th scope="col">Primary User</th>
+			<th scope="col">Actions</th>
+		</tr>
+	</thead>
+{{- end -}}
+
 {{- if not $users.IsEmpty }}
 
     {{$groupID := .QueryParam "groupId"}}

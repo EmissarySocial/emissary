@@ -50,6 +50,14 @@
 				</div>
 				
 				<table class="table">
+					<thead class="hide-visual">
+						<tr>
+							<td></td>
+							<th scope="col">Application</th>
+							<th scope="col">Created</th>
+							<th scope="col">Actions</th>
+						</tr>
+					</thead>
 					{{- range $index, $token := $tokens -}}
 						<tr>
 							<td class="width-48"><img src="{{$token.iconUrl}}" alt="" class="circle width-48"></td>

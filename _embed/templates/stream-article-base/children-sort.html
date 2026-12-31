@@ -18,6 +18,12 @@
 
 	<form hx-post="{{.RelativeURL}}" hx-trigger="sort" hx-swap="none">
 		<table class="table margin-bottom">
+			<thead class="hide-visual">
+				<tr>
+					<th scope="col">Name</th>
+					<th scope="col">Actions</th>
+				</tr>
+			</thead>
 			<tbody id="sortable">
 			{{- range $children -}}
 				<tr>

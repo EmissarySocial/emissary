@@ -8,6 +8,14 @@
 
 		<!-- List existing domains -->
 		<table class="table">
+			<thead class="hide-visual">
+				<tr>
+					<td></td>
+					<th scope="col">Provider</th>
+					<th scope="col">Description</th>
+					<th scope="col">Group</th>
+				</tr>
+			</thead>
 			{{- range .AllProviders -}}
 				<tr hx-get="/oauth/{{.Value}}" role="button">
 					<td nowrap>{{icon .Icon}} &nbsp;</td>
