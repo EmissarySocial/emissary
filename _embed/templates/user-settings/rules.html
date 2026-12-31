@@ -51,9 +51,9 @@
 		</div>
 
 		<div class="table margin-top flex-row flex-align-center flex-justify-between" style="border-bottom:none;">
-			<div hx-get="/@me/settings/rule-add" role="button" class="link turboclick">
+			<button type="button" hx-get="/@me/settings/rule-add" class="button-plain link clickable turboclick">
 				{{icon "add"}} Add a Rule
-			</div>
+			</button>
 			<!-- Server-wide rules are hidden until the user turns them on -->
 			{{- if $serverWide -}}
 				<a href="/@me/settings/rules" hx-boost="true" class="turboclick nowrap" role="switch" aria-checked="true">{{icon "toggle-on"}} Show server-wide rules</a>

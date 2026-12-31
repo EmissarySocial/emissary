@@ -38,12 +38,10 @@
 		</div>
 
 		<div class="table margin-top" style="border-bottom:none;">
-			<div class="link flex-row turboclick" role="button" hx-get="/@me/settings/following-search" hx-push-url="false">
-				<div class="flex-grow-1">
-					{{icon "add"}}
-					Follow Someone
-				</div>
-			</div>
+			<button type="button" class="button-plain block width-100% link clickable turboclick" hx-get="/@me/settings/following-search" hx-push-url="false">
+				{{icon "add"}}
+				Follow Someone
+			</button>
 		</div>
 
 		<div id="following-list" class="table">
