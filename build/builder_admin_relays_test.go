@@ -395,21 +395,24 @@ func TestRelayIndex(t *testing.T) {
 	_, err := parsed.New("menubar").Parse(`<div class="app-content">`)
 	require.NoError(t, err)
 
-	heading := `<th scope="col" role="link" hx-get="/admin/relays/index?sort=`
+	// RULE: Each heading holds a button, so that a screen reader still announces a column heading
+	heading := func(class string, sort string, label string) string {
+		return `<th scope="col" class="` + class + `"><button type="button" class="button-plain width-100%" hx-get="/admin/relays/index?sort=` + sort + `">` + label + `</button></th>`
+	}
 
-	// The page opens with the most servers first, though no heading shows the count, and the state's heading has no text
+	// The page opens with the most servers first, though no heading shows the count, and the state's heading has no visible text
 	sorts := []option.SortOption{}
 	rendered := executeRelayTemplate(t, parsed, newSortedRelayBuilder(t, factory, "", "", &sorts, stored...))
 
 	require.Equal(t, []option.SortOption{option.SortOption{FieldName: "sites", Direction: option.SortDirectionDescending}}, sorts)
 	require.Contains(t, rendered, `<thead hx-target="main" hx-swap="innerHTML" hx-push-url="true">`)
-	require.Contains(t, rendered, heading+`stateId&amp;order=asc" class="nowrap"></th>`)
-	require.Contains(t, rendered, heading+`label&amp;order=asc" class="nowrap">Relay</th>`)
+	require.Contains(t, rendered, heading("nowrap", "stateId&amp;order=asc", `<span class="hide-visual">Status</span>&nbsp;`))
+	require.Contains(t, rendered, heading("nowrap", "label&amp;order=asc", `Relay`))
 	require.NotContains(t, rendered, "sort=sites&amp;order=asc", "no heading sorts by the server count")
 	require.NotContains(t, rendered, "Servers")
-	require.Contains(t, rendered, heading+`location&amp;order=asc" class="nowrap hide md:show">Location</th>`)
-	require.Contains(t, rendered, heading+`focus&amp;order=asc" class="nowrap hide md:show">Focus</th>`)
-	require.Contains(t, rendered, heading+`policy&amp;order=asc" class="nowrap">Registration</th>`)
+	require.Contains(t, rendered, heading("nowrap hide md:show", "location&amp;order=asc", `Location`))
+	require.Contains(t, rendered, heading("nowrap hide md:show", "focus&amp;order=asc", `Focus`))
+	require.Contains(t, rendered, heading("nowrap", "policy&amp;order=asc", `Registration`))
 	require.NotContains(t, rendered[:strings.Index(rendered, "</thead>")], "<a ", "headings are not styled as links")
 	require.Contains(t, rendered, `<td colspan="6">[add] Add a Relay</td>`)
 	require.Contains(t, rendered, `hx-get="/admin/relays/`+stored[0].RelayID.Hex()+`/edit"`)
@@ -422,8 +425,8 @@ func TestRelayIndex(t *testing.T) {
 	rendered = executeRelayTemplate(t, parsed, newSortedRelayBuilder(t, factory, "label", "asc", &sorts, stored...))
 
 	require.Equal(t, []option.SortOption{option.SortOption{FieldName: "label", Direction: option.SortDirectionAscending}}, sorts)
-	require.Contains(t, rendered, heading+`label&amp;order=desc" class="nowrap">Relay [caret-up-fill]</th>`)
-	require.Contains(t, rendered, heading+`stateId&amp;order=asc" class="nowrap"></th>`)
+	require.Contains(t, rendered, heading("nowrap", "label&amp;order=desc", `Relay [caret-up-fill]`))
+	require.Contains(t, rendered, heading("nowrap", "stateId&amp;order=asc", `<span class="hide-visual">Status</span>&nbsp;`))
 	require.Contains(t, rendered, `hx-get="/admin/relays/index?sort=label&amp;order=asc" hx-trigger="refreshPage from:window"`, "saving a relay keeps the sort")
 
 	// Sorted by state, that heading shows only its arrow
@@ -431,7 +434,7 @@ func TestRelayIndex(t *testing.T) {
 	rendered = executeRelayTemplate(t, parsed, newSortedRelayBuilder(t, factory, "stateId", "desc", &sorts, stored...))
 
 	require.Equal(t, []option.SortOption{option.SortOption{FieldName: "stateId", Direction: option.SortDirectionDescending}}, sorts)
-	require.Contains(t, rendered, heading+`stateId&amp;order=asc" class="nowrap"> [caret-down-fill]</th>`)
+	require.Contains(t, rendered, heading("nowrap", "stateId&amp;order=asc", `<span class="hide-visual">Status</span> [caret-down-fill]`))
 
 	// RULE: Only the listed columns sort the page; anything else draws the default
 	sorts = []option.SortOption{}
@@ -495,7 +498,7 @@ func TestRelayView(t *testing.T) {
 	plain.SetCatalogDetails(model.Relay{Sites: 2, Policy: model.RelayPolicyOpen})
 	rendered = renderRelayTemplate(t, "view", newTestRelayBuilder(t, factory, &plain), "state")
 
-	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Registration</th> <td>Open to all</td> </tr> </table>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Registration</th> <td>Open to all</td> </tr></table>`)
 	require.NotContains(t, rendered, "Location")
 	require.NotContains(t, rendered, "Software")
 }
