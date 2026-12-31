@@ -45,8 +45,8 @@
 		</form>
 
 		<hr class="margin-vertical-sm">
-		<div class="align-center text-red" hx-post="/@me/settings/actor-button-unfollow?followingId={{$following.ID}}&folderId={{$folderID}}&url={{$url | urlquery}}" role="button">
+		<button type="button" class="button-plain block width-100% align-center text-red" hx-post="/@me/settings/actor-button-unfollow?followingId={{$following.ID}}&folderId={{$folderID}}&url={{$url | urlquery}}">
 			{{icon "cancel"}} Stop Following
-		</div>
+		</button>
 	</div>
 </span>

@@ -8,8 +8,8 @@
 	<div class="popUp-content text-md width-320">
 		<div class="text-sm text-gray margin-bottom">Posts from this sender will not be displayed, but they may still see your posts.</div>
 		<hr>
-		<div class="align-center text-red" hx-post="/@me/settings/actor-button-unmute?ruleId={{$block.ID}}&folderId={{$folderID}}&url={{$url | urlquery}}" role="button">
+		<button type="button" class="button-plain block width-100% align-center text-red" hx-post="/@me/settings/actor-button-unmute?ruleId={{$block.ID}}&folderId={{$folderID}}&url={{$url | urlquery}}">
 			{{icon "cancel"}} Stop Muting
-		</div>
+		</button>
 	</div>
 </span>
