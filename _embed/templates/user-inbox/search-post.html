@@ -6,7 +6,7 @@
 
 	<!-- RULE: blockselect opens the first link, so this comes before the post's own links -->
 	{{- if ne "" .PageURL -}}
-		<a href="{{.PageURL}}" hidden></a>
+		<a href="{{.PageURL}}" aria-label="Open post" hidden></a>
 	{{- else -}}
 		<span hx-get="/@me/newsfeed/browse?url={{.URL | urlquery}}" hx-push-url="false" hidden></span>
 	{{- end -}}

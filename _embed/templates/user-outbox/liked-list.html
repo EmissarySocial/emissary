@@ -9,7 +9,7 @@
 		{{- $document := $page.ActivityStream .Object -}}
 		{{- $author := $document.AttributedTo -}}
 		<div class="h-entry">
-			<a href="{{.Object}}" class="u-url"></a>
+			<a href="{{.Object}}" class="u-url" aria-label="Permalink" hidden></a>
 			<div class="flex-row clickable" role="link" data-href="{{.Object}}" script="on click set window.location to my @data-href">
 				<div class="flex-shrink-0" style="width:80px;">
 					{{- if $author.NotNil -}}
