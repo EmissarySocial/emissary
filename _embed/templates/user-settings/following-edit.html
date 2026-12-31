@@ -13,13 +13,13 @@
 	<div role="tablist" class="pills margin-bottom-none flex-grow">
 
 		{{- if ne "" $search -}}
-			<span role="link" class="link margin-right turboclick" hx-get="/@me/settings/following-search?search={{$search}}&folderId={{$folderID}}">
+			<button type="button" class="button-plain link margin-right turboclick" aria-label="Back" hx-get="/@me/settings/following-search?search={{$search}}&folderId={{$folderID}}">
 				<i class="text-lg bi bi-arrow-left-circle-fill"></i>
-			</span>
+			</button>
 		{{- else if ne "" $filterFolderID -}}
-			<span role="link" class="link margin-right turboclick" hx-get="/@me/newsfeed/filter?folderId={{$filterFolderID}}">
+			<button type="button" class="button-plain link margin-right turboclick" aria-label="Back" hx-get="/@me/newsfeed/filter?folderId={{$filterFolderID}}">
 				<i class="text-lg bi bi-arrow-left-circle-fill"></i>
-			</span>
+			</button>
 		{{- end -}}
 
 		<button class="turboclick" hx-get="/@me/newsfeed/browse-actor?url={{$actor.ID | urlquery}}&search={{$search}}&folderId={{$folderID}}&filterFolderId={{$filterFolderID}}" role="tab">{{icon "person"}} Profile</button>
