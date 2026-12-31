@@ -40,7 +40,7 @@
 						<div class="layout-element">
 							<!-- The validator asks the server, so the browser enforces the same policy -->
 							<div class="badge-container">
-								<input type="password" name="password" placeholder="New Password" minlength="{{$policy.MinLength}}" autocomplete="new-password" autofocus required oninput="resetCodeMatch(this.form)" script="install validator(url:'/.validate/password', method:'QUERY')">
+								<input type="password" name="password" aria-label="New password" placeholder="New Password" minlength="{{$policy.MinLength}}" autocomplete="new-password" autofocus required oninput="resetCodeMatch(this.form)" script="install validator(url:'/.validate/password', method:'QUERY')">
 							</div>
 							<div class="text-sm text-gray">
 								{{- range $policy.Descriptions -}}
@@ -49,7 +49,7 @@
 							</div>
 						</div>
 						<div class="layout-element">
-							<input type="password" name="password2" placeholder="Confirm Password" autocomplete="new-password" required oninput="resetCodeMatch(this.form)">
+							<input type="password" name="password2" aria-label="Confirm password" placeholder="Confirm Password" autocomplete="new-password" required oninput="resetCodeMatch(this.form)">
 							<div class="text-sm text-gray">Re-enter your password to prevent mistakes.</div>
 						</div>
 					</div>

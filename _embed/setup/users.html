@@ -35,10 +35,10 @@
 
 				<tr id="row-{{.UserID.Hex}}">
 					<td class="text-lg">{{icon "person"}}</td>
-					<td><input form="form-{{.UserID.Hex}}" type="text" name="displayName" tabIndex="0" autocomplete="off" value="{{.DisplayName}}"></td>
-					<td><input form="form-{{.UserID.Hex}}" type="text" name="emailAddress" tabIndex="0" autocomplete="off" value="{{.EmailAddress}}"></td>
-					<td><input form="form-{{.UserID.Hex}}" type="text" name="username" tabIndex="0" autocomplete="off" value="{{.Username}}"></td>
-					<td><input form="form-{{.UserID.Hex}}" type="text" name="password" tabIndex="0" autocomplete="off" value="" placeholder="****************"></td>
+					<td><input form="form-{{.UserID.Hex}}" type="text" name="displayName" aria-label="Full Name" tabIndex="0" autocomplete="off" value="{{.DisplayName}}"></td>
+					<td><input form="form-{{.UserID.Hex}}" type="text" name="emailAddress" aria-label="Email" tabIndex="0" autocomplete="off" value="{{.EmailAddress}}"></td>
+					<td><input form="form-{{.UserID.Hex}}" type="text" name="username" aria-label="Username" tabIndex="0" autocomplete="off" value="{{.Username}}"></td>
+					<td><input form="form-{{.UserID.Hex}}" type="text" name="password" aria-label="Password" tabIndex="0" autocomplete="off" value="" placeholder="****************"></td>
 					<td nowrap>
 						<button form="form-{{.UserID.Hex}}" type="submit" class="{{$class}}" script="install SaveButton">Save Changes</button>
 						<button type="button" class="text-red" hx-delete="/domains/{{$domainID}}/users/{{.UserID.Hex}}" hx-confirm="Are you sure you want to DELETE this user?  There is NO UNDO." title="Delete Domain Owner">{{icon "delete"}}</button>
@@ -48,10 +48,10 @@
 
 			<tr id="row-NewUser">
 				<td class="text-lg">{{icon "add"}}</td>
-				<td><input form="form-NewUser" type="text" name="displayName" placeholder="Full Name" tabIndex="0" autocomplete="off"></td>
-				<td><input form="form-NewUser" type="text" name="emailAddress" placeholder="Email" tabIndex="0" autocomplete="off"></td>
-				<td><input form="form-NewUser" type="text" name="username" placeholder="Username" tabIndex="0" autocomplete="off"></td>
-				<td><input form="form-NewUser" type="text" name="password" placeholder="Password" tabIndex="0" autocomplete="off"></td>
+				<td><input form="form-NewUser" type="text" name="displayName" aria-label="Full Name" placeholder="Full Name" tabIndex="0" autocomplete="off"></td>
+				<td><input form="form-NewUser" type="text" name="emailAddress" aria-label="Email" placeholder="Email" tabIndex="0" autocomplete="off"></td>
+				<td><input form="form-NewUser" type="text" name="username" aria-label="Username" placeholder="Username" tabIndex="0" autocomplete="off"></td>
+				<td><input form="form-NewUser" type="text" name="password" aria-label="Password" placeholder="Password" tabIndex="0" autocomplete="off"></td>
 				<td nowrap>
 					<button form="form-NewUser" type="submit" script="install SaveButton">Add Owner</button>
 				</td>
