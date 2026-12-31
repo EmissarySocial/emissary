@@ -31,7 +31,7 @@ func validateSignupCode(ctx echo.Context, checker inviteCodeChecker, blocker cli
 	const location = "handler.validateSignupCode"
 
 	// RULE: This service can only validate the "secret" field
-	if field := ctx.QueryParam("field"); field != "secret" {
+	if ctx.QueryParam("field") != "secret" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
 			"message": "Invalid field",
@@ -111,7 +111,7 @@ func QueryValidatePassword(ctx *steranko.Context, factory *service.Factory, sess
 func GetValidateUsername(ctx *steranko.Context, factory *service.Factory, session data.Session) error {
 
 	// This service can only validate the "username" field
-	if field := ctx.QueryParam("field"); field != "username" {
+	if ctx.QueryParam("field") != "username" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
 			"message": "Invalid field",
@@ -152,7 +152,7 @@ func GetValidateUserExists(ctx *steranko.Context, factory *service.Factory, sess
 	const location = "handler.GetValidateUserExists"
 
 	// This service can only validate the "username" field
-	if field := ctx.QueryParam("field"); field != "username" {
+	if ctx.QueryParam("field") != "username" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
 			"message": "Invalid field",
@@ -189,7 +189,7 @@ func GetValidateUserExists(ctx *steranko.Context, factory *service.Factory, sess
 func GetValidateFoldername(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
 	// This service can only validate the "label" field
-	if field := ctx.QueryParam("field"); field != "label" {
+	if ctx.QueryParam("field") != "label" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
 			"message": "Invalid field",
@@ -219,7 +219,7 @@ func GetValidateFoldername(ctx *steranko.Context, factory *service.Factory, sess
 func GetValidateCirclename(ctx *steranko.Context, factory *service.Factory, session data.Session, user *model.User) error {
 
 	// This service can only validate the "name" field
-	if field := ctx.QueryParam("field"); field != "name" {
+	if ctx.QueryParam("field") != "name" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
 			"message": "Invalid field",
@@ -251,7 +251,7 @@ func GetValidateStreamToken(ctx *steranko.Context, factory *service.Factory, ses
 	const location = "handler.GetValidateStreamToken"
 
 	// This service can only validate the "token" field
-	if field := ctx.QueryParam("field"); field != "token" {
+	if ctx.QueryParam("field") != "token" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
 			"message": "Invalid field",
@@ -298,7 +298,7 @@ func GetValidateGroupToken(ctx *steranko.Context, factory *service.Factory, sess
 	}
 
 	// This service can only validate the "token" field
-	if field := ctx.QueryParam("field"); field != "token" {
+	if ctx.QueryParam("field") != "token" {
 		return ctx.JSON(http.StatusBadRequest, mapof.Any{
 			"valid":   false,
 			"message": "Invalid field",

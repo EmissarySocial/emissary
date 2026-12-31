@@ -22,7 +22,7 @@ func GetDomainAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 	const location = "handler.GetDomainAttachment"
 
 	// Check ETags to see if the browser already has a copy of this
-	if matchHeader := ctx.Request().Header.Get("If-None-Match"); matchHeader == "IMMUTABLE" {
+	if ctx.Request().Header.Get("If-None-Match") == "IMMUTABLE" {
 		return ctx.NoContent(http.StatusNotModified)
 	}
 
@@ -70,7 +70,7 @@ func GetSearchTagAttachment(ctx *steranko.Context, factory *service.Factory, ses
 	const location = "handler.GetSearchTagAttachment"
 
 	// Check ETags to see if the browser already has a copy of this
-	if matchHeader := ctx.Request().Header.Get("If-None-Match"); matchHeader == "IMMUTABLE" {
+	if ctx.Request().Header.Get("If-None-Match") == "IMMUTABLE" {
 		return ctx.NoContent(http.StatusNotModified)
 	}
 
@@ -115,7 +115,7 @@ func GetStreamAttachment(ctx *steranko.Context, factory *service.Factory, sessio
 	const location = "handler.GetStreamAttachment"
 
 	// Check ETags to see if the browser already has a copy of this
-	if matchHeader := ctx.Request().Header.Get("If-None-Match"); matchHeader == "IMMUTABLE" {
+	if ctx.Request().Header.Get("If-None-Match") == "IMMUTABLE" {
 		return ctx.NoContent(http.StatusNotModified)
 	}
 
@@ -180,7 +180,7 @@ func GetUserAttachment(ctx *steranko.Context, factory *service.Factory, session 
 	const location = "handler.GetUserAttachment"
 
 	// Check ETags to see if the browser already has a copy of this
-	if matchHeader := ctx.Request().Header.Get("If-None-Match"); matchHeader == "IMMUTABLE" {
+	if ctx.Request().Header.Get("If-None-Match") == "IMMUTABLE" {
 		return ctx.NoContent(http.StatusNotModified)
 	}
 

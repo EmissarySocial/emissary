@@ -86,7 +86,7 @@ func stripe_ProcessSubscriptionEvent(factory *service.Factory, session data.Sess
 	}
 
 	// If the underlying Subscription is no longer active, then remove the Privilege
-	if isActive := stripeapi.SubscriptionStatusIsActive(stripe.SubscriptionStatus(subscription.Status)); !isActive {
+	if !stripeapi.SubscriptionStatusIsActive(stripe.SubscriptionStatus(subscription.Status)) {
 
 		if err := factory.Privilege().Delete(session, &privilege, "Updated via WebHook"); err != nil {
 			return derp.Wrap(err, location, "Syncing privilege records")

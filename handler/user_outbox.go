@@ -147,7 +147,7 @@ func getUserAttachment(ctx *steranko.Context, factory *service.Factory, user *mo
 	filespec.Filename = fieldValue
 
 	// Check ETags for the User's avatar
-	if matchHeader := ctx.Request().Header.Get("If-None-Match"); matchHeader == fieldValue {
+	if ctx.Request().Header.Get("If-None-Match") == fieldValue {
 		return ctx.NoContent(http.StatusNotModified)
 	}
 

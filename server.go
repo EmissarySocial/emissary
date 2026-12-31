@@ -1098,10 +1098,8 @@ func errorHandler(err error, ctx echo.Context) {
 		}
 
 		// Otherwise, forward the user to the signin page
-		requestURL := request.URL
-
-		if currentPath := requestURL.Path; currentPath != "/signin" {
-			nextPage := requestURL.String()
+		if request.URL.Path != "/signin" {
+			nextPage := request.URL.String()
 			_ = ctx.Redirect(http.StatusSeeOther, "/signin?next="+url.QueryEscape(nextPage))
 			return
 		}

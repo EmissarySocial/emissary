@@ -271,7 +271,7 @@ func setPublic(user *model.User, product *stripe.Product, value bool) {
 		return
 	}
 
-	if setPublic := product.Metadata["set_public"]; setPublic == "true" {
+	if product.Metadata["set_public"] == "true" {
 		user.IsPublic = value
 	}
 }
