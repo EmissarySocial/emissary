@@ -381,11 +381,11 @@
 		// A saved object answers a change with the row, and a new object's staging route with one tile, which
 		// joins the row; a reload asks the object's route for the whole zone again, which replaces this one
 		const reload = kind === "reload"
-		const swap = reload ? "outerHTML" : (isLive(zone) ? "outerHTML" : "beforeend")
+		const swap = (reload || isLive(zone)) ? "outerHTML" : "beforeend"
 
 		state.fired.push(kind)
 		holdZone(zone)
-		htmx.ajax(method, requestURL(zone), Object.assign({source: row, target: reload ? zone : row, swap: swap}, options))
+		htmx.ajax(method, requestURL(zone), {source: row, target: reload ? zone : row, swap: swap, ...options})
 	}
 
 	/** uploadNext posts the next waiting file through the row, with a pending tile, unless one is already in flight */
@@ -583,7 +583,7 @@
 	function zonesSavedBy(event) {
 
 		// RULE: Only the form's own request names the form; a request made inside it names its own element
-		const form = event.detail && event.detail.elt
+		const form = event.detail?.elt
 
 		if (!(form instanceof HTMLFormElement)) {
 			return []
@@ -677,7 +677,7 @@
 	/** requestOfZone reports whether an htmx event belongs to the zone: its row, a button in the row, or the zone itself once the row was swapped out */
 	function requestOfZone(zone, event) {
 
-		const element = event.detail && event.detail.elt
+		const element = event.detail?.elt
 
 		if (!(element instanceof Element)) {
 			return false
