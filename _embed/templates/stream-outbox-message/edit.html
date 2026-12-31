@@ -79,7 +79,7 @@
 				name="file" 
 				class="hide">
 			{{- if not .IsNew -}}
-				<label for="edit-note-upload" class="button" role="button" tabIndex="0">{{icon "image"}} Add Photos</label>
+				<button type="button" script="on click call #edit-note-upload.click()">{{icon "image"}} Add Photos</button>
 			{{- end -}}
 		</div>
 	</div>
@@ -91,7 +91,7 @@
 			<button type="button" class="primary htmx-request-show text-sm" disabled>Posting...</button>
 			<span class="text-lg">
 				&nbsp;
-				<label for="edit-note-upload" class="link" role="button" tabIndex="0">{{icon "image"}}</label>
+				<button type="button" class="link button-invisible text-lg" style="padding:0; margin:0;" aria-label="Add Photos" script="on click call #edit-note-upload.click()">{{icon "image"}}</button>
 			</span>
 		{{- else -}}
 			<!-- Save is edit-pencil's, top right, and submits this form by its id -->

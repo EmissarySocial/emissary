@@ -65,7 +65,7 @@
 			<span class="text-lg">
 				&nbsp;
 				<span id="outbox-message-image-disabled" class="text-gray disabled">{{icon "image"}}</span>
-				<label id="outbox-message-image" for="file-upload" class="link" style="display:none;" role="button" tabIndex="0">{{icon "image"}}</label>
+				<button id="outbox-message-image" type="button" class="link button-invisible text-lg" style="display:none; padding:0; margin:0;" aria-label="Add Photos" script="on click call #file-upload.click()">{{icon "image"}}</button>
 			</span>
 		{{- else -}}
 			<span hx-get="/{{.StreamID}}/delete" class="clickable float-right text-red">Delete</span>
