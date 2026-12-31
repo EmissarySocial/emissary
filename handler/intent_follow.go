@@ -65,7 +65,7 @@ func GetIntent_Follow(ctx *steranko.Context, factory *service.Factory, session d
 	b.Empty("meta").Attr("charset", "utf-8")
 	b.Empty("meta").Name("viewport").Attr("content", "width-device-width, initial-scale=1")
 	b.Empty("meta").Name("generator").Attr("content", "https://emissary.social")
-	b.Link("stylesheet", "/.themes/global/stylesheet?v=017").Close()
+	b.Link("stylesheet", "/.themes/global/stylesheet?v=018").Close()
 	b.Link("stylesheet", "/.themes/default/stylesheet").Close()
 	b.Script().Src("/.themes/global/resources/htmx-1.9.12/htmx.min.js").Close()
 	b.Close()

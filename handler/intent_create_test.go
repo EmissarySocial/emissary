@@ -71,7 +71,7 @@ func TestGetIntent_Create_Page(t *testing.T) {
 
 	// The name and summary are read from the query and then dropped: the form has no input for either
 	expected := `<html><head>` +
-		`<link rel="stylesheet" href="/.themes/global/stylesheet?v=017">` +
+		`<link rel="stylesheet" href="/.themes/global/stylesheet?v=018">` +
 		`<link rel="stylesheet" href="/.themes/default/stylesheet">` +
 		`<script src="/.themes/global/resources/htmx-1.9.12/htmx.min.js"></script>` +
 		`</head><body><form method="POST" action="/@me/intent/create">` +
