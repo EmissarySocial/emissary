@@ -17,7 +17,12 @@
 		<span hx-get="/@me/newsfeed/like-button?url={{$message.URL | urlquery}}" hx-trigger="intersect once" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></span>
 	{{- end -}}
 	<span hx-get="/@me/newsfeed/annotation-button?url={{$message.URL | urlquery}}" hx-trigger="intersect once" hx-target="this" hx-swap="outerHTML" hx-push-url="false"></span>
-	{{template "share-button" $message.URL}}
+	<!-- RULE: The OS share menu sends a feed item's article, because the item's own id is not a page -->
+	{{- if $builder.IsFeedItem $message.URL -}}
+		{{template "share-button" $document.URL}}
+	{{- else -}}
+		{{template "share-button" $message.URL}}
+	{{- end -}}
 
 	{{ if gt $metadata.Replies 0 }}
 		<span
