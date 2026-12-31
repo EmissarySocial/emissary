@@ -10,7 +10,7 @@
 	{{- if .UserIsPublic -}}
 		<div class="margin-vertical max-width-512 margin-horizontal-auto">
 			Your inbox is how you join the social web.
-			When you <span hx-get="/@me/settings/following-search" role="button" class="turboclick nowrap link">follow someone</span> then their posts will show up here.
+			When you <button type="button" hx-get="/@me/settings/following-search" class="button-plain turboclick nowrap link">follow someone</button> then their posts will show up here.
 			No ads. No tracking. No algorithms.
 		</div>
 		<button hx-get="/@me/settings/following-search" class="primary turboclick margin-top-lg">{{icon "add"}} Follow Someone</button>

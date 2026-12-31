@@ -14,14 +14,14 @@
 
 	<!-- RULE: page by createDate, the sort field, and keep the first page's readDate bound (see AGENTS.md). -->
 	{{- if eq 12 (len $inbox) -}}
-		<div
-			hx-get="/@me/newsfeed/list-before?folderId={{$folderID}}&origin.followingId={{$internalID}}&readDate={{$readDate}}&createDate=LT:{{$firstMessage.CreateDate}}"
-			hx-target="this"
-			hx-swap="outerHTML"
-			hx-push-url="false"
-			role="button"
-			class="turboclick margin-bottom">
-			<button class="text-xs">&uarr; Older than {{ $firstMessage.CreateDate | longDate}}</button>
+		<div class="margin-bottom">
+			<button
+				type="button"
+				hx-get="/@me/newsfeed/list-before?folderId={{$folderID}}&origin.followingId={{$internalID}}&readDate={{$readDate}}&createDate=LT:{{$firstMessage.CreateDate}}"
+				hx-target="closest div"
+				hx-swap="outerHTML"
+				hx-push-url="false"
+				class="text-xs turboclick">&uarr; Older than {{ $firstMessage.CreateDate | longDate}}</button>
 			<div style="border-top:solid 3px var(--gray30);"></div>
 		</div>
 	{{- end -}}

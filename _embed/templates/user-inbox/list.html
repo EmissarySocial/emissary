@@ -17,22 +17,22 @@
 	<!-- The welcome has no read posts, so it drops the Older Posts divider. -->
 	{{- if and (eq "" (.QueryParam "remote")) (eq "" (.QueryParam "welcome")) -}}
 
-		<div 
+		<button
+			type="button"
 			hx-get="/@me/newsfeed/list-before?folderId={{$folderID}}&origin.followingId={{$internalID}}&readDate=LT:{{.Now}}"
 			hx-target="this"
 			hx-trigger="click once"
 			hx-swap="beforebegin"
 			hx-push-url="false"
-			role="button"
-			class="turboclick margin-bottom">
-			<div class="text-sm text-gray" style="margin:0px;">
+			class="button-plain block width-100% turboclick margin-bottom">
+			<span class="block text-sm text-gray" style="margin:0px;">
 				&uarr; Older Posts &bull; click to view
-			</div>
-			<div style="border-top:solid 2px red;"></div>
-			<div class="text-sm text-red" style="margin:0px;">
+			</span>
+			<span class="block" style="border-top:solid 2px red;"></span>
+			<span class="block text-sm text-red" style="margin:0px;">
 				&darr; New Posts
-			</div>
-		</div>
+			</span>
+		</button>
 
 	{{- end -}}
 

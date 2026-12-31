@@ -71,13 +71,13 @@
 
 <!-- A follow from inside a folder goes into that folder -->
 <!-- A hidden profile sees Follow Someone disabled, and it still opens the explanation -->
-<div role="button" hx-get="/@me/settings/following-search{{if and (not $isAnnotations) (not $selectedID.IsZero)}}?folderId={{$selectedID.Hex}}{{end}}" class="menu-item turboclick{{if not .UserIsPublic}} text-light-gray{{end}}" aria-disabled="{{if .UserIsPublic}}false{{else}}true{{end}}">
+<button type="button" hx-get="/@me/settings/following-search{{if and (not $isAnnotations) (not $selectedID.IsZero)}}?folderId={{$selectedID.Hex}}{{end}}" class="button-plain block width-100% menu-item turboclick{{if not .UserIsPublic}} text-light-gray{{end}}" aria-disabled="{{if .UserIsPublic}}false{{else}}true{{end}}">
 	{{icon "add"}} Follow Someone
-</div>
+</button>
 
-<div role="button" tabIndex="0" hx-get="/@me/newsfeed/folder-add" class="menu-item turboclick">
+<button type="button" hx-get="/@me/newsfeed/folder-add" class="button-plain block width-100% menu-item turboclick">
 	{{icon "add"}} New Folder
-</div>
+</button>
 
 <script>
 	// Sortable init runs again on every page swap, and htmx loads external scripts
