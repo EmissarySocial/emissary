@@ -41,7 +41,7 @@ func (geocoder IPAPICOM) GeocodeNetwork(ipAddress string) (point geo.Point, err 
 func (geocoder IPAPICOM) request(ipAddress string, result *mapof.Any) *remote.Transaction {
 
 	if geocoder.apiKey == "" {
-		return remote.Get("http://ip-api.com/json/" + ipAddress).Result(result) //NOSONAR:S5332 This is required for the non-members API
+		return remote.Get("http://ip-api.com/json/" + ipAddress).Result(result) // NOSONAR:S5332 This is required for the non-members API
 	}
 
 	return remote.Get("https://pro.ip-api.com/json/"+ipAddress).
