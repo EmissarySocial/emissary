@@ -51,7 +51,7 @@ table.table tr.clickable:focus td {
 }
 
 table.table input,
-table.table button,
+table.table button:where(:not(.button-plain)),
 table.table select {
 	margin: 0px;
 	padding: 5px 10px;

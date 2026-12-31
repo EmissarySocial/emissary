@@ -40,6 +40,8 @@ See [README.md](README.md) for what each stylesheet covers. Every rule here fail
 - **It never clicks a native `<button>` or `<a href>`, or an element with any other role.** The browser clicks the first two, and a `menuitem` gets its Enter from the `Menu` behavior, so a second click sends the request twice.
 - **The key listener acts only on the focused element and only when `defaultPrevented` is false.** Enter in a field inside a clickable row does not open the row, and a widget with its own key handler calls `preventDefault` or `halt the event`.
 - **An explicit `tabindex` is kept**, so `tabindex="-1"` takes a clickable element out of the tab order.
+- **Prefer `<button type="button" class="button-plain">` to `role="button"`.** The listener sits on `document`, so an element inside a `popUp`, which stops `keydown` from bubbling, never gets its Enter. Keep the role only where a button is not allowed, such as a table row or a card that contains links.
+- **Put the role on the element that sends the request, not on its wrapper.** A click on the wrapper does not reach its children, so the wrapper becomes a tab stop that does nothing. A wrapper that needs the hover color takes `.clickable`.
 
 ## Buttons inside widgets
 

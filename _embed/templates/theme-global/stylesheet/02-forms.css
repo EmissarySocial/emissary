@@ -379,7 +379,8 @@ textarea:invalid:focus-visible,
  * Submit Buttons
  ******************************************/
 
-button,
+/* RULE: :where() keeps .button-plain out of these rules without raising their weight */
+button:where(:not(.button-plain)),
 .button {
 	appearance: button;
 	-webkit-appearance: button;
@@ -410,7 +411,7 @@ button,
 	position: relative;
 }
 
-.text-sm button,
+.text-sm button:where(:not(.button-plain)),
 .text-sm .button,
 button.text-sm,
 .button.text-sm {
@@ -419,7 +420,7 @@ button.text-sm,
 	border-radius: calc(var(--rhythm) * 0.75);
 }
 
-.text-xs button,
+.text-xs button:where(:not(.button-plain)),
 .text-xs .button,
 button.text-xs,
 .button.text-xs {
@@ -428,16 +429,16 @@ button.text-xs,
 	border-radius: calc(var(--rhythm) * 0.5);
 }
 
-button:hover,
-button:focus,
+button:where(:not(.button-plain)):hover,
+button:where(:not(.button-plain)):focus,
 .button:hover,
 .button:focus {
 	background-color: var(--gray20);
 	color: var(--gray100);
 }
 
-button.text-red:hover,
-button.text-red:focus,
+button.text-red:where(:not(.button-plain)):hover,
+button.text-red:where(:not(.button-plain)):focus,
 .button.text-red:hover,
 .button.text-red:focus {
 	color: var(--gray00);
@@ -487,15 +488,15 @@ button.outline:hover,
 	border: solid 1px color-mix(in srgb, var(--focus-color), black 12%);
 }
 
-button.selected,
+button.selected:where(:not(.button-plain)),
 .button.selected {
 	background-color: var(--gray40);
 	color: var(--gray100);
 }
 
-button.selected:hover,
+button.selected:where(:not(.button-plain)):hover,
 .button.selected:hover,
-button.selected:focus,
+button.selected:where(:not(.button-plain)):focus,
 .button.selected:focus {
 	background-color: var(--gray50);
 	color: var(--gray100);
@@ -586,6 +587,19 @@ button[disabled].barberpole {
 .button.button-invisible,
 button.button-invisible {
 	background-color: rgba(0, 0, 0, 0);
+}
+
+/* A button that looks like the text or row around it.  Any class may restyle it. */
+button:where(.button-plain) {
+	appearance: none;
+	-webkit-appearance: none;
+	padding: 0px;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+	cursor: pointer;
 }
 
 .button-group {
