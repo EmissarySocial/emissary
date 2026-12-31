@@ -6752,60 +6752,11 @@
 				}
 			}
 		},
-		"template:bandwagon-outbox/wizard-1/0:if.Otherwise/0:edit": {
+		"template:bandwagon-outbox/wizard-1/0:edit": {
 			"fields": [
 				"displayName (text, schema.String)",
 				"emailAddress (text, schema.String)",
 				"new_password (password, not in schema)",
-				"username (text, schema.String)"
-			],
-			"scenarios": {
-				"absent": {
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"empty": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Artist/Band Name: Value is required",
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"hostile": {
-					"error": "form.Form.SetURLValues: Unable to set form values",
-					"root": ": Username: Usernames can only contain letters, numbers, and underscores.",
-					"changes": {
-						"displayName": "string alert(1)‮ xxxxxxxxxxxxxx"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				},
-				"typical": {
-					"changes": {
-						"displayName": "string Sample displayName",
-						"emailAddress": "string visitor@example.com",
-						"username": "string visitor_name"
-					},
-					"types": {
-						"displayName": "string",
-						"emailAddress": "string",
-						"username": "string"
-					}
-				}
-			}
-		},
-		"template:bandwagon-outbox/wizard-1/0:if.Then/0:edit": {
-			"fields": [
-				"displayName (text, schema.String)",
-				"emailAddress (text, schema.String)",
 				"username (text, schema.String)"
 			],
 			"scenarios": {
@@ -12314,7 +12265,7 @@
 		"template:bandwagon-outbox/settings-images-form/3:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:bandwagon-outbox/sort-children/0:sort": "not pinned: POST keys are database record IDs",
 		"template:bandwagon-outbox/sort-featured/0:sort": "not pinned: POST keys are database record IDs",
-		"template:bandwagon-outbox/wizard-1/3:set-password": "not pinned: hashes and stores a password through the User service",
+		"template:bandwagon-outbox/wizard-1/2:set-password": "not pinned: hashes and stores a password through the User service",
 		"template:bandwagon-outbox/wizard-2/1:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:bandwagon-outbox/wizard-2/2:upload-attachments": "not pinned: writes the ID, URL, or filename of an uploaded file",
 		"template:bandwagon-song/btn-social-outline/0:set-response": "not pinned: writes a Response record through service.Response",
