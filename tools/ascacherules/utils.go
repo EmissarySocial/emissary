@@ -2,19 +2,19 @@ package ascacherules
 
 import "cmp"
 
-// clamp returns "mid", bounded to the range between "min" and "max"
-func clamp[T cmp.Ordered](min T, mid T, max T) T {
+// clamp returns "mid", bounded to the range between "lowest" and "highest"
+func clamp[T cmp.Ordered](lowest T, mid T, highest T) T {
 
-	if min > max {
-		return max
+	if lowest > highest {
+		return highest
 	}
 
-	if min > mid {
-		return min
+	if lowest > mid {
+		return lowest
 	}
 
-	if mid > max {
-		return max
+	if mid > highest {
+		return highest
 	}
 
 	return mid

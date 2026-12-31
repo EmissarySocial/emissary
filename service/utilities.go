@@ -31,7 +31,7 @@ import (
 
 // RangeFunc converts a data.Iterator into a Go 1.23 RangeFunc (https://go.dev/blog/range-functions)
 // Deprecated: This should be coded directly into each service.
-func RangeFunc[T any](it data.Iterator, new func() T) iter.Seq[T] {
+func RangeFunc[T any](it data.Iterator, newValue func() T) iter.Seq[T] {
 
 	return func(yield func(T) bool) {
 
@@ -42,7 +42,7 @@ func RangeFunc[T any](it data.Iterator, new func() T) iter.Seq[T] {
 
 		defer derp.ReportFunc(it.Close)
 
-		for value := new(); it.Next(&value); value = new() {
+		for value := newValue(); it.Next(&value); value = newValue() {
 			if !yield(value) {
 				return
 			}

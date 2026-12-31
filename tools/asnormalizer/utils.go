@@ -17,13 +17,13 @@ func first[T comparable](values ...T) T {
 // value that has the largest width.
 func biggestImage(document streams.Document) streams.Document {
 
-	max := document.Head()
+	biggest := document.Head()
 
 	for document = document.Tail(); document.NotNil(); document = document.Tail() {
-		if document.Width() > max.Width() {
-			max = document.Head()
+		if document.Width() > biggest.Width() {
+			biggest = document.Head()
 		}
 	}
 
-	return max
+	return biggest
 }

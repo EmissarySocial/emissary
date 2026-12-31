@@ -81,14 +81,14 @@ func FuncMap(icons icon.Provider) template.FuncMap {
 	// customCSS returns a stylesheet that a person wrote, ready for a <style> element, or nothing
 	result["customCSS"] = customCSS
 
-	result["collection"] = func(max int, collection streams.Document) (sliceof.Object[streams.Document], error) {
+	result["collection"] = func(maximum int, collection streams.Document) (sliceof.Object[streams.Document], error) {
 
 		// Make a channel of the first N documents
 		ch := collections.RangeDocuments(collection)
-		ch = ranges.Limit(max, ch)
+		ch = ranges.Limit(maximum, ch)
 
 		// Read all of the documents from the channel
-		result := make([]streams.Document, 0, max)
+		result := make([]streams.Document, 0, maximum)
 		for document := range ch {
 			result = append(result, document.UnwrapActivity())
 		}

@@ -268,8 +268,8 @@ func (service *Template) loadTemplates(haltOnError bool) {
 		errorLength := strconv.Itoa(len(errs))
 
 		log.Error().Msg(errorLength + " errors validating templates.")
-		for _, error := range errs {
-			maybeHalt(error, haltOnError)
+		for _, err := range errs {
+			maybeHalt(err, haltOnError)
 		}
 		log.Error().Msg("Finished reporting " + errorLength + " template errors.  Some templates may not function properly.")
 

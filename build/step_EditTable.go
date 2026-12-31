@@ -71,7 +71,7 @@ func (step StepTableEditor) Post(builder Builder, _ io.Writer) PipelineBehavior 
 		}
 
 		// Try to delete an existing record
-	} else if delete := builder.QueryParam("delete"); delete != "" {
+	} else if deleteRow := builder.QueryParam("delete"); deleteRow != "" {
 
 		table, err := s.Get(object, step.Path)
 
@@ -80,7 +80,7 @@ func (step StepTableEditor) Post(builder Builder, _ io.Writer) PipelineBehavior 
 		}
 
 		// Bounds checking
-		deleteIndex, ok := convert.IntOk(delete, 0)
+		deleteIndex, ok := convert.IntOk(deleteRow, 0)
 
 		if !ok {
 			return Halt().WithError(derp.Internal(location, "Failed to convert edit index", step.Path, edit))
@@ -91,7 +91,7 @@ func (step StepTableEditor) Post(builder Builder, _ io.Writer) PipelineBehavior 
 		}
 
 		// Try to find the schema element for this table control
-		if ok := builder.schema().Remove(builder.object(), step.Path+"."+delete); !ok {
+		if ok := builder.schema().Remove(builder.object(), step.Path+"."+deleteRow); !ok {
 			return Halt().WithError(derp.Internal(location, "Failed to remove row from table", step.Path))
 		}
 	}
