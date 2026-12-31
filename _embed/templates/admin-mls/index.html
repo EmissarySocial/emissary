@@ -18,7 +18,7 @@
 
 		<div class="flex-row width-100% margin-bottom-lg">
 
-			<div class="width-33% radiobutton" tabIndex="0" style="align-items:stretch;">
+			<div class="width-33% radiobutton" style="align-items:stretch;">
 				<label class="flex-grow align-center">
 					<div class="text-light-gray margin-vertical" style="font-size:48px;"><i class="bi bi-slash-circle-fill"></i></div>
 					<div class="text-lg bold">Nobody</div>
@@ -28,7 +28,7 @@
 				</label>
 			</div>
 
-			<div class="width-33% radiobutton" tabIndex="0" style="align-items:stretch;">
+			<div class="width-33% radiobutton" style="align-items:stretch;">
 				<div class="flex-grow">
 					<label class="align-center">
 						<div class="text-light-gray margin-vertical" style="font-size:48px;"><i class="bi bi-people-fill"></i></div>
@@ -43,7 +43,7 @@
 					<hr>
 					{{range .Groups}}
 						{{- $checked := iif ($groups.Contains .ID) "checked" "" -}}
-						<label for="group-{{.ID}}" class="block" tabIndex="0">
+						<label for="group-{{.ID}}" class="block">
 							<input 
 								id="group-{{.ID}}" 
 								type="checkbox" 
@@ -57,7 +57,7 @@
 				</div>
 			</div>
 
-			<div class="width-33% radiobutton" tabIndex="0" style="align-items:stretch;">
+			<div class="width-33% radiobutton" style="align-items:stretch;">
 				<label class="flex-grow align-center">
 					<div class="text-light-gray margin-vertical" style="font-size:48px;"><i class="bi bi-globe"></i></div>
 					<div class="text-lg bold">Everyone</div>

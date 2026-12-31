@@ -10,6 +10,12 @@
     border: green 1px outset;
 }
 
+/* The file input is invisible, so the box shows its focus */
+.uploader:has(input[type="file"]:focus-visible) {
+    outline: solid 2px var(--focus-color);
+    outline-offset: 1px;
+}
+
 .uploader input[type="file"] {
     opacity:0;
     position:absolute;

@@ -191,6 +191,7 @@ textarea:invalid:focus-visible,
  ******************************************/
 
 .radiobutton:has(input[type="radio"]) {
+	position: relative;
 	display: flex !important;
 	flex-direction: row;
 	align-items: center;
@@ -214,8 +215,19 @@ textarea:invalid:focus-visible,
 	}
 }
 
+.radiobutton:has(input[type="radio"]:focus-visible) {
+	outline: solid 2px var(--focus-color);
+	outline-offset: 1px;
+}
+
+/* RULE: hidden by opacity, not `display: none`, which would take the radio out of the tab order */
 .radiobutton input[type="radio"] {
-	display: none;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	opacity: 0;
+	pointer-events: none;
 }
 
 /******************************************
