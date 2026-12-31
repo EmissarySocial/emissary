@@ -19,7 +19,8 @@
 			
 			script="on load call my focus() if my value is not empty then send initial"
 			hx-get="/@me/settings/following-search-results"
-			hx-trigger="initial, keyup changed delay:400ms queue:last"
+			hx-trigger="initial, input changed delay:400ms"
+			hx-sync="this:replace"
 			hx-target="#following-search-results"
 			hx-swap="innerHTML"
 			hx-push-url="false"
