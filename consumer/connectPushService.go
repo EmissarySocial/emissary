@@ -17,10 +17,9 @@ func ConnectPushService(factory *service.Factory, session data.Session, user *mo
 
 	const location = "consumer.ConnectPushService"
 
-	// success is a quick mix-in to trigger the first "poll"
-	// of the new Following record after we connect.  Published post-commit so the
-	// poll cannot run before this consumer's own transaction has committed, and signed
-	// so that restarting a stalled load can cancel it.
+	// success triggers the first "poll" of the new Following record.  It is published post-commit, so
+	// the poll cannot run before this transaction commits, and signed, so that restarting a stalled
+	// load can cancel it.
 	success := func() queue.Result {
 		postcommit.Publish(session, factory.Queue(), "PollFollowing-Record", args, queue.WithSignature(pollFollowingSignature(following.FollowingID)))
 		return queue.Success()

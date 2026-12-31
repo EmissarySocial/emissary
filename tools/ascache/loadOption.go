@@ -145,9 +145,8 @@ func WithReadWrite() LoadOption {
 	return WithCacheMode(CacheModeReadWrite)
 }
 
-// WithReadOnly is a functional option that sets the cache mode to READ-ONLY.
-// By skipping WRITE steps, this mode only reads existing cache values and will not
-// create or update any cache entries.
+// WithReadOnly is a functional option that sets the cache mode to READ-ONLY, which reads existing
+// cache values and never creates or updates one
 func WithReadOnly() LoadOption {
 	return WithCacheMode(CacheModeReadOnly)
 }

@@ -147,10 +147,9 @@ func (service *ActivityStream) Client(actorType string, actorID primitive.Object
 	// Replace 410 Gone errors with "Tombstone" documents
 	tombstoneClient := tombstone.New(webpageClient)
 
-	// Look up WebFinger URIs. The WebFinger lookup (digit.Lookup) is a SEPARATE HTTP call from the
-	// ActivityPub fetch above, so it needs the private-IP allowance threaded in independently -- without
-	// it, resolving a handle for a local/private account (e.g. @user@127.0.0.1) is refused by the
-	// remote transport's SSRF guard even when allowPrivateIPs is on.
+	// Look up WebFinger URIs. This is a separate HTTP call from the ActivityPub fetch above, so it
+	// needs its own private-IP allowance. Without it, the SSRF guard refuses a local account
+	// (e.g. @user@127.0.0.1) even when allowPrivateIPs is on.
 	webfingerClient := webfinger.New(tombstoneClient, webfinger.WithAllowPrivateIPs(allowPrivateIPs))
 
 	// Look up BlueSky names

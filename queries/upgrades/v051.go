@@ -14,9 +14,8 @@ import (
 // hours), so that one upgrade does not request every feed at once
 const version51SpreadSeconds = 6 * 60 * 60
 
-// Version51 asks every failed or paused Following of a feed to connect again, now that feeds can
-// be read, and names POLL on every Following whose method no longer exists.  It is safe to run
-// more than once.
+// Version51 asks every failed or paused Following of a feed to connect again, and names POLL on
+// every Following whose method no longer exists.  It is safe to run more than once.
 func Version51(ctx context.Context, session *mongo.Database) error {
 
 	const location = "queries.upgrades.Version51"

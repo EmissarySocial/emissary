@@ -149,7 +149,6 @@
 			]
 		}
 
-		// The browse modal's player for ?url=, which reads the page on the first click (see AGENTS.md)
 		// The note above a folder whose new follows are still loading, which polls itself until they finish
 		folder-status: {
 			roles: ["self"]
@@ -168,6 +167,7 @@
 			]
 		}
 
+		// The browse modal's player for ?url=, which reads the page on the first click (see AGENTS.md)
 		player: {
 			roles: ["self"]
 			steps: [

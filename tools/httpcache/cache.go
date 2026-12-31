@@ -35,11 +35,8 @@ func (cache *HTTPCache) With(options ...Option) {
 	}
 }
 
-// setResponse stores a response in the cache, along with the metadata required to
-// support Vary and ETag headers. A response that is too large is not stored.
-// IMPORTANT: This function will close the response body, so it must only be called
-// with a COPY of the original response, or else the calling application will not be able
-// to read the response body.
+// setResponse stores a response in the cache, with the metadata that Vary and ETag headers need, unless
+// it is too large.  It closes the response body, so call it only with a COPY of the original response.
 func (cache *HTTPCache) setResponse(request *http.Request, response *http.Response) {
 
 	// Get the metadata for the request

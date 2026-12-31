@@ -157,8 +157,7 @@ func proxyForVisitor(ctx *steranko.Context, factory *service.Factory, remoteURL 
 }
 
 // proxyVisitorHeaders returns a remote.Option that tells the remote server the anonymous visitor's
-// address and browser, and reads no response past 1 MB. Emissary's own User-Agent stays, because it
-// names the signing actor.
+// address and browser, and reads no response past 1 MB
 func proxyVisitorHeaders(clientIP string, userAgent string) remote.Option {
 
 	// RULE: Forward only a real address, so the header never carries arbitrary text

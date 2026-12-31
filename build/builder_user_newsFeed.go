@@ -683,9 +683,8 @@ func (w Inbox) LikesBefore(url string, dateString string, maxRows int) sliceof.O
 	})
 }
 
-// FollowingByURL returns the Following record for the specified URL.
-// If the current user is not following the specified URL, then
-// an empty Following record is returned.
+// FollowingByURL returns the User's Following record for the given URL, or an empty record if
+// there is none
 func (w Inbox) FollowingByURL(url string) model.Following {
 
 	// Get following service and new following record
