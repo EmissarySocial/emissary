@@ -10,33 +10,10 @@ on:
 
 jobs:
 
-  coverage:
-    runs-on: ubuntu-latest
-    steps:
-    - name: Checkout repository
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        persist-credentials: false
-
-    - name: Set up Go
-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-      with:
-        go-version-file: go.mod
-
-    - name: Test Coverage
-      run: go test -coverprofile=coverage.out -covermode=atomic ./...
-
-    - name: Save Coverage Report
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: coverage
-        path: coverage.out
-        if-no-files-found: error
-        retention-days: 7
-
-  # A separate job, so that a failed scan can be run again without running the tests again.
+  # Runs no tests, so that results arrive quickly.  Codecov reports coverage, from go.yml.
   sonarqube:
-    needs: coverage
+    # Dependabot cannot read SONAR_TOKEN, so its pull requests are skipped.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repository
@@ -45,11 +22,6 @@ jobs:
         # Disabling shallow clone is recommended for improving the relevancy of reporting.
         fetch-depth: 0
         persist-credentials: false
-
-    - name: Load Coverage Report
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: coverage
 
     - name: SonarQube Scan
       uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
