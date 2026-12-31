@@ -17,7 +17,7 @@ type SetCircleSharing struct {
 // NewSetCircleSharing returns a fully parsed SetCircleSharing object
 func NewSetCircleSharing(stepInfo mapof.Any) (SetCircleSharing, error) {
 
-	if role := stepInfo.GetString("role"); role == "" {
+	if stepInfo.GetString("role") == "" {
 		return SetCircleSharing{}, derp.Validation("Role is required")
 	}
 

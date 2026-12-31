@@ -469,7 +469,7 @@ func (user User) GetJSONLD() mapof.Any {
 		result[vocab.PropertyIcon] = mapof.Any{
 			vocab.PropertyType:      vocab.ObjectTypeImage,
 			vocab.PropertyMediaType: "image/webp",
-			vocab.PropertyURL:       user.ActivityPubIconURL(),
+			vocab.PropertyURL:       iconURL,
 		}
 	}
 
@@ -477,7 +477,7 @@ func (user User) GetJSONLD() mapof.Any {
 		result[vocab.PropertyImage] = mapof.Any{
 			vocab.PropertyType:      vocab.ObjectTypeImage,
 			vocab.PropertyMediaType: "image/webp",
-			vocab.PropertyURL:       user.ActivityPubImageURL(),
+			vocab.PropertyURL:       imageURL,
 		}
 	}
 

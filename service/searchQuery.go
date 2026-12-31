@@ -458,11 +458,11 @@ func (service *SearchQuery) PublicKeyID(searchQueryID primitive.ObjectID) string
 func (service *SearchQuery) ActivityPubName(searchQuery *model.SearchQuery) string {
 	readOnlyDomain := service.domainService.Cached()
 
-	if query := searchQuery.Query; query != "" {
-		return searchQuery.Query + " on " + readOnlyDomain.Label
-	} else {
+	if searchQuery.Query == "" {
 		return "Search everything " + readOnlyDomain.Label
 	}
+
+	return searchQuery.Query + " on " + readOnlyDomain.Label
 }
 
 // ActivityPubFollowersURL returns the URL of a saved SearchQuery Actor's ActivityPub followers collection

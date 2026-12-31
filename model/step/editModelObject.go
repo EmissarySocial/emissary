@@ -29,7 +29,7 @@ func NewEditModelObject(stepInfo mapof.Any, funcMap template.FuncMap) (EditModel
 		var err error
 
 		// Parse the form definition
-		formElement, err = form.Parse(stepInfo.GetAny("form"))
+		formElement, err = form.Parse(formObject)
 
 		if err != nil {
 			return EditModelObject{}, derp.Wrap(err, location, "Invalid 'form'", stepInfo)

@@ -727,7 +727,7 @@ func (stream *Stream) UpdateAttachmentURLs(remoteURL string, localURL string) {
 
 	// Replace matching values in the Data
 	for key := range stream.Data {
-		if value := stream.Data.GetString(key); value == remoteURL {
+		if stream.Data.GetString(key) == remoteURL {
 			stream.Data[key] = localURL
 		}
 	}
