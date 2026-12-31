@@ -305,7 +305,7 @@ func (camper *Camper) getTemplateFromAssumeSharePath(intentType string, server s
 func (camper *Camper) getServername(accountID string) string {
 
 	// If we find a web URL, then extract the server name from the URL
-	for _, protocol := range []string{"https://", "http://"} {
+	for _, protocol := range []string{"https://", "http://"} { // NOSONAR: a prefix to remove, never requested
 		if strings.HasPrefix(accountID, protocol) {
 			accountID = strings.TrimPrefix(accountID, protocol)
 			accountID = list.First(accountID, '/')

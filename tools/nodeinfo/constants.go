@@ -3,19 +3,19 @@ package nodeinfo
 import "time"
 
 // RelationPrefix is the common prefix shared by every NodeInfo schema relation type
-const RelationPrefix = "http://nodeinfo.diaspora.software/ns/schema/"
+const RelationPrefix = "http://nodeinfo.diaspora.software/ns/schema/" // NOSONAR: a name that the standard defines, never requested
 
 // RelationVersion10 is the relation type for a NodeInfo 1.0 document
-const RelationVersion10 = "http://nodeinfo.diaspora.software/ns/schema/1.0"
+const RelationVersion10 = "http://nodeinfo.diaspora.software/ns/schema/1.0" // NOSONAR: a name that the standard defines, never requested
 
 // RelationVersion11 is the relation type for a NodeInfo 1.1 document
-const RelationVersion11 = "http://nodeinfo.diaspora.software/ns/schema/1.1"
+const RelationVersion11 = "http://nodeinfo.diaspora.software/ns/schema/1.1" // NOSONAR: a name that the standard defines, never requested
 
 // RelationVersion20 is the relation type for a NodeInfo 2.0 document
-const RelationVersion20 = "http://nodeinfo.diaspora.software/ns/schema/2.0"
+const RelationVersion20 = "http://nodeinfo.diaspora.software/ns/schema/2.0" // NOSONAR: a name that the standard defines, never requested
 
 // RelationVersion21 is the relation type for a NodeInfo 2.1 document
-const RelationVersion21 = "http://nodeinfo.diaspora.software/ns/schema/2.1"
+const RelationVersion21 = "http://nodeinfo.diaspora.software/ns/schema/2.1" // NOSONAR: a name that the standard defines, never requested
 
 // loadTimeout is the time allowed for one Load, including every request that it makes
 const loadTimeout = 10 * time.Second

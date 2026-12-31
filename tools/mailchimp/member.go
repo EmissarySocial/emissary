@@ -26,7 +26,7 @@ func SubscriberHash(emailAddress string) string {
 
 	// Mailchimp defines this as the MD5 of the lowercased address, and will not accept a
 	// member addressed any other way.
-	sum := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(emailAddress)))) // #nosec G401 -- see the import comment
+	sum := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(emailAddress)))) /* #nosec G401 -- see the import comment */ // NOSONAR: Mailchimp requires MD5
 
 	return hex.EncodeToString(sum[:])
 }

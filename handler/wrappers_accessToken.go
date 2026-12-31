@@ -82,7 +82,7 @@ func isAccessToken(tokenString string) bool {
 	// and a removed credential grants nothing. A token left in place still meets steranko's signature check.
 	claims := model.NewAuthorization()
 
-	if _, _, err := accessTokenParser.ParseUnverified(tokenString, &claims); err != nil {
+	if _, _, err := accessTokenParser.ParseUnverified(tokenString, &claims); err != nil { // NOSONAR: see above, steranko checks the signature
 		return false
 	}
 

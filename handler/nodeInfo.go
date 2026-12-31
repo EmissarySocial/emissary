@@ -38,11 +38,11 @@ func GetNodeInfo(ctx *steranko.Context, factory *service.Factory, session data.S
 	result := map[string]any{
 		"links": []map[string]any{
 			{
-				"rel":  "http://nodeinfo.diaspora.software/ns/schema/2.0",
+				"rel":  "http://nodeinfo.diaspora.software/ns/schema/2.0", // NOSONAR: a name that the standard defines, never requested
 				"href": server + "/.well-known/nodeinfo/2.0",
 			},
 			{
-				"rel":  "http://nodeinfo.diaspora.software/ns/schema/2.1",
+				"rel":  "http://nodeinfo.diaspora.software/ns/schema/2.1", // NOSONAR: a name that the standard defines, never requested
 				"href": server + "/.well-known/nodeinfo/2.1",
 			},
 			{
