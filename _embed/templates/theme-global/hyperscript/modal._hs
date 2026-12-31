@@ -88,20 +88,7 @@ behavior Modal
 	end
 
 	on keydown[key=="Tab"]
-		set focusedElement to the document's activeElement
-
-		if event.shiftKey then
-
-			if focusedElement is the first <[tabindex]/> in me then
-				focus the last <[tabindex]/> in me
-				halt the event
-			end
-			
-		else if focusedElement is the last <[tabindex]/> in me then
-			focus the first <[tabindex]/> in me
-			halt the event
-		end
-		
+		call modalWrapTab(me, event)
 	end
 
 	on htmx:beforeSwap from window
@@ -110,4 +97,32 @@ behavior Modal
 			set event.detail.serverResponse to event.detail.serverResponse.replace(firstDiv, "<div class='ready' ")
 		end
 	end
+end
+
+js
+	// modalWrapTab keeps the focus inside the modal, by joining its last control to its first.
+	// RULE: Only // comments in this block, because hyperscript reads a slash-star comment as code (see AGENTS.md).
+	function modalWrapTab(modal, event) {
+
+		const selector = 'input:not([type="hidden"]), select, textarea, button, a[href], summary, [tabindex], [contenteditable="true"]'
+
+		const controls = Array.from(modal.querySelectorAll(selector)).filter((element) => {
+			return element.tabIndex >= 0 && !element.disabled && element.getClientRects().length > 0
+		})
+
+		if (controls.length === 0) {
+			return
+		}
+
+		const edge = event.shiftKey ? controls[0] : controls[controls.length - 1]
+		const opposite = event.shiftKey ? controls[controls.length - 1] : controls[0]
+
+		if (document.activeElement !== edge) {
+			return
+		}
+
+		event.preventDefault()
+		event.stopPropagation()
+		opposite.focus()
+	}
 end

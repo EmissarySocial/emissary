@@ -36,7 +36,8 @@ See [README.md](README.md) for what each stylesheet covers. Every rule here fail
 
 ## The `a11y` extension
 
-- **`a11y.js` clicks a `role="button"`, `role="link"`, or `role="tab"` on Enter, and a button or tab on Space, but never a native `<button>` or `<a href>`.** The browser already clicks those, so a second click sends the request twice.
+- **`a11y.js` makes an element focusable and clicks it on Enter when it has `role="button"`, `role="link"`, or `role="tab"`, or when a click sends its htmx request.** Space clicks all of them but links. It asks htmx's own `getTriggerSpecs`, so `load`, `intersect`, and `click from:` elements are left out.
+- **It never clicks a native `<button>` or `<a href>`, or an element with any other role.** The browser clicks the first two, and a `menuitem` gets its Enter from the `Menu` behavior, so a second click sends the request twice.
 - **The key listener acts only on the focused element and only when `defaultPrevented` is false.** Enter in a field inside a clickable row does not open the row, and a widget with its own key handler calls `preventDefault` or `halt the event`.
 - **An explicit `tabindex` is kept**, so `tabindex="-1"` takes a clickable element out of the tab order.
 
@@ -80,5 +81,6 @@ See [README.md](README.md) for what each stylesheet covers. Every rule here fail
 - **`#modal-window` is stripped only by `html.modal-swap:active-view-transition`, and `modal-transition.js` sets `#modal-frame` behind it first.** The frame on which the old snapshot is taken is also shown on screen, so a window stripped without the frame blinks as the swap starts. `finished` settles a frame after the overlay is removed, so a strip held by the class alone blinks as the swap ends; the pseudo-class stops matching on time. The class keeps other view transitions from stripping a modal that has no frame.
 - **`html:has(#modal)` removes every `view-transition-name` but `#modal-window` and `#modal-header`.** A named page element is drawn above the modal's underlay.
 - **`modal-transition.js` cancels the transition for the first modal opened over a page.** The page's names are still on in the old state.
+- **The modal's Tab wrap counts every control that Tab can reach, not `[tabindex]`.** `a11y.js` adds a `tabindex` to some elements and native buttons have none, so counting the attribute locks the focus on one link.
 - **The `<aside>` holds the element that opened the first modal, in its `modalOpener` property, and `closeModal` gives focus back to it.** The `#modal` is replaced on every swap, so it cannot hold the opener, and a modal that replaces another keeps the first opener. An opener that was replaced or hidden does not take focus back.
 - **A `show-if` element is hidden by `02-forms.css` until `showIf` adds `.show-if-checked`.** The class is added before the check, so a check that throws leaves the field visible; `show me` cannot lift a stylesheet `display: none`.
