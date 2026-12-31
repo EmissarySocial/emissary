@@ -2,9 +2,9 @@ package activitypub_stream
 
 import (
 	"github.com/EmissarySocial/emissary/model"
-	"github.com/benpate/derp"
 	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/EmissarySocial/hannibal/vocab"
+	"github.com/benpate/derp"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 

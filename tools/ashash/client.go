@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/benpate/derp"
 	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/benpate/derp"
 	"github.com/benpate/uri"
 )
 

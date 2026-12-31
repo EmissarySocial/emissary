@@ -3,8 +3,8 @@ module github.com/EmissarySocial/emissary
 go 1.27.5
 
 require (
-	github.com/EmissarySocial/hannibal v0.60.0
-	github.com/EmissarySocial/sherlock v0.27.0
+	github.com/EmissarySocial/hannibal v0.61.0
+	github.com/EmissarySocial/sherlock v0.28.0
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
@@ -21,23 +21,23 @@ require (
 	github.com/benpate/exp v0.12.0
 	github.com/benpate/exp-builder v0.14.0
 	github.com/benpate/floodgate v0.2.0
-	github.com/benpate/form v0.41.0
+	github.com/benpate/form v0.42.0
 	github.com/benpate/geo v0.5.0
 	github.com/benpate/html v0.20.0
 	github.com/benpate/icon v0.7.0
 	github.com/benpate/mediaserver v0.24.0
-	github.com/benpate/oembed v0.6.0
+	github.com/benpate/oembed v0.8.0
 	github.com/benpate/re v0.8.0
 	github.com/benpate/redact v0.2.0
-	github.com/benpate/remote v0.33.0
-	github.com/benpate/rosetta v0.59.0
+	github.com/benpate/remote v0.34.0
+	github.com/benpate/rosetta v0.60.0
 	github.com/benpate/sniff v0.4.0
 	github.com/benpate/steranko v0.38.0
 	github.com/benpate/table v0.13.0
 	github.com/benpate/toot v0.14.1
 	github.com/benpate/toot-echo v0.10.0
 	github.com/benpate/turbine v0.16.0
-	github.com/benpate/uri v0.11.0
+	github.com/benpate/uri v0.12.0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/codingsince1985/geo-golang v1.10.0
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
