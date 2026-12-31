@@ -150,7 +150,6 @@
 [role="tablist"].pills > [role="tab"][aria-selected="true"]:hover,
 [role="tablist"].pills > [role="tab"].selected,
 [role="tablist"].pills > [role="tab"].selected:hover {
-    border:none;
     margin:0px 4px 0px 0px;
     padding:8px 12px;
 
