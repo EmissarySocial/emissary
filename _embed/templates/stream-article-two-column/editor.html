@@ -58,11 +58,11 @@
 	<div class="two-column two-column-editor flex-grow">
 
 		<div class="two-column-left">
-			<textarea id="leftContent" name="data.left">{{.DataString `left`}}</textarea>
+			<textarea id="leftContent" aria-label="Left column" name="data.left">{{.DataString `left`}}</textarea>
 		</div>
 
 		<div class="two-column-right">
-			<textarea id="rightContent" name="data.right">{{.DataString `right`}}</textarea>
+			<textarea id="rightContent" aria-label="Right column" name="data.right">{{.DataString `right`}}</textarea>
 		</div>
 	</div>
 </form>

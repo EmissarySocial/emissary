@@ -16,14 +16,14 @@
                 <input id="search" name="name" value="{{$name}}" autocomplete="off">
             </div>
             <div>
-                <label for="search" class="text-xs text-gray">Group</label>
-                <select name="group" data-value="{{$groupID}}" data-options="{{.Groups | json}}" script="install select()">
+                <label for="group" class="text-xs text-gray">Group</label>
+                <select id="group" name="group" data-value="{{$groupID}}" data-options="{{.Groups | json}}" script="install select()">
 					<option value="">(All Groups)</option>
                 </select>
             </div>
             <div>
-                <label for="search" class="text-xs text-gray">Status</label>
-                <select name="stateId" data-value="{{$stateID}}" data-options="{{.States | json}}" script="install select()">
+                <label for="stateId" class="text-xs text-gray">Status</label>
+                <select id="stateId" name="stateId" data-value="{{$stateID}}" data-options="{{.States | json}}" script="install select()">
                     <option value="">(All)</option>
                 </select>
             </div>
