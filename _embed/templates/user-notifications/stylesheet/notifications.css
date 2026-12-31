@@ -6,6 +6,10 @@
  ******************************************/
 
 .menu-item .menu-count {
+	position: absolute;
+	right: var(--rhythm);
+	top: 50%;
+	transform: translateY(-50%);
 	display: inline-block;
 	min-width: 20px;
 	padding: 2px 6px;
@@ -27,13 +31,6 @@
    right padding here, so a label never runs under the count. */
 #app-sidebar .menu-item {
 	padding-right: calc(var(--rhythm) * 5);
-}
-
-.menu-item .menu-count {
-	position: absolute;
-	right: var(--rhythm);
-	top: 50%;
-	transform: translateY(-50%);
 }
 
 /* A row's dot shows only while the row is unread, so a click can clear it without a redraw */

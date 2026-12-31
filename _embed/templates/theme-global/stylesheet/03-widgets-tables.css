@@ -165,7 +165,7 @@ td.grid-cell div {
 	background-color:rgba(0,0,0,0);
 	font-size: calc(var(--rhythm) * 2);
 	line-height: calc(var(--rhythm) * 2);
-	padding: 0px 0px;;
+	padding: 0px 0px;
 	margin: 0px 0px;
 	border:none;
 }

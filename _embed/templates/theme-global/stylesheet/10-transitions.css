@@ -8,12 +8,4 @@
 	.transition-main-card {
 		view-transition-name: main-card;
 	}
-
-	/* 
-	This ensures the snapshots fill the entire height of the group,
-	which is automatically animating its height/width.
-	::view-transition-new(main-card) {
-		height: 100%; 
-	}
-	*/
 }

@@ -41,11 +41,8 @@ nav {
 
 	@media screen {
 
-		@media (width < 640px) {
-		}
-
 		@media (width >= 640px) {
-			& {border-bottom: solid 1px var(--gray15);}
+			border-bottom: solid 1px var(--gray15);
 		}
 	}
 
@@ -54,10 +51,8 @@ nav {
 		justify-content: space-evenly;
 
 		@media screen and (width >= 640px) {
-			& {
-				flex-grow:1;
-				justify-content: center;
-			}			
+			flex-grow:1;
+			justify-content: center;
 		}
 	}
 

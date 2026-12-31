@@ -375,17 +375,6 @@ textarea:invalid:focus-visible,
 	padding: 5px 10px;
 }
 
-/* Alternate colors for dark mode
-@media (prefers-color-scheme: dark) {
-	input:not([type="checkbox"], [type="radio"]),
-	textarea {
-		border-color: var(--gray30);
-		background-color: var(--gray10);
-		color: var(--gray90);
-	}
-}
-*/
-
 /******************************************
  * Submit Buttons
  ******************************************/
@@ -710,10 +699,6 @@ button.button-invisible {
 .layout-group {
 	margin-bottom: 24px;
 }
-
-/* .layout-group > .layout-group-elements {
-
-} */
 
 /******************************************
  * Misc Layouts
