@@ -53,18 +53,18 @@
 						<span class="margin-right-xs xtext-light-gray">{{icon $circle.Icon}}</span>
 						{{$circle.Name}}
 					</td>
-					<td class="turboclick" hx-get="/@me/settings/circle-members?circleId={{$circle.ID}}" nowrap>
+					<td class="turboclick nowrap" hx-get="/@me/settings/circle-members?circleId={{$circle.ID}}">
 						<span class="text-light-gray">{{icon "person-fill"}}</span> 
 						{{$circle.MemberCount}}
 					</td>
-					<td class="turboclick" hx-get="/@me/settings/circle-members?circleId={{$circle.ID}}" nowrap>
+					<td class="turboclick nowrap" hx-get="/@me/settings/circle-members?circleId={{$circle.ID}}">
 						{{- if $circle.HasProducts -}}
 							<span class="text-light-gray">{{icon "box-fill"}}</span> 
 							{{$circle.ProductCount -}}
 						{{- end -}}
 					</td>
 					</td>
-					<td class="align-right" nowrap>
+					<td class="align-right nowrap">
 						<button hx-get="/@me/settings/circle-edit?circleId={{$circle.ID}}" class="text-xs turboclick">Edit Circle</button>
 					</td>
 				</tr>

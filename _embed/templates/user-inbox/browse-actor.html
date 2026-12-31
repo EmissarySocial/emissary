@@ -97,7 +97,7 @@
 				{{- $attachmentValue := $attachmentValue.String -}}
 				<!-- RULE: remote URLs render only in href, where html/template filters unsafe schemes (see AGENTS.md). -->
 				<tr>
-					<th scope="row" nowrap>{{$attachment.Name}}</th>
+					<th scope="row" class="nowrap">{{$attachment.Name}}</th>
 					<td style="width:100%"><a href="{{$attachmentValue}}" target="_blank" rel="noopener noreferrer nofollow">{{$attachmentValue}}</a></td>
 				</tr>
 			{{end}}

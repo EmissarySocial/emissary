@@ -49,11 +49,11 @@
 				{{$empty := true}}
 				{{- range .Domains -}}
 					<tr class="clickable">
-						<td hx-get="/domains/{{.DomainID}}" role="button" nowrap>{{icon "server"}} {{ .Label }}</td>
+						<td hx-get="/domains/{{.DomainID}}" role="button" class="nowrap">{{icon "server"}} {{ .Label }}</td>
 						<td hx-get="/domains/{{.DomainID}}" role="button" class="width-100%">
 							<span class="text-gray hide md:show padding-left-lg">{{ .Hostname }}</span>
 						</td>
-						<td class="align-right" nowrap>
+						<td class="align-right nowrap">
 							<button hx-get="/domains/{{.DomainID}}">Edit</button>
 							<button hx-get="/domains/{{.DomainID}}/users">Owners</button>
 							<span style="min-width:20px">&nbsp;&nbsp;</span>
