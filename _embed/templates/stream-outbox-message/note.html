@@ -37,9 +37,9 @@
 					<!-- The author's handle, copied by the Clipboard behavior, as on the profile page -->
 					<span script="install Clipboard">
 						<span class="clipboard-text" hidden>{{$username}}</span>
-						<span class="p-username clickable clipboard-copy-button" role="button" tabIndex="0" title="Copy to clipboard">
+						<button type="button" class="button-plain p-username clipboard-copy-button" title="Copy to clipboard">
 							{{$username}} <span class="text-xs">{{icon "copy"}}</span>
-						</span>
+						</button>
 						<span class="clipboard-copy-feedback" style="display:none;">
 							{{$username}} <span class="text-xs text-green">{{icon "check"}} Copied</span>
 						</span>

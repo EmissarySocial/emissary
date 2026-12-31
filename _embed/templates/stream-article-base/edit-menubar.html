@@ -164,13 +164,13 @@
 		{{- end -}}
 
 		{{- if .UserCan "properties" -}}
-			<span role="button" hx-get="/{{.StreamID}}/properties" class="turboclick {{- if eq $selected `properties` }} bold{{- end -}}">Info</span>
+			<button type="button" hx-get="/{{.StreamID}}/properties" class="button-plain turboclick {{- if eq $selected `properties` }} bold{{- end -}}">Info</button>
 		{{- end -}}
 
 		{{- if .UserCan "sharing" -}}
 			<!-- The label IS the sharing status, so this tab reports who can see the article without being opened. -->
 			{{- $sharing := .SharingStatus `viewer` -}}
-			<span role="button" hx-get="/{{.StreamID}}/sharing" class="turboclick {{- if eq $selected `sharing` }} bold{{- end -}}">{{icon $sharing.Icon}} {{$sharing.Label}}</span>
+			<button type="button" hx-get="/{{.StreamID}}/sharing" class="button-plain turboclick {{- if eq $selected `sharing` }} bold{{- end -}}">{{icon $sharing.Icon}} {{$sharing.Label}}</button>
 		{{- end -}}
 	</div>
 

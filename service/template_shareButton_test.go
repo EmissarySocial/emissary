@@ -154,5 +154,5 @@ func TestShareWidget_NoTextInScript(t *testing.T) {
 
 	// The Share behavior shows the button only where the browser has an OS share menu
 	require.Contains(t, html, " hidden>")
-	require.Contains(t, html, "Share Page</div>")
+	require.Contains(t, html, "Share Page</button>")
 }
