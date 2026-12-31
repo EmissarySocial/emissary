@@ -11,33 +11,33 @@
 		{{- if eq 0 (len $following) -}}
 
 			This folder is empty and has no sources.
-			<span role="button" class="link turboclick" hx-get="/@me/settings/following-search?folderId={{$folderID}}">Follow Someone</span> to continue.
+			<button type="button" class="button-plain link turboclick" hx-get="/@me/settings/following-search?folderId={{$folderID}}">Follow Someone</button> to continue.
 
 		{{- else -}}
 
 			{{$selected := eq "" $followingID}}
-			<div role="button" class="menu-option flex-row {{ if $selected }}selected{{ end }} turboclick" hx-get="/@me/newsfeed/folder?folderId={{$folderID}}" hx-target="main" hx-swap="innerHTML" script="on click send closeModal">
+			<button type="button" class="button-plain menu-option flex-row width-100% {{ if $selected }}selected{{ end }} turboclick" hx-get="/@me/newsfeed/folder?folderId={{$folderID}}" hx-target="main" hx-swap="innerHTML" script="on click send closeModal">
 				<span class="circle width-32 margin-right-sm inline-block"></span>
 				<span>All Sources</span>
-			</div>
+			</button>
 
 			{{- range $following -}}
 				{{- $selected := eq $followingID .FollowingID.Hex -}}
 
-				<div role="button" class="menu-option flex-row {{ if $selected }}selected{{ end }}">
-					<div class="flex-row flex-grow-1 turboclick" hx-get="/@me/newsfeed/folder?folderId={{$folderID}}&origin.followingId={{.FollowingID.Hex}}" hx-target="main" hx-swap="innerHTML" script="on click send closeModal">
-						<div class="width-32">
+				<div class="menu-option flex-row {{ if $selected }}selected{{ end }}">
+					<button type="button" class="button-plain flex-row flex-grow-1 turboclick" hx-get="/@me/newsfeed/folder?folderId={{$folderID}}&origin.followingId={{.FollowingID.Hex}}" hx-target="main" hx-swap="innerHTML" script="on click send closeModal">
+						<span class="width-32">
 							{{- if eq "" .IconURL -}}
 								<span class="circle width-32 margin-right-sm inline-block"></span>
 							{{- else -}}
 								<img src="{{.IconURL}}" alt="" class="circle width-32 margin-right-sm">
 							{{- end -}}
-						</div>
-						<div class="flex-grow-1">
-							<div class="margin-vertical-none ellipsis-block">{{.Label}}</div>
-							<div class="margin-vertical-none text-xs text-gray">{{.URL}}</div>
-						</div>
-					</div>
+						</span>
+						<span class="flex-grow-1">
+							<span class="block margin-vertical-none ellipsis-block">{{.Label}}</span>
+							<span class="block margin-vertical-none text-xs text-gray">{{.URL}}</span>
+						</span>
+					</button>
 					<button class="text-xs nowrap turboclick" hx-get="/@me/settings/following-edit?followingId={{.FollowingID.Hex}}&filterFolderId={{$folderID}}">Edit Source</button>
 				</div>
 			{{- end -}}

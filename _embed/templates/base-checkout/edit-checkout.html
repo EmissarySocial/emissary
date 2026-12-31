@@ -91,17 +91,17 @@
 				<div class="table margin-top">
 					{{- range  $index, $merchantAccount := $merchantAccounts -}}
 						{{- $type := lowerCase $merchantAccount.Type -}}
-						<div role="button" class="flex-row turboclick">
-							<div hx-get="/@me/settings/merchantAccount-edit-{{$type}}?merchantAccountId={{$merchantAccount.ID}}" class="flex-row flex-grow">
-								<div>{{- icon $type -}}</div>
-								<div class="flex-grow">{{$merchantAccount.Name}}</div>
-							</div>
+						<div class="flex-row clickable">
+							<button type="button" hx-get="/@me/settings/merchantAccount-edit-{{$type}}?merchantAccountId={{$merchantAccount.ID}}" class="button-plain flex-row flex-grow turboclick">
+								<span>{{- icon $type -}}</span>
+								<span class="flex-grow">{{$merchantAccount.Name}}</span>
+							</button>
 						</div>
 					{{- end -}}
-					<div hx-get="/@me/settings/merchantAccount-add" role="button" class="flex-row link turboclick">
-						<div>{{- icon "add" -}}</div>
-						<div>Connect Another</div>
-					</div>
+					<button type="button" hx-get="/@me/settings/merchantAccount-add" class="button-plain flex-row width-100% link clickable turboclick">
+						<span>{{- icon "add" -}}</span>
+						<span>Connect Another</span>
+					</button>
 				</div>
 			</div>
 

@@ -7,10 +7,10 @@
 <div class="table margin-top">
 	{{- range $index, $merchantAccount := $merchantAccounts -}}
 		{{- $type := lowerCase $merchantAccount.Type -}}
-		<div class="flex-row" role="button">
-			<div hx-get="/@me/settings/product-edit?merchantAccountId={{ $merchantAccount.ID }}" class="flex-grow turboclick">
+		<div class="flex-row clickable">
+			<button type="button" hx-get="/@me/settings/product-edit?merchantAccountId={{ $merchantAccount.ID }}" class="button-plain flex-grow turboclick">
 				{{icon $type}} {{ $merchantAccount.Name}}
-			</div>
+			</button>
 			<div>
 				<button class="button text-sm turboclick" hx-get="/@me/settings/merchantAccount-edit?merchantAccountId={{ $merchantAccount.ID }}">
 					Edit

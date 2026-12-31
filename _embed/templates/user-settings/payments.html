@@ -55,23 +55,23 @@
 			<div class="table margin-top">
 				{{- range  $index, $merchantAccount := $merchantAccounts -}}
 					{{- $type := lowerCase $merchantAccount.Type -}}
-					<div role="button" class="flex-row turboclick">
-						<div hx-get="/@me/settings/merchantAccount-edit-{{$type}}?merchantAccountId={{$merchantAccount.ID}}" class="flex-row flex-grow turboclick">
-							<div>{{- icon $merchantAccount.Icon -}}</div>
-							<div class="flex-grow">{{$merchantAccount.Name}}</div>
+					<div class="flex-row clickable">
+						<button type="button" hx-get="/@me/settings/merchantAccount-edit-{{$type}}?merchantAccountId={{$merchantAccount.ID}}" class="button-plain flex-row flex-grow turboclick">
+							<span>{{- icon $merchantAccount.Icon -}}</span>
+							<span class="flex-grow">{{$merchantAccount.Name}}</span>
 							{{- if $merchantAccount.IsPending -}}
-								<div class="text-gray nowrap">Setup incomplete</div>
+								<span class="text-gray nowrap">Setup incomplete</span>
 							{{- end -}}
-						</div>
+						</button>
 						{{- if $merchantAccount.IsPending -}}
 							<a href="/.{{$type}}/connect?merchantAccountId={{$merchantAccount.ID}}" class="link nowrap">Continue Setup &rarr;</a>
 						{{- end -}}
 					</div>
 				{{- end -}}
-				<div hx-get="/@me/settings/merchantAccount-add" role="button" class="flex-row link turboclick">
-					<div>{{- icon "add" -}}</div>
-					<div>Connect Another</div>
-				</div>
+				<button type="button" hx-get="/@me/settings/merchantAccount-add" class="button-plain flex-row width-100% link clickable turboclick">
+					<span>{{- icon "add" -}}</span>
+					<span>Connect Another</span>
+				</button>
 			</div>
 
 			<div hx-get="/@me/settings/remoteProducts" hx-target="this" hx-trigger="load, focus from:window" hx-push-url="false" hx-swap="innerHTML" class="margin-top-xl">

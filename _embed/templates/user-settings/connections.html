@@ -29,28 +29,28 @@
 		</div>
 
 		<div class="table">
-			<div role="button" class="flex-row turboclick">
-				<div hx-get="/@me/settings/{{$mailchimpAction}}?type=MAILCHIMP" class="flex-row flex-grow turboclick">
-					<div>{{- icon $mailchimp.Icon -}}</div>
-					<div class="flex-grow">
+			<div class="flex-row clickable">
+				<button type="button" hx-get="/@me/settings/{{$mailchimpAction}}?type=MAILCHIMP" class="button-plain flex-row flex-grow turboclick">
+					<span>{{- icon $mailchimp.Icon -}}</span>
+					<span class="flex-grow">
 						{{$mailchimp.Label}}
 						{{- if $mailchimp.IsConfigured -}}
 							&nbsp;
 							<span class="text-sm gray50">{{index $mailchimp.Data `audienceName`}}</span>
 						{{- end -}}
-					</div>
+					</span>
 					<!-- Two states only, matching the Domain Connections page (D44). Green means the
 					     connection is switched on AND finished setting up (IsReady, D39); every other
 					     state (new, paused, unfinished, rejected credential) invites a click. -->
-					<div class="text-sm nowrap">
+					<span class="text-sm nowrap">
 						&nbsp;
 						{{- if $mailchimp.IsReady -}}
-							<button class="success">{{icon "check"}} Connected</button>
+							<span class="button success">{{icon "check"}} Connected</span>
 						{{- else -}}
-							<button>Connect</button>
+							<span class="button">Connect</span>
 						{{- end -}}
-					</div>
-				</div>
+					</span>
+				</button>
 			</div>
 		</div>
 
