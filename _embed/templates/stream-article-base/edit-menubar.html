@@ -143,14 +143,6 @@
      There is no error, because nothing failed.  Nobody asked to save.
 -->
 
-<!-- <div id="menu-bar" class="margin-bottom">
-	<a href="/admin/navigation" class="text-gray margin-none padding-horizontal-xs">Website &rarr;</a>
-	{{- range $index, $stream := $breadcrumbs -}}
-		<a href="/{{$stream.ID}}/edit" class="text-gray margin-none padding-horizontal-xs">{{$stream.Name}} &rarr;</a>
-	{{- end -}}
-	<button hx-on:click="saveAndView()" class="turboclick bold margin-none padding-horizontal-xs">{{.Name}}</button>
-</div> -->
-
 <div id="menu-bar">
 	<a href="/{{.Token}}" class="link button icon stretch">{{icon "chevron-left"}}</a>
 	<div class="tabs">

@@ -54,21 +54,6 @@
 	</div>
 </form>
 
-<!--
-<form hx-post="/.ostatus/discover" hx-target="#htmx-response-message" hx-swap="innerHTML" class="margin-bottom">
-	<div class="text-sm text-gray margin-bottom">
-		Enter your Fediverse address to get automatic updates on your social inbox.
-	</div>
-	<div class="flex-row margin-bottom-sm">
-		<input type="hidden" name="localAccount" value="{{.ProfileURL}}"/>
-		<input type="text" name="remoteAccount" placeholder="@fabulous@server.social" autofocus autocomplete="url"/>
-		<button type="submit" class="primary nowrap">Follow from my server &rarr;</button>
-	</div>
-
-	<div id="htmx-response-message" class="text-red">&nbsp;</div>
-</form>
--->
-
 <script src="/.themes/global/resources/camperjs-0.2.0/camper.js"></script>
 
 {{- template "follow-styles" -}}
