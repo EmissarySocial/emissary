@@ -5,9 +5,9 @@ import "time"
 // feedFetchTimeout is the time limit for one request for a feed
 const feedFetchTimeout = 30 * time.Second
 
-// feedMaxResponseSize is the largest feed, in bytes, that is read.  A podcast's feed often passes
-// 20 MB; only its first 100 items are kept.
-const feedMaxResponseSize int64 = 32 << 20
+// feedMaxResponseSize is the largest feed, in bytes, that is read.  A hostile feed can use several
+// hundred times its size in memory, so the longest podcast feeds are refused.
+const feedMaxResponseSize int64 = 4 << 20
 
 // feedMinimumInterval is the shortest time between two fetches of one feed, whatever it asks for
 const feedMinimumInterval = 30 * time.Minute
