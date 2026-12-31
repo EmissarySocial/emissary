@@ -14,6 +14,9 @@ const ActionMethodPost ActionMethod = 1
 // feedMaxItems is the number of child streams in an RSS, Atom, or JSON feed, matching the HTML child list
 const feedMaxItems = 60
 
+// roleEditor is the Role that Templates give to the people who may change a Stream they did not write
+const roleEditor = "editor"
+
 // maxTreeDepth is the most ancestors NextAfterParent climbs before giving up
 const maxTreeDepth = 32
 

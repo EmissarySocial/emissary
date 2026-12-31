@@ -63,7 +63,7 @@
 		}
 
 		paid-content: {
-			roles: ["author", "paid"]
+			roles: ["author", "editor", "paid"]
 			steps: [
 				{do:"view-html"}
 			]

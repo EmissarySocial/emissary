@@ -86,18 +86,19 @@ func newStoreFactory(t *testing.T) (*service.Factory, data.Session, afero.Fs) {
 }
 
 // TestGetStreamAttachment_Paid confirms that a file sold through a Stream is sent only to its buyers,
-// its author, and the domain owner, while the Stream's other files stay public (BUG-006229)
+// author, and editors, and the domain owner, while the Stream's other files stay public (BUG-006229)
 func TestGetStreamAttachment_Paid(t *testing.T) {
 
 	factory, session, files := newStoreFactory(t)
 
-	authorID, productID := primitive.NewObjectID(), primitive.NewObjectID()
+	authorID, productID, editorsID := primitive.NewObjectID(), primitive.NewObjectID(), primitive.NewObjectID()
 
 	stream := model.NewStream()
 	stream.TemplateID = "test-store"
 	stream.StateID.Set("default")
 	stream.AttributedTo = model.PersonLink{UserID: authorID}
 	stream.DefaultAllow = model.Permissions{model.MagicGroupIDAnonymous}
+	stream.Groups["editor"] = []primitive.ObjectID{editorsID}
 	stream.Products["paid"] = []primitive.ObjectID{productID}
 	require.NoError(t, session.Collection("Stream").Save(&stream, "test"))
 
@@ -129,6 +130,13 @@ func TestGetStreamAttachment_Paid(t *testing.T) {
 		result.UserID = userID
 		result.DomainOwner = isOwner
 		return &result
+	}
+
+	// editor returns the sign-in of a User in the provided Groups
+	editor := func(groupIDs ...primitive.ObjectID) *model.Authorization {
+		result := member(primitive.NewObjectID(), false)
+		result.GroupIDs = groupIDs
+		return result
 	}
 
 	// newRequest returns a GET request that is signed in as the visitor, if there is one
@@ -166,6 +174,8 @@ func TestGetStreamAttachment_Paid(t *testing.T) {
 		"buyer of another item": {guest(primitive.NewObjectID()), http.StatusForbidden},
 		"buyer":                 {guest(productID), 0},
 		"author":                {member(authorID, false), 0},
+		"editor":                {editor(editorsID), 0},
+		"editor of other pages": {editor(primitive.NewObjectID()), http.StatusForbidden},
 		"domain owner":          {member(primitive.NewObjectID(), true), 0},
 	}
 

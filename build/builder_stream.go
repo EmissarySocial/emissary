@@ -1003,12 +1003,16 @@ func (w Stream) CanViewAttachment(attachment model.Attachment) bool {
 		return true
 	}
 
-	// RULE: A file sold through a role goes only to its buyers, its author, and the domain owner (BUG-006229)
+	// RULE: A file sold through a role goes only to its buyers, author, and editors, and the domain owner (BUG-006229)
 	if w.UserHasRole(model.MagicRoleOwner) {
 		return true
 	}
 
 	if w.UserHasRole(model.MagicRoleAuthor) {
+		return true
+	}
+
+	if w.UserHasRole(roleEditor) {
 		return true
 	}
 

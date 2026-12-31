@@ -34,7 +34,7 @@ The Mastodon API has its own [AGENTS.md](mastodon/AGENTS.md); shared ActivityPub
 
 - **`setAttachmentHeaders` serves inline only when `CanServeInline()` is true,** and otherwise forces a download. Do not let `http.ServeContent` choose the type, because it reads the request URL's extension. Pass it the same `filespec` given to `MediaServer.Serve`.
 - **An attachment's filename comes from its record ID; the request chooses only format and size** (BUG-308). `attachmentToken` answers 404 for a parameter containing `/` or `%`, because `URL.Path` decodes `%2F` while Echo routes on the raw path.
-- **An attachment whose category shares its name with a `privileged` role is for sale** (`Template.IsPrivilegedCategory`). `GetStreamAttachment` sends it only to a buyer, the author, or a domain owner, and marks it `Cache-Control: private`, because permission to view the page is not permission to download what it sells (BUG-006229). The Stream's ActivityPub document leaves it out.
+- **An attachment whose category shares its name with a `privileged` role is for sale** (`Template.IsPrivilegedCategory`). `GetStreamAttachment` sends it only to a buyer, the author, an editor, or a domain owner, and marks it `Cache-Control: private`, because permission to view the page is not permission to download what it sells (BUG-006229). The Stream's ActivityPub document leaves it out.
 
 ## Sign-in, guests, and checkout
 
