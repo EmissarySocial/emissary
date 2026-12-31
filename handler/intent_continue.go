@@ -40,7 +40,7 @@ func getIntent_Continue(url string) string {
 
 	b.HTML()
 	b.Head()
-	b.Link("stylesheet", "/.themes/global/stylesheet?v=016").Close()
+	b.Link("stylesheet", "/.themes/global/stylesheet?v=017").Close()
 	b.Link("stylesheet", "/.themes/default/stylesheet").Close()
 	b.Close()
 
