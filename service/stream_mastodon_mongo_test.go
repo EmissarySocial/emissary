@@ -94,6 +94,12 @@ func TestStream_MastodonLists_ShowOnlyTheOutbox(t *testing.T) {
 		stream.DefaultAllow = model.NewPermissions()
 	})
 
+	// A web page that the User shared
+	test.add(t, "share", func(stream *model.Stream) {
+		hashtag(stream)
+		stream.TemplateID = "outbox-share"
+	})
+
 	// A reply in the outbox
 	test.add(t, "reply", func(stream *model.Stream) {
 		hashtag(stream)
@@ -138,43 +144,43 @@ func TestStream_MastodonLists_ShowOnlyTheOutbox(t *testing.T) {
 
 		streams, err := test.service.QueryByUser(test.session, anonymous, test.ownerID, exp.All())
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{"note", "reply", "album"}, streamLabels(streams))
+		require.ElementsMatch(t, []string{"note", "share", "reply", "album"}, streamLabels(streams))
 	})
 
 	t.Run("the owner sees their private posts, and still no draft", func(t *testing.T) {
 
 		streams, err := test.service.QueryByUser(test.session, owner, test.ownerID, exp.All())
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{"note", "private", "reply", "album"}, streamLabels(streams))
+		require.ElementsMatch(t, []string{"note", "share", "private", "reply", "album"}, streamLabels(streams))
 	})
 
 	t.Run("the domain owner sees private posts, and still no draft", func(t *testing.T) {
 
 		streams, err := test.service.QueryByUser(test.session, domainOwner, test.ownerID, exp.All())
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{"note", "private", "reply", "album"}, streamLabels(streams))
+		require.ElementsMatch(t, []string{"note", "share", "private", "reply", "album"}, streamLabels(streams))
 	})
 
 	t.Run("the count matches the list", func(t *testing.T) {
 
 		count, newest, err := test.service.SummarizeByUser(test.session, anonymous, test.ownerID)
 		require.NoError(t, err)
-		require.Equal(t, int64(3), count)
+		require.Equal(t, int64(4), count)
 		require.Equal(t, int64(100), newest)
 	})
 
-	t.Run("the public timeline holds notes alone", func(t *testing.T) {
+	t.Run("the public timeline holds notes and shares", func(t *testing.T) {
 
 		streams, err := test.service.QueryPublic(test.session, owner, exp.All())
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{"note", "stranger"}, streamLabels(streams))
+		require.ElementsMatch(t, []string{"note", "share", "stranger"}, streamLabels(streams))
 	})
 
-	t.Run("a hashtag holds notes and replies", func(t *testing.T) {
+	t.Run("a hashtag holds notes, shares, and replies", func(t *testing.T) {
 
 		streams, err := test.service.QueryByHashtag(test.session, owner, []string{"emissary"}, exp.All())
 		require.NoError(t, err)
-		require.ElementsMatch(t, []string{"note", "reply", "stranger"}, streamLabels(streams))
+		require.ElementsMatch(t, []string{"note", "share", "reply", "stranger"}, streamLabels(streams))
 	})
 
 	t.Run("replies hold notes and replies", func(t *testing.T) {

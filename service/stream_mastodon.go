@@ -135,7 +135,7 @@ func (service *Stream) QueryPublic(session data.Session, authorization model.Aut
 	// RULE: the same visibility rule as QueryByUser, across every owner. Replies are left out.
 	criteria = exp.And(
 		criteria,
-		exp.Equal("templateId", "outbox-message"),
+		exp.In("templateId", []string{"outbox-message", "outbox-share"}),
 		service.visibilityCriteria(authorization, primitive.NilObjectID),
 	)
 

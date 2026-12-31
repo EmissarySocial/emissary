@@ -125,7 +125,7 @@ func TestStreamIndex_OutboxByDate(t *testing.T) {
 
 	// The same terms that Stream.QueryPublic sends for an anonymous caller
 	filter := bson.M{
-		"templateId":   "outbox-message",
+		"templateId":   bson.M{"$in": bson.A{"outbox-message", "outbox-share"}},
 		"isOutbox":     true,
 		"defaultAllow": bson.M{"$in": bson.A{primitive.NewObjectID()}},
 		"deleteDate":   0,
