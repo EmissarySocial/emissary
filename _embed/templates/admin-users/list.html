@@ -21,8 +21,8 @@
         {{- range $index, $user := $users -}}
 
 			{{- if eq "" $user.MovedTo -}}
-				<tr role="link" class="clickable">
-					<td hx-get="/admin/users/{{$user.UserID.Hex}}/edit" class="flex-row nowrap">
+				<tr role="link" hx-get="/admin/users/{{$user.UserID.Hex}}/edit" class="clickable">
+					<td class="flex-row nowrap">
 						{{- $iconURL := $user.IconURL -}}
 						{{- if ne "" $iconURL -}}
 							<img src="{{$iconURL}}" class="circle width-32" alt="" aria-hidden="true">
@@ -31,21 +31,22 @@
 						{{- end }} 
 						<span class="ellipsis">{{highlight $user.DisplayName $search}}</span>
 					</td>
-					<td hx-get="/admin/users/{{$user.UserID.Hex}}/edit" class="nowrap padding-horizontal-lg">
+					<td class="nowrap padding-horizontal-lg">
 						{{- if $user.IsOwner -}}
 							<div class="hide md:show">
 								{{icon "shield"}} Admin
 							</div>
 						{{- end -}}
 					</td>
-					<td hx-get="/admin/users/{{$user.UserID.Hex}}/edit" class="nowrap padding-horizontal-lg width-100%">
+					<td class="nowrap padding-horizontal-lg width-100%">
 						{{- if $user.IsPrimary }}
 							<div class="hide md:show">
 								{{icon "crown"}} Primary User
 							</div>
 						{{- end -}}
 					</td>
-					<td class="text-xs width-128 text-align-right nowrap">
+					<!-- RULE: a click on these controls stops here, so it does not also open the row -->
+					<td class="text-xs width-128 text-align-right nowrap" script="on click halt the event's bubbling">
 						<div class="hide sm:show">
 
 							{{- if eq "" $user.MovedTo -}}
