@@ -3,7 +3,7 @@
 {{- $iconURL := .IconURL -}}
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 	<title>{{first (.RegistrationData "title") "Register"}}</title>
 	<meta charset="utf-8">
@@ -39,7 +39,7 @@
 					<!-- Honeypot field -->
 					<div class="layout-elements" script="on load hide me">
 						<div class="layout-element">
-							<label for="displayName">Full Name</label>
+							<label for="fullName">Full Name</label>
 							<input type="text" name="fullName" id="fullName" minlength="3" maxlength="50" autocomplete="off" data-1p-ignore>
 							<div role="note" class="text-sm gray40">Your full name. (PUBLIC)</div>
 						</div>

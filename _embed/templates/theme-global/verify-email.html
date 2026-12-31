@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 	<title>Verify Your Email &middot; {{.DomainLabel}}</title>
 	{{template "includes-head" .}}
@@ -28,7 +28,7 @@
 				<div class="layout-vertical">
 					<div class="layout-elements">
 						<div class="layout-element">
-							<input type="text" name="identifier" value="{{.QueryParam `username`}}" autocomplete="username" placeholder="username or your@email-address.com" autofocus required="true">
+							<input type="text" name="identifier" aria-label="Username or email address" value="{{.QueryParam `username`}}" autocomplete="username" placeholder="username or your@email-address.com" autofocus required="true">
 						</div>
 					</div>
 				</div>

@@ -234,24 +234,6 @@ func (service *EncryptionKey) DeleteByParentID(session data.Session, parentID pr
  * Data Accessors
  ******************************************/
 
-// GetPublicKey returns the RSA public key half of the provided EncryptionKey
-func (service *EncryptionKey) GetPublicKey(encryptionKey *model.EncryptionKey) (*rsa.PublicKey, error) {
-
-	const location = "service.EncryptionKey.GetPublicKey"
-
-	privateKey, err := service.GetPrivateKey(encryptionKey)
-
-	if err != nil {
-		return nil, derp.Wrap(err, location, "Getting private key", encryptionKey.EncryptionKeyID)
-	}
-
-	if privateKey == nil {
-		return nil, derp.Internal(location, "Private key cannot be nil")
-	}
-
-	return &privateKey.PublicKey, nil
-}
-
 // GetPrivateKey returns the RSA private key half of the provided EncryptionKey
 func (service *EncryptionKey) GetPrivateKey(encryptionKey *model.EncryptionKey) (*rsa.PrivateKey, error) {
 
@@ -282,30 +264,6 @@ func (service *EncryptionKey) GetPrivateKey(encryptionKey *model.EncryptionKey) 
 	}
 
 	return privateKey, nil
-}
-
-// Sign signs a message with the private half of the provided EncryptionKey
-func (service *EncryptionKey) Sign(message []byte, encryptionKey *model.EncryptionKey) ([]byte, error) {
-
-	privateKey, err := service.GetPrivateKey(encryptionKey)
-
-	if err != nil {
-		return nil, derp.Wrap(err, "model.EncryptionKey.Sign", "Getting private key", encryptionKey.EncryptionKeyID)
-	}
-
-	return rsa.SignPKCS1v15(rand.Reader, privateKey, 0, message)
-}
-
-// Verify confirms that a signature was made by the private half of the provided EncryptionKey
-func (service *EncryptionKey) Verify(message []byte, signature []byte, encryptionKey *model.EncryptionKey) error {
-
-	publicKey, err := service.GetPublicKey(encryptionKey)
-
-	if err != nil {
-		return derp.Wrap(err, "model.EncryptionKey.Validate", "Getting public key", encryptionKey.EncryptionKeyID)
-	}
-
-	return rsa.VerifyPKCS1v15(publicKey, 0, message, signature)
 }
 
 /******************************************

@@ -34,6 +34,12 @@ See [README.md](README.md) for what each stylesheet covers. Every rule here fail
 - **A list inside a hidden tab must not use `required`, `minLength`, or an item `pattern`.** The browser cannot focus an invalid control in a hidden panel, so Save fails with no message.
 - **Rows are found from `me`, not by a document-wide query.** `listWidgetRowOf` refuses a row from a table around the widget.
 
+## The `a11y` extension
+
+- **`a11y.js` clicks a `role="button"`, `role="link"`, or `role="tab"` on Enter, and a button or tab on Space, but never a native `<button>` or `<a href>`.** The browser already clicks those, so a second click sends the request twice.
+- **The key listener acts only on the focused element and only when `defaultPrevented` is false.** Enter in a field inside a clickable row does not open the row, and a widget with its own key handler calls `preventDefault` or `halt the event`.
+- **An explicit `tabindex` is kept**, so `tabindex="-1"` takes a clickable element out of the tab order.
+
 ## Buttons inside widgets
 
 - **The `list` and `upload-multiple` X and every `.split-button` part set their colors with `!important`.** qwerty-theme nests `&:hover` under a selector list that includes `#menu-bar button`, so its hover applies to every button with an ID's weight. The split button also holds its margins, joined corners, and padding, which theme-default's `#menu-bar button` sets.

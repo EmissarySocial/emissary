@@ -1,0 +1,24 @@
+/******************************************
+ * Breadcrumbs
+ ******************************************/
+
+/* The path above a #menu-bar: quiet text, whichever of its parts are links or buttons */
+#breadcrumbs {
+	border-bottom: solid 1px var(--gray20);
+	margin-top: -8px;
+	padding: 4px 0px 12px 0px;
+	line-height: 100%;
+}
+
+#breadcrumbs a,
+#breadcrumbs button {
+	padding: 8px 4px;
+	border: none;
+	color: var(--gray90);
+	background-color: inherit;
+	font-size: 14px;
+}
+
+#breadcrumbs .text-gray {
+	color: var(--gray60);
+}

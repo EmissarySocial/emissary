@@ -9,7 +9,7 @@
 	<div class="margin-bottom-sm">
 		Type your username: "<b>{{.Username}}</b>" to permanently delete your account
 	</div>
-	<input type="text" name="confirm" placeholder="{{.Username}}" class="input" required xpattern="^{{.Username}}$" autofocus><br>
+	<input type="text" name="confirm" aria-label="Type your username to confirm" placeholder="{{.Username}}" class="input" required xpattern="^{{.Username}}$" autofocus><br>
 	<hr class="margin-top margin-bottom-lg">
 
 	<button type="submit" class="button text-red">Yes.  Really Delete My Account</button>

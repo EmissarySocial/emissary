@@ -34,6 +34,13 @@
 			<!-- List existing domains -->
 			<table class="table">
 
+				<thead class="hide-visual">
+					<tr>
+						<th scope="col">Domain</th>
+						<th scope="col">Hostname</th>
+						<th scope="col">Actions</th>
+					</tr>
+				</thead>
 				<!--  First row is "Add" link -->
 				<tr hx-get="/domains/new" role="button"><td colspan="3" class="link">
 					{{icon "add"}} Add a Domain

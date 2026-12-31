@@ -18,7 +18,7 @@
 	<!-- RULE: users see a server-wide rule's reason, never the admin's notes -->
 	<table class="table margin-bottom-lg">
 		<tr>
-			<td class="text-gray nowrap">Matches</td>
+			<th scope="row" class="text-gray nowrap">Matches</th>
 			<td class="width-100%">
 				{{- if eq "ACTOR" $rule.Type -}}
 					{{icon "person"}}
@@ -30,7 +30,7 @@
 			</td>
 		</tr>
 		<tr>
-			<td class="text-gray nowrap">Action</td>
+			<th scope="row" class="text-gray nowrap">Action</th>
 			<td>
 				<div>{{icon $action.Icon}} <b>{{$action.Label}}</b></div>
 				<div class="text-sm text-gray">{{$action.Description}}</div>
@@ -38,13 +38,13 @@
 		</tr>
 		{{- if eq "LABEL" $rule.Action -}}
 			<tr>
-				<td class="text-gray nowrap">Content Warning</td>
+				<th scope="row" class="text-gray nowrap">Content Warning</th>
 				<td>{{$rule.Label}}</td>
 			</tr>
 		{{- end -}}
 		{{- if ne "" $reason.Label -}}
 			<tr>
-				<td class="text-gray nowrap">Reason</td>
+				<th scope="row" class="text-gray nowrap">Reason</th>
 				<td>{{$reason.Label}}</td>
 			</tr>
 		{{- end -}}

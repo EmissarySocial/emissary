@@ -18,8 +18,14 @@ table.table td {
 	vertical-align: top;
 }
 
-table.table td {
+table.table td,
+table.table th[scope=row] {
 	border-top: solid 1px var(--gray20);
+}
+
+/* A row's header looks like the cells beside it */
+table.table th[scope=row]:not(.bold) {
+	font-weight: inherit;
 }
 
 table.table thead th,
@@ -167,7 +173,6 @@ td.grid-cell div {
 td.grid-cell:has(input:focus),
 td.grid-cell:has(select:focus) {
 	outline: medium auto currentColor;
-    outline: medium auto invert;
     outline: 5px auto -webkit-focus-ring-color;
 }
 

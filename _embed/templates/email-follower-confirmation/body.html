@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <title>Confirm Email Updates from {{.Name}}</title>
 </head>
 <body>
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr><td style="
@@ -26,7 +27,7 @@
             <div style="font-weight:700; opacity:0.5; margin-bottom:9px;">Subscribe to:</div>
 
             {{- $iconURL := .Actor.IconURL -}}
-            <table cellpadding="0" cellspacing="0" style="border-collapse:collapse; margin-bottom:27px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse; margin-bottom:27px;">
                 <tr>{{- if ne "" $iconURL -}}<td style="vertical-align:middle;">
                     <img src="{{$iconURL}}" alt="" style="display:block; height:2em; width:2em; border-radius:1em; border:solid 1px black; margin:0px 8px 0px 0px;">
                 </td>{{- end -}}<td style="line-height:2em;">

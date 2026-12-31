@@ -200,7 +200,7 @@
 }
 
 .max-width-auto {
-	max-width: auto;
+	max-width: none;
 }
 /* Shrinks a TABLE CELL to the space its siblings leave over.  Auto table layout
    otherwise widens a column to fit its longest unbreakable word, so a cell has
@@ -312,7 +312,7 @@
 	}
 
 	.sm\:max-width-auto {
-		max-width: auto;
+		max-width: none;
 	}
 	.sm\:max-width-16 {
 		max-width: 16px;
@@ -566,7 +566,7 @@
 
 
 	.md\:max-width-auto {
-		max-width: auto;
+		max-width: none;
 	}
 	.md\:max-width-16 {
 		max-width: 16px;
@@ -809,7 +809,7 @@
 
 
 	.lg\:max-width-auto {
-		max-width: auto;
+		max-width: none;
 	}
 	.lg\:max-width-16 {
 		max-width: 16px;

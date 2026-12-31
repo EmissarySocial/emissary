@@ -52,7 +52,7 @@
 			}
 		}
 
-		account = event.detail;
+		var account = event.detail;
 		account["elt"] = null;
 
 		var accountsToStore = []

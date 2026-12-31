@@ -458,7 +458,7 @@ func TestRelayState(t *testing.T) {
 	for state, explanation := range explanations {
 		relay := newTestRelay("Example", "https://relay.example/inbox", state)
 		rendered := renderRelayTemplate(t, "state", newTestRelayBuilder(t, factory, &relay))
-		require.Contains(t, rendered, `<tr> <td class="nowrap">Status</td> <td> <span class="bold">`+relay.StateLabel()+`.</span> `+explanation, "state %s", state)
+		require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Status</th> <td> <span class="bold">`+relay.StateLabel()+`.</span> `+explanation, "state %s", state)
 	}
 
 	off := newTestRelay("Example", "https://relay.example/inbox", model.RelayStateOff)
@@ -475,27 +475,27 @@ func TestRelayView(t *testing.T) {
 	rendered := renderRelayTemplate(t, "view", newTestRelayBuilder(t, factory, &listed), "state")
 
 	require.Contains(t, rendered, "listed.example</h1>")
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Website</td> <td><a href="https://listed.example" target="_blank" rel="noopener noreferrer">https://listed.example</a></td> </tr>`)
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Inbox</td> <td>https://listed.example/inbox</td> </tr>`)
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Registration</td> <td>Operator approves each site</td> </tr>`)
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Location</td> <td>Canada</td> </tr>`)
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Focus</td> <td>tech</td> </tr>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Website</th> <td><a href="https://listed.example" target="_blank" rel="noopener noreferrer">https://listed.example</a></td> </tr>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Inbox</th> <td>https://listed.example/inbox</td> </tr>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Registration</th> <td>Operator approves each site</td> </tr>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Location</th> <td>Canada</td> </tr>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Focus</th> <td>tech</td> </tr>`)
 	require.NotContains(t, rendered, "Servers", "the server count is not shown")
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Software</td> <td>aoderelay</td> </tr>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Software</th> <td>aoderelay</td> </tr>`)
 	require.NotContains(t, rendered, "Status", "a relay that is off has no status row")
 	require.NotContains(t, rendered, "<input")
 
 	// Switched on, it says how the relay answered
 	listed.StateID.Set(model.RelayStateAccepted)
 	rendered = renderRelayTemplate(t, "view", newTestRelayBuilder(t, factory, &listed), "state")
-	require.Contains(t, rendered, `<td class="nowrap">Status</td> <td> <span class="bold">Connected.</span>`)
+	require.Contains(t, rendered, `<th scope="row" class="nowrap">Status</th> <td> <span class="bold">Connected.</span>`)
 
 	// A catalog relay that names no place, focus, or software leaves those rows out
 	plain := newTestRelay("plain.example", "https://plain.example/inbox", model.RelayStateOff)
 	plain.SetCatalogDetails(model.Relay{Sites: 2, Policy: model.RelayPolicyOpen})
 	rendered = renderRelayTemplate(t, "view", newTestRelayBuilder(t, factory, &plain), "state")
 
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Registration</td> <td>Open to all</td> </tr> </table>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Registration</th> <td>Open to all</td> </tr> </table>`)
 	require.NotContains(t, rendered, "Location")
 	require.NotContains(t, rendered, "Software")
 }
@@ -508,9 +508,9 @@ func TestRelayEdit(t *testing.T) {
 	rendered := renderRelayTemplate(t, "edit", newTestRelayBuilder(t, factory, &relay), "state")
 
 	require.Contains(t, rendered, "My Relay</h1>")
-	require.Contains(t, rendered, `<tr> <td class="nowrap">Website</td> <td><a href="http://custom.example:8080" target="_blank" rel="noopener noreferrer">http://custom.example:8080</a></td> </tr>`)
-	require.Contains(t, rendered, `<td class="nowrap">Inbox</td> <td> <div>http://custom.example:8080/inbox</div> <div class="text-sm text-gray">A custom relay.`)
-	require.Contains(t, rendered, `<td class="nowrap">Status</td> <td> <span class="bold">Refused.</span>`)
+	require.Contains(t, rendered, `<tr> <th scope="row" class="nowrap">Website</th> <td><a href="http://custom.example:8080" target="_blank" rel="noopener noreferrer">http://custom.example:8080</a></td> </tr>`)
+	require.Contains(t, rendered, `<th scope="row" class="nowrap">Inbox</th> <td> <div>http://custom.example:8080/inbox</div> <div class="text-sm text-gray">A custom relay.`)
+	require.Contains(t, rendered, `<th scope="row" class="nowrap">Status</th> <td> <span class="bold">Refused.</span>`)
 
 	// An inbox that is not a web address gets no website link
 	unlinked := newCustomTestRelay("Odd", "relay.example/inbox", model.RelayStateOff)

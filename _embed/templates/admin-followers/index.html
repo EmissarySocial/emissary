@@ -49,6 +49,13 @@
 	{{- if $followers.NotEmpty -}}
 
 		<table class="table">
+			<thead class="hide-visual">
+				<tr>
+					<td></td>
+					<th scope="col">Subscriber</th>
+					<th scope="col">Method</th>
+				</tr>
+			</thead>
 			{{- range $followers -}}
 				<tr class="clickable" role="link" hx-get="/admin/followers/edit?followerId={{.FollowerID.Hex}}">
 					<td style="width:1em;">
