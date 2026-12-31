@@ -43,7 +43,7 @@ func (service *OAuthClient) Refresh(factory *Factory) {
 
 // Close stops any background processes controlled by this service
 func (service *OAuthClient) Close() {
-
+	// Nothing to close
 }
 
 /******************************************

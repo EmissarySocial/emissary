@@ -59,6 +59,7 @@ func (service *Outbox) Refresh(factory *Factory) {
 
 // Close stops any background processes controlled by this service
 func (service *Outbox) Close() {
+	// Nothing to close
 }
 
 /******************************************

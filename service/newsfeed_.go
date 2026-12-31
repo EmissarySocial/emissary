@@ -58,7 +58,7 @@ func (service *NewsFeed) Refresh(factory *Factory) {
 
 // Close stops any background processes controlled by this service
 func (service *NewsFeed) Close() {
-
+	// Nothing to close
 }
 
 /******************************************

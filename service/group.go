@@ -28,10 +28,12 @@ func NewGroup() Group {
 
 // Refresh updates any stateful data that is cached inside this service.
 func (service *Group) Refresh(_ *Factory) {
+	// Nothing to refresh
 }
 
 // Close stops any background processes controlled by this service
 func (service *Group) Close() {
+	// Nothing to close
 }
 
 /******************************************

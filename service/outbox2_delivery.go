@@ -439,7 +439,9 @@ func (collections deliveryCollections) Members(collectionURL string) (iter.Seq[s
 }
 
 // noRecipients yields nothing
-func noRecipients(func(string) bool) {}
+func noRecipients(func(string) bool) {
+	// Nobody to yield
+}
 
 // followers returns the sending actor's followers: an actor URL for each ActivityPub follower,
 // and a mailto: URL for each confirmed email follower

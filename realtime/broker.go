@@ -63,6 +63,7 @@ func NewBroker(updateChannel chan Message) *Broker {
 
 // Refresh updates values in the broker that may have changed with the last config update.
 func (b *Broker) Refresh() {
+	// Nothing to refresh
 }
 
 // Close shuts down the Broker and detaches every client

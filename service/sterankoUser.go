@@ -237,5 +237,5 @@ func (service SterankoUserService) identityID(user *model.User) (primitive.Objec
 
 // Close is required to implement the steranko.UserService interface
 func (service SterankoUserService) Close() {
-
+	// Nothing to close
 }

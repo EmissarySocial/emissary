@@ -47,7 +47,7 @@ func (service *Folder) Refresh(factory *Factory) {
 
 // Close stops any background processes controlled by this service
 func (service *Folder) Close() {
-
+	// Nothing to close
 }
 
 /******************************************

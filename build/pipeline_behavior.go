@@ -5,7 +5,9 @@ type PipelineBehavior func(*PipelineResult)
 
 // Continue is a NOOP that does not change the PipelineResult object
 func Continue() PipelineBehavior {
-	return func(_ *PipelineResult) {}
+	return func(_ *PipelineResult) {
+		// Nothing to change
+	}
 }
 
 // Halt sets the Halt flag on the PipelineResult object

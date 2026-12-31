@@ -37,10 +37,12 @@ func NewImportItem() ImportItem {
 
 // Refresh updates any stateful data that is cached inside this service.
 func (service *ImportItem) Refresh(_ *Factory) {
+	// Nothing to refresh
 }
 
 // Close stops any background processes controlled by this service
 func (service *ImportItem) Close() {
+	// Nothing to close
 }
 
 /******************************************
