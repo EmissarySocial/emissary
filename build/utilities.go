@@ -158,7 +158,7 @@ func WrapForm(endpoint string, content string, encoding string, options ...strin
 	b.Div().Class("flex-grow")
 	{
 		// Show the submit button
-		if submitButton := optionMap.GetString("submit-button"); submitButton != "hide" {
+		if optionMap.GetString("submit-button") != "hide" {
 			submitLabel := first.String(optionMap.GetString("submit-label"), "Save Changes")
 			b.Button().Type("submit").ID("inline-save-button").Class("primary").TabIndex("0").Script("install SaveButton").InnerText(submitLabel).Close()
 		} else {
@@ -166,7 +166,7 @@ func WrapForm(endpoint string, content string, encoding string, options ...strin
 		}
 
 		// Show the cancel button
-		if cancelButton := optionMap.GetString("cancel-button"); cancelButton != "hide" {
+		if optionMap.GetString("cancel-button") != "hide" {
 
 			cancelLabel := first.String(optionMap.GetString("cancel-label"), "Cancel")
 

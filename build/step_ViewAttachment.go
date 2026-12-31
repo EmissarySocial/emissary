@@ -39,7 +39,7 @@ func (step StepViewAttachment) Get(builder Builder, buffer io.Writer) PipelineBe
 	}
 
 	// Check ETags to see if the browser already has a copy of this
-	if matchHeader := streamBuilder.request().Header.Get("If-None-Match"); matchHeader == "1" {
+	if streamBuilder.request().Header.Get("If-None-Match") == "1" {
 		return Halt().WithStatusCode(http.StatusNotModified)
 	}
 

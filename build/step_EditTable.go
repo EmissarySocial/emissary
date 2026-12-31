@@ -91,7 +91,7 @@ func (step StepTableEditor) Post(builder Builder, _ io.Writer) PipelineBehavior 
 		}
 
 		// Try to find the schema element for this table control
-		if ok := builder.schema().Remove(builder.object(), step.Path+"."+deleteRow); !ok {
+		if !builder.schema().Remove(builder.object(), step.Path+"."+deleteRow) {
 			return Halt().WithError(derp.Internal(location, "Failed to remove row from table", step.Path))
 		}
 	}

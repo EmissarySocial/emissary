@@ -623,11 +623,11 @@ func (w Inbox) NewsItem() model.NewsItem {
 	// Icky side effect to update the URI parameter to use the new Message
 	w.SetQueryParam("newsItemId", newsItem.ID())
 
-	if url := w.QueryParam("url"); url == "" {
+	if w.QueryParam("url") == "" {
 		w.SetQueryParam("url", newsItem.URL)
 	}
 
-	if folderID := w.QueryParam("folderId"); folderID == "" {
+	if w.QueryParam("folderId") == "" {
 		w.SetQueryParam("folderId", newsItem.FolderID.Hex())
 	}
 
