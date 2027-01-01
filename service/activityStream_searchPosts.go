@@ -48,7 +48,12 @@ func (service *ActivityStream) SearchPublicPosts(ctx context.Context, session da
 	for _, document := range posts {
 
 		// RULE: Posts on this server come from the search index instead
-		if strings.HasPrefix(document.ID(), service.host+"/") || !document.IsPublic() {
+		if strings.HasPrefix(document.ID(), service.host+"/") {
+			continue
+		}
+
+		// RULE: An unlisted post stays out of searches, so document.IsPublic, which allows it, is not enough
+		if !IsPublicPost(document) {
 			continue
 		}
 

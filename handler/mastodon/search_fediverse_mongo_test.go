@@ -84,6 +84,13 @@ func TestSearchFediverse(t *testing.T) {
 	require.NoError(t, factory.ActivityStream().Save(note(yes+"/public", yes, public)))
 	require.NoError(t, factory.ActivityStream().Save(note(yes+"/followers", yes, yes+"/followers")))
 	require.NoError(t, factory.ActivityStream().Save(note(no+"/public", no, public)))
+
+	// An unlisted post addresses Public in "cc".  Anyone may read it, but its author keeps it out of searches.
+	unlisted := note(yes+"/unlisted", yes, yes+"/followers")
+	unlisted.SetProperty(vocab.PropertyCC, public)
+	require.True(t, unlisted.IsPublic())
+	require.NoError(t, factory.ActivityStream().Save(unlisted))
+
 	require.NoError(t, factory.ActivityStream().Save(note(silent+"/public", silent, public)))
 	require.NoError(t, factory.ActivityStream().Save(note(blocked+"/public", blocked, public)))
 	require.NoError(t, factory.ActivityStream().Save(note(dee+"/public", dee, public)))
@@ -103,7 +110,7 @@ func TestSearchFediverse(t *testing.T) {
 		return urls
 	}
 
-	// Step 3: Only the public post by the person who allows indexing is found
+	// Step 3: Only the public post by the person who allows indexing is found, and not their unlisted one
 	require.Equal(t, []string{yes + "/public"}, search(authorization, "soup"))
 	require.Equal(t, []string{yes + "/public"}, search(authorization, "during:2026-12-01"))
 	require.Empty(t, search(authorization, "zebra"))
