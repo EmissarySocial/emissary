@@ -65,6 +65,7 @@ func preProcessorPriorities() map[string]int {
 		"Shuffle":                         512,
 		"ReceiveActivityPub-Delete":       512,
 		service.TaskReceiveSharedInbox:    512,
+		service.TaskDeliverToTagFollowers: 512,
 
 		"CrawlContext":             1024,
 		"CrawlUpReplyTree":         1024,

@@ -167,13 +167,17 @@ func (service *TagFollow) IsFollowing(session data.Session, userID primitive.Obj
 	return count > 0, nil
 }
 
-// IsFollowedByAnyone returns TRUE if any User here follows the tag with this normalized value
-func (service *TagFollow) IsFollowedByAnyone(session data.Session, value string) (bool, error) {
+// IsFollowedByAnyone returns TRUE if any User here follows a tag with one of these normalized values
+func (service *TagFollow) IsFollowedByAnyone(session data.Session, values ...string) (bool, error) {
 
-	count, err := service.collection(session).Count(notDeleted(exp.Equal("value", value)))
+	if len(values) == 0 {
+		return false, nil
+	}
+
+	count, err := service.collection(session).Count(notDeleted(exp.In("value", values)))
 
 	if err != nil {
-		return false, derp.Wrap(err, "service.TagFollow.IsFollowedByAnyone", "Counting TagFollows", value)
+		return false, derp.Wrap(err, "service.TagFollow.IsFollowedByAnyone", "Counting TagFollows", values)
 	}
 
 	return count > 0, nil
@@ -198,8 +202,23 @@ func (service *TagFollow) QueryByValues(session data.Session, values []string) (
 // #hashtags' followers. A local author (authorID) does not get their own post.
 func (service *TagFollow) QueueDelivery(session data.Session, document streams.Document, authorID primitive.ObjectID) {
 
-	// RULE: Untagged and non-public posts have no one to reach, so skip the task
-	if !IsPublicPost(document) || len(DocumentTagValues(document)) == 0 {
+	const location = "service.TagFollow.QueueDelivery"
+
+	// RULE: Only a public post reaches people who don't follow its author
+	if !IsPublicPost(document) {
+		return
+	}
+
+	// RULE: Queue nothing for tags that nobody follows, because the task fetches the post from its own server
+	isFollowed, err := service.IsFollowedByAnyone(session, DocumentTagValues(document)...)
+
+	// A failed lookup still queues the task, which looks for the followers again
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Looking for followers of the post's tags", document.ID()))
+		isFollowed = true
+	}
+
+	if !isFollowed {
 		return
 	}
 

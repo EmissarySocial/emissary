@@ -57,6 +57,11 @@ func (collection brokenCollection) Iterator(_ exp.Expression, _ ...option.Option
 	return mockdb.NewIterator(collection.records), nil
 }
 
+// Count always fails
+func (collection brokenCollection) Count(_ exp.Expression, _ ...option.Option) (int64, error) {
+	return 0, derp.Internal("service.brokenCollection.Count", "Counting always fails")
+}
+
 // Query copies every record into target, which must point to a slice of the records' type
 func (collection brokenCollection) Query(target any, _ exp.Expression, _ ...option.Option) error {
 

@@ -210,6 +210,11 @@ func PreProcessor(task *queue.Task) error {
 	case service.TaskReceiveSharedInbox:
 		task.Priority = 512
 
+	// Any server can start these by sending a tagged post, and each may fetch that post, so they
+	// run behind deliveries too
+	case service.TaskDeliverToTagFollowers:
+		task.Priority = 512
+
 	// 1024: Daily/Hourly Tasks that can happen whenever it's convenient
 	case "DeleteEmptySearchQuery":
 		task.Priority = 1024
