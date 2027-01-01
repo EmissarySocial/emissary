@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/EmissarySocial/hannibal v0.61.0
-	github.com/EmissarySocial/sherlock v0.28.0
+	github.com/EmissarySocial/sherlock v0.29.0
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
