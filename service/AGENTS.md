@@ -4,7 +4,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 
 ## Writing records
 
-- **A service changes a record by load, mutate, `Save`.** A service file contains no `bson.M` or MongoDB operator. The fallback is a named function in [queries](../queries/AGENTS.md), used only when the write must depend on the stored value at write time or one statement must change many records, with a comment at the call naming the case. `queries.NotificationsMarkRead` is the one fallback today.
+- **A service changes a record by load, mutate, `Save`.** A service file contains no `bson.M` or MongoDB operator. The fallback is a named function in [queries](../queries/AGENTS.md), used only when the write must depend on the stored value at write time or one statement must change many records, with a comment at the call naming the case. `queries.NotificationsMarkRead` and `queries.UsersRemoveGroup` use it because one statement changes many records.
 - **"`Save` does something this write must not do" is not a reason for the fallback.** Fix `Save` instead.
 - **`Save` does not call a remote service.** Queue the call with `postcommit.Publish`; the task saves its outcome through a private `save` that does not queue, or it queues itself forever (`UserConnection`, `StreamSource`).
 - **A state is a `delta.String` named `StateID`, judged only in `Save` by `calcTransition` over `StateID.Transition()`.** `Relay.Save` is the pattern ([../model/AGENTS.md](../model/AGENTS.md)).
@@ -63,6 +63,7 @@ See [README.md](README.md) for what this package is. Repo-wide rules are in [../
 - **Daily keys expire after `jwtKeyRetention` (31 days: steranko's 30-day cookie, plus the day a key signs).** `load` refuses an expired key before the daily `PurgeJWTKeys` deletes it, and `TestJWT_RetentionCoversTheSessionCookie` pins the pair. A token that never expires signs with the permanent `APIKEY`, which the purge keeps.
 - **The common database's `JWT` collection holds only legacy plaintext keys (BUG-002966).** Two readers use it: `create`, which seals today's legacy key instead of making one beside it, and the `JWT-Upgrade` startup task, which copies the unexpired rest. Both go when the legacy collection is dropped.
 - **Username uniqueness ignores case, because every lookup passes `option.CaseSensitive(false)`.** `SetOwner` compares with `strings.EqualFold`.
+- **Deleting a Group removes its ID from every User, and leaves it on Streams.** Access checks compare IDs and never load the Group, so a member left behind keeps its access (BUG-006519). A Stream shared only with a deleted Group stays private; do not clear its `Groups`, because each such save could change who the Stream is sent to.
 - **A non-owner is not `IsPrimary`, and a new primary clears the others before its own write.** `recordPrimaryUser` keeps `Domain.PrimaryUserID` in step.
 - **`User.Save` normalizes with `UserSchemaForTemplate`.** A stored value that a new or stricter `data.*` format refuses blocks every save of that User, so repair stored values before tightening a format.
 - **`User.GetJSONLD()` stays deterministic.** `ProfileFingerprint` hashes it on every save, and a change sends an Update to every follower (`TestUser_CalcProfileFingerprint`).

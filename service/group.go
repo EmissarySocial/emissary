@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/EmissarySocial/emissary/model"
+	"github.com/EmissarySocial/emissary/queries"
 	"github.com/benpate/data"
 	"github.com/benpate/data/option"
 	"github.com/benpate/derp"
@@ -90,12 +91,17 @@ func (service *Group) Save(session data.Session, group *model.Group, note string
 // Delete removes an Group from the database (virtual delete)
 func (service *Group) Delete(session data.Session, group *model.Group, note string) error {
 
+	const location = "service.Group.Delete"
+
 	if err := service.collection(session).Delete(group, note); err != nil {
-		return derp.Wrap(err, "service.Group.Delete", "Deleting Group", group, note)
+		return derp.Wrap(err, location, "Deleting Group", group, note)
 	}
 
-	// TODO: HIGH: Also remove connections to Users that still use this Group
-	// TODO: HIGH: Also remove connections to Streams that still use this Group
+	// RULE: A deleted Group has no members, because access checks compare IDs and never load the Group.
+	// This is one statement that changes many records, so it does not go through User.Save.
+	if err := queries.UsersRemoveGroup(session.Context(), session.Collection("User"), group.GroupID); err != nil {
+		return derp.Wrap(err, location, "Removing Users from Group", group.GroupID)
+	}
 
 	return nil
 }
