@@ -45,7 +45,6 @@ func (step StepWithNextSibling) execute(builder Builder, buffer io.Writer, actio
 	}
 
 	// Make a builder with the new parent stream
-	// TODO: LOW: Is "view" really the best action to use here??
 	siblingBuilder, err := NewStreamWithoutTemplate(streamBuilder.factory(), builder.session(), streamBuilder.request(), streamBuilder.response(), &sibling, "view")
 
 	if err != nil {

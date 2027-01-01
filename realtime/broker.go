@@ -9,9 +9,6 @@ import (
 
 // Broker keeps the list of clients (browsers) currently attached, and broadcasts
 // events to them.  It is a singleton.
-//
-// TODO: MEDIUM: Should the realtime broker be a service?
-// Is there a reason to have multiple instances of the realtime broker, or should it be a GLOBAL service?
 type Broker struct {
 
 	// mutex guards the clients and objects maps.  notifySSE reads them from its own

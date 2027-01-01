@@ -119,9 +119,6 @@ func (service *ImportItem) Delete(session data.Session, item *model.ImportItem, 
 		return derp.Wrap(err, "service.ImportItem.Delete", "Deleting ImportItem", item.ImportItemID, note)
 	}
 
-	// TODO: HIGH: Also remove connections to Users that still use this ImportItem
-	// TODO: HIGH: Also remove connections to Streams that still use this ImportItem
-
 	return nil
 }
 

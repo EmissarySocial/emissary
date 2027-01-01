@@ -106,12 +106,10 @@ func (step StepEditWidget) common(builder Builder) (model.Widget, model.StreamWi
 		return model.Widget{}, model.StreamWidget{}, Stream{}, derp.Internal(location, "Unknown widget type", streamWidget.Type)
 	}
 
-	// TODO: LOW: This should be IsEmpty() accessor method on the Widget object
 	if len(widget.Form.Children) == 0 {
 		return model.Widget{}, model.StreamWidget{}, Stream{}, derp.BadRequest(location, "Widget does not support editing (empty form)", streamWidget.Type)
 	}
 
-	// TODO: LOW: This should be IsEmpty() accessor method on the Schema object
 	if widget.Schema.Element == nil {
 		return model.Widget{}, model.StreamWidget{}, Stream{}, derp.BadRequest(location, "Widget does not support editing (empty schema)", streamWidget.Type)
 	}

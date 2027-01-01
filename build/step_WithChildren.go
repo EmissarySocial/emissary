@@ -41,7 +41,6 @@ func (step StepWithChildren) Post(builder Builder, buffer io.Writer) PipelineBeh
 	for child := range children {
 
 		// Make a builder with the new child stream
-		// TODO: LOW: Is "view" really the best action to use here?
 		childStream, err := NewStreamWithoutTemplate(streamBuilder.factory(), streamBuilder.session(), streamBuilder.request(), streamBuilder.response(), &child, "view")
 
 		if err != nil {

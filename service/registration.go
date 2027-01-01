@@ -207,8 +207,6 @@ func wrongSecretMessage(registrationID string) string {
 // It skips the Domain's secret: the token does not carry it, and its signature proves Validate passed.
 func (service *Registration) ValidateSigned(session data.Session, userService *User, txn model.RegistrationTxn) error {
 
-	// TODO: Once we have a single "factory" architecture, we should remove userService as an argument to this function
-
 	const location = "service.Registration.ValidateSigned"
 
 	// Validate basic transaction values (name, email, username, userID)

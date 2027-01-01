@@ -32,7 +32,7 @@ func ReceiveActivityPubDeleteAccount(factory *service.Factory, session data.Sess
 		// An actor is public, so the application signs. A hidden User's signature cannot be checked,
 		// and the 403 it draws would read as a suspended account.
 		client := factory.ActivityStream().AppClient()
-		gone, err := isGoneAtOrigin(client, actorID, true) // TODO: this should probably be defined in the client, not here.
+		gone, err := isGoneAtOrigin(client, actorID, true)
 
 		if err != nil {
 			return originRetryResult(derp.Wrap(err, location, "Asking origin", actorID), finalAttempt)

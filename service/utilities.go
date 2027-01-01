@@ -420,8 +420,6 @@ func findDefinition(filesystem fs.FS) (string, []byte) {
 		return DefinitionEmail, file
 	}
 
-	// TODO: LOW: Add DefinitionEmail to this.  Will need a *.json file in the email directory.
-
 	return DefinitionNotFound, nil
 }
 

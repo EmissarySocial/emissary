@@ -116,7 +116,6 @@ func removeObject(factory *service.Factory, session data.Session, objectID strin
 
 // isOwnedBy returns TRUE if a signer may delete an object: the object shares the signer's origin, and
 // no cached copy names an author or actor other than the signer
-// TODO: This should probably be defined in a lower-level service (ActivityStream?)
 func isOwnedBy(ctx context.Context, factory *service.Factory, objectID string, signerID string) (bool, error) {
 
 	const location = "consumer.isOwnedBy"

@@ -47,7 +47,6 @@ func (step StepWithParent) Post(builder Builder, buffer io.Writer) PipelineBehav
 	}
 
 	// Make a builder with the new parent stream
-	// TODO: LOW: Is "view" really the best action to use here??
 	parentStream, err := NewStreamWithoutTemplate(streamBuilder.factory(), streamBuilder.session(), streamBuilder.request(), streamBuilder.response(), &parent, "")
 
 	if err != nil {
@@ -78,7 +77,6 @@ func (step StepWithParent) postUser(streamBuilder Stream, buffer io.Writer) Pipe
 	}
 
 	// Make a builder with the new parent stream
-	// TODO: LOW: Is "view" really the best action to use here??
 	outbox, err := NewOutbox(streamBuilder.factory(), streamBuilder.session(), streamBuilder.request(), streamBuilder.response(), &user, "view")
 
 	if err != nil {

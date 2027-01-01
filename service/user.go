@@ -582,7 +582,6 @@ func (service *User) LoadByResetCode(session data.Session, userID string, code s
 }
 
 // QueryBlockedActors returns all local Users that the provided User has blocked.
-// TODO: MEDIUM: this function is wickedly inefficient; should probably use a RuleFilter here.
 func (service *User) QueryBlockedActors(session data.Session, userID primitive.ObjectID, criteria exp.Expression) ([]model.User, error) {
 
 	const location = "service.User.QueryBlockedActors"
