@@ -6,7 +6,7 @@ require (
 	github.com/EmissarySocial/hannibal v0.61.0
 	github.com/EmissarySocial/sherlock v0.29.0
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/aws/aws-sdk-go-v2 v1.51.2
+	github.com/aws/aws-sdk-go-v2 v1.51.3
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
 	github.com/benpate/color v0.3.0
