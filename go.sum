@@ -286,8 +286,8 @@ github.com/xhit/go-simple-mail/v2 v2.17.0 h1:GwLZdu1zgJHYO8nZRiJIkkVU75sg1SZcXuL
 github.com/xhit/go-simple-mail/v2 v2.17.0/go.mod h1:b7P5ygho6SYE+VIqpxA6QkYfv4teeyG4MKqB3utRu98=
 github.com/yeqown/go-qrcode/v2 v2.3.1 h1:tWWsfTh5PclPxVwI6g7CUzmCTUDh7hOSED6hQc+ETXg=
 github.com/yeqown/go-qrcode/v2 v2.3.1/go.mod h1:WBrb4qHlVtggZtquxDyMq+Uv+R4xtUaz4laG2iqG34s=
-github.com/yeqown/go-qrcode/writer/standard v1.4.0 h1:DccxxFt/Nu1gdL0kXf1dOwuqDeF3SM8evmfsvE5kMcE=
-github.com/yeqown/go-qrcode/writer/standard v1.4.0/go.mod h1:PnbqAQGDQ/1osHXVfuDfc6UpCdXwBWoXkWn3HwUGgp4=
+github.com/yeqown/go-qrcode/writer/standard v1.4.1 h1:S5zo6434LDhm5xN/IRvitJXpYfqMPMCDKm5/DF7Celk=
+github.com/yeqown/go-qrcode/writer/standard v1.4.1/go.mod h1:PnbqAQGDQ/1osHXVfuDfc6UpCdXwBWoXkWn3HwUGgp4=
 github.com/yeqown/reedsolomon v1.0.0 h1:x1h/Ej/uJnNu8jaX7GLHBWmZKCAWjEJTetkqaabr4B0=
 github.com/yeqown/reedsolomon v1.0.0/go.mod h1:P76zpcn2TCuL0ul1Fso373qHRc69LKwAw/Iy6g1WiiM=
 github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 h1:ilQV1hzziu+LLM3zUTJ0trRztfwgjqKnBWNtSRkbmwM=
