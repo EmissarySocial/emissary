@@ -9,6 +9,7 @@ import (
 	"github.com/EmissarySocial/emissary/model"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
+	"github.com/benpate/exp"
 	"github.com/benpate/toot"
 	"github.com/benpate/toot/txn"
 	"github.com/stretchr/testify/require"
@@ -63,16 +64,17 @@ func TestGetFavourites(t *testing.T) {
 		require.Equal(t, toot.PageInfo{}, pageInfo)
 	})
 
-	// Alice likes four posts, oldest first. The third is no longer in her feed.
+	// Alice likes four posts, oldest first. The third is no longer in her feed, and its server no longer has it.
 	ada := site.actor(t, "ada")
 
 	items := make([]model.NewsItem, 4)
 	likes := make([]model.Response, 4)
 
 	for index := range items {
-		note := site.note(t, "liked"+strconv.Itoa(index), ada, "<p>liked "+strconv.Itoa(index)+"</p>", nil)
+		note := "https://other.test/notes/liked" + strconv.Itoa(index)
 
 		if index != 2 {
+			site.note(t, "liked"+strconv.Itoa(index), ada, "<p>liked "+strconv.Itoa(index)+"</p>", nil)
 			items[index] = site.newsItem(t, alice.UserID, note, ada, int64(100+index), nil)
 		}
 
@@ -107,7 +109,7 @@ func TestGetFavourites(t *testing.T) {
 		})
 	}
 
-	check("every like, newest first, without the post that left the feed", txn.GetFavourites{}, toot.PageInfo{MinID: date(3)}, 3, 1, 0)
+	check("every like, newest first, without the post that is gone", txn.GetFavourites{}, toot.PageInfo{MinID: date(3)}, 3, 1, 0)
 	check("a full page offers the next one", txn.GetFavourites{Limit: 4}, toot.PageInfo{MinID: date(3), MaxID: date(0)}, 3, 1, 0)
 	check("a page counts the like whose post is gone", txn.GetFavourites{Limit: 2}, toot.PageInfo{MinID: date(3), MaxID: date(2)}, 3)
 	check("a negative limit means twenty", txn.GetFavourites{Limit: -5}, toot.PageInfo{MinID: date(3)}, 3, 1, 0)
@@ -135,10 +137,11 @@ func TestGetFavourites(t *testing.T) {
 
 	t.Run("another User sees only their own likes", func(t *testing.T) {
 
-		// Bob liked a post that is not in his feed, so there is nothing to show, but the cursor still moves
+		// Bob's like is for a post that was never in his feed
 		statuses, pageInfo, err := handler(bob, txn.GetFavourites{Host: site.host})
 		require.NoError(t, err)
-		require.Empty(t, statuses)
+		require.Len(t, statuses, 1)
+		require.Equal(t, "https://other.test/notes/liked0", statuses[0].URI)
 		require.NotEmpty(t, pageInfo.MinID)
 		require.Equal(t, "", pageInfo.MaxID)
 	})
@@ -149,4 +152,43 @@ func TestGetFavourites(t *testing.T) {
 		require.Empty(t, statuses)
 		require.Equal(t, toot.PageInfo{}, pageInfo)
 	})
+}
+
+// TestGetFavourites_PurgedFromFeed confirms that a like outlives its NewsItem, which the daily purge removes
+func TestGetFavourites_PurgedFromFeed(t *testing.T) {
+
+	site := m0NewSite(t)
+	_, alice := site.user(t, "alice")
+	ada := site.actor(t, "ada")
+
+	// Alice likes three posts from her feed, oldest first
+	urls := make([]string, 3)
+	items := make([]model.NewsItem, 3)
+
+	for index := range urls {
+		name := "kept" + strconv.Itoa(index)
+		urls[index] = site.note(t, name, ada, "<p>"+name+"</p>", nil)
+		items[index] = site.newsItem(t, alice.UserID, urls[index], ada, int64(100+index), nil)
+		site.m0Response(t, alice.UserID, vocab.ActivityTypeLike, urls[index])
+	}
+
+	// The purge removes the middle one, as if it were the only one old enough
+	require.NoError(t, site.session(t).Collection("NewsFeed").HardDelete(exp.Equal("_id", items[1].NewsItemID)))
+
+	statuses, _, err := GetFavourites(site.server)(alice, txn.GetFavourites{Host: site.host})
+	require.NoError(t, err)
+	require.Len(t, statuses, 3)
+
+	// Every post is there, in the order it was liked
+	require.Equal(t, urls[2], statuses[0].URI)
+	require.Equal(t, urls[1], statuses[1].URI)
+	require.Equal(t, urls[0], statuses[2].URI)
+
+	// The purged post is complete, and shows the like
+	require.Equal(t, "<p>kept1</p>", statuses[1].Content)
+	require.Equal(t, model.EncodeRemoteAccountID(ada), statuses[1].Account.ID)
+	require.True(t, statuses[1].Favourited)
+
+	// A post still in the feed keeps the ID that apps already hold
+	require.Equal(t, items[2].NewsItemID.Hex(), statuses[0].ID)
 }

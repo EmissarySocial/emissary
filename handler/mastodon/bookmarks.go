@@ -183,39 +183,52 @@ func applyBookmark(statusID string, postURL string, bookmarked bool, loadStatus 
 // longer be loaded (deleted, or its server is unreachable) is left out, as Mastodon does.
 func bookmarksToStatuses(factory *service.Factory, session data.Session, auth model.Authorization, bookmarks []model.Bookmark) []object.Status {
 
+	postURLs := make([]string, len(bookmarks))
+
+	for index, bookmark := range bookmarks {
+		postURLs[index] = bookmark.URL
+	}
+
+	result := make([]object.Status, 0, len(bookmarks))
+
+	for _, status := range statusesForURLs(factory, session, auth, postURLs) {
+		if status != nil {
+			status.Bookmarked = true
+			result = append(result, *status)
+		}
+	}
+
+	return result
+}
+
+// statusesForURLs loads the post at each URL, concurrently, and returns them in the same order, with
+// nil in place of each one that cannot be loaded
+func statusesForURLs(factory *service.Factory, session data.Session, auth model.Authorization, postURLs []string) []*object.Status {
+
 	const maxConcurrent = 16
 
-	loaded := make([]*object.Status, len(bookmarks))
+	result := make([]*object.Status, len(postURLs))
 
 	var waitGroup sync.WaitGroup
 	slots := make(chan struct{}, maxConcurrent)
 
-	for index := range bookmarks {
+	for index := range postURLs {
 
 		waitGroup.Add(1)
 		slots <- struct{}{}
 
 		go func(index int) {
-			defer recoverGoroutine("handler.mastodon.bookmarksToStatuses")
+			defer recoverGoroutine("handler.mastodon.statusesForURLs")
 			defer waitGroup.Done()
 			defer func() { <-slots }()
 
-			if status, err := statusForBookmarkURL(factory, session, auth, bookmarks[index].URL); err == nil {
-				status.Bookmarked = true
-				loaded[index] = &status
+			if status, err := statusForBookmarkURL(factory, session, auth, postURLs[index]); err == nil {
+				result[index] = &status
 			}
 		}(index)
 	}
 
 	waitGroup.Wait()
-
-	result := make([]object.Status, 0, len(bookmarks))
-
-	for _, status := range loaded {
-		if status != nil {
-			result = append(result, *status)
-		}
-	}
 
 	return result
 }

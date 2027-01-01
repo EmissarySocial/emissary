@@ -50,10 +50,10 @@ func GetFavourites(serverFactory *server.Factory) func(model.Authorization, txn.
 			return nil, toot.PageInfo{}, derp.Wrap(err, location, "Querying favourites")
 		}
 
-		// A Response only stores the post's URL, so look each one up in the news
-		// feed. A favourite with no NewsItem has nothing to render; skip it.
+		// A Response only stores the post's URL, so look each one up in the news feed
 		newsFeedService := factory.NewsFeed()
 		newsItems := make([]model.NewsItem, 0, len(responses))
+		missing := make([]string, 0)
 
 		for _, response := range responses {
 
@@ -62,6 +62,7 @@ func GetFavourites(serverFactory *server.Factory) func(model.Authorization, txn.
 			if err := newsFeedService.LoadByURL(session, auth.UserID, response.Object, &newsItem); err != nil {
 
 				if derp.IsNotFound(err) {
+					missing = append(missing, response.Object)
 					continue
 				}
 
@@ -69,6 +70,30 @@ func GetFavourites(serverFactory *server.Factory) func(model.Authorization, txn.
 			}
 
 			newsItems = append(newsItems, newsItem)
+		}
+
+		// Collect the posts that are still in the feed
+		statuses := make(map[string]object.Status, len(responses))
+
+		for index, status := range newsItemsToPosts(factory, session, auth, newsItems) {
+			statuses[newsItems[index].URL] = status
+		}
+
+		// RULE: The daily purge removes old NewsItems but keeps the likes, so load the other posts by their URLs
+		for index, status := range statusesForURLs(factory, session, auth, missing) {
+			if status != nil {
+				status.Favourited = true
+				statuses[missing[index]] = *status
+			}
+		}
+
+		// List them in the order they were liked, without any post that cannot be loaded
+		result := make([]object.Status, 0, len(statuses))
+
+		for _, response := range responses {
+			if status, exists := statuses[response.Object]; exists {
+				result = append(result, status)
+			}
 		}
 
 		// Paging cursors come from every favourite found, so ones with no post to show do not stall the client
@@ -80,6 +105,6 @@ func GetFavourites(serverFactory *server.Factory) func(model.Authorization, txn.
 
 		pageInfo := datePageInfo(dates, limit)
 
-		return newsItemsToPosts(factory, session, auth, newsItems), pageInfo, nil
+		return result, pageInfo, nil
 	}
 }

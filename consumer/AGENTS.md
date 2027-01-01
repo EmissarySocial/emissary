@@ -144,7 +144,7 @@ The inbox publishes this task when a boost or like names a post that would not l
 
 ## `PurgeNewsFeed` removes every newsfeed row older than 180 days, outside a transaction
 
-[purgeNewsFeed.go](purgeNewsFeed.go) runs daily for each Domain and hard-deletes each User's NewsItems whose `createDate` is older than `newsFeedRetention`, read, unread, and muted alike (Ben, 2026-12-28). Bookmarks are kept by URL, not on NewsItems, so the purge does not touch them.
+[purgeNewsFeed.go](purgeNewsFeed.go) runs daily for each Domain and hard-deletes each User's NewsItems whose `createDate` is older than `newsFeedRetention`, read, unread, and muted alike (Ben, 2026-12-28). Bookmarks and likes are kept by URL, not on NewsItems, so the purge does not touch them. A list of either must load a post by its URL when it has no NewsItem, as `GetFavourites` does.
 
 - **No transaction.** It is registered with `WithFactory` and opens a plain session, because the first run on an old database can outlast MongoDB's 60-second limit. A partial or repeated run is harmless.
 - **The retention must outlast `service.NewsItemPollHorizon` (90 days).** Every poll re-reads each item still in its source, and a purged row is not found by `LoadByURL`, so it would come back unread. The horizon keeps items published more than 90 days ago out of the newsfeed; `TestNewsFeedRetention_OutlastsThePollHorizon` pins the pair.
